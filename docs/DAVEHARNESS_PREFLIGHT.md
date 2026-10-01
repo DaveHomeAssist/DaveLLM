@@ -62,7 +62,7 @@ source in `extended_preflight_code`.
 
 `file.edit` uses `preflight_file_edit` in `app.py`, which calls
 `davellm_edit.check_edit`: the handler's own checks up to the write (path
-admission, file type, hard links, UTF-8, `old_text` count, size), returning the
+admission, file type, hard links, UTF-8, `old_text` count and overlap, size), returning the
 handler's own message. The approved edit still runs every check again, because
 the file can change after approval.
 
