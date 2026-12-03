@@ -91,6 +91,10 @@ The body is validated by Pydantic. Existing templates remain `general`, `code_re
 
 Plain chat sends no tools and runs none. When the node replies with blank content and at least one `message.tool_calls` entry (gpt-oss, for example, emits a hallucinated `browser.run` call), the router keeps no assistant message, cost, embedding, artifact, or title for that turn; the user message stays, as it does after a node error. `/chat` then answers `200` with the usual five fields, where `response` is a notice rather than model output, plus `notice` (the same text), `reason: "tool_call_only"`, and `tools` (the attempted tool names, plain identifiers only, at most four). The notice tells the user to use the Run tools button (`web.search`, `web.read`) for lookups. A reply with any visible content keeps the unchanged contract, even if it also carries a tool call.
 
+`think` is an optional boolean on `/chat` and `/chat/stream`. An explicit value is forwarded as Ollama's top-level `think` field. With no override, image requests disable thinking only when Ollama has reported `thinking` in that node/model's capabilities. This prevents a small image-answer budget from being consumed entirely by hidden reasoning. Text requests and models without known thinking support keep their provider defaults.
+
+If the model exhausts its output budget (`done_reason: "length"`) before producing any visible answer or tool call, `/chat` returns `422` with an output-limit explanation. `/chat/stream` emits an error event instead of persisting an empty assistant answer. Clients can disable thinking or increase `max_tokens` before retrying.
+
 ### `POST /chat/size-check`
 
 Pre-send size check (DL-ROUTE-05). The composer calls it about 600 ms after typing pauses, and again when the node, model, project, conversation, attached file or Support flag changes. It assembles the messages `/chat/stream` would send for the draft (instructions, project context, history and the draft), applies the stream's warm-cache rule, and compares the estimate with the node's limit for the model:
