@@ -2965,6 +2965,28 @@ def chat_keep_alive(conversation: dict | None) -> str | int | float | None:
     """
     return CHAT_KEEP_ALIVE if conversation is not None else None
 
+
+def chat_thinking(node: NodeConfig, model_id: str, *, images: bool, requested: bool | None) -> bool | None:
+    """Keep image answers within their output budget without changing text-chat defaults.
+
+    Only disable thinking automatically when Ollama has reported that capability.
+    Non-thinking models must not receive an unsupported think parameter. An explicit
+    request can opt back into thinking for an image question that needs it.
+    """
+    if requested is not None:
+        return requested
+    capabilities = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
+    if images and capabilities is not None and "thinking" in capabilities[1]:
+        return False
+    return None
+
+
+def empty_output_limit_error(content: str, tool_calls: Sequence[dict], done_reason: str | None) -> str | None:
+    """A generation limit reached before an answer is a failure, not an empty success."""
+    if done_reason == "length" and not content.strip() and not tool_calls:
+        return "Model reached its output limit before producing an answer. Disable thinking or increase max_tokens."
+    return None
+
 V1_DEFAULT_TEMPERATURE = 1.0  # what Ollama's OpenAI layer substituted for an absent or null `temperature`
 
 def chat_temperature(requested: float | None) -> float:
@@ -3075,6 +3097,7 @@ class ChatRequest(BaseModel):
     prompt: str = ""
     model: Optional[str] = None
     max_tokens: Optional[int] = 2048
+    think: Optional[bool] = None
 
     @field_validator("prompt")
     @classmethod
@@ -5843,6 +5866,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
                 num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                 options=chat_node_options(node, preferred_model),
                 keep_alive=chat_keep_alive(conversation),
+                think=chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think),
             )
         latency_ms = (time.time() - start) * 1000
     except httpx.TimeoutException:
@@ -5862,6 +5886,11 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         raise HTTPException(500, f"Unexpected node error: {str(e)}")
 
     # result.thinking, result.metrics and result.done_reason are available here (DL-UX-01).
+    output_error = empty_output_limit_error(result.content, result.tool_calls, result.done_reason)
+    if output_error is not None:
+        conversation["updated_at"] = datetime.now().isoformat()
+        save_conversations(CONVERSATIONS)
+        raise HTTPException(422, output_error)
     notice = tool_call_only_notice(result.content, result.tool_calls)
     if notice is not None:
         # Keep the user turn durable without an assistant message, cost, embedding, or title.
@@ -6191,6 +6220,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                 options=chat_node_options(node, preferred_model),
                 keep_alive=chat_keep_alive(conversation),
+                think=chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think),
             ) as stream:
                 async for chunk in stream:
                     tool_calls.extend(chunk.tool_calls)
@@ -6203,6 +6233,9 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                         full_response += chunk.content
                         yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
                 stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
+                interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
+                if interrupted is not None:
+                    had_error = True
         except OllamaStreamError as e:
             # An in-band {"error"} NDJSON line (for example a runner crash) ends the reply. /v1 hid it
             # as an empty delta and the partial text was saved as a normal reply; now the partial text
