@@ -100,7 +100,7 @@ export DAVE_NODES='[{"id":"<node-id>","name":"<display-name>","url":"http://<oll
 npm start
 ```
 
-GitHub Actions runs these checks on every push to `main` and every pull request via `.github/workflows/ci.yml`. Branch protection on `main` (since 2026-10-01) requires `checks (3.12)`, `checks (3.13)` and `checks (3.14)` to pass before a pull request merges; administrators are not enforced and can bypass it.
+The CI workflow runs checks on Python 3.12, 3.13 and 3.14 for pushes to main and pull requests. On 2026-12-15, classic main protection listed no required status checks and the inherited ruleset query returned none. Run the applicable local checks before direct fast-forward delivery and read back the main CI result. Recheck provider settings when relying on enforcement.
 
 Required checks after relevant changes:
 
