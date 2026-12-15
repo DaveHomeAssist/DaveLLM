@@ -102,7 +102,7 @@ npm start
 
 The CI workflow runs checks on Python 3.12, 3.13 and 3.14 for pushes to main and pull requests. On 2026-12-15, classic main protection listed no required status checks and the inherited ruleset query returned none. Run the applicable local checks before direct fast-forward delivery and read back the main CI result. Recheck provider settings when relying on enforcement.
 
-Required checks after relevant changes:
+Scale checks to the affected behavior under workspace DONE-1. For instruction-only changes, verify the edited claims, links and commands. Run the relevant checks below for isolated implementation changes. Run the full suite for cross-cutting runtime, routing, persistence, tool or release changes and satisfy applicable CI gates. Record the checks actually run.
 
 ```bash
 python -m py_compile app.py project_context.py davellm_shell.py davellm_files.py davellm_contained_io.py davellm_markdown.py davellm_git.py davellm_native_tools.py davellm_edit.py davellm_ollama.py davellm_comfy.py davellm_image_store.py davellm_image_policy.py davellm_image_export.py davellm_image_jobs.py davellm_image_presets.py davellm_web.py davellm_public_http.py davellm_node_profiles.py davellm_run_context.py davellm_notion.py davellm_toolpack.py davellm_toolpack_catalog.py davellm_toolpack_cluster.py davellm_toolpack_http.py davellm_toolpack_jobs.py davellm_toolpack_local.py davellm_toolpack_notion.py davellm_toolpack_runner.py scripts/tool_job_runner.py scripts/project_context_cli.py tool_executor.py
