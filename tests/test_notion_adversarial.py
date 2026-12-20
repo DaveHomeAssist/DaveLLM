@@ -936,9 +936,42 @@ def test_r6_an_expired_approval_writes_nothing(lifecycle, monkeypatch):
             return _datetime.now(tz) + _timedelta(seconds=301)
 
     monkeypatch.setattr(lifecycle.router, "datetime", Later)
+    monkeypatch.setattr(lifecycle.router.HARNESS, "clock", lambda: Later.now(_timezone.utc))
     response = lifecycle.decide(run_id, pending)
     assert response.status_code == 409 and response.json()["detail"] == "Pending approval expired"
     assert lifecycle.fake.writes() == []
+    # DLQ-03: the run ends as expired instead of waiting in approval_required until the store drops it.
+    run = lifecycle.client.get(f"/tools/agent/runs/{run_id}", headers=LIFECYCLE_AUTH).json()
+    assert run["status"] == "run_expired"
+    assert run["snapshot"]["pending_call"] is None
+
+
+def test_r6_reading_a_run_whose_approval_lapsed_ends_it_as_expired(lifecycle, monkeypatch):
+    run_id = lifecycle.start(APPEND_CALL, (None, "done"))
+    assert lifecycle.settle(run_id)["status"] == "approval_required"
+
+    class Later(_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _datetime.now(tz) + _timedelta(seconds=301)
+
+    monkeypatch.setattr(lifecycle.router, "datetime", Later)
+    monkeypatch.setattr(lifecycle.router.HARNESS, "clock", lambda: Later.now(_timezone.utc))
+    run = lifecycle.client.get(f"/tools/agent/runs/{run_id}", headers=LIFECYCLE_AUTH).json()
+    assert run["status"] == "run_expired"
+    cancel = lifecycle.client.post(f"/tools/agent/runs/{run_id}/cancel", headers=LIFECYCLE_AUTH)
+    assert cancel.status_code == 200 and cancel.json()["status"] == "run_expired"
+    assert lifecycle.fake.writes() == []
+
+
+def test_r6_a_live_approval_is_not_touched_by_reads(lifecycle):
+    run_id = lifecycle.start(APPEND_CALL, (None, "done"))
+    pending = lifecycle.settle(run_id)["snapshot"]["pending_call"]
+    again = lifecycle.client.get(f"/tools/agent/runs/{run_id}", headers=LIFECYCLE_AUTH).json()
+    assert again["status"] == "approval_required"
+    assert again["snapshot"]["pending_call"]["nonce"] == pending["nonce"]
+    assert again["snapshot"]["used_decision_ids"] == []
+    assert lifecycle.decide(run_id, pending).json()["status"] == "completed"
 
 
 def test_r6_an_approval_after_the_run_deadline_writes_nothing(lifecycle):
@@ -952,6 +985,8 @@ def test_r6_an_approval_after_the_run_deadline_writes_nothing(lifecycle):
     assert response.status_code in (200, 409)
     _time.sleep(0.3)
     assert lifecycle.fake.writes() == [], "no write may start once the run deadline has passed"
+    run = lifecycle.client.get(f"/tools/agent/runs/{run_id}", headers=LIFECYCLE_AUTH).json()
+    assert run["status"] == "run_expired"
 
 
 def test_r6_the_legacy_loop_cannot_pre_approve_a_notion_write(lifecycle):

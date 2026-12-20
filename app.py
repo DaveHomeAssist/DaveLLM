@@ -4441,6 +4441,47 @@ def _lifecycle_run(run_id: str, user_id: str):
     return result, binding
 
 
+def _approval_lapsed(snapshot, now: datetime) -> bool:
+    """Whether a paused run's approval or the run's own wall deadline has passed (DLQ-03)."""
+    pending = snapshot.pending_call
+    if pending is not None and now >= datetime.fromisoformat(pending.expires_at):
+        return True
+    deadlines = [datetime.fromisoformat(snapshot.deadline_at)] if snapshot.deadline_at else []
+    if snapshot.budget.total_wall_seconds is not None:
+        deadlines.append(
+            datetime.fromisoformat(snapshot.created_at) + timedelta(seconds=snapshot.budget.total_wall_seconds)
+        )
+    return any(now >= deadline for deadline in deadlines)
+
+
+async def _expire_lapsed_approval(run_id: str, result, binding):
+    """End a run whose approval lapsed, so it never sits in `approval_required` (DLQ-03).
+
+    DaveHarness checks the run deadline and the pending call's expiry before it checks that a
+    decision matches, and ends an expired run as `run_expired`. The probe carries a nonce that can
+    never match, so if the harness still finds the approval live it changes nothing.
+    """
+    snapshot = result.snapshot
+    pending = snapshot.pending_call if snapshot is not None else None
+    if result.status != "approval_required" or pending is None:
+        return result
+    now = datetime.now(timezone.utc)
+    if not _approval_lapsed(snapshot, now):
+        return result
+    probe = ApprovalDecision(
+        run_id=run_id, call_id=pending.call_id, digest=pending.digest,
+        definition_fingerprint=pending.definition_fingerprint, permission=pending.permission,
+        nonce="expiry-probe-never-matches", decision_id=f"expiry_{uuid.uuid4().hex}", decision="reject",
+        issued_at=pending.created_at, expires_at=pending.expires_at,
+    )
+    token = HOST_RUN_CONTEXT.set(binding)
+    try:
+        await HARNESS.decide(probe)
+    finally:
+        HOST_RUN_CONTEXT.reset(token)
+    return HARNESS.snapshot(run_id)
+
+
 def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     """Explain an error-budget stop without changing the run or asking the model."""
     if snapshot is None or snapshot["status"] != "error_budget":
@@ -4617,10 +4658,11 @@ async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_
 
 
 @app.get("/tools/agent/runs/{run_id}")
-def get_agent_run(run_id: str, user_id: str = Depends(get_current_user)):
+async def get_agent_run(run_id: str, user_id: str = Depends(get_current_user)):
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
     result, binding = _lifecycle_run(run_id, user_id)
+    result = await _expire_lapsed_approval(run_id, result, binding)
     return _lifecycle_response(run_id, result, binding)
 
 
@@ -4673,6 +4715,9 @@ async def decide_agent_run(
         raise HTTPException(403, "Tools are disabled")
     result, binding = _lifecycle_run(run_id, user_id)
     pending = result.snapshot.pending_call if result.snapshot else None
+    if result.status == "approval_required" and pending is not None:
+        if (await _expire_lapsed_approval(run_id, result, binding)).status != "approval_required":
+            raise HTTPException(409, "Pending approval expired")
     if result.status != "approval_required" or pending is None:
         raise HTTPException(409, "Run has no pending approval")
     if (
@@ -4719,6 +4764,7 @@ async def cancel_agent_run(run_id: str, user_id: str = Depends(get_current_user)
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
     current, binding = _lifecycle_run(run_id, user_id)
+    current = await _expire_lapsed_approval(run_id, current, binding)
     if current.status == "approval_required":
         raise HTTPException(409, "Reject the pending call to stop this run")
     result = await HARNESS.cancel(run_id)
@@ -4785,6 +4831,7 @@ async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
     result, binding = _lifecycle_run(run_id, user_id)
+    result = await _expire_lapsed_approval(run_id, result, binding)
     if result.status not in TERMINAL_RUN_STATUSES:
         raise HTTPException(409, "Run has not finished")
     if not binding.conversation_id:
