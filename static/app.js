@@ -3381,9 +3381,7 @@ async function sendPreparedMessage() {
     } catch (err) {
         if (err.name === "AbortError") {
             console.log("🛑 Streaming stopped by user");
-            // Quietly end without noisy markers
-            streamingMsg.role = "assistant";
-            // Leave content as-is and exit loop
+            endReplyStopped(streamingMsg);
         } else {
             console.error("Chat error:", err);
             endReplyWithError(streamingMsg, err.message);
@@ -3411,6 +3409,17 @@ function endReplyWithError(msg, errorText) {
     } else {
         msg.content = `❌ Error: ${errorText}`;
         msg.role = "error";
+    }
+}
+
+// DLQ-01: Stop keeps the text shown so far, marked the way the router saves it, so a reload
+// shows the same reply.
+const STREAM_STOPPED = "Stopped before the reply finished";
+function endReplyStopped(msg) {
+    msg.role = "assistant";
+    if (String(msg.content || "").trim()) {
+        msg.incomplete = true;
+        msg.error = STREAM_STOPPED;
     }
 }
 

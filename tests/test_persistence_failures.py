@@ -86,7 +86,17 @@ def test_stream_reports_a_reply_that_could_not_be_saved(router_factory, monkeypa
                 {"message": {"role": "assistant", "content": "Hello"}, "done": True, "done_reason": "stop"},
             )
         )
-        refuse_writes(router, data_dir, monkeypatch, "DATA_FILE")
+        real_save = router.save_conversations
+        saves = []
+
+        def refuse_after_the_user_turn(data):
+            saves.append(1)
+            if len(saves) == 1:  # DLQ-01: the user turn is written before the node is asked
+                return real_save(data)
+            refuse_writes(router, data_dir, monkeypatch, "DATA_FILE")
+            return real_save(data)
+
+        monkeypatch.setattr(router, "save_conversations", refuse_after_the_user_turn)
         response = client.post("/chat/stream", headers=AUTH, json=chat_body("unsaved", model=MODEL_ID))
 
     assert response.status_code == 200
@@ -94,3 +104,18 @@ def test_stream_reports_a_reply_that_could_not_be_saved(router_factory, monkeypa
     assert {"error": router.PERSISTENCE_FAILED, "done": True} in events
     assert not any("stats" in event for event in events)
     assert [event["event"] for event in router.RECENT_ERRORS][-1:] == ["stream_finalize"]
+
+
+def test_stream_asks_no_node_when_the_user_turn_cannot_be_saved(router_factory, monkeypatch):
+    router, client, data_dir = router_factory()
+    with respx.mock(assert_all_called=False) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        route = mock.post(f"{TEST_NODE_URL}/api/chat")
+        refuse_writes(router, data_dir, monkeypatch, "DATA_FILE")
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("unsaved", model=MODEL_ID))
+
+    assert route.call_count == 0
+    events = [json.loads(line[len("data: "):]) for line in response.text.splitlines() if line.startswith("data: ")]
+    assert {"error": router.PERSISTENCE_FAILED, "done": True} in events
+    assert [event["event"] for event in router.RECENT_ERRORS][-1:] == ["stream_user_turn"]

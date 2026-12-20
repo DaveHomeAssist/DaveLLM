@@ -24,7 +24,9 @@ function harness() {
     };
     vm.createContext(context);
     vm.runInContext(`${extract("endReplyWithError")}\n${extract("incompleteNotice")}\n`
-        + "globalThis.endReplyWithError = endReplyWithError; globalThis.incompleteNotice = incompleteNotice;", context);
+        + `const STREAM_STOPPED = "Stopped before the reply finished";\n${extract("endReplyStopped")}\n`
+        + "globalThis.endReplyWithError = endReplyWithError; globalThis.incompleteNotice = incompleteNotice;"
+        + "globalThis.endReplyStopped = endReplyStopped;", context);
     return context;
 }
 
@@ -59,4 +61,22 @@ test("an incomplete reply loaded from history says it is incomplete and why", ()
 test("renderMessages shows the incomplete notice for finished replies", () => {
     const render = extract("renderMessages");
     assert.match(render, /if \(!m\.isStreaming && m\.incomplete\) \{[\s\S]*?incompleteNotice\(m\)/);
+});
+
+test("Stop keeps the partial reply marked the way the router saves it", () => {
+    const { endReplyStopped } = harness();
+    const msg = { role: "assistant", content: "Half an", isStreaming: true };
+    endReplyStopped(msg);
+    assert.equal(msg.content, "Half an");
+    assert.equal(msg.incomplete, true);
+    assert.equal(msg.error, "Stopped before the reply finished");
+    const empty = { role: "assistant", content: "", isStreaming: true };
+    endReplyStopped(empty);
+    assert.equal(empty.incomplete, undefined);
+});
+
+test("the renderer and the router use the same stopped text", () => {
+    const router = readFileSync(new URL("../app.py", import.meta.url), "utf8");
+    const text = source.match(/const STREAM_STOPPED = "([^"]+)"/)[1];
+    assert.ok(router.includes(`STREAM_STOPPED = "${text}"`));
 });

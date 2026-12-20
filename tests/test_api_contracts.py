@@ -1038,8 +1038,13 @@ def test_stream_mid_stream_error_keeps_the_partial_reply_marked_incomplete(route
 
 def test_stream_mid_stream_error_reports_a_failed_save_of_the_partial_reply(router_factory, monkeypatch):
     router, client, _ = router_factory()
+    real_save = router.save_conversations
+    saves = []
 
-    def fail(_data):
+    def fail(data):
+        saves.append(1)
+        if len(saves) == 1:  # DLQ-01: the user turn is saved before the node is asked
+            return real_save(data)
         raise router.PersistenceError("disk full")
 
     with respx.mock(assert_all_called=True) as mock:

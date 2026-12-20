@@ -2455,6 +2455,11 @@ PERSISTENCE_FAILED = "Changes could not be saved to disk"
 from davellm_contained_io import ContainedFileTooLarge, contained_read_text, contained_write_text  # noqa: E402
 
 
+STREAM_STOPPED = "Stopped before the reply finished"
+STREAM_CONNECTION_LOST = "Connection to node lost"
+STREAM_UNEXPECTED = "Unexpected error while streaming"
+
+
 def keep_incomplete_reply(conversation: dict, partial: str, error: str) -> str:
     """Save a reply the model stopped mid-way, marked incomplete, and return the error to report.
 
@@ -6292,7 +6297,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         message.get("role") in {"user", "assistant"} for message in raw_history
     )
     user_msg_idx = len(raw_history)
-    raw_history.append({"role": "user", "content": user_text if user_text else "[image]"})
+    user_turn = {"role": "user", "content": user_text if user_text else "[image]"}
+    raw_history.append(user_turn)
     history = prepare_history_for_prompt(raw_history)
 
     conversation = CONVERSATIONS[req.conversation_id]
@@ -6341,148 +6347,178 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         thinking_sent = False
         stats = None
 
-        # DL-UX-01: additive status events; token, notice, error and terminal events are unchanged.
-        # The node counts as busy from here until its reply ends, however it ends (DL-ROUTE-04).
-        prefix_cached = prompt_key is not None and NODE_ACTIVITY.last_prompt(node.url) == prompt_key
-        others_in_flight = NODE_ACTIVITY.start(node.url, prompt_key)
+        reply_kept = False
+
+        # DLQ-01: the user turn is on disk before the node sees it, so no ending can lose it.
+        conversation["updated_at"] = datetime.now().isoformat()
         try:
-            waiting = await waiting_status(node, preferred_model, messages_for_node, others_in_flight, prefix_cached)
-            yield f"data: {json.dumps(waiting)}\n\n"
-            async with ollama_chat(
-                node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
-                first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
-                num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
-                options=chat_node_options(node, preferred_model),
-                keep_alive=chat_keep_alive(conversation),
-                think=chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think),
-            ) as stream:
-                async for chunk in stream:
-                    tool_calls.extend(chunk.tool_calls)
-                    if chunk.thinking and not thinking_sent and not full_response:
-                        thinking_sent = True
-                        yield f"data: {json.dumps({'status': 'thinking', 'done': False})}\n\n"
-                    if chunk.content:
-                        if first_token_at is None:
-                            first_token_at = time.time()
-                        full_response += chunk.content
-                        yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
-                stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
-                interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
-                if interrupted is not None:
-                    had_error = True
-        except OllamaStreamError as e:
-            # An in-band {"error"} NDJSON line (for example a runner crash) ends the reply. /v1 hid it
-            # as an empty delta and the partial text was saved as a normal reply; now the partial text
-            # is kept but marked incomplete, and the client gets an error event after it is saved.
-            record_error("stream_node_error", str(e))
-            print(f"⚠️ Node stream error after {len(full_response)} chars: {e}")
-            interrupted = f"Model stopped with an error: {str(e)[:200]}"
-            had_error = True
-        except httpx.TimeoutException:
-            yield f"data: {json.dumps({'error': 'Node timed out', 'done': True})}\n\n"
-            had_error = True
-        except httpx.ConnectError:
-            yield f"data: {json.dumps({'error': 'Cannot connect to node', 'done': True})}\n\n"
-            had_error = True
-        except httpx.HTTPStatusError as e:
-            body = e.response.content.decode("utf-8", errors="replace")[:200]
-            msg = f"Node error {e.response.status_code}: {body}"
-            yield f"data: {json.dumps({'error': msg, 'done': True})}\n\n"
-            had_error = True
-        except Exception as e:
-            yield f"data: {json.dumps({'error': f'Unexpected: {str(e)}', 'done': True})}\n\n"
-            had_error = True
-        finally:
-            NODE_ACTIVITY.finish(node.url)
+            save_conversations(CONVERSATIONS)
+        except PersistenceError:
+            record_error("stream_user_turn", PERSISTENCE_FAILED)
+            if raw_history and raw_history[-1] is user_turn:
+                raw_history.pop()
+            yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
+            yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+            return
 
-        # A tool-call-only reply gets a visible notice and saves only the user turn.
-        notice = None if had_error else tool_call_only_notice(full_response, tool_calls)
-        if notice is not None:
-            conversation["updated_at"] = datetime.now().isoformat()
+        try:
+            # DL-UX-01: additive status events; token, notice, error and terminal events are unchanged.
+            # The node counts as busy from here until its reply ends, however it ends (DL-ROUTE-04).
+            prefix_cached = prompt_key is not None and NODE_ACTIVITY.last_prompt(node.url) == prompt_key
+            others_in_flight = NODE_ACTIVITY.start(node.url, prompt_key)
             try:
-                save_conversations(CONVERSATIONS)
-            except PersistenceError:
-                yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
+                waiting = await waiting_status(node, preferred_model, messages_for_node, others_in_flight, prefix_cached)
+                yield f"data: {json.dumps(waiting)}\n\n"
+                async with ollama_chat(
+                    node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
+                    first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
+                    num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
+                    options=chat_node_options(node, preferred_model),
+                    keep_alive=chat_keep_alive(conversation),
+                    think=chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think),
+                ) as stream:
+                    async for chunk in stream:
+                        tool_calls.extend(chunk.tool_calls)
+                        if chunk.thinking and not thinking_sent and not full_response:
+                            thinking_sent = True
+                            yield f"data: {json.dumps({'status': 'thinking', 'done': False})}\n\n"
+                        if chunk.content:
+                            if first_token_at is None:
+                                first_token_at = time.time()
+                            full_response += chunk.content
+                            yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
+                    stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
+                    interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
+                    if interrupted is not None:
+                        had_error = True
+            except OllamaStreamError as e:
+                # An in-band {"error"} NDJSON line (for example a runner crash) ends the reply. /v1 hid it
+                # as an empty delta and the partial text was saved as a normal reply; now the partial text
+                # is kept but marked incomplete, and the client gets an error event after it is saved.
+                record_error("stream_node_error", str(e))
+                print(f"⚠️ Node stream error after {len(full_response)} chars: {e}")
+                interrupted = f"Model stopped with an error: {str(e)[:200]}"
                 had_error = True
-            else:
-                yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
-
-        # Post-process and persist only if we actually got a response (and no fatal stream error)
-        if not had_error and notice is None:
-            try:
-                full_response = re.sub(
-                    r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+",
-                    "[image]",
-                    full_response,
-                    flags=re.MULTILINE,
-                )
-
-                if req.images:
-                    for img in req.images:
-                        if img in full_response:
-                            full_response = full_response.replace(img, "[image]")
-                # Persist assistant message to conversation (unpruned history)
-                convo_history = get_history(req.conversation_id, user_id=user_id)
-                assistant_msg_idx = len(convo_history)
-                convo_history.append({"role": "assistant", "content": full_response})
-                if user_text:
-                    store_message_embedding(req.conversation_id, user_msg_idx, "user", user_text)
-                store_message_embedding(req.conversation_id, assistant_msg_idx, "assistant", full_response)
-
-                convo = CONVERSATIONS[req.conversation_id]
-                convo["updated_at"] = datetime.now().isoformat()
-                title_text = user_text.strip()
-                if title_text and is_first_exchange and convo.get("title") == DEFAULT_CONVO_TITLE:
-                    convo["title"] = title_text[:30] + ("..." if len(title_text) > 30 else "")
-                capture_project_artifact(
-                    project_id,
-                    req.conversation_id,
-                    assistant_msg_idx,
-                    full_response,
-                )
-
-                save_conversations(CONVERSATIONS)
-
-                try:
-                    actual_tokens = estimate_tokens(full_response) + (estimate_tokens(user_text) if user_text else 0)
-                    model_meta = get_model_meta(preferred_model)
-                    cost = (actual_tokens / 1000) * model_meta.get("cost_per_1k", 0)
-                    log_entry = {
-                        "conversation_id": req.conversation_id,
-                        "model": preferred_model,
-                        "node": node.id,
-                        "tokens": actual_tokens,
-                        "cost": cost,
-                        "timestamp": datetime.now().isoformat(),
-                    }
-                    with open(COST_LOG, "a") as f:
-                        f.write(json.dumps(log_entry) + "\n")
-                except Exception as e:
-                    record_error("cost_log", str(e))
-
-                try:
-                    actual_tokens = estimate_tokens(full_response) + (estimate_tokens(user_text) if user_text else 0)
-                    cost = (actual_tokens / 1000) * model_meta.get("cost_per_1k", 0)
-                    latency_ms = (time.time() - start_time) * 1000
-                    comp_score = complexity_score(user_text, len(history))
-                    log_performance(user_id, req.conversation_id, preferred_model, actual_tokens, cost, latency_ms, comp_score)
-                except Exception as e:
-                    record_error("perf_log", str(e))
-            except PersistenceError:
-                record_error("stream_finalize", PERSISTENCE_FAILED)
-                yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
+            # DLQ-01: every transport ending keeps the text already shown, marked incomplete, and
+            # reports the same fixed error after the save (see `interrupted` below).
+            except httpx.TimeoutException:
+                interrupted = "Node timed out"
+                had_error = True
+            except httpx.ConnectError:
+                interrupted = "Cannot connect to node"
+                had_error = True
+            except httpx.HTTPStatusError as e:
+                body = e.response.content.decode("utf-8", errors="replace")[:200]
+                interrupted = f"Node error {e.response.status_code}: {body}"
+                had_error = True
+            except httpx.TransportError as e:
+                record_error("stream_transport", type(e).__name__)
+                interrupted = STREAM_CONNECTION_LOST
                 had_error = True
             except Exception as e:
-                record_error("stream_finalize", str(e))
+                # Exception text stays in monitoring; the reply and the saved turn carry fixed text.
+                record_error("stream_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
+                interrupted = STREAM_UNEXPECTED
+                had_error = True
+            finally:
+                NODE_ACTIVITY.finish(node.url)
+            # From here on every ending saves (or deliberately skips) the reply itself.
+            reply_kept = True
 
-        if interrupted is not None:
-            interrupted = keep_incomplete_reply(conversation, full_response, interrupted)
-            yield f"data: {json.dumps({'error': interrupted, 'done': True})}\n\n"
+            # A tool-call-only reply gets a visible notice and saves only the user turn.
+            notice = None if had_error else tool_call_only_notice(full_response, tool_calls)
+            if notice is not None:
+                conversation["updated_at"] = datetime.now().isoformat()
+                try:
+                    save_conversations(CONVERSATIONS)
+                except PersistenceError:
+                    yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
+                    had_error = True
+                else:
+                    yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
 
-        if stats and not had_error and notice is None:
-            yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
-        # Always send terminal event so client doesn’t see incomplete chunked encoding
-        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+            # Post-process and persist only if we actually got a response (and no fatal stream error)
+            if not had_error and notice is None:
+                try:
+                    full_response = re.sub(
+                        r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+",
+                        "[image]",
+                        full_response,
+                        flags=re.MULTILINE,
+                    )
+
+                    if req.images:
+                        for img in req.images:
+                            if img in full_response:
+                                full_response = full_response.replace(img, "[image]")
+                    # Persist assistant message to conversation (unpruned history)
+                    convo_history = get_history(req.conversation_id, user_id=user_id)
+                    assistant_msg_idx = len(convo_history)
+                    convo_history.append({"role": "assistant", "content": full_response})
+                    if user_text:
+                        store_message_embedding(req.conversation_id, user_msg_idx, "user", user_text)
+                    store_message_embedding(req.conversation_id, assistant_msg_idx, "assistant", full_response)
+
+                    convo = CONVERSATIONS[req.conversation_id]
+                    convo["updated_at"] = datetime.now().isoformat()
+                    title_text = user_text.strip()
+                    if title_text and is_first_exchange and convo.get("title") == DEFAULT_CONVO_TITLE:
+                        convo["title"] = title_text[:30] + ("..." if len(title_text) > 30 else "")
+                    capture_project_artifact(
+                        project_id,
+                        req.conversation_id,
+                        assistant_msg_idx,
+                        full_response,
+                    )
+
+                    save_conversations(CONVERSATIONS)
+
+                    try:
+                        actual_tokens = estimate_tokens(full_response) + (estimate_tokens(user_text) if user_text else 0)
+                        model_meta = get_model_meta(preferred_model)
+                        cost = (actual_tokens / 1000) * model_meta.get("cost_per_1k", 0)
+                        log_entry = {
+                            "conversation_id": req.conversation_id,
+                            "model": preferred_model,
+                            "node": node.id,
+                            "tokens": actual_tokens,
+                            "cost": cost,
+                            "timestamp": datetime.now().isoformat(),
+                        }
+                        with open(COST_LOG, "a") as f:
+                            f.write(json.dumps(log_entry) + "\n")
+                    except Exception as e:
+                        record_error("cost_log", str(e))
+
+                    try:
+                        actual_tokens = estimate_tokens(full_response) + (estimate_tokens(user_text) if user_text else 0)
+                        cost = (actual_tokens / 1000) * model_meta.get("cost_per_1k", 0)
+                        latency_ms = (time.time() - start_time) * 1000
+                        comp_score = complexity_score(user_text, len(history))
+                        log_performance(user_id, req.conversation_id, preferred_model, actual_tokens, cost, latency_ms, comp_score)
+                    except Exception as e:
+                        record_error("perf_log", str(e))
+                except PersistenceError:
+                    record_error("stream_finalize", PERSISTENCE_FAILED)
+                    yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
+                    had_error = True
+                except Exception as e:
+                    record_error("stream_finalize", str(e))
+
+            if interrupted is not None:
+                interrupted = keep_incomplete_reply(conversation, full_response, interrupted)
+                yield f"data: {json.dumps({'error': interrupted, 'done': True})}\n\n"
+
+            if stats and not had_error and notice is None:
+                yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
+            # Always send terminal event so client doesn’t see incomplete chunked encoding
+            yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+        except (asyncio.CancelledError, GeneratorExit):
+            # DLQ-01: the client went away (Stop or a closed window) mid reply. Keep what it was
+            # shown, marked as stopped, so a reload matches the screen.
+            if not reply_kept:
+                keep_incomplete_reply(conversation, full_response, STREAM_STOPPED)
+            raise
     
     return StreamingResponse(stream_generator(), media_type="text/event-stream")
 
