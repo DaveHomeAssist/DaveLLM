@@ -543,6 +543,11 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .chat-footer { padding: 4px 12px 8px; }
   .footer-inputs { padding: 5px; }
   #promptInput { min-height: 32px; max-height: 32px; }
+  /* Keep the composer to one control row and one preview line so it never grows under the top bar. */
+  .composer-left-actions { flex-wrap: nowrap; gap: 6px; }
+  .composer-left-actions > button { flex: none; padding: 7px 8px; }
+  #toolMode { flex: 0 1 auto; min-width: 56px; padding: 4px 6px; }
+  .tool-preview { margin: 0 0 2px; font-size: 11px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .empty-chat, .starting-modes { display: none; }
   .prompt.is-empty { justify-content: flex-end; }
   #contextDisclosure > summary { display: list-item; width: fit-content; cursor: pointer; font-size: 12px; padding: 4px; }
