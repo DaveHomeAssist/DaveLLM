@@ -379,6 +379,18 @@ git diff --check
 
 ## 14. Current implementation snapshot
 
+Updated 2026-12-20 from `main` (agent task queue waves 1 and 2, DLQ-01 to DLQ-12). These are repository facts; live nodes, models and installed hosts were not checked:
+
+- Streamed replies keep the user turn on disk before the node is asked, and every ending (timeout, dropped connection, unexpected error, Stop) keeps the partial text marked incomplete (DLQ-01).
+- Tool runs are recorded into their conversation by the router when it sees them end; `/record` is a retry and readback (DLQ-02). A run whose approval expired reads as `run_expired` (DLQ-03).
+- The hourly summarizer runs in a worker thread over a snapshot of conversation ids (DLQ-04).
+- Refused sends show plain sentences instead of raw JSON (DLQ-05); `/chat` and `/eval/chat` rebuild a node inventory lost to a restart (DLQ-06).
+- The last reply offers Regenerate, and Continue when it is incomplete, through `POST /chat/redo`; the saved reply changes only when the new one completes (DLQ-07).
+- CI runs five browser fixtures on Python 3.14 (navigation, workspace, console, tool picker, project files) (DLQ-08).
+- Reading the image status or library deletes nothing; retention runs on save, at startup and on `POST /image/prune` (DLQ-09). Images added to a chat are stored as library references and survive a reload (DLQ-10).
+- Project replies name the BRAIN revision, files and artifacts they used, in a collapsed Sources row; the names never reach a model (DLQ-11).
+- The router uses a FastAPI lifespan handler (`_router_lifespan`); the startup and shutdown event deprecation is gone.
+
 Updated 2026-09-23; the 2026-09-02 observations below remain historical:
 
 - The prior `2.1.0` stabilization at commit `845e7db` included the Instructions exact-effective scroll repair and authenticated local microphone dictation repair; CI and GitHub Pages passed for that commit.
@@ -397,10 +409,10 @@ Updated 2026-09-23; the 2026-09-02 observations below remain historical:
 1. **Runtime proof:** repository tests cannot prove current node reachability, installed model inventory, inference quality, Whisper accuracy, or hardware performance.
 2. **Harness distribution:** `daveharness` is intentionally importable only inside this repository; no publishable distribution, separate service, repository, CLI, or remote protocol exists.
 3. **Timeout semantics:** `termination: "deadline_abandoned"` means the harness stopped waiting; it does not guarantee that an underlying synchronous worker thread stopped. The `bounded` declaration means the handler owns an independent operation bound, not that DaveHarness can hard-kill it.
-4. **Lifecycle API:** FastAPI startup/shutdown event handlers emit deprecation warnings; migration to lifespan handlers remains deferred.
+4. **Lifecycle API:** resolved. The router moved to a lifespan handler (`_router_lifespan` in `app.py`, TA-05).
 5. **Persistence evolution:** conversations and core project metadata remain JSON while normalized project context is SQLite; full migration is deferred.
 6. **Dictation quality:** the installed default `tiny.en` model is English-only and favors a small local footprint over maximum accuracy.
-7. **Tools UI:** the backend exposes exact-call resume, but the Electron interface does not yet provide a full streaming run ledger or approval control surface.
+7. **Tools UI:** the interface has a run ledger with exact-call approval cards (`approvalPreview`) for app tool runs. Notifications for approvals (DL-UI-02) and grouped review of several `file.edit` calls remain open decisions.
 8. **Approval persistence:** the default pending-call store is intentionally in-memory and single-process. Pending approvals do not survive an application restart and are not migrated into DaveLLM persistence.
 9. **Placeholder inventory:** source fallback nodes are deliberately non-working. Normal macOS operation depends on launcher-resolved Tailscale peers or an explicitly supplied `DAVE_NODES` value.
 

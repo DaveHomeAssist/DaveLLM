@@ -16,8 +16,10 @@ DaveLLM is a FastAPI router with an Electron and browser UI for authenticated ch
 - `tool_executor.py`: compatibility re-export for legacy imports; do not add implementation here
 - `VERSION`: canonical DaveLLM Semantic Version mirrored into package metadata and runtime output
 - `static/`: runtime HTML, CSS, JavaScript, monitoring, favicon
+- `static/wallboard.html`, `wallboard.js`, `wallboard.css`: read-only cluster wallboard view; `static/on-call.js`: on-call rendering shared by Cluster and the wallboard; `static/tool-routing.js`: picks a tool for the current draft from fixed patterns, never from history, attachments or tool output
 - `static/vendor/`: pinned browser-only Lucide and GSAP assets with their license notices; no CDN runtime path
 - `desktop/`: Electron main process and preload bridge
+- `scripts/windows/launch-davellm.ps1`: Windows launcher for the router and a local portable ComfyUI
 - `scripts/macos/`: Keychain-backed launcher and local app installer; node addresses are resolved from live Tailscale state
 - `tests/`: source-aligned FastAPI, mocked Ollama transport, security, and renderer contract tests
 - `docs/`: separate existing documentation artifact; do not use it as the runtime static root
@@ -110,7 +112,7 @@ python -m compileall -q daveharness
 python -m mypy daveharness
 python -m pytest -q
 node --check static/app.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
-node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_image_tools.mjs tests/test_reply_sources.mjs tests/test_reply_redo.mjs
+node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_desktop_lifecycle.mjs tests/test_monitor_ui.mjs tests/test_notepad_loads.mjs tests/test_model_capabilities_ui.mjs tests/test_model_inventory_loads.mjs tests/test_incomplete_replies.mjs tests/test_image_tools.mjs tests/test_reply_sources.mjs tests/test_reply_redo.mjs
 # Browser fixtures (CI runs them on 3.14 against loopback routers; see .github/workflows/ci.yml for the env):
 # node tests/browser_navigation.cjs, browser_workspace.cjs, browser_console.cjs, browser_tool_picker.cjs, browser_project_files.cjs
 bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh
@@ -124,7 +126,7 @@ git diff --check
 
 - Real node reachability, installed model inventory, inference quality, Whisper execution, and hardware performance require cluster access and are not proven by repository tests.
 - Electron remains on supported major 44 with `^44.9.1`; the lockfile also resolves optional transitive undici to 7.30.1. The October 27, 2026 PR #102 repair clears the reproduced npm audit findings. Recheck the audit for the current lockfile rather than relying on this dated result.
-- FastAPI startup/shutdown event deprecation warnings are known; a lifespan migration is deferred because it is outside the P0 stabilization scope.
+- Startup and shutdown run through the FastAPI lifespan handler `_router_lifespan` (TA-05); the old event hooks are gone.
 - Conversation JSON and core project metadata remain compatible. Project Instructions, BRAIN revisions, uploaded-file indexes, and artifact history are normalized in `dave_project_context.db`; a full conversation migration remains deferred.
 
 DaveHarness `1.0.0-rc.1` adds H8 offline qualification, bounded JSON admission, and Python 3.12–3.14 CI. See [H8 qualification](docs/DAVEHARNESS_H8_QUALIFICATION.md). This candidate does not establish live-model qualification or human acceptance. DaveLLM remains `2.1.0`.
