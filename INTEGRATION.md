@@ -173,6 +173,8 @@ data: {"stats":{"gen_tokens":256,"gen_tps":58.2,"prompt_tokens":1200,"prompt_tps
 
 No `stats` event follows an error or a tool-call-only notice. The renderer shows the stats as one line under the reply. They are not persisted, so reloading the conversation drops them. Clients that do not know these events can ignore any event without `token`, `notice` or `error`.
 
+DLQ-07: `POST /chat/redo` with `{"conversation_id", "mode": "regenerate" | "continue", "node_id", "model"}` streams a new version of the last reply with the same events as `/chat/stream`. `regenerate` asks again without the last reply; `continue` sends an incomplete last reply as the assistant prefix and joins the new text to it. The saved reply changes only when the new one completes: an error, Stop, a tool-call-only or empty reply, or a conversation that changed meanwhile leaves it as it was. It answers `409` "There is no reply to redo" when the last chat turn is not a reply and "Only an incomplete reply can be continued" for `continue` on a finished one.
+
 DLQ-11: a project reply that used project context sends one `{"sources": {"brain_revision": 3, "files": ["launch.md"], "artifacts": ["Run of show"]}, "done": false}` event before `stats`, and the saved assistant message carries the same `sources` object. `/chat` adds `sources` to its body for such replies only, so a reply without project context keeps the exact key set. Sources are names only: the router strips them from history before any prompt, and the renderer shows them in a collapsed "Sources" row built with `textContent`.
 
 Success token:

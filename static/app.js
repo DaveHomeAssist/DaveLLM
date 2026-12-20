@@ -3404,6 +3404,89 @@ async function sendPreparedMessage() {
     }
 }
 
+// DLQ-07: which redo actions the message at `index` offers. Only the last chat turn, when it is a
+// finished reply, can be regenerated; Continue also needs it to be incomplete.
+function redoActions(messages, index, streaming) {
+    if (streaming) return [];
+    const isTurn = (m) => (m.role === "user" || m.role === "assistant") && m.type !== "image_ref";
+    let last = -1;
+    messages.forEach((m, i) => { if (isTurn(m)) last = i; });
+    const m = messages[index];
+    if (index !== last || !m || m.role !== "assistant" || m.isStreaming) return [];
+    return m.incomplete ? ["regenerate", "continue"] : ["regenerate"];
+}
+
+// DLQ-07: stream a new version of the last reply from /chat/redo. The saved reply stays until the
+// router replaces it, so the draft is shown below it and the router's copy is reloaded at the end.
+async function redoReply(mode) {
+    const cid = state.sessionId;
+    const convo = currentConversation();
+    if (!convo || state.streaming) return;
+    const previous = convo.messages.filter(m => m.role === "assistant" && m.type !== "image_ref").pop();
+    const draft = {
+        role: "assistant", isStreaming: true, startedAt: Date.now(),
+        content: mode === "continue" ? String(previous?.content || "") : "",
+    };
+    convo.messages.push(draft);
+    state.streaming = true;
+    state.streamingConversationId = cid;
+    state.abortController = new AbortController();
+    setStreamingUi(true);
+    state.autoScroll = true;
+    renderMessages();
+    let failure = null;
+    let replaced = false;
+    try {
+        const res = await fetch(routerEndpoint("/chat/redo"), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            signal: state.abortController.signal,
+            body: JSON.stringify({
+                conversation_id: cid, mode,
+                node_id: state.selectedNode || undefined,
+                model: modelSelect.value || undefined,
+            }),
+        });
+        if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        read: while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split("\n\n");
+            buffer = blocks.pop();
+            for (const block of blocks) {
+                if (!block.startsWith("data: ")) continue;
+                let data;
+                try { data = JSON.parse(block.slice(6)); } catch { continue; }
+                if (data.status) { draft.statusText = streamStatusText(data); renderLiveMessage(draft); continue; }
+                if (data.error) { failure = String(data.error); continue; }
+                if (data.notice) { failure = String(data.notice); continue; }
+                if (data.token) { draft.content += data.token; renderLiveMessage(draft); }
+                if (data.done) { replaced = !failure; break read; }
+            }
+        }
+    } catch (err) {
+        failure = err.name === "AbortError" ? "Stopped. The earlier reply was kept." : err.message;
+    } finally {
+        state.streaming = false;
+        state.streamingConversationId = null;
+        state.abortController = null;
+        setStreamingUi(false);
+    }
+    if (replaced) {
+        await loadConversationHistory(cid);
+    } else {
+        const index = convo.messages.indexOf(draft);
+        if (index >= 0) convo.messages.splice(index, 1);
+        const verb = mode === "continue" ? "Continue" : "Regenerate";
+        convo.messages.push({ role: "system", content: `${verb} did not finish: ${failure || "no reply"}` });
+    }
+    renderMessages();
+}
+
 // DLQ-05: a refused send shows a plain sentence, never a raw JSON body.
 function httpErrorMessage(status, bodyText) {
     let detail = "";
@@ -3756,6 +3839,17 @@ function renderMessages() {
             noteButton.setAttribute("aria-label", `Append selected text from ${m.role} message to project notepad`);
             noteButton.addEventListener("click", () => appendSelectionToNotepad(msgDiv));
             messageActions.appendChild(noteButton);
+        }
+
+        for (const mode of redoActions(convo.messages, index, state.streaming)) {
+            const redo = document.createElement("button");
+            redo.type = "button";
+            redo.className = "message-action";
+            redo.textContent = mode === "continue" ? "Continue" : "Regenerate";
+            redo.setAttribute("aria-label", mode === "continue"
+                ? "Continue this incomplete reply" : "Regenerate this reply with the selected node and model");
+            redo.addEventListener("click", () => redoReply(mode));
+            messageActions.appendChild(redo);
         }
 
         if (m.role === "assistant" && !m.isStreaming) {

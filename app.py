@@ -6591,6 +6591,170 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     
     return StreamingResponse(stream_generator(), media_type="text/event-stream")
 
+# ============================================================
+# DLQ-07: REGENERATE AND CONTINUE
+# ============================================================
+REDO_NOTHING = "There is no reply to redo"
+REDO_NOT_INCOMPLETE = "Only an incomplete reply can be continued"
+REDO_CHANGED = "The conversation changed during the reply; nothing was replaced"
+REDO_EMPTY = "The model returned no text; the earlier reply was kept"
+
+
+class ChatRedoRequest(BaseModel):
+    conversation_id: str
+    mode: Literal["regenerate", "continue"]
+    node_id: str
+    model: str
+    max_tokens: Optional[int] = Field(default=2048, ge=1)
+    temperature: Optional[float] = 0.7
+    think: Optional[bool] = None
+
+
+def redo_target(messages: List[dict], mode: str) -> int:
+    """The index of the reply to replace: the last chat turn, which must be an assistant reply."""
+    turns = [
+        index for index, message in enumerate(messages)
+        if message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
+    ]
+    if not turns or messages[turns[-1]].get("role") != "assistant":
+        raise HTTPException(409, REDO_NOTHING)
+    if mode == "continue" and not messages[turns[-1]].get("incomplete"):
+        raise HTTPException(409, REDO_NOT_INCOMPLETE)
+    return turns[-1]
+
+
+@app.post("/chat/redo")
+async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str = Depends(get_current_user)):
+    """Stream a new version of the last reply. The earlier reply stays until the new one completes.
+
+    ``regenerate`` asks again without the last reply; ``continue`` sends an incomplete reply as the
+    assistant prefix and joins what follows to it. Errors, Stop and empty replies change nothing.
+    """
+    if request:
+        check_rate_limit(request.client.host)
+    assert_convo_owner(req.conversation_id, user_id)
+    conversation = CONVERSATIONS[req.conversation_id]
+    raw_history = conversation.setdefault("messages", [])
+    target_idx = redo_target(raw_history, req.mode)
+    target = raw_history[target_idx]
+    project_id = conversation.get("project_id")
+    project_cfg = get_project(project_id, user_id) if project_id else {}
+    node = get_node_by_id(req.node_id)
+    await require_model_available(node, req.model)
+    preferred_model = req.model
+
+    user_text = next(
+        (m.get("content") for m in reversed(raw_history[:target_idx])
+         if m.get("role") == "user" and isinstance(m.get("content"), str)),
+        "",
+    )
+    prefix = str(target.get("content") or "") if req.mode == "continue" else ""
+    history = prepare_history_for_prompt(raw_history[:target_idx])
+    system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
+    try:
+        messages_for_node, context_budget = chat_messages_for_node(
+            project_id=project_id,
+            project=project_cfg,
+            model_id=preferred_model,
+            max_tokens=req.max_tokens,
+            user_text=user_text,
+            system_prompt=system_prompt,
+            history=history,
+        )
+    except ProjectContextError as exc:
+        raise context_http_error(exc)
+    if prefix:
+        messages_for_node.append({"role": "assistant", "content": prefix})
+
+    model_meta = get_model_meta(preferred_model)
+    est_cost = (estimate_tokens(user_text) / 1000) * model_meta.get("cost_per_1k", 0)
+    spent, budget = get_user_spent(user_id), get_user_budget(user_id)
+    if spent + est_cost > budget:
+        raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
+
+    async def redo_generator():
+        full_response = ""
+        tool_calls: List[dict] = []
+        start_time = time.time()
+        first_token_at = None
+        stats = None
+        failure = None
+        done_reason = None
+        others_in_flight = NODE_ACTIVITY.start(node.url, None)
+        try:
+            yield f"data: {json.dumps(await waiting_status(node, preferred_model, messages_for_node, others_in_flight, False))}\n\n"
+            async with ollama_chat(
+                node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
+                first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
+                num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
+                options=chat_node_options(node, preferred_model),
+                keep_alive=chat_keep_alive(conversation),
+                think=chat_thinking(node, preferred_model, images=False, requested=req.think),
+            ) as stream:
+                async for chunk in stream:
+                    tool_calls.extend(chunk.tool_calls)
+                    if chunk.content:
+                        if first_token_at is None:
+                            first_token_at = time.time()
+                        full_response += chunk.content
+                        yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
+                stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
+                done_reason = stream.done_reason
+        except OllamaStreamError as e:
+            record_error("stream_node_error", str(e))
+            failure = f"Model stopped with an error: {str(e)[:200]}"
+        except httpx.TimeoutException:
+            failure = "Node timed out"
+        except httpx.ConnectError:
+            failure = "Cannot connect to node"
+        except httpx.HTTPStatusError as e:
+            failure = f"Node error {e.response.status_code}"
+        except httpx.TransportError as e:
+            record_error("stream_transport", type(e).__name__)
+            failure = STREAM_CONNECTION_LOST
+        except (asyncio.CancelledError, GeneratorExit):
+            raise  # Stop: the earlier reply stays as it was.
+        except Exception as e:
+            record_error("stream_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
+            failure = STREAM_UNEXPECTED
+        finally:
+            NODE_ACTIVITY.finish(node.url)
+
+        if failure is None:
+            failure = empty_output_limit_error(full_response, tool_calls, done_reason)
+        notice = None if failure else tool_call_only_notice(full_response, tool_calls)
+        if failure is None and notice is None and not full_response.strip():
+            failure = REDO_EMPTY
+        if failure is None and notice is None:
+            if target_idx >= len(raw_history) or raw_history[target_idx] is not target:
+                failure = REDO_CHANGED
+            else:
+                content = prefix + re.sub(
+                    r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+", "[image]", full_response,
+                )
+                sources = reply_sources(context_budget)
+                raw_history[target_idx] = {"role": "assistant", "content": content, **({"sources": sources} if sources else {})}
+                conversation["updated_at"] = datetime.now().isoformat()
+                try:
+                    save_conversations(CONVERSATIONS)
+                except PersistenceError:
+                    raw_history[target_idx] = target
+                    failure = PERSISTENCE_FAILED
+                else:
+                    store_message_embedding(req.conversation_id, target_idx, "assistant", content)
+                    capture_project_artifact(project_id, req.conversation_id, target_idx, content)
+                    if sources:
+                        yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
+                    if stats:
+                        yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
+        if notice is not None:
+            yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
+        if failure is not None:
+            yield f"data: {json.dumps({'error': failure, 'done': True})}\n\n"
+        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+
+    return StreamingResponse(redo_generator(), media_type="text/event-stream")
+
 @app.post("/conversations/{conversation_id}/clear")
 def clear_conversation(conversation_id: str, user_id: str = Depends(get_current_user)):
     """Clear all messages from a conversation but keep it registered."""
