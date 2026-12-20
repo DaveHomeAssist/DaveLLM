@@ -272,6 +272,7 @@ node --check static/app.js
 node --check static/console.js
 node --check static/anticipation.js
 node --check static/prompt-contract.js
+node --check static/tool-routing.js
 node --check static/vendor/gsap/gsap.min.js
 node --check desktop/main.js
 node --check desktop/preload.js

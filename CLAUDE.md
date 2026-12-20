@@ -109,7 +109,7 @@ python -m py_compile app.py project_context.py davellm_shell.py davellm_files.py
 python -m compileall -q daveharness
 python -m mypy daveharness
 python -m pytest -q
-node --check static/app.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
+node --check static/app.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
 node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_image_tools.mjs
 bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh
 npm ci
