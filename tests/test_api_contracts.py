@@ -1903,3 +1903,39 @@ def test_conversation_search_takes_the_query_in_the_body_never_the_url(router_fa
     old_form = client.get("/search", headers=AUTH, params={"query": "merger draft"})
     assert old_form.status_code == 404 and "merger" not in old_form.text
     assert all("GET" not in route.methods for route in router.app.routes if getattr(route, "path", "") == "/search")
+
+
+# DLQ-06: /chat and /eval/chat rebuild an inventory lost to a router restart, as the stream does.
+
+def test_chat_and_eval_refetch_an_unloaded_inventory_once(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        tags = mock_inventory(mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ollama_chat_json("Hi"))
+        chat = client.post("/chat", headers=AUTH, json=chat_body("cold"))
+        assert chat.status_code == 200, chat.text
+        assert tags.call_count == 1
+        router.MODEL_INVENTORY.clear()
+        evaluated = client.post("/eval/chat", headers=AUTH, json={
+            "node_id": "node-test", "model": MODEL_ID, "messages": [{"role": "user", "content": "hi"}],
+        })
+        assert evaluated.status_code == 200, evaluated.text
+        assert tags.call_count == 2
+    assert router.MODEL_INVENTORY["node-test"] == {MODEL_ID}
+
+
+def test_chat_and_eval_answer_409_only_when_the_node_cannot_be_read(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(f"{TEST_NODE_URL}/api/tags").mock(side_effect=httpx.ConnectError("down"))
+        chat = client.post("/chat", headers=AUTH, json=chat_body("down"))
+        evaluated = client.post("/eval/chat", headers=AUTH, json={
+            "node_id": "node-test", "model": MODEL_ID, "messages": [{"role": "user", "content": "hi"}],
+        })
+    for response in (chat, evaluated):
+        assert response.status_code == 409
+        assert response.json()["detail"] == "Model inventory for node 'node-test' could not be refreshed"
+    with respx.mock(assert_all_called=False) as mock:
+        mock_inventory(mock)
+        absent = client.post("/chat", headers=AUTH, json=chat_body("absent", model="missing:latest"))
+    assert absent.status_code == 400

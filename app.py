@@ -4378,6 +4378,13 @@ async def require_model_available(node: NodeConfig, model_id: str) -> None:
         raise HTTPException(400, f"Model '{model_id}' is not available on node '{node.id}'")
 
 
+def require_model_available_sync(node: NodeConfig, model_id: str) -> None:
+    """`require_model_available` for synchronous routes, which FastAPI runs in a worker thread."""
+    import anyio.from_thread  # imported here: a module import above the pinned handlers moves them
+
+    anyio.from_thread.run(require_model_available, node, model_id)
+
+
 @app.post("/tools/agent/run")
 async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key)):
     """Run the bounded Ollama executor loop and return its complete transcript."""
@@ -5946,11 +5953,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     if not req.node_id or not req.model:
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
-    inventory = MODEL_INVENTORY.get(node.id)
-    if inventory is None:
-        raise HTTPException(409, f"Model inventory for node '{node.id}' has not been loaded")
-    if req.model not in inventory:
-        raise HTTPException(400, f"Model '{req.model}' is not available on node '{node.id}'")
+    require_model_available_sync(node, req.model)  # DLQ-06: rebuilds an inventory lost to a restart
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
@@ -6206,11 +6209,7 @@ def eval_chat(req: EvalChatRequest, request: Request = None, user_id: str = Depe
     if request:
         check_rate_limit(request.client.host)
     node = get_node_by_id(req.node_id)
-    inventory = MODEL_INVENTORY.get(node.id)
-    if inventory is None:
-        raise HTTPException(409, f"Model inventory for node '{node.id}' has not been loaded")
-    if req.model not in inventory:
-        raise HTTPException(400, f"Model '{req.model}' is not available on node '{node.id}'")
+    require_model_available_sync(node, req.model)  # DLQ-06
     messages = [message.model_dump() for message in req.messages]
     try:
         start = time.perf_counter()
