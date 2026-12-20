@@ -1939,3 +1939,19 @@ def test_chat_and_eval_answer_409_only_when_the_node_cannot_be_read(router_facto
         mock_inventory(mock)
         absent = client.post("/chat", headers=AUTH, json=chat_body("absent", model="missing:latest"))
     assert absent.status_code == 400
+
+
+def test_chat_keeps_unexpected_exception_text_out_of_the_reply(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=RuntimeError("secret internal detail"))
+        response = client.post("/chat", headers=AUTH, json=chat_body("oops"))
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Unexpected node error"
+    assert "secret internal detail" not in response.text
+    assert router.RECENT_ERRORS[-1] == {
+        **router.RECENT_ERRORS[-1], "event": "chat_unexpected",
+        "detail": "RuntimeError: secret internal detail",
+    }

@@ -3301,8 +3301,7 @@ async function sendPreparedMessage() {
         convo.messages = convo.messages.filter(m => m.type !== "image" || m.role !== "user" || m.content);
 
         if (!res.ok) {
-            const detail = await res.text();
-            throw new Error(detail || `Server error: ${res.status}`);
+            throw new Error(httpErrorMessage(res.status, await res.text()));
         }
 
         const reader = res.body.getReader();
@@ -3398,6 +3397,25 @@ async function sendPreparedMessage() {
         renderPredictions();
         schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history
     }
+}
+
+// DLQ-05: a refused send shows a plain sentence, never a raw JSON body.
+function httpErrorMessage(status, bodyText) {
+    let detail = "";
+    try {
+        const parsed = JSON.parse(bodyText);
+        if (typeof parsed?.detail === "string") detail = parsed.detail;
+    } catch {
+        detail = String(bodyText || "").trim();
+        if (detail.startsWith("<") || detail.length > 200) detail = "";
+    }
+    if (status === 401) return "The API key was not accepted. Enter it again.";
+    if (status === 413) return "This message is too large for the model's context window. Shorten it or start a new chat.";
+    if (status === 422) return "The request was not valid. Reload the app and try again.";
+    if (status === 429) return "Too many messages in a short time. Wait a moment, then send again.";
+    if (detail) return detail;
+    if (status >= 500) return `The router hit an error (${status}). Try again; if it repeats, check the router log.`;
+    return `The router refused the message (${status}).`;
 }
 
 // A reply the model stopped mid-way keeps its text, marked incomplete, as the router saves it;

@@ -6025,7 +6025,9 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         raise HTTPException(500, f"Invalid response from node: {str(e)}")
     except Exception as e:
         track_model_failure(preferred_model, "unexpected")
-        raise HTTPException(500, f"Unexpected node error: {str(e)}")
+        # DLQ-05: exception text stays in monitoring, never in the reply.
+        record_error("chat_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
+        raise HTTPException(500, "Unexpected node error")
 
     # result.thinking, result.metrics and result.done_reason are available here (DL-UX-01).
     output_error = empty_output_limit_error(result.content, result.tool_calls, result.done_reason)

@@ -26,7 +26,8 @@ function harness() {
     vm.runInContext(`${extract("endReplyWithError")}\n${extract("incompleteNotice")}\n`
         + `const STREAM_STOPPED = "Stopped before the reply finished";\n${extract("endReplyStopped")}\n`
         + "globalThis.endReplyWithError = endReplyWithError; globalThis.incompleteNotice = incompleteNotice;"
-        + "globalThis.endReplyStopped = endReplyStopped;", context);
+        + "globalThis.endReplyStopped = endReplyStopped;"
+        + `${extract("httpErrorMessage")}\nglobalThis.httpErrorMessage = httpErrorMessage;`, context);
     return context;
 }
 
@@ -79,4 +80,23 @@ test("the renderer and the router use the same stopped text", () => {
     const router = readFileSync(new URL("../app.py", import.meta.url), "utf8");
     const text = source.match(/const STREAM_STOPPED = "([^"]+)"/)[1];
     assert.ok(router.includes(`STREAM_STOPPED = "${text}"`));
+});
+
+test("a refused send shows a plain sentence, never a raw JSON body", () => {
+    const { httpErrorMessage } = harness();
+    assert.equal(httpErrorMessage(402, '{"detail":"Budget exceeded. Spent $1.0000 / $1.0000."}'),
+        "Budget exceeded. Spent $1.0000 / $1.0000.");
+    assert.equal(httpErrorMessage(409, '{"detail":"Model inventory for node \'n\' could not be refreshed"}'),
+        "Model inventory for node 'n' could not be refreshed");
+    assert.equal(httpErrorMessage(401, '{"detail":"Invalid API key"}'),
+        "The API key was not accepted. Enter it again.");
+    assert.match(httpErrorMessage(413, '{"detail":"x"}'), /too large/);
+    assert.equal(httpErrorMessage(422, '{"detail":[{"loc":["body"],"msg":"field required"}]}'),
+        "The request was not valid. Reload the app and try again.");
+    assert.match(httpErrorMessage(429, ""), /Wait a moment/);
+    assert.match(httpErrorMessage(502, "<html>bad gateway</html>"), /router hit an error \(502\)/);
+    assert.equal(httpErrorMessage(500, "plain text"), "plain text");
+    for (const status of [400, 402, 404, 409, 413, 422, 500]) {
+        assert.ok(!httpErrorMessage(status, '{"detail":[1]}').includes("{"), status);
+    }
 });
