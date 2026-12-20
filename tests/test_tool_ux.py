@@ -135,13 +135,16 @@ def test_completed_run_records_question_and_answer_once(router_factory):
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=reply("Done."))
         run_id = new_run(client, conversation_id=conversation_id).json()["run_id"]
         settled(client, run_id)
+    # DLQ-02: the router recorded the run itself; no /record call was needed.
+    expected = [{"role": "user", "content": "Say done"}, {"role": "assistant", "content": "Done."}]
+    assert router.CONVERSATIONS[conversation_id]["messages"] == expected
+    assert router.load_conversations()[conversation_id]["messages"] == expected
     recorded = client.post(f"/tools/agent/runs/{run_id}/record", headers=AUTH)
-    assert recorded.status_code == 200 and recorded.json()["messages"] == 2
-    assert router.CONVERSATIONS[conversation_id]["messages"][-2:] == [
-        {"role": "user", "content": "Say done"}, {"role": "assistant", "content": "Done."},
-    ]
+    assert recorded.status_code == 200 and recorded.json() == {
+        "recorded": True, "conversation_id": conversation_id, "messages": 2,
+    }
     again = client.post(f"/tools/agent/runs/{run_id}/record", headers=AUTH)
-    assert again.json() == {"recorded": False, "reason": "already_recorded"}
+    assert again.json() == recorded.json()
     assert len(router.CONVERSATIONS[conversation_id]["messages"]) == 2
     assert client.post(f"/tools/agent/runs/{run_id}/record").status_code == 401
     assert client.post("/tools/agent/runs/run_missing/record", headers=AUTH).status_code == 404
@@ -155,15 +158,17 @@ def test_activity_roundtrip_clear_and_retry(router_factory, monkeypatch):
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
             reply(tool_calls=[call("call_info", "system.info", {})]), reply("Done."),
         ])
-        rid = new_run(client, conversation_id=cid, selected_tools=["system.info"]).json()["run_id"]
-        assert settled(client, rid)["status"] == "completed"
-    endpoint = f"/tools/agent/runs/{rid}/record"
-    with monkeypatch.context() as patch:
-        def fail(*args):
-            raise router.PersistenceError("test")
-        patch.setattr(router, "save_conversations", fail)
-        assert client.post(endpoint, headers=AUTH).status_code >= 500
-        assert not router.CONVERSATIONS[cid]["messages"]
+        endpoint = None
+        with monkeypatch.context() as patch:
+            def fail(*args):
+                raise router.PersistenceError("test")
+            patch.setattr(router, "save_conversations", fail)
+            rid = new_run(client, conversation_id=cid, selected_tools=["system.info"]).json()["run_id"]
+            assert settled(client, rid)["status"] == "completed"
+            endpoint = f"/tools/agent/runs/{rid}/record"
+            assert not router.CONVERSATIONS[cid]["messages"], "a failed write must not count as recorded"
+            assert client.post(endpoint, headers=AUTH).status_code >= 500
+            assert not router.CONVERSATIONS[cid]["messages"]
     assert client.post(endpoint, headers=AUTH).json()["recorded"]
     saved = router.load_conversations()[cid]
     activity = client.get(f"/conversations/{cid}", headers=AUTH).json()["tool_activity"]
@@ -286,3 +291,52 @@ def test_an_answer_about_call_syntax_is_neither_nudged_nor_dropped(router_factor
     assert final["status"] == "completed" and len(route.calls) == 1
     assert client.post(f"/tools/agent/runs/{run_id}/record", headers=AUTH).json()["messages"] == 2
     assert router.CONVERSATIONS[conversation_id]["messages"][-1] == {"role": "assistant", "content": SYNTAX_ANSWER}
+
+
+def test_run_finished_by_an_approval_is_recorded_without_the_renderer(router_factory, tmp_path):
+    router, client, _ = router_factory(tools=True, tool_roots=[str(tmp_path)])
+    conversation_id = conversation(client)
+    target = str(tmp_path / "note.txt")
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+            reply(tool_calls=[call("call_write", "file.write", {"path": target, "content": "x"})]),
+            reply("Wrote it."),
+        ])
+        run_id = new_run(client, conversation_id=conversation_id, selected_tools=["file.write"]).json()["run_id"]
+        paused = settled(client, run_id)
+        assert paused["status"] == "approval_required"
+        assert router.CONVERSATIONS[conversation_id]["messages"] == []
+        pending = paused["snapshot"]["pending_call"]
+        decided = client.post(f"/tools/agent/runs/{run_id}/decisions", headers=AUTH, json={
+            **{key: pending[key] for key in (
+                "call_id", "digest", "definition_fingerprint", "permission", "nonce")},
+            "decision": "approve",
+        })
+    assert decided.json()["status"] == "completed"
+    assert router.load_conversations()[conversation_id]["messages"] == [
+        {"role": "user", "content": "Say done"}, {"role": "assistant", "content": "Wrote it."},
+    ]
+
+
+def test_a_finished_run_whose_conversation_was_deleted_records_nothing_and_raises_nothing(
+    router_factory, tmp_path,
+):
+    router, client, _ = router_factory(tools=True, tool_roots=[str(tmp_path)])
+    conversation_id = conversation(client)
+    target = str(tmp_path / "note.txt")
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(
+            return_value=reply(tool_calls=[call("call_write", "file.write", {"path": target, "content": "x"})]))
+        run_id = new_run(client, conversation_id=conversation_id, selected_tools=["file.write"]).json()["run_id"]
+        pending = settled(client, run_id)["snapshot"]["pending_call"]
+        del router.CONVERSATIONS[conversation_id]
+        rejected = client.post(f"/tools/agent/runs/{run_id}/decisions", headers=AUTH, json={
+            **{key: pending[key] for key in (
+                "call_id", "digest", "definition_fingerprint", "permission", "nonce")},
+            "decision": "reject",
+        })
+    assert rejected.status_code == 200 and rejected.json()["status"] == "approval_rejected"
+    assert conversation_id not in router.CONVERSATIONS
+    assert client.post(f"/tools/agent/runs/{run_id}/record", headers=AUTH).status_code == 404

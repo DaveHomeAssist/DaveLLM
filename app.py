@@ -4479,6 +4479,7 @@ async def _expire_lapsed_approval(run_id: str, result, binding):
         await HARNESS.decide(probe)
     finally:
         HOST_RUN_CONTEXT.reset(token)
+    _record_if_finished(run_id)
     return HARNESS.snapshot(run_id)
 
 
@@ -4550,6 +4551,7 @@ async def _start_harness_run(request: RunRequest, binding: HostRunBinding) -> No
         await HARNESS.start(request)
     finally:
         HOST_RUN_CONTEXT.reset(token)
+    _record_if_finished(request.run_id)
 
 
 @app.post("/tools/agent/runs")
@@ -4663,6 +4665,7 @@ async def get_agent_run(run_id: str, user_id: str = Depends(get_current_user)):
         raise HTTPException(403, "Tools are disabled")
     result, binding = _lifecycle_run(run_id, user_id)
     result = await _expire_lapsed_approval(run_id, result, binding)
+    _record_if_finished(run_id)
     return _lifecycle_response(run_id, result, binding)
 
 
@@ -4741,6 +4744,7 @@ async def decide_agent_run(
         decided = await HARNESS.decide(decision)
     finally:
         HOST_RUN_CONTEXT.reset(token)
+    _record_if_finished(run_id)
     return _lifecycle_response(run_id, decided, binding)
 
 
@@ -4768,11 +4772,12 @@ async def cancel_agent_run(run_id: str, user_id: str = Depends(get_current_user)
     if current.status == "approval_required":
         raise HTTPException(409, "Reject the pending call to stop this run")
     result = await HARNESS.cancel(run_id)
+    _record_if_finished(run_id)
     return _lifecycle_response(run_id, result, binding)
 
 
-RECORDED_TOOL_RUNS: set[str] = set()
-HARNESS_STORE.add_remove_listener(RECORDED_TOOL_RUNS.discard)
+RECORDED_TOOL_RUNS: dict[str, dict] = {}
+HARNESS_STORE.add_remove_listener(lambda run_id: RECORDED_TOOL_RUNS.pop(run_id, None))
 
 
 def saved_tool_activity(snapshot: dict, status: str) -> dict:
@@ -4827,6 +4832,9 @@ async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)
     Only server-held values are written: the run's own last user message and, for a completed
     run, its final visible answer. A run that ended any other way, or whose final text is tool-call
     markup, records the question alone, so no empty, partial or unrun turn reaches the conversation.
+
+    DLQ-02: the router records a run itself as soon as it sees it end, so this
+    route is a retry and readback. Every call for a recorded run returns the same result.
     """
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
@@ -4836,9 +4844,14 @@ async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)
         raise HTTPException(409, "Run has not finished")
     if not binding.conversation_id:
         raise HTTPException(409, "Run has no conversation")
+    return _record_run(run_id, result, binding)
+
+
+def _record_run(run_id: str, result, binding) -> dict:
+    """Write a terminal run's question and answer into its conversation, once (DLQ-02)."""
     if run_id in RECORDED_TOOL_RUNS:
-        return {"recorded": False, "reason": "already_recorded"}
-    assert_convo_owner(binding.conversation_id, user_id)
+        return RECORDED_TOOL_RUNS[run_id]
+    assert_convo_owner(binding.conversation_id, binding.user_id)
     conversation = CONVERSATIONS[binding.conversation_id]
     messages = conversation.setdefault("messages", [])
     first_exchange = not any(item.get("role") in {"user", "assistant"} for item in messages)
@@ -4852,7 +4865,8 @@ async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)
     if added and isinstance(answer, str) and answer.strip() and not looks_like_text_tool_call(answer):
         added.append({"role": "assistant", "content": answer})
     if not added:
-        return {"recorded": False, "reason": "nothing_to_record"}
+        RECORDED_TOOL_RUNS[run_id] = {"recorded": False, "reason": "nothing_to_record"}
+        return RECORDED_TOOL_RUNS[run_id]
     # Index by the user turn, including when two prompts are identical.
     # Keep display metadata out of model history and commit it with the answer.
     updated = dict(conversation, messages=messages + added, updated_at=datetime.now().isoformat())
@@ -4864,8 +4878,29 @@ async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)
         updated["title"] = question[:30] + ("..." if len(question) > 30 else "")
     save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
     conversation.update(updated)
-    RECORDED_TOOL_RUNS.add(run_id)
-    return {"recorded": True, "conversation_id": binding.conversation_id, "messages": len(added)}
+    RECORDED_TOOL_RUNS[run_id] = {
+        "recorded": True, "conversation_id": binding.conversation_id, "messages": len(added),
+    }
+    return RECORDED_TOOL_RUNS[run_id]
+
+
+def _record_if_finished(run_id: str) -> None:
+    """Record a run that has ended, without waiting for the renderer to ask (DLQ-02).
+
+    Called wherever the router sees a run's state, so a closed window or a lost request no longer
+    drops the question and answer. A failed write leaves the run unrecorded for `/record` to retry.
+    """
+    binding = HOST_RUN_BINDINGS.get(run_id)
+    if binding is None or not binding.conversation_id or run_id in RECORDED_TOOL_RUNS:
+        return
+    result = HARNESS.snapshot(run_id)
+    if result.status not in TERMINAL_RUN_STATUSES:
+        return
+    try:
+        _record_run(run_id, result, binding)
+    except Exception as exc:  # the conversation may be gone, or the disk refused the write
+        record_error("tool_run_record", type(exc).__name__)
+
 
 @app.post("/route/decision", response_model=RouteDecisionResponse)
 def route_decision(req: RouteDecisionRequest, user_id: str = Depends(get_current_user)):
