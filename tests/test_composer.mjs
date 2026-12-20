@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 
-const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8");
+const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 // One top-level function from app.js, so it runs against stubs without the DOM.
 function extract(name) {
@@ -36,6 +36,7 @@ function element(initialClasses = []) {
         classList: classes(initialClasses),
         setAttribute(name, value) { this.attributes[name] = value; },
         replaceChildren() { this.children = []; },
+        scrollIntoView() {},
         focus() { this.focused = true; },
     };
 }
@@ -79,6 +80,7 @@ function ledgerContext(overrides = {}) {
         toolRunState: { runId: null, cursor: 0, events: [] },
         toolRunStreamAbort: { abort: () => aborted.push(true) },
         runLedger,
+        responseBox: { appendChild(node) { node.isConnected = true; } },
         runLedgerClose: element(["hidden"]),
         runLedgerRetry: element(),
         runLedgerReason: element(),
@@ -93,6 +95,27 @@ function ledgerContext(overrides = {}) {
     };
     return load(["setToolRunClosable", "closeToolRun", "showToolRunNotice"], context);
 }
+
+test("inline summaries stay scoped to the turn, collapse successes and expose failures", () => {
+    const inlineRuns = new Map();
+    const sourceList = {
+        querySelector: () => null,
+        cloneNode: () => ({ removeAttribute(name) { assert.equal(name, "id"); } }),
+    };
+    const context = load(["archiveToolActivity"], {
+        inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
+        runLedgerReason: { textContent: "Stopped" },
+        document: { createElement: () => ({ children: [], append(child) { this.children.push(child); } }) },
+    });
+    const run = { status: "completed", snapshot: { transcript: [{ role: "assistant" }, { role: "tool" }] } };
+    context.archiveToolActivity(run, { conversationId: "a", index: 0, prompt: "same" });
+    context.archiveToolActivity({ ...run, status: "cancelled" }, { conversationId: "b", index: 0, prompt: "same" });
+    const success = inlineRuns.get('["a",0]').details;
+    assert.equal(success.open, false);
+    assert.equal(success.children[0].textContent, "1 tool call");
+    assert.equal(success.children.length, 3);
+    assert.equal(inlineRuns.get('["b",0]').details.open, true);
+});
 
 test("a finished run's card closes and clears; a live run's card stays", () => {
     const context = ledgerContext({ activeToolRunId: "run_1", toolRunState: { runId: "run_1", cursor: 5, events: [{}] } });
