@@ -68,3 +68,12 @@ test("mask export turns painted pixels white and the rest black", () => {
     assert.equal(tools.hasMaskPixels(rgba), true);
     assert.equal(tools.hasMaskPixels(new Uint8ClampedArray(8)), false);
 });
+
+test("an image added to a chat loads by library id and never inlines image data (DLQ-10)", () => {
+    const ref = tools.chatImageRef({ type: "image_ref", image_id: "img-20261220T120000Z-0a1b2c3d" });
+    assert.equal(ref.path, "/image/img-20261220T120000Z-0a1b2c3d/file");
+    assert.equal(ref.missingText, "Image no longer in the library");
+    assert.equal(tools.chatImageRef({ type: "image_ref", image_id: "../etc/passwd" }).path, null);
+    assert.equal(tools.chatImageRef({ type: "image_ref" }).path, null);
+    assert.equal(tools.chatImageRef({ type: "image", content: "data:image/png;base64,AAAA" }), null);
+});

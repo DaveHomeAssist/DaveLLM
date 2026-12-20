@@ -2754,7 +2754,9 @@ def prepare_history_for_prompt(
 ) -> List[dict]:
     """Remove persisted legacy instructions, then prune and summarize chat history."""
     legacy_count = len(get_leading_system_messages(messages))
-    return prune_conversation_history(messages[legacy_count:], summarize=summarize)
+    # DLQ-10: image references are for the reader only and never reach the model.
+    chat_messages = [m for m in messages[legacy_count:] if m.get("type") != IMAGE_REF_TYPE]
+    return prune_conversation_history(chat_messages, summarize=summarize)
 
 
 def build_messages_for_node(
@@ -5846,6 +5848,42 @@ def image_delete(image_id: str, _auth=Depends(require_api_key)):
     return {"deleted": image_id}
 
 
+IMAGE_REF_TYPE = "image_ref"
+
+
+class ConversationImageRequest(BaseModel):
+    image_id: str = Field(min_length=1, max_length=64)
+
+
+@app.post("/conversations/{conversation_id}/images")
+def add_conversation_image(
+    conversation_id: str,
+    req: ConversationImageRequest,
+    user_id: str = Depends(get_current_user),
+):
+    """DLQ-10: keep a library image in a chat as a reference, never as image bytes."""
+    assert_convo_owner(conversation_id, user_id)
+    try:
+        IMAGE_STORE.manifest(req.image_id)
+    except ImageNotFound as exc:
+        raise HTTPException(404, "Image not found") from exc
+    message = {
+        "role": "assistant",
+        "type": IMAGE_REF_TYPE,
+        "image_id": req.image_id,
+        "content": "[image]",
+        "timestamp": datetime.now().isoformat(),
+    }
+    convo = CONVERSATIONS[conversation_id]
+    convo.setdefault("messages", []).append(message)
+    try:
+        save_conversations(CONVERSATIONS)
+    except PersistenceError:
+        convo["messages"].pop()
+        raise
+    return {"message": message}
+
+
 @app.post("/image/{image_id}/quality")
 async def image_quality(image_id: str, req: ImageQualityRequest, _auth=Depends(require_api_key)):
     """Optional quality pass (design 4C): same prompt, seed and settings, refined at a larger size.
@@ -5964,7 +6002,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
     is_first_exchange = not any(
-        message.get("role") in {"user", "assistant"} for message in raw_history
+        message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
+        for message in raw_history
     )
     user_msg_idx = len(raw_history)
     raw_history.append({"role": "user", "content": user_text if user_text else "[image]"})
@@ -6300,7 +6339,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
     is_first_exchange = not any(
-        message.get("role") in {"user", "assistant"} for message in raw_history
+        message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
+        for message in raw_history
     )
     user_msg_idx = len(raw_history)
     user_turn = {"role": "user", "content": user_text if user_text else "[image]"}

@@ -3560,6 +3560,8 @@ function formatReplyStats(stats) {
 // A streaming reply redraws only its own bubble (renderLiveMessage), so the rest of the chat keeps
 // its text selection and the reader's scroll position between tokens.
 const liveMessageViews = new WeakMap();
+// DLQ-10: one object URL per library image for the life of the page.
+const chatImageUrls = new Map();
 
 function fillMessageContent(contentSpan, m) {
     contentSpan.replaceChildren();
@@ -3576,7 +3578,29 @@ function fillMessageContent(contentSpan, m) {
         contentSpan.appendChild(img);
     };
 
-    if (m.type === "image") {
+    const imageRef = window.DaveImageTools?.chatImageRef(m);
+    if (imageRef) {
+        // DLQ-10: fetch with the API key, then show it from a local object URL.
+        const missing = () => {
+            const note = document.createElement("span");
+            note.className = "message-status";
+            note.textContent = imageRef.missingText;
+            contentSpan.replaceChildren(note);
+        };
+        if (!imageRef.path) {
+            missing();
+        } else {
+            if (!chatImageUrls.has(imageRef.path)) {
+                chatImageUrls.set(imageRef.path, fetch(routerEndpoint(imageRef.path), { headers: authHeaders() })
+                    .then(res => (res.ok ? res.blob() : Promise.reject(new Error("missing"))))
+                    .then(blob => URL.createObjectURL(blob))
+                    .catch(error => { chatImageUrls.delete(imageRef.path); throw error; }));
+            }
+            chatImageUrls.get(imageRef.path)
+                .then(url => { contentSpan.replaceChildren(); renderImage(url); })
+                .catch(missing);
+        }
+    } else if (m.type === "image") {
         renderImage(m.content);
     } else if (Array.isArray(m.content)) {
         m.content.forEach((part) => {
@@ -5627,16 +5651,17 @@ async function imageAddToChat() {
         await createNewConversation();
         convo = currentConversation();
     }
-    let content = current.image;
-    if (content.startsWith("blob:")) {
-        const blob = await (await fetch(content)).blob();
-        content = await new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.readAsDataURL(blob);
-        });
+    // DLQ-10: the router stores a reference to the library image, so it survives a reload.
+    const res = await fetch(routerEndpoint(`/conversations/${encodeURIComponent(state.sessionId)}/images`), {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ image_id: current.id }),
+    });
+    if (!res.ok) {
+        imageSetStatus(httpErrorMessage(res.status, await res.text()));
+        return;
     }
-    convo.messages.push({ role: "assistant", type: "image", content, timestamp: Date.now() });
+    convo.messages.push((await res.json()).message);
     state.autoScroll = true;
     renderMessages();
     if (imageStatus) imageStatus.textContent = `Generated locally · seed ${current.seed}`;

@@ -106,7 +106,15 @@
         return false;
     }
 
-    const api = { remixFields, sizeOptions, sizeLabel, libraryQuery, jobStatusText, jobFraction,
+    // DLQ-10: a chat keeps a library image by id; the renderer loads it through the file route.
+    const IMAGE_ID = /^img-\d{8}T\d{6}Z-[0-9a-f]{8}$/;
+    function chatImageRef(message) {
+        if (!message || message.type !== "image_ref") return null;
+        const id = typeof message.image_id === "string" && IMAGE_ID.test(message.image_id) ? message.image_id : null;
+        return { path: id ? `/image/${id}/file` : null, missingText: "Image no longer in the library" };
+    }
+
+    const api = { chatImageRef, remixFields, sizeOptions, sizeLabel, libraryQuery, jobStatusText, jobFraction,
         parseCollections, appendNegative, maskFromAlpha, hasMaskPixels };
     root.DaveImageTools = api;
     if (typeof module !== "undefined" && module.exports) module.exports = api;
