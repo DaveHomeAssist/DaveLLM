@@ -6533,17 +6533,37 @@ async def _router_lifespan(_app):
 app.router.lifespan_context = _router_lifespan
 
 
+async def summarize_stale_conversations() -> None:
+    """One summary pass over long conversations (DLQ-04).
+
+    The model call is synchronous (up to its 10 s budget per conversation), so it runs in a
+    worker thread to keep the event loop serving requests. The pass walks a snapshot of ids and
+    re-reads each conversation after the call, so chats created or cleared meanwhile are left
+    as the user left them. It saves only when a summary changed.
+    """
+    changed = False
+    for cid in list(CONVERSATIONS):
+        convo = CONVERSATIONS.get(cid)
+        if convo is None:
+            continue
+        msgs = list(convo.get("messages", []))
+        if len(msgs) <= 20:
+            continue
+        summary = await asyncio.to_thread(generate_conversation_summary, msgs[:-10])
+        if CONVERSATIONS.get(cid) is not convo:
+            continue  # cleared or replaced while the summary was written
+        convo["summary"] = summary
+        convo["last_summary_at"] = datetime.now().isoformat()
+        changed = True
+    if changed:
+        save_conversations(CONVERSATIONS)
+
+
 async def background_summarizer():
     """Periodically summarize older conversations to reduce on-demand latency."""
     while True:
         await asyncio.sleep(3600)  # run hourly
         try:
-            for cid, convo in CONVERSATIONS.items():
-                msgs = convo.get("messages", [])
-                if len(msgs) > 20:
-                    summary = generate_conversation_summary(msgs[:-10])
-                    convo["summary"] = summary
-                    convo["last_summary_at"] = datetime.now().isoformat()
-            save_conversations(CONVERSATIONS)
+            await summarize_stale_conversations()
         except Exception as e:
             record_error("summarizer", str(e))
