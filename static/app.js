@@ -3342,6 +3342,11 @@ async function sendPreparedMessage() {
                     continue;
                 }
 
+                if (data.sources) {
+                    streamingMsg.sources = data.sources;
+                    continue;
+                }
+
                 if (data.notice) {
                     // The model replied with only a tool call and the router saved no reply:
                     // show the router's notice (plain text) instead of a blank assistant bubble.
@@ -3546,6 +3551,28 @@ async function runPromptSizeCheck() {
     } finally {
         if (promptSizeAbort === abort) promptSizeAbort = null;
     }
+}
+
+// DLQ-11: the project context a reply used, by name only, folded away by default.
+function replySourcesView(sources) {
+    if (!sources) return null;
+    const lines = [];
+    if (sources.brain_revision) lines.push(`BRAIN revision ${sources.brain_revision}`);
+    for (const name of sources.files || []) lines.push(`File: ${name}`);
+    for (const title of sources.artifacts || []) lines.push(`Artifact: ${title}`);
+    if (!lines.length) return null;
+    const details = document.createElement("details");
+    details.className = "message-sources";
+    const summary = document.createElement("summary");
+    summary.textContent = `Sources (${lines.length})`;
+    const list = document.createElement("ul");
+    for (const text of lines) {
+        const item = document.createElement("li");
+        item.textContent = text;
+        list.appendChild(item);
+    }
+    details.append(summary, list);
+    return details;
 }
 
 function formatReplyStats(stats) {
@@ -3771,6 +3798,9 @@ function renderMessages() {
             msgDiv.classList.add("message-is-incomplete");
             msgDiv.appendChild(incompleteNotice(m));
         }
+
+        const sourcesView = m.isStreaming ? null : replySourcesView(m.sources);
+        if (sourcesView) msgDiv.appendChild(sourcesView);
 
         if (!m.isStreaming && m.stats) {
             const stats = document.createElement("div");

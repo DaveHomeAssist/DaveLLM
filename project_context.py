@@ -1073,7 +1073,7 @@ class ProjectContextStore:
             content += ("\n\n" if content else "") + f"RECENT PROJECT CONTEXT\n{recent}"
         return content, estimate_tokens(content)
 
-    def _file_context(self, project_id: str, query: str, token_limit: int) -> tuple[str, int]:
+    def _file_context(self, project_id: str, query: str, token_limit: int) -> tuple[str, int, list[str]]:
         terms = _query_terms(query)
         with self._connect() as connection:
             rows = connection.execute(
@@ -1091,6 +1091,7 @@ class ProjectContextStore:
             reverse=True,
         )
         blocks: list[str] = []
+        used: list[str] = []
         remaining = token_limit
         for row in ranked:
             label = f"[File: {row['display_name']}#{row['chunk_index'] + 1}]\n"
@@ -1101,13 +1102,15 @@ class ProjectContextStore:
             if not body:
                 continue
             blocks.append(f"{label}{body}")
+            if row["display_name"] not in used:
+                used.append(row["display_name"])
             remaining -= estimate_tokens(blocks[-1])
             if remaining <= 0:
                 break
         content = "\n\n".join(blocks)
-        return content, estimate_tokens(content)
+        return content, estimate_tokens(content), used
 
-    def _artifact_context(self, project_id: str, query: str, token_limit: int) -> tuple[str, int]:
+    def _artifact_context(self, project_id: str, query: str, token_limit: int) -> tuple[str, int, list[str]]:
         terms = _query_terms(query)
         with self._connect() as connection:
             rows = connection.execute(
@@ -1124,6 +1127,7 @@ class ProjectContextStore:
             reverse=True,
         )
         blocks: list[str] = []
+        used: list[str] = []
         remaining = token_limit
         for row in ranked:
             label = f"[Artifact: {row['title']}]\n"
@@ -1134,11 +1138,12 @@ class ProjectContextStore:
             if not body:
                 continue
             blocks.append(f"{label}{body}")
+            used.append(row["title"])
             remaining -= estimate_tokens(blocks[-1])
             if remaining <= 0:
                 break
         content = "\n\n".join(blocks)
-        return content, estimate_tokens(content)
+        return content, estimate_tokens(content), used
 
     def build_context_messages(
         self,
@@ -1163,14 +1168,15 @@ class ProjectContextStore:
             0,
             quotas["project_instructions"] - instruction_tokens,
         )
-        brain, brain_tokens = self._brain_context(project_id, brain_limit, brain_snapshot)
+        brain_record = brain_snapshot if brain_snapshot is not None else self.get_brain(project_id)
+        brain, brain_tokens = self._brain_context(project_id, brain_limit, brain_record)
         file_limit = quotas["file_context"] + max(0, brain_limit - brain_tokens)
-        files, file_tokens = self._file_context(project_id, query, file_limit)
+        files, file_tokens, file_names = self._file_context(project_id, query, file_limit)
         artifact_limit = quotas["artifact_history"] + max(
             0,
             file_limit - file_tokens,
         )
-        artifacts, artifact_tokens = self._artifact_context(
+        artifacts, artifact_tokens, artifact_titles = self._artifact_context(
             project_id, query, artifact_limit
         )
         messages = []
@@ -1182,6 +1188,12 @@ class ProjectContextStore:
             messages.append({"role": "system", "content": f"PROJECT ARTIFACT HISTORY\n{artifacts}"})
         return {
             "messages": messages,
+            # DLQ-11: names only, for the reader; never part of the messages above.
+            "sources": {
+                "brain_revision": brain_record.get("revision") if brain else None,
+                "files": file_names,
+                "artifacts": artifact_titles,
+            },
             "budget": {
                 "configured_total": configured_budget,
                 "request_total": total_budget,

@@ -2755,7 +2755,11 @@ def prepare_history_for_prompt(
     """Remove persisted legacy instructions, then prune and summarize chat history."""
     legacy_count = len(get_leading_system_messages(messages))
     # DLQ-10: image references are for the reader only and never reach the model.
-    chat_messages = [m for m in messages[legacy_count:] if m.get("type") != IMAGE_REF_TYPE]
+    chat_messages = [
+        {k: v for k, v in m.items() if k != "sources"} if "sources" in m else m
+        for m in messages[legacy_count:]
+        if m.get("type") != IMAGE_REF_TYPE
+    ]
     return prune_conversation_history(chat_messages, summarize=summarize)
 
 
@@ -2813,6 +2817,7 @@ def build_project_messages_for_node(
         build_messages_for_node(system_prompt, history, assembled["messages"]),
         {
             **assembled["budget"],
+            "sources": assembled.get("sources"),
             **({"brain_revision": assembled["brain_revision"], "brain_digest": assembled["brain_digest"]} if capture_brain else {}),
             "model_context_window": context_window,
             "output_reserve": max(1, int(output_reserve or 2048)),
@@ -2840,6 +2845,17 @@ def node_listing(node: NodeConfig) -> dict:
     if profile is not None:
         listing["profile"] = profile.model_dump()
     return listing
+
+def reply_sources(context_budget: Optional[dict]) -> Optional[dict]:
+    """DLQ-11: the project context names a reply used, or None when it used none."""
+    sources = (context_budget or {}).get("sources") or {}
+    if not (sources.get("brain_revision") or sources.get("files") or sources.get("artifacts")):
+        return None
+    return {
+        "brain_revision": sources.get("brain_revision"),
+        "files": list(sources.get("files") or []),
+        "artifacts": list(sources.get("artifacts") or []),
+    }
 
 def chat_messages_for_node(
     *,
@@ -3270,6 +3286,7 @@ class ChatResponse(BaseModel):
     conversation_id: str
     message_count: int
     model: Optional[str] = None
+    sources: Optional[dict] = None  # DLQ-11: only on project replies (the route excludes unset fields)
 
 class ConversationInfo(BaseModel):
     conversation_id: str
@@ -5957,7 +5974,7 @@ async def image_quality(image_id: str, req: ImageQualityRequest, _auth=Depends(r
     return await _wait_for_job(jobs[0]["id"])
 
 
-@app.post("/chat", response_model=ChatResponse)
+@app.post("/chat", response_model=ChatResponse, response_model_exclude_unset=True)
 def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_current_user)):
     """
     Send a message while maintaining persistent conversation history.
@@ -6110,7 +6127,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
 
     # Save assistant response to history using persisted raw-history indexes.
     assistant_msg_idx = len(raw_history)
-    raw_history.append({"role": "assistant", "content": assistant_msg})
+    sources = reply_sources(context_budget)
+    raw_history.append({"role": "assistant", "content": assistant_msg, **({"sources": sources} if sources else {})})
     # Log approximate cost
     try:
         actual_tokens = estimate_tokens(assistant_msg) + (estimate_tokens(user_text) if user_text else 0)
@@ -6164,7 +6182,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         node=node.name,
         conversation_id=req.conversation_id,
         message_count=len(raw_history),
-        model=preferred_model
+        model=preferred_model,
+        **({"sources": sources} if sources else {}),
     )
 
 @app.post("/chat/size-check")
@@ -6392,6 +6411,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         first_token_at = None
         thinking_sent = False
         stats = None
+        sources = None
 
         reply_kept = False
 
@@ -6500,7 +6520,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                     # Persist assistant message to conversation (unpruned history)
                     convo_history = get_history(req.conversation_id, user_id=user_id)
                     assistant_msg_idx = len(convo_history)
-                    convo_history.append({"role": "assistant", "content": full_response})
+                    sources = reply_sources(context_budget)
+                    convo_history.append({"role": "assistant", "content": full_response, **({"sources": sources} if sources else {})})
                     if user_text:
                         store_message_embedding(req.conversation_id, user_msg_idx, "user", user_text)
                     store_message_embedding(req.conversation_id, assistant_msg_idx, "assistant", full_response)
@@ -6555,6 +6576,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 interrupted = keep_incomplete_reply(conversation, full_response, interrupted)
                 yield f"data: {json.dumps({'error': interrupted, 'done': True})}\n\n"
 
+            if sources and not had_error and notice is None:
+                yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
             if stats and not had_error and notice is None:
                 yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
             # Always send terminal event so client doesn’t see incomplete chunked encoding
