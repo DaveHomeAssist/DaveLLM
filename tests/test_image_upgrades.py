@@ -434,3 +434,33 @@ def test_favorites_are_exempt_from_retention_but_not_purge(tmp_path):
     again = store.save(b"x", {}, thumbnail=b"t")
     store.update_library(again["id"], favorite=True)
     assert store.purge() == 1 and list((tmp_path / "images").iterdir()) == []
+
+
+def test_reading_the_library_deletes_nothing_and_prune_is_an_explicit_post(router_factory, monkeypatch):
+    # DLQ-09: GET routes are side effect free; retention runs on save, at startup and on POST /image/prune.
+    monkeypatch.delenv("DAVE_IMAGE_DIR", raising=False)
+    monkeypatch.setenv("DAVE_IMAGE_RETENTION_DAYS", "30")
+    router, client, _ = router_factory()
+    saved = router.IMAGE_STORE.save(b"old", {"stage": "draft"})
+    path = router.IMAGE_STORE.root / f"{saved['id']}.json"
+    record = json.loads(path.read_text())
+    record["created_utc"] = (datetime.now(timezone.utc) - timedelta(days=45)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    path.write_text(json.dumps(record))
+
+    library = client.get("/image/library", headers=AUTH)
+    assert library.status_code == 200
+    assert [item["id"] for item in library.json()["images"]] == [saved["id"]]
+    assert path.exists()
+
+    assert client.post("/image/prune").status_code == 401
+    pruned = client.post("/image/prune", headers=AUTH)
+    assert pruned.status_code == 200 and pruned.json() == {"deleted": 1}
+    assert not path.exists()
+    assert client.post("/image/prune", headers=AUTH).json() == {"deleted": 0}
+
+
+def test_image_status_reads_without_pruning():
+    source = (ROOT / "app.py").read_text(encoding="utf-8")
+    start = source.index('@app.get("/image/status")')
+    body = source[start:source.index("\n@app.", start + 10)]
+    assert "prune(" not in body

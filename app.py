@@ -5591,7 +5591,7 @@ async def _wait_for_job(job_id: str) -> dict:
 
 @app.get("/image/status")
 def image_status(_auth=Depends(require_api_key)):
-    IMAGE_STORE.prune()
+    # DLQ-09: reads delete nothing. Retention runs on save, at startup and on POST /image/prune.
     return {
         **comfy_status(COMFY_URL),
         "checkpoint": COMFY_CHECKPOINT,
@@ -5708,7 +5708,6 @@ def image_library(
     favorite: Optional[str] = None, collection: str = "", stage: str = "", mode: str = "",
     limit: int = 200, offset: int = 0, _auth=Depends(require_api_key),
 ):
-    IMAGE_STORE.prune()
     for name, value in (("since", since), ("until", until)):
         if value and not re.match(r"^\d{4}-\d{2}-\d{2}$", value):
             raise HTTPException(422, f"{name} must be YYYY-MM-DD")
@@ -5731,6 +5730,12 @@ def image_library(
 @app.get("/image/collections")
 def image_collections(_auth=Depends(require_api_key)):
     return {"collections": IMAGE_STORE.collections()}
+
+
+@app.post("/image/prune")
+def image_prune(_auth=Depends(require_api_key)):
+    """Apply the retention window now (favorites are exempt). DLQ-09."""
+    return {"deleted": IMAGE_STORE.prune()}
 
 
 @app.post("/image/purge")
@@ -6604,6 +6609,10 @@ async def startup_event():
     print(f"✅ DaveLLM Router v{PRODUCT_VERSION} started")
     print(f"📁 Loaded {len(CONVERSATIONS)} conversations from disk")
     print(f"🖥️  Active nodes: {len(NODE_CONFIGS)}")
+    try:
+        IMAGE_STORE.prune()  # DLQ-09: retention at startup instead of on every library read
+    except OSError as exc:
+        record_error("image_prune", type(exc).__name__)
     BACKGROUND_TASKS.extend(
         [
             asyncio.create_task(background_summarizer()),
