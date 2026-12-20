@@ -174,12 +174,67 @@ class GitResult:
 
 
 def _stop(process: subprocess.Popen[bytes]) -> None:
-    """Kill Git and anything it started: each run has its own process group."""
+    """Stop Git, including the Git for Windows launcher’s child process."""
     try:
-        os.killpg(process.pid, signal.SIGKILL)
+        if os.name == "nt":
+            if process.poll() is None:
+                try:
+                    subprocess.run(
+                        [str(Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"),
+                         "/PID", str(process.pid), "/T", "/F"],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, timeout=1, creationflags=subprocess.CREATE_NO_WINDOW,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                finally:
+                    process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
     process.wait()
+
+
+def _windows_capture(process: subprocess.Popen[bytes], deadline: float, limit: int) -> GitResult:
+    """Windows select accepts sockets only. Drain both pipes fairly without blocking."""
+    import _winapi
+    import msvcrt
+
+    assert process.stdout and process.stderr
+    out, err = bytearray(), bytearray()
+    pipes = {process.stdout: (out, limit), process.stderr: (err, GIT_STDERR_BYTES)}
+    try:
+        while pipes:
+            if time.monotonic() >= deadline:
+                raise FileToolError(GIT_TIMED_OUT)
+            idle = True
+            for pipe, (buffer, capacity) in list(pipes.items()):
+                try:
+                    available, _ = _winapi.PeekNamedPipe(msvcrt.get_osfhandle(pipe.fileno()), 0)
+                except BrokenPipeError:
+                    del pipes[pipe]
+                    continue
+                if not available:
+                    continue
+                idle = False
+                chunk = os.read(pipe.fileno(), min(available, 65536))
+                room = capacity - len(buffer)
+                buffer.extend(chunk[:room])
+                if buffer is out and len(chunk) > room:
+                    _stop(process)
+                    return GitResult(process.returncode, bytes(out), bytes(err), True)
+            if idle:
+                time.sleep(0.005)
+        code = process.wait(timeout=max(0, deadline - time.monotonic()))
+        return GitResult(code, bytes(out), bytes(err), False)
+    except subprocess.TimeoutExpired:
+        raise FileToolError(GIT_TIMED_OUT) from None
+    finally:
+        if process.poll() is None:
+            _stop(process)
+        process.stdout.close()
+        process.stderr.close()
 
 
 def run_git(args: Sequence[str], *, cwd: Path, deadline: float, env: Mapping[str, str] | None = None,
@@ -197,6 +252,8 @@ def run_git(args: Sequence[str], *, cwd: Path, deadline: float, env: Mapping[str
         )
     except OSError:
         raise FileToolError(GIT_UNAVAILABLE) from None
+    if os.name == "nt":
+        return _windows_capture(process, deadline, limit)
     out, err, truncated = bytearray(), bytearray(), False
     assert process.stdout is not None and process.stderr is not None
     with selectors.DefaultSelector() as selector:
