@@ -223,6 +223,10 @@ const memoryBox = document.getElementById("memoryBox");
 const promptInput = document.getElementById("promptInput");
 const sendBtn = document.getElementById("sendBtn");
 const toolPickerToggle = document.getElementById("toolPickerToggle");
+const toolMode = document.getElementById("toolMode");
+const toolPreview = document.getElementById("toolPreview");
+const savedToolMode = localStorage.getItem("davellm.toolMode");
+if (["chat", "auto", "custom"].includes(savedToolMode)) toolMode.value = savedToolMode;
 const toolPicker = document.getElementById("toolPicker");
 const toolSearch = document.getElementById("toolSearch");
 const toolPickerList = document.getElementById("toolPickerList");
@@ -3808,6 +3812,28 @@ async function toolRunRequest(path, options = {}) {
     return response.json();
 }
 
+function draftHasAttachments() {
+    return Boolean(fileInput?.files?.length || imageInput?.files?.length || state.pendingImages.length || supportFlag?.checked);
+}
+
+function draftTools() {
+    return window.DaveToolRouting.choose({
+        mode: toolMode.value, prompt: promptInput.value, catalog: availableTools,
+        selected: selectedToolNames, attached: draftHasAttachments()
+    });
+}
+
+function previewTools() {
+    const tools = draftTools();
+    let label = "";
+    if (toolMode.value !== "chat" && draftHasAttachments()) label = "Attachments and Support use Chat only";
+    else if (toolMode.value === "auto" && tools.length) label = "Auto · " + tools.join(" · ");
+    else if (toolMode.value === "custom" && !selectedToolNames.size) label = "Choose tools or send as chat";
+    toolPreview.hidden = !label || toolMode.classList.contains("hidden");
+    if (toolPreview.textContent !== label) toolPreview.textContent = label;
+    return tools;
+}
+
 function renderToolPicker(filter = "") {
     const needle = filter.trim().toLowerCase();
     const entries = Object.entries(availableTools).filter(([name, metadata]) => {
@@ -3830,6 +3856,8 @@ function renderToolPicker(filter = "") {
         text.append(label, detail);
         button.append(text);
         button.addEventListener("click", () => {
+            toolMode.value = "custom";
+            localStorage.setItem("davellm.toolMode", "custom");
             if (selectedToolNames.has(name)) selectedToolNames.delete(name);
             else {
                 selectedToolNames.add(name);
@@ -3844,7 +3872,8 @@ function renderToolPicker(filter = "") {
 }
 
 function renderSelectedTools() {
-    selectedToolsBox.replaceChildren(...[...selectedToolNames].sort().map((name) => {
+    const custom = toolMode.value === "custom";
+    selectedToolsBox.replaceChildren(...(custom ? [...selectedToolNames] : []).sort().map((name) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "selected-tool-chip";
@@ -3857,7 +3886,9 @@ function renderSelectedTools() {
         });
         return chip;
     }));
-    toolPickerToggle.textContent = selectedToolNames.size ? `Tools (${selectedToolNames.size})` : "Tools";
+    toolPickerToggle.textContent = custom && selectedToolNames.size ? `Tools (${selectedToolNames.size})` : "Tools";
+    toolPickerToggle.classList.toggle("hidden", toolMode.value === "chat" || !Object.keys(availableTools).length);
+    previewTools();
 }
 
 function setToolPickerOpen(open, filter = "") {
@@ -4318,7 +4349,8 @@ function archiveToolActivity(run, turn) {
     const summary = document.createElement("summary");
     const calls = (run.snapshot?.transcript || []).filter(item => item.role === "tool").length;
     const failed = !!runLedgerEvents.querySelector(".run-step-failed");
-    const label = calls ? `${calls} tool call${calls === 1 ? "" : "s"}` : "Tool activity";
+    const label = calls ? `${calls} tool call${calls === 1 ? "" : "s"}`
+        : run.status === "completed" && !failed ? "Model answered without tools" : "Tool activity";
     const ok = run.status === "completed" && !failed;
     summary.textContent = label + (ok ? "" : " · " + (failed ? "Check steps" : runLedgerReason.textContent));
     details.open = !ok;
@@ -4422,13 +4454,22 @@ async function watchToolRun(runId) {
 }
 
 async function startToolRun() {
-    if (approvalBusy) return;
+    if (approvalBusy || state.streaming || state.preparingMessage) return;
+    const selection = previewTools();
+    // An empty selection must never reach the harness (it can mean the full catalog).
+    if (!selection.length) {
+        try { return await sendMessage(); }
+        finally { previewTools(); }
+    }
     const prompt = promptInput.value.trim();
     if (!prompt || !state.selectedNode || !modelSelect.value) {
         showToolRunNotice("Enter a message and select a node and model first.");
         return;
     }
+    state.preparingMessage = true;
     sendBtn.disabled = true;
+    toolMode.disabled = true;
+    setToolPickerOpen(false);
     try {
         // DL-TOOLUX-01 B1: a run belongs to a conversation, so its answer can be saved there.
         if (!state.sessionId || !state.conversations[state.sessionId]) await createNewConversation();
@@ -4438,7 +4479,6 @@ async function startToolRun() {
         const history = (conversation.messages || [])
             .filter((item) => ["user", "assistant"].includes(item.role) && typeof item.content === "string")
             .slice(-24).map((item) => ({ role: item.role, content: item.content }));
-        const selection = [...selectedToolNames].sort();
         const run = await toolRunRequest("/tools/agent/runs", {
             method: "POST",
             body: JSON.stringify({
@@ -4450,10 +4490,13 @@ async function startToolRun() {
             })
         });
         // B2: the message leaves the box once the run exists; a refused run keeps the draft.
-        promptInput.value = "";
-        promptInput.style.height = "auto";
-        schedulePromptSizeCheck();
-        sessionStorage.removeItem(DRAFT_SESSION_KEY);
+        if (promptInput.value.trim() === prompt) {
+            promptInput.value = "";
+            promptInput.style.height = "auto";
+            schedulePromptSizeCheck();
+            sessionStorage.removeItem(DRAFT_SESSION_KEY);
+        }
+        previewTools();
         conversation.messages = [...(conversation.messages || []), { role: "user", content: prompt }];
         toolRunConversations.set(run.run_id, conversationId);
         liveTurn = { conversationId, index: conversation.messages.length - 1, prompt };
@@ -4469,6 +4512,8 @@ async function startToolRun() {
     } catch (error) {
         showToolRunNotice(error.message);
     } finally {
+        state.preparingMessage = false;
+        toolMode.disabled = false;
         sendBtn.disabled = approvalBusy;
     }
 }
@@ -4479,6 +4524,11 @@ runLedger.addEventListener("keydown", (event) => {
         event.preventDefault();
         closeToolRun();
     }
+});
+toolMode.addEventListener("change", () => {
+    localStorage.setItem("davellm.toolMode", toolMode.value);
+    renderSelectedTools();
+    setToolPickerOpen(toolMode.value === "custom" && !selectedToolNames.size);
 });
 toolPickerToggle.addEventListener("click", () => setToolPickerOpen(toolPicker.classList.contains("hidden")));
 document.getElementById("closeToolsBtn").addEventListener("click", () => {
@@ -4529,10 +4579,8 @@ runLedgerStop.addEventListener("click", async () => {
 sendBtn.onclick = () => {
     if (state.streaming && state.abortController) {
         state.abortController.abort();
-    } else if (selectedToolNames.size) {
-        startToolRun();
     } else {
-        sendMessage();
+        startToolRun();
     }
 };
 
@@ -5581,19 +5629,20 @@ modelSelect.addEventListener("change", () => {
 promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        if (selectedToolNames.size) startToolRun();
-        else sendMessage();
+        startToolRun();
     }
 });
 promptInput.addEventListener("input", () => {
     const command = promptInput.value.match(/^[/@]([^\s]*)$/);
-    if (command && Object.keys(availableTools).length) setToolPickerOpen(true, command[1]);
+    if (command && toolMode.value !== "chat" && Object.keys(availableTools).length) setToolPickerOpen(true, command[1]);
+    previewTools();
     resizeComposer();
     persistSessionDraft();
     renderPredictions();
     schedulePromptSizeCheck();
 });
 fileInput?.addEventListener("change", schedulePromptSizeCheck);
+for (const control of [fileInput, imageInput, supportFlag]) control?.addEventListener("change", previewTools);
 supportFlag?.addEventListener("change", schedulePromptSizeCheck);
 
 if (themeToggle) {
@@ -6066,7 +6115,7 @@ async function init() {
         .then(async (response) => {
             if (!response.ok) throw new Error("Tools unavailable");
             availableTools = (await response.json()).tools || {};
-            toolPickerToggle.classList.toggle("hidden", !Object.keys(availableTools).length);
+            toolMode.classList.toggle("hidden", !Object.keys(availableTools).length);
             renderToolPicker();
             renderSelectedTools();
         })

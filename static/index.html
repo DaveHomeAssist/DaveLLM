@@ -198,6 +198,7 @@
                         <div id="toolPickerList" class="tool-picker-list" role="listbox" aria-multiselectable="true"></div>
                     </section>
                     <div id="selectedTools" class="selected-tools" aria-live="polite"></div>
+                    <div id="toolPreview" class="tool-preview" role="status" hidden></div>
                     <div id="attachmentTools" class="tool-row">
                         <label for="imageInput" class="image-upload-btn"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#image"></use></svg>Image</label>
                         <input id="imageInput" type="file" accept="image/*" hidden />
@@ -222,6 +223,11 @@
                     <div class="composer-primary-actions">
                         <div class="composer-left-actions">
                             <button id="attachToolsToggle" type="button" class="attach-tools-toggle" aria-expanded="false" aria-controls="attachmentTools">Attach</button>
+                            <select id="toolMode" class="hidden" aria-label="Tool mode" title="Chat uses no tools. Auto suggests read-only tools. Custom uses your selections.">
+                                <option value="chat">Chat</option>
+                                <option value="auto" selected>Auto</option>
+                                <option value="custom">Custom</option>
+                            </select>
                             <button id="toolPickerToggle" type="button" class="secondary hidden" aria-expanded="false" aria-controls="toolPicker">Tools</button>
                         </div>
                         <div class="actions">
@@ -670,6 +676,7 @@
     <script src="anticipation.js"></script>
     <script src="image-tools.js"></script>
     <script src="vendor/gsap/gsap.min.js"></script>
+    <script src="tool-routing.js"></script>
     <script src="app.js"></script>
 </body>
 

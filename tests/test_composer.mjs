@@ -2,6 +2,42 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import "../static/tool-routing.js";
+
+const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
+    "git.diff", "git.show", "git.status", "system.info", "dmx.patch_check"].map(name =>
+    [name, { permission: "read_files", approval_required: false }]));
+catalog["file.write"] = { permission: "write_files", approval_required: true };
+catalog["web.read"] = { permission: "public_network", approval_required: false };
+const route = (prompt, overrides = {}) => globalThis.DaveToolRouting.choose({
+    mode: "auto", prompt, selected: new Set(["file.write"]), catalog, ...overrides
+});
+
+test("Auto selects a narrow set for real project prompts", () => {
+    assert.deepEqual(route("Review the last pull on DaveLLM"), ["git.log", "git.diff"]);
+    assert.deepEqual(route("Read VERSION then show the latest commit"), ["git.log", "file.read"]);
+    assert.deepEqual(route("Read lines 10-20 in app.py"), ["file.read_lines"]);
+    assert.deepEqual(route("Calculate 37 * 48"), ["calc.eval"]);
+    assert.deepEqual(route("Check the DMX patch"), ["dmx.patch_check"]);
+    assert.deepEqual(route("Read https://example.org/doc"), ["web.read"]);
+});
+
+test("Chat, unsupported requests, attachments and ordinary conversation skip tools", () => {
+    for (const prompt of ["Hi there", "How do I check git status?", "No tools, calculate 5 * 8",
+        "What is Python 3?", "Plan a party for 2026-12-25", "file.write", "shell.exec"]) {
+        assert.deepEqual(route(prompt), []);
+    }
+    for (const opts of [{ mode: "chat" }, { attached: true }, { catalog: {} },
+        { catalog: { "calc.eval": { permission: "read", approval_required: true } } }]) {
+        assert.deepEqual(route("Calculate 7 * 6", opts), []);
+    }
+});
+
+test("Custom uses only available user selections and Auto caps its schemas", () => {
+    assert.deepEqual(route("git.log", { mode: "custom", selected: ["missing", "file.write"] }), ["file.write"]);
+    assert.deepEqual(route("git.log", { mode: "custom", selected: [] }), []);
+    assert.equal(route("git.status git.log git.diff git.show calc.eval").length, 4);
+});
 
 const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
@@ -115,6 +151,8 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
     assert.equal(success.children[0].textContent, "1 tool call");
     assert.equal(success.children.length, 3);
     assert.equal(inlineRuns.get('["b",0]').details.open, true);
+    context.archiveToolActivity({ status: "completed" }, { conversationId: "a", index: 2, prompt: "retry" });
+    assert.equal(inlineRuns.get('["a",2]').details.children[0].textContent, "Model answered without tools");
 });
 
 test("a finished run's card closes and clears; a live run's card stays", () => {

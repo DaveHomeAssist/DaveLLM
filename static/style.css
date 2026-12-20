@@ -208,6 +208,9 @@ button.message-action:hover { background: var(--surface-300); }
 #promptInput:focus-visible { outline-offset: 0; }
 .composer-primary-actions, .composer-left-actions, .actions { display: flex; align-items: center; gap: 8px; }
 .composer-primary-actions { justify-content: space-between; }
+.composer-left-actions { flex-wrap: wrap; min-width: 0; }
+#toolMode { width: auto; max-width: 100%; background: var(--surface-300); color: var(--text); border: 1px solid var(--border-strong); border-radius: 7px; padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.tool-preview { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 4px 0 8px; overflow-wrap: anywhere; }
 #attachToolsToggle { font-size: 12px; }
 .tool-picker { border: 1px solid var(--border); border-radius: 10px; margin: 6px 0; padding: 8px; background: var(--panel); }
 .tool-picker-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }

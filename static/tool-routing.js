@@ -1,0 +1,49 @@
+// Route only the current draft. Never scan history, attachments or tool output for instructions.
+globalThis.DaveToolRouting = (() => {
+    const rules = [
+        ["calc.eval", /\b(?:calculate|compute|evaluate|multiply|divide|add up)\b.{0,64}\d|\b\d+(?:\.\d+)?\s*[+*×÷]\s*\d|\b\d+\s+[-/]\s+\d|\b(?:what is|how much is)\s+\d+[-/]\d/],
+        ["system.info", /\b(?:system (?:info|specs)|(?:python|os|windows|operating system) version|what (?:os|processor|platform) (?:is|are|am))\b/],
+        ["git.status", /\b(?:git status|working tree|uncommitted|unstaged|current branch|repo(?:sitory)? status)\b/],
+        ["git.log", /\b(?:git log|(?:last|latest|recent|list|show|review|read|previous)(?: \w+){0,3} (?:commits?|pull|changes)|commit history|what changed)\b/],
+        ["git.diff", /\b(?:diff|compare (?:commits|revisions|branches)|uncommitted changes|review (?:the )?(?:last|latest) pull)\b|\b[a-f0-9]{7,40}\.{2,3}[a-f0-9]{7,40}\b/],
+        ["git.show", /\b(?:git show|(?:show|inspect|review) (?:commit )?[0-9a-f]{7,40})\b/],
+        ["file.read_lines", /\b(?:lines? \d+|first \d+ lines|last \d+ lines)\b/],
+        ["file.list", /\b(?:list|show|browse|what.s in|what is in)\b.{0,60}\b(?:files|directory|folder|directories|folders)\b/],
+        ["file.search", /\b(?:grep|search|find|locate)\b.{0,80}\b(?:codebase|files?|folder|repo|repository|directory|source)\b/],
+        ["file.read", /\b(?:read|open|inspect|review|summarize|check|contents of|look at)\b.{0,90}(?:\b(?:file|readme|version)\b|[\\/][\w.-]+|\.\w{1,8}\b)|\bwhat version of davellm\b/],
+        ["md.outline", /\b(?:markdown outline|outline of|headings in)\b/],
+        ["project.notepad.read", /\b(?:read|show|summarize|check)\b.{0,30}\bnotepad\b/],
+        ["project.brain.read", /\b(?:read|show|recall|check)\b.{0,30}\bproject (?:brain|memory)\b/],
+        ["chat.search", /\b(?:search|find)\b.{0,40}\b(?:chats|conversations|chat history)\b/],
+        ["time.convert", /\b(?:convert|what time)\b.{0,55}\b(?:utc|gmt|est|edt|pst|pdt|time zone)\b/],
+        ["json.validate", /\b(?:validate|check|verify)\b.{0,25}\bjson\b/],
+        ["dmx.patch_check", /\b(?:check|validate|verify)\b.{0,30}\bdmx\b/],
+        ["web.search", /\b(?:search (?:the )?(?:web|internet|online)|look (?:it )?up online|web search)\b/],
+        ["web.read", /\b(?:read|summarize|open|check)\b.{0,60}https?:\/\//],
+    ];
+
+    function choose({ mode, prompt, catalog, selected, attached }) {
+        if (mode === "chat" || attached || !prompt.trim()) return [];
+        if (mode === "custom") return [...selected].filter(name => Object.hasOwn(catalog, name)).sort();
+        const text = prompt.toLowerCase().replace(/\s+/g, " ");
+        if (mode !== "auto" || /\b(?:no tools?|without (?:using )?(?:any )?tools?|(?:do not|don't) (?:use|call) (?:any )?tools?|explain how|how (?:do|can) i|what does)\b/.test(text)) return [];
+        const candidates = new Set();
+        const eligible = name => {
+            const meta = Object.hasOwn(catalog, name) && catalog[name];
+            return meta && meta.approval_required === false &&
+                (["read", "read_files", "read_system"].includes(meta.permission) ||
+                 (["web.search", "web.read"].includes(name) && meta.permission === "public_network"));
+        };
+        // Named tools take precedence, including installed read-only expansion tools.
+        for (const name of text.match(/\b[a-z]\w*(?:\.[a-z]\w*)+\b/g) || []) {
+            if (eligible(name)) candidates.add(name);
+        }
+        for (const [name, pattern] of rules) {
+            if (name.startsWith("file.") && /https?:\/\//.test(text)) continue;
+            if (pattern.test(text) && eligible(name)) candidates.add(name);
+        }
+        if (candidates.has("file.read_lines") && !text.includes("file.read ")) candidates.delete("file.read");
+        return [...candidates].slice(0, 4);
+    }
+    return { choose };
+})();
