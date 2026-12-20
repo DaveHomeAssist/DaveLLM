@@ -176,7 +176,7 @@ def _terminal(
     next_snapshot = transition_run(snapshot, status, updated_at=_updated_at(snapshot, clock), **changes)
     notes = ((EventNote("created", status="created"),) if snapshot.status == "created" else ()) + (
         (EventNote("model_result", status=status),)
-        if snapshot.model_inflight and status in {"model_timeout", "model_error"} else ()
+        if snapshot.model_inflight else ()
     ) + (
         (EventNote("budget_stop", status=status, reason_code=reason),)
         if status in {"budget_exceeded", "error_budget", "step_limit"} else ()
@@ -546,7 +546,8 @@ async def resume_run(
         assistant = dict(message)
         assistant["role"] = "assistant"
         if parse_error:
-            transcript.append(assistant)
+            transcript.append({"role": "assistant", "content": "[Malformed tool call omitted]"})
+            # Preserve the turn without replaying the rejected envelope.
             transcript.append({
                 "role": "system",
                 "content": "The prior tool call was malformed and was not executed. Return a valid tool call or final answer.",
@@ -747,7 +748,9 @@ async def cancel_run(
         cancelling, terminal, updated_at=_updated_at(cancelling, clock),
         model_inflight=False, inflight_call_id=None, queued_calls_json="[]",
     )
-    committed = _save(store, cancelling, final, events, (
+    # Record the stop outcome without claiming that an unconfirmed task exited.
+    model_stop = (EventNote("model_result", status=terminal),) if snapshot.model_inflight else ()
+    committed = _save(store, cancelling, final, events, model_stop + (
         EventNote("terminal", status=terminal, reason_code=terminal),
     ))
     if committed is None:

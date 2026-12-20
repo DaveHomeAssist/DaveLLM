@@ -49,6 +49,12 @@ def parse_tool_calls(message: Mapping[str, Any], *, limits: PayloadLimits = DEFA
                 function = call.get("function", call)
                 if not isinstance(function, Mapping):
                     raise ValueError(f"tool_calls[{index}].function must be an object")
+                if call.get("type", "function") != "function":
+                    raise ValueError("unsupported call type")
+                if function is not call and any(key in call for key in ("name", "arguments", "params")):
+                    raise ValueError("ambiguous function envelope")
+                if "arguments" in function and "params" in function:
+                    raise ValueError("ambiguous arguments")
                 name = function.get("name")
                 if not isinstance(name, str) or not name.strip():
                     raise ValueError(f"tool_calls[{index}] is missing a function name")
@@ -83,14 +89,20 @@ def parse_tool_calls(message: Mapping[str, Any], *, limits: PayloadLimits = DEFA
         if '"tool"' in candidate or '"name"' in candidate:
             return [], f"Malformed JSON tool call: {exc.msg}"
         return [], None
+    except ValueError:
+        return [], "invalid JSON value"
     if not isinstance(decoded, dict):
         return [], None
     name = decoded.get("tool") or decoded.get("name")
-    if not name:
+    if "tool" not in decoded and "name" not in decoded:
         return [], None
+    if "tool" in decoded and "name" in decoded:
+        return [], "ambiguous function name"
+    if "params" in decoded and "arguments" in decoded:
+        return [], "ambiguous arguments"
     try:
-        if not isinstance(name, str):
-            raise ValueError("function name must be a string")
+        if not isinstance(name, str) or not name:
+            raise ValueError("function name must be a nonempty string")
         arguments = _decode_arguments(decoded.get("params", decoded.get("arguments", {})), limits)
         call = ParsedToolCall(
             call_id=f"call_{uuid.uuid4().hex}",

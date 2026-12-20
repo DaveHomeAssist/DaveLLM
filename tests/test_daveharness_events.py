@@ -230,6 +230,7 @@ async def test_model_cancel_race_emits_one_terminal():
     cancelled = await cancel_run(value, "run_1", controller=controller, events=journal, clock=lambda: NOW)
     await running
     await journal.flush()
+    assert [e.status for e in journal.events("run_1") if e.kind == "model_result"] == ["cancelled"]
     assert cancelled.status == "cancelled"
     assert [item.kind for item in journal.events("run_1")].count("terminal") == 1
 
@@ -277,3 +278,36 @@ async def test_logs_redact_hostile_identifiers_and_argument_keys(caplog):
     for canary in ("SECRET_KEY", "SECRET_ARG", "secret.example", "/path"):
         assert canary not in records
     assert safe_identifier("https://secret.example/path") in records
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", [
+    {"content": '{"tool":"write","name":"other"}'},
+    {"content": '{"tool":""}'},
+    {"content": '{"tool":"write","arguments":{},"params":{}}'},
+    {"tool_calls": [{"name":"write","arguments":{},"params":{}}]},
+    {"tool_calls": [{"type":"other","function":{"name":"write"}}]},
+    {"tool_calls": [{"name":"other","function":{"name":"write"}}]},
+])
+async def test_ambiguous_calls_never_prompt_or_replay(bad):
+    value = store()
+    journal = EventJournal()
+    registry = ToolRegistry()
+    registry.register(ToolDefinition(
+        name="write", description="Mock", parameters={"type": "object"},
+        handler=lambda args: pytest.fail("unexpected effect"), permission="write",
+        approval_required=True, cancellation="bounded",
+    ))
+    attempts = []
+
+    async def model(messages, _schemas):
+        attempts.append(messages)
+        return bad
+
+    result = await resume_run(value, "run_1", registry, model, events=journal, clock=lambda: NOW)
+    assert result.status == "error_budget"
+    assert len(attempts) == 2
+    assert [m["role"] for m in attempts[1]] == ["user", "assistant", "system"]
+    assert attempts[1][1] == {"role": "assistant", "content": "[Malformed tool call omitted]"}
+    assert result.snapshot.tool_calls == 0
+    assert [e.kind for e in journal.events("run_1")][-3:] == ["parse_repair", "budget_stop", "terminal"]

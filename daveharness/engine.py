@@ -892,9 +892,8 @@ async def _continue_executor_loop(
         calls, parse_error = parse_tool_calls(model_message)
 
         if parse_error:
-            state.transcript.append(dict(model_message))
-            if _transcript_too_large(state):
-                return _budget_stop(state, "transcript_limit")
+            state.transcript.append({"role": "assistant", "content": "[Malformed tool call omitted]"})
+            # Never replay rejected tool envelopes to the provider.
             state.errors += 1
             state.transcript.append(
                 {
@@ -906,6 +905,8 @@ async def _continue_executor_loop(
                     ),
                 }
             )
+            if _transcript_too_large(state):
+                return _budget_stop(state, "transcript_limit")
             if state.errors >= state.budget.errors:
                 return _state_outcome(
                     state,
