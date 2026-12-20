@@ -30,7 +30,8 @@ const auth = { "X-API-Key": "project-files-fixture" };
         assert.equal((await (await context.request.get(`${base}/projects/${project.project_id}`, { headers: auth })).json()).output_directory, "/tmp/project-output");
         await page.locator("#projectHomeClose").click();
         await page.locator("#editProject").click();
-        await page.locator("#projectOutputDirectory").waitFor();
+        // Wait for the reopened dialog to finish loading, or the load overwrites the field filled below.
+        await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
         assert.equal(await page.locator("#projectOutputDirectory").inputValue(), "/tmp/project-output");
         await page.locator("#projectOutputDirectory").fill("/outside");
         await page.locator("#saveProjectInstructions").click();
