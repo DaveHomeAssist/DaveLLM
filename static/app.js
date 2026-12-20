@@ -1203,6 +1203,7 @@ async function loadConversationHistory(cid) {
         state.conversations[cid] = {
             title: data.title,
             messages: data.messages || [],
+            toolActivity: data.tool_activity || {},
             created_at: data.created_at,
             updated_at: data.updated_at,
             project_id: data.project_id || null,
@@ -1617,6 +1618,8 @@ async function clearConversation(cid) {
         await clearConversationOnBackend(cid);
         const convo = state.conversations[cid];
         convo.messages = [];
+        convo.toolActivity = {};
+        for (const key of inlineRuns.keys()) if (JSON.parse(key)[0] === cid) inlineRuns.delete(key);
         renderMessages();
     } catch (err) {
         console.error("Failed to clear conversation:", err);
@@ -3729,9 +3732,10 @@ function renderMessages() {
         responseBox.appendChild(msgDiv);
         if (m.role === "user") {
             const turn = inlineRuns.get(JSON.stringify([state.sessionId, index]));
-            if (turn && turn.prompt === m.content) responseBox.appendChild(turn.details);
-            else if (liveTurn?.conversationId === state.sessionId && liveTurn.index === index
+            if (liveTurn?.conversationId === state.sessionId && liveTurn.index === index
                 && liveTurn.prompt === m.content) responseBox.appendChild(runLedger);
+            else if (turn && turn.prompt === m.content && convo.toolActivity?.[index]) responseBox.appendChild(turn.details);
+            else if (convo.toolActivity?.[index]) responseBox.appendChild(savedActivity(convo.toolActivity[index], m.content));
         }
     });
 
@@ -3905,6 +3909,23 @@ function setToolPickerOpen(open, filter = "") {
 // covers the exact change. Text nodes only: the model supplies every string shown here.
 function approvalPreview(pending) {
     const args = pending.arguments || {};
+    if (["file.write", "file.append"].includes(pending.tool_name)
+        && typeof args.path === "string" && typeof args.content === "string") {
+        const preview = document.createElement("div");
+        preview.className = "edit-preview";
+        const target = document.createElement("p");
+        const append = pending.tool_name === "file.append";
+        target.textContent = (append ? "Append to " : "Create or replace ") + args.path;
+        const note = document.createElement("p");
+        note.className = append ? "edit-preview-note" : "edit-preview-refused";
+        note.textContent = append ? "Adds the following text at the end of the file."
+            : "If the file exists, approval replaces all of its contents.";
+        const content = document.createElement("pre");
+        content.className = "edit-preview-after";
+        content.textContent = args.content || "(empty file)";
+        preview.append(target, note, content);
+        return preview;
+    }
     if (pending.tool_name === "notion.page.append") return notionAppendPreview(args);
     if (pending.tool_name === "notion.block.update") return notionUpdatePreview(args);
     if (pending.tool_name !== "file.edit"
@@ -4098,10 +4119,26 @@ function renderToolRun(run) {
         ? `Finished: ${run.reason_code.replaceAll("_", " ")}`
         : "";
     // DL-TOOLUX-01 B3: steps in plain words; the raw transcript stays one click away.
+    const expanded = new Set(Array.from(runLedgerEvents.querySelectorAll?.("details[open]") || [], el => el.dataset.call));
     runLedgerEvents.replaceChildren(...toolRunSteps(run).map((step) => {
         const item = document.createElement("li");
         item.className = `run-step run-step-${step.state}`;
-        item.textContent = step.text;
+        if (!step.call) item.textContent = step.text;
+        else {
+            const details = document.createElement("details");
+            details.dataset.call = step.call.id;
+            details.open = expanded.has(step.call.id);
+            const label = document.createElement("summary");
+            label.textContent = step.text;
+            const info = document.createElement("pre");
+            const elapsed = step.outcome.duration_ms;
+            const value = step.outcome.error || step.outcome.result || step.outcome.status;
+            const body = JSON.stringify(toolRunCallArguments(step.call), null, 2) + "\n\n" + value;
+            info.textContent = [step.call.function?.name, Number.isFinite(elapsed) ? elapsed + " ms" : ""]
+                .filter(Boolean).join(" · ") + "\n" + body.slice(0, 4000) + (body.length > 4000 ? "\n… Preview truncated" : "");
+            details.append(label, info);
+            item.append(details);
+        }
         return item;
     }));
     const raw = toolRunRawDetails(snapshot);
@@ -4139,9 +4176,9 @@ function renderToolRun(run) {
         runLedgerApproval.dataset.runId = run.run_id;
         const heading = document.createElement("h4");
         heading.tabIndex = -1;
-        heading.textContent = "Approval required";
+        heading.textContent = "Review this action";
         const summary = document.createElement("p");
-        summary.textContent = `${pending.tool_name} · permission: ${pending.permission} · call: ${pending.call_id}`;
+        summary.textContent = `${pending.tool_name} · ${pending.permission.replaceAll("_", " ")}`;
         if (run.context?.output_directory) {
             summary.textContent += ` · Output folder: ${run.context.output_directory}`;
         }
@@ -4182,7 +4219,7 @@ function renderToolRun(run) {
             exactArguments.append(exactSummary, argumentsBlock);
             runLedgerApproval.append(heading, summary, preview, actions, exactArguments);
         } else {
-            runLedgerApproval.append(heading, summary, actions, argumentsBlock);
+            runLedgerApproval.append(heading, summary, argumentsBlock, actions);
         }
         heading.focus();
     }
@@ -4286,13 +4323,15 @@ function toolRunSteps(run) {
             const name = call?.function?.name || "a tool";
             const label = (TOOL_STEP_LABELS[name] || (() => `Used ${name}`))(toolRunCallArguments(call));
             const outcome = results.get(call.id);
-            if (!outcome) {
+            if (!outcome && TERMINAL_TOOL_RUNS.has(run.status)) {
+                steps.push({ state: "failed", text: `– ${label} · no result recorded` });
+            } else if (!outcome) {
                 const waiting = snapshot.pending_call?.call_id === call.id ? "waiting for your approval" : "running";
                 steps.push({ state: "active", text: `… ${label} · ${waiting}` });
             } else if (outcome.status === "success") {
-                steps.push({ state: "done", text: `✓ ${label} · ${toolStepOutcome(name, toolRunParse(outcome.result))}` });
+                steps.push({ state: "done", call, outcome, text: `✓ ${label} · ${toolStepOutcome(name, toolRunParse(outcome.result))}` });
             } else {
-                steps.push({ state: "failed", text: `✗ ${label} · ${outcome.error || outcome.status || "failed"}` });
+                steps.push({ state: "failed", call, outcome, text: `✗ ${label} · ${outcome.error || outcome.status || "failed"}` });
             }
         }
     }
@@ -4337,12 +4376,66 @@ async function refreshToolRun(runId) {
     const run = await toolRunRequest(`/tools/agent/runs/${runId}`);
     if (activeToolRunId !== runId) return null;
     renderToolRun(run);
-    if (TERMINAL_TOOL_RUNS.has(run.status)) recordToolRun(run);
+    if (TERMINAL_TOOL_RUNS.has(run.status)) await recordToolRun(run);
     return run;
 }
 
-// DL-TOOLUX-01 B1: once a run ends, the server adds its question and answer to the conversation
-// from its own record of the run; the view then reloads that conversation.
+function addRunRecovery(details, status, prompt) {
+    const hint = document.createElement("p");
+    hint.className = "activity-hint";
+    hint.textContent = ({
+        approval_rejected: "You rejected this action. It was not executed.",
+        model_timeout: "The model timed out. Try a smaller request or switch models.",
+        run_expired: "The run expired. Check completed steps before trying again.",
+        model_error: "The model could not finish. Check the selected node and model.",
+        error_budget: "The run stopped after repeated errors. Check the inputs before retrying.",
+        cancelled: "Stopped. Earlier steps may already have completed.",
+    })[status] || "Review the steps before trying again. Previous actions are not undone.";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary";
+    edit.textContent = "Edit request";
+    edit.addEventListener("click", () => {
+        if (promptInput.value.trim() && promptInput.value !== prompt) {
+            notifyConsole("Your draft is still in the composer. Save or clear it before editing this request.");
+            return;
+        }
+        promptInput.value = prompt;
+        promptInput.dispatchEvent(new Event("input", { bubbles: true }));
+        promptInput.focus();
+    });
+    details.append(hint, edit);
+}
+
+function savedActivity(activity, prompt) {
+    const details = document.createElement("details");
+    details.className = "tool-activity";
+    const summary = document.createElement("summary");
+    const calls = activity.calls || [];
+    const failed = activity.status !== "completed" || calls.some(call => call.status !== "success");
+    const label = calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}`
+        : failed ? "Tool activity" : "Model answered without tools";
+    summary.textContent = label + (failed ? " · " + (activity.status === "completed" ? "Check steps" : activity.status.replaceAll("_", " ")) : "");
+    details.open = failed;
+    details.append(summary);
+    for (const call of calls) {
+        const row = document.createElement("details");
+        row.className = "run-step";
+        const title = document.createElement("summary");
+        title.textContent = [call.name, call.status, call.summary].filter(Boolean).join(" · ");
+        const timing = document.createElement("p");
+        timing.textContent = Number.isFinite(call.duration_ms) ? `Duration: ${call.duration_ms} ms` : "No duration recorded";
+        row.append(title, timing);
+        details.append(row);
+    }
+    const note = document.createElement("p");
+    note.className = "activity-hint";
+    note.textContent = "Saved summary only. Raw inputs and outputs stay in the original tab.";
+    details.append(note);
+    if (failed) addRunRecovery(details, activity.status, prompt);
+    return details;
+}
+
 function archiveToolActivity(run, turn) {
     const details = document.createElement("details");
     details.className = "tool-activity";
@@ -4360,6 +4453,7 @@ function archiveToolActivity(run, turn) {
         copy.removeAttribute("id");
         details.append(copy);
     }
+    if (!ok) addRunRecovery(details, run.status, turn.prompt);
     inlineRuns.set(JSON.stringify([turn.conversationId, turn.index]), { prompt: turn.prompt, details });
     if (inlineRuns.size > 50) inlineRuns.delete(inlineRuns.keys().next().value);
 }
@@ -4388,6 +4482,19 @@ async function recordToolRun(run) {
         if (activeToolRunId !== run.run_id) return;
         if (turn) inlineRuns.delete(JSON.stringify([conversationId, turn.index]));
         showToolRunNotice(`The answer could not be saved to the conversation: ${error.message}`);
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "secondary";
+        retry.textContent = "Retry save";
+        retry.title = "Save this result again without running any tools";
+        retry.addEventListener("click", () => {
+            if (activeToolRunId !== run.run_id || retry.disabled) return;
+            retry.disabled = true;
+            toolRunConversations.set(run.run_id, conversationId);
+            renderToolRun(run);
+            recordToolRun(run);
+        });
+        runLedgerTranscript.append(retry);
         if (run.status === "completed" && typeof answer === "string" && answer.trim()) {
             const block = document.createElement("p");
             block.textContent = answer;
@@ -4411,7 +4518,6 @@ async function watchToolRun(runId) {
                 );
                 if (activeToolRunId !== runId || toolRunState !== runState || abort.signal.aborted) return;
                 if (!response.ok || !response.body) throw new Error("Event stream unavailable");
-                failures = 0;
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 let buffer = "";
@@ -4430,9 +4536,10 @@ async function watchToolRun(runId) {
                         if (event.sequence <= runState.cursor) continue;
                         runState.cursor = event.sequence;
                         runState.events.push(event);
-                        await refreshToolRun(runId);
+                        const refreshed = await refreshToolRun(runId);
+                        failures = 0;
                         if (activeToolRunId !== runId || toolRunState !== runState) return;
-                        if (event.kind === "terminal") return;
+                        if (event.kind === "terminal" || TERMINAL_TOOL_RUNS.has(refreshed?.status)) return;
                     }
                 }
                 const current = await refreshToolRun(runId);
@@ -4560,7 +4667,13 @@ clearToolsBtn.addEventListener("click", () => {
 runLedgerRetry.addEventListener("click", () => {
     if (activeToolRunId) {
         toolRunStreamAbort?.abort();
-        toolRunWatcher = watchToolRun(activeToolRunId);
+        const id = activeToolRunId;
+        runLedgerRetry.classList.add("hidden");
+        toolRunWatcher = refreshToolRun(id).then(run => {
+            if (run && !TERMINAL_TOOL_RUNS.has(run.status)) return watchToolRun(id);
+        }).catch(() => {
+            if (id === activeToolRunId) runLedgerRetry.classList.remove("hidden");
+        });
     }
 });
 runLedgerStop.addEventListener("click", async () => {

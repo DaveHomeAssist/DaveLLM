@@ -4729,6 +4729,51 @@ RECORDED_TOOL_RUNS: set[str] = set()
 HARNESS_STORE.add_remove_listener(RECORDED_TOOL_RUNS.discard)
 
 
+def saved_tool_activity(snapshot: dict, status: str) -> dict:
+    """Persist a display summary, never tool arguments, credentials or raw transcripts."""
+    transcript = snapshot.get("transcript") or []
+    # Supplied conversation history is not evidence of work done in this turn.
+    start = max((i + 1 for i, m in enumerate(transcript) if m.get("role") == "user"), default=0)
+    transcript = transcript[start:]
+    executed = set(snapshot.get("executed_call_ids") or [])
+    results = {}
+    for message in transcript:
+        if message.get("role") == "tool" and message.get("tool_call_id") in executed:
+            try:
+                outcome = json.loads(message.get("content") or "{}")
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if isinstance(outcome, dict):
+                results[message.get("tool_call_id")] = outcome
+    calls = []
+    for message in transcript:
+        if message.get("role") != "assistant":
+            continue
+        for call in message.get("tool_calls") or []:
+            name = call.get("function", {}).get("name", "")
+            outcome = results.get(call.get("id"), {})
+            step = {"name": name[:80], "status": "not run"}
+            if outcome:
+                step["status"] = "success" if outcome.get("status") == "success" else "failed"
+                elapsed = outcome.get("duration_ms")
+                if isinstance(elapsed, (int, float)) and 0 <= elapsed <= 86400000:
+                    step["duration_ms"] = round(elapsed, 1)
+                if step["status"] == "success" and name in {"calc.eval", "git.log", "git.diff", "git.show"}:
+                    try:
+                        data = json.loads(outcome.get("result") or "{}")
+                    except (ValueError, TypeError, RecursionError):
+                        data = {}
+                    if isinstance(data, dict):
+                        if name == "calc.eval" and type(data.get("value")) in (float, int):
+                            step["summary"] = str(data["value"])[:64]
+                        if name == "git.log" and isinstance(data.get("commits"), list):
+                            step["summary"] = f"Commits returned: {len(data['commits'])}"
+                        if data.get("truncated") is True:
+                            step["summary"] = "Partial output"
+            calls.append(step)
+    return {"status": status, "calls": calls}
+
+
 @app.post("/tools/agent/runs/{run_id}/record")
 async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)):
     """DL-TOOLUX-01 B1: add a finished run's question and answer to its conversation, once.
@@ -4759,14 +4804,20 @@ async def record_agent_run(run_id: str, user_id: str = Depends(get_current_user)
     # Tool-call markup left in the text never ran; saved, the model would read it back as its own answer.
     if added and isinstance(answer, str) and answer.strip() and not looks_like_text_tool_call(answer):
         added.append({"role": "assistant", "content": answer})
-    RECORDED_TOOL_RUNS.add(run_id)
     if not added:
         return {"recorded": False, "reason": "nothing_to_record"}
-    messages.extend(added)
-    conversation["updated_at"] = datetime.now().isoformat()
+    # Index by the user turn, including when two prompts are identical.
+    # Keep display metadata out of model history and commit it with the answer.
+    updated = dict(conversation, messages=messages + added, updated_at=datetime.now().isoformat())
+    updated["tool_activity"] = {
+        **conversation.get("tool_activity", {}),
+        str(len(messages)): saved_tool_activity(snapshot, result.status),
+    }
     if first_exchange and conversation.get("title") == DEFAULT_CONVO_TITLE:
-        conversation["title"] = question[:30] + ("..." if len(question) > 30 else "")
-    save_conversations(CONVERSATIONS)
+        updated["title"] = question[:30] + ("..." if len(question) > 30 else "")
+    save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
+    conversation.update(updated)
+    RECORDED_TOOL_RUNS.add(run_id)
     return {"recorded": True, "conversation_id": binding.conversation_id, "messages": len(added)}
 
 @app.post("/route/decision", response_model=RouteDecisionResponse)
@@ -4997,6 +5048,7 @@ def get_conversation(conversation_id: str, user_id: str = Depends(get_current_us
         "conversation_id": conversation_id,
         "title": convo.get("title", DEFAULT_CONVO_TITLE),
         "messages": convo.get("messages", []),
+        "tool_activity": convo.get("tool_activity", {}),
         "created_at": convo.get("created_at"),
         "updated_at": convo.get("updated_at"),
         "project_id": convo.get("project_id"),
@@ -6358,6 +6410,7 @@ def clear_conversation(conversation_id: str, user_id: str = Depends(get_current_
     assert_convo_owner(conversation_id, user_id)
     
     CONVERSATIONS[conversation_id]["messages"] = []
+    CONVERSATIONS[conversation_id].pop("tool_activity", None)
     CONVERSATIONS[conversation_id]["updated_at"] = datetime.now().isoformat()
     save_conversations(CONVERSATIONS)
 

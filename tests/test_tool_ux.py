@@ -147,6 +147,35 @@ def test_completed_run_records_question_and_answer_once(router_factory):
     assert client.post("/tools/agent/runs/run_missing/record", headers=AUTH).status_code == 404
 
 
+def test_activity_roundtrip_clear_and_retry(router_factory, monkeypatch):
+    router, client, _ = router_factory(tools=True)
+    cid = conversation(client)
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+            reply(tool_calls=[call("call_info", "system.info", {})]), reply("Done."),
+        ])
+        rid = new_run(client, conversation_id=cid, selected_tools=["system.info"]).json()["run_id"]
+        assert settled(client, rid)["status"] == "completed"
+    endpoint = f"/tools/agent/runs/{rid}/record"
+    with monkeypatch.context() as patch:
+        def fail(*args):
+            raise router.PersistenceError("test")
+        patch.setattr(router, "save_conversations", fail)
+        assert client.post(endpoint, headers=AUTH).status_code >= 500
+        assert not router.CONVERSATIONS[cid]["messages"]
+    assert client.post(endpoint, headers=AUTH).json()["recorded"]
+    saved = router.load_conversations()[cid]
+    activity = client.get(f"/conversations/{cid}", headers=AUTH).json()["tool_activity"]
+    assert activity == saved["tool_activity"]
+    step = activity["0"]["calls"][0]
+    assert step["name"] == "system.info" and step["status"] == "success"
+    assert set(step) <= {"name", "status", "duration_ms"}
+    assert "system.info" not in json.dumps(saved["messages"])
+    client.post(f"/conversations/{cid}/clear", headers=AUTH)
+    assert not router.load_conversations()[cid].get("tool_activity")
+
+
 def test_record_refuses_unfinished_or_unattached_runs_and_failed_runs_keep_only_the_question(
     router_factory, tmp_path,
 ):

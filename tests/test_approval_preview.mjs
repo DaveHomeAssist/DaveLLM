@@ -63,7 +63,11 @@ test("the default count reads as one occurrence and an empty replacement reads a
 
 test("other tools and malformed edit arguments keep the plain argument view", () => {
     const approvalPreview = loadPreview();
-    assert.equal(approvalPreview({ tool_name: "file.write", arguments: { path: "a", content: "b" } }), null);
+    for (const name of ["file.write", "file.append"]) {
+        const preview = approvalPreview({ tool_name: name, arguments: { path: "a", content: "<b>text</b>" } });
+        assert.match(preview.children[0].textContent, name === "file.write" ? /replace a/ : /Append to a/);
+        assert.equal(preview.children[2].textContent, "<b>text</b>");
+    }
     assert.equal(approvalPreview({ tool_name: "file.edit", arguments: { path: "a", old_text: 1, new_text: "b" } }), null);
     assert.equal(approvalPreview({ tool_name: "file.edit", arguments: { old_text: "a", new_text: "b" } }), null);
     assert.equal(approvalPreview({ tool_name: "file.edit" }), null);

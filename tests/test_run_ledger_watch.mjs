@@ -137,7 +137,8 @@ test("tool steps read as plain words, without doubled numbers, with raw output f
         ] },
     };
     context.renderToolRun(run);
-    const steps = context.runLedgerEvents.children.map((item) => item.textContent);
+    const steps = context.runLedgerEvents.children.map((item) => item.children[0].children[0].textContent);
+    assert.match(context.runLedgerEvents.children[1].children[0].children[1].textContent, /2\+2/);
     assert.deepEqual(steps, [
         "✓ Searched files for “approvalPreview” · 2 matches, 1 file name",
         "✓ Calculated 2+2 · = 4",

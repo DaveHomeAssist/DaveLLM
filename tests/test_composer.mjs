@@ -138,10 +138,10 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
         querySelector: () => null,
         cloneNode: () => ({ removeAttribute(name) { assert.equal(name, "id"); } }),
     };
-    const context = load(["archiveToolActivity"], {
+    const context = load(["addRunRecovery", "savedActivity", "archiveToolActivity"], {
         inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
         runLedgerReason: { textContent: "Stopped" },
-        document: { createElement: () => ({ children: [], append(child) { this.children.push(child); } }) },
+        document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
     });
     const run = { status: "completed", snapshot: { transcript: [{ role: "assistant" }, { role: "tool" }] } };
     context.archiveToolActivity(run, { conversationId: "a", index: 0, prompt: "same" });
@@ -153,6 +153,10 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
     assert.equal(inlineRuns.get('["b",0]').details.open, true);
     context.archiveToolActivity({ status: "completed" }, { conversationId: "a", index: 2, prompt: "retry" });
     assert.equal(inlineRuns.get('["a",2]').details.children[0].textContent, "Model answered without tools");
+    const restored = context.savedActivity({ status: "approval_rejected", calls: [{ name: "file.write", status: "not run" }] }, "test");
+    assert.equal(restored.open, true);
+    assert.equal(restored.children.at(-1).textContent, "Edit request");
+    assert.match(restored.children[1].children[0].textContent, /file.write · not run/);
 });
 
 test("a finished run's card closes and clears; a live run's card stays", () => {
