@@ -96,6 +96,24 @@ jobs:
           node tests/browser_wallboard.cjs
           node tests/browser_wallboard_service.cjs
 
+      - name: Console, tool picker and project files fixtures
+        if: matrix.python == '3.14'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/console-data" "$RUNNER_TEMP/files-data" /tmp/project-output
+          DAVE_DATA_DIR="$RUNNER_TEMP/console-data" DAVE_API_KEY=console-fixture-key DAVE_NODES='[]' \
+            python -m uvicorn app:app --host 127.0.0.1 --port 8769 > "$RUNNER_TEMP/console-router.log" 2>&1 &
+          DAVE_DATA_DIR="$RUNNER_TEMP/files-data" DAVE_API_KEY=project-files-fixture DAVE_NODES='[]' \
+            DAVE_ENABLE_TOOLS=true DAVE_TOOL_ROOTS='["/tmp/project-output"]' \
+            python -m uvicorn app:app --host 127.0.0.1 --port 18879 > "$RUNNER_TEMP/files-router.log" 2>&1 &
+          for port in 8769 18879; do
+            for _ in $(seq 1 40); do curl -fs "http://127.0.0.1:$port/health" > /dev/null && break; sleep 0.5; done
+          done
+          CONSOLE_SCREENSHOTS="$RUNNER_TEMP/console-shots" node tests/browser_console.cjs
+          node tests/browser_tool_picker.cjs
+          PROJECT_FILES_SCREENSHOTS="$RUNNER_TEMP" node tests/browser_project_files.cjs
+
       - name: Console keyboard and landmark fixtures
         if: matrix.python == '3.14'
         timeout-minutes: 2

@@ -8,7 +8,7 @@ let recorded = 0;
 
 (async () => {
     const browser = await chromium.launch({
-        executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        executablePath: process.env.CHROME_BIN || undefined,  // CI uses Playwright's own Chromium
         headless: process.env.CONSOLE_VISIBLE !== 'true',
         slowMo: process.env.CONSOLE_VISIBLE === 'true' ? 220 : 0,
     });
@@ -35,6 +35,7 @@ let recorded = 0;
                 submitted = request.postDataJSON();
                 return json({ run_id: 'run_picker', status: 'completed', reason_code: 'completed', snapshot: { transcript: [], pending_call: null } });
             }
+            if (path === '/tools/agent/runs/run_picker/events') return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"run_id":"run_picker","sequence":1,"kind":"terminal","status":"completed"}\n\n' });
             if (path === '/tools/agent/runs/run_picker') return json({ run_id: 'run_picker', status: 'completed', reason_code: 'completed', snapshot: { transcript: [], pending_call: null, last_content: '108' } });
             // DL-TOOLUX-01 B1: a run opens a conversation, and its answer is saved there when it ends.
             if (path === '/conversations/from_template') return json({ conversation_id: 'conv_picker', project_id: null, system_prompt: '' });

@@ -111,6 +111,8 @@ python -m mypy daveharness
 python -m pytest -q
 node --check static/app.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
 node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_image_tools.mjs
+# Browser fixtures (CI runs them on 3.14 against loopback routers; see .github/workflows/ci.yml for the env):
+# node tests/browser_navigation.cjs, browser_workspace.cjs, browser_console.cjs, browser_tool_picker.cjs, browser_project_files.cjs
 bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh
 npm ci
 npm ls --depth=0

@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const base = process.env.PROJECT_FILES_URL || "http://127.0.0.1:18879";
 const auth = { "X-API-Key": "project-files-fixture" };
 (async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
     try {
         const context = await browser.newContext();
         const created = await context.request.post(`${base}/projects`, {
@@ -52,7 +52,7 @@ const auth = { "X-API-Key": "project-files-fixture" };
                     `${theme} ${width}x${height}: output field is clipped`);
                 await page.locator("#projectOutputDirectory").focus();
                 assert.ok(await page.locator("#projectOutputDirectory").evaluate((el) => document.activeElement === el));
-                await page.screenshot({ path: `/work/project-files-${theme}-${width}.png` });
+                await page.screenshot({ path: `${process.env.PROJECT_FILES_SCREENSHOTS || require("node:os").tmpdir()}/project-files-${theme}-${width}.png` });
             }
         }
         await page.locator("#projectHomeClose").click();

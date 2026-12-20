@@ -24,7 +24,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
 (async () => {
     fs.mkdirSync(output, { recursive: true });
     const browser = await chromium.launch({
-        executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        executablePath: process.env.CHROME_BIN || undefined,  // CI uses Playwright's own Chromium
         headless: process.env.CONSOLE_VISIBLE !== 'true',
         slowMo: process.env.CONSOLE_VISIBLE === 'true' ? 180 : 0,
     });
@@ -70,7 +70,8 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
         assert.equal(await page.locator('.age-heading').count(), 4);
         assert.equal(await page.locator('.age-fresh.convo-item').count(), 1);
-        await page.locator('.convo-item').first().click();
+        // Click the preview line: the item's centre can land on its row actions (rename, clear).
+        await page.locator('.convo-item').first().locator('.convo-preview').click();
         await page.locator('.code-toolbar').waitFor();
         assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
         assert.equal(await page.locator('.code-toolbar span').innerText(), 'json');
@@ -140,10 +141,11 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.locator('#toolPickerToggle').click();
         await page.getByRole('option', { name: /file\.edit/ }).click();
         await page.locator('#sendBtn').click();
-        await page.getByRole('heading', { name: 'Approval required' }).waitFor();
+        // 9020cc3 moved approvals inline into the run ledger, headed "Review this action".
+        await page.getByRole('heading', { name: 'Review this action' }).waitFor();
         assert.deepEqual(toolRunBody.selected_tools, ['file.edit']);
         assert.equal(await page.locator('#sendBtn').isDisabled(), true);
-        assert.match(await page.locator('#approvalCountdown').innerText(), /Expires in/);
+        assert.match(await page.locator('#runLedgerApproval').innerText(), /file\.edit · write files/);
         await page.screenshot({ path: `${output}/approval-desktop.png` });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: `${output}/approval-phone.png` });
@@ -152,7 +154,8 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(decided.digest, pending.digest);
         assert.equal(decided.nonce, pending.nonce);
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
-        assert.equal(await page.locator('#promptInput').inputValue(), 'Review the next edit.');
+        // Since 9020cc3 a tool run clears the composer on send (as browser_tool_picker.cjs pins);
+        // recovery after a rejection is the run's "Edit request" action, not a kept draft.
         assert.equal(errors.length, 0, errors.join('\n'));
         assert.equal(await page.evaluate(() => localStorage.getItem('dave_api_key')), null);
         // Credential entry also renders without a key, and cancellation never persists it.
@@ -163,6 +166,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, draft preservation, streaming, credential cancellation.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, streaming, credential cancellation.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });
