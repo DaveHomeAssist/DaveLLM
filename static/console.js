@@ -179,10 +179,12 @@ function skipToConsoleContent(event) {
     focusConsoleView();
 }
 
-function setConsoleView(view) {
+function setConsoleView(view, { fromHistory = false } = {}) {
     const nextView = ["chat", "projects", "cluster", "settings"].includes(view) ? view : "chat";
     const changed = nextView !== consoleView;
     consoleView = nextView;
+    // DL-11: a view change the user made gets a history entry, so Back stays in the app.
+    if (changed && !fromHistory && location.hash !== `#${consoleView}`) history.pushState({ view: consoleView }, "", `#${consoleView}`);
     document.body.dataset.view = consoleView;
     for (const name of ["chat", "projects", "cluster", "settings"]) {
         document.getElementById(`${name}View`).hidden = name !== consoleView;
@@ -759,7 +761,7 @@ function initConsoleShell() {
     refreshNodesBtn.onclick = refreshCluster;
     narrow.addEventListener("change", () => showHistory(!narrow.matches, false));
     document.addEventListener("keydown", (event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); document.getElementById("searchToggle").click(); }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); openCommandPalette(); }
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") { event.preventDefault(); setConsoleView("chat"); createNewConversation(); }
         if (event.key === "Escape" && consoleView === "chat" && !document.querySelector("dialog[open]")) { showInspector(inspectorTab, false); if (narrow.matches) showHistory(false); }
     });
@@ -767,5 +769,7 @@ function initConsoleShell() {
     setInterval(() => { if (consoleView === "cluster" && !document.hidden && (apiKey || window.__DAVE_DESKTOP__)) refreshCluster(); }, 60000);
     showHistory(historyVisible);
     initConsolePanelResizing();
-    if (location.hash === "#cluster") setConsoleView("cluster");
+    initCommandPalette();
+    const linkedView = viewFromHash(location.hash);
+    if (linkedView) setConsoleView(linkedView, { fromHistory: true });
 }

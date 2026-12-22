@@ -69,10 +69,13 @@ function navigationHarness() {
     document.getElementById = (id) => elements.get(id);
     document.querySelectorAll = () => [document.body, ...buttons];
     document.querySelector = () => skip;
-    const shell = vm.createContext({ document });
+    const location = { hash: '' };
+    const pushed = [];
+    const history = { pushState(_state, _title, url) { pushed.push(url); location.hash = url; } };
+    const shell = vm.createContext({ document, location, history });
     vm.runInContext(readFileSync(new URL('../static/console.js', import.meta.url), 'utf8'), shell);
     vm.runInContext('renderProjectCards = () => {}; refreshCluster = () => {}; updateConsoleContext = () => {};', shell);
-    return { shell, document, elements, buttons, skip };
+    return { shell, document, elements, buttons, skip, pushed };
 }
 
 test('every view switch exposes one active target and moves focus beyond navigation', () => {
@@ -85,6 +88,16 @@ test('every view switch exposes one active target and moves focus beyond navigat
         assert.deepEqual([...elements.values()].filter((item) => !item.hidden).map((item) => item.id), [`${view}View`]);
         assert.deepEqual(buttons.filter((button) => button.attributes['aria-current'] === 'page').map((button) => button.dataset.view), [view]);
     }
+});
+
+test('DL-11: each view change pushes one history entry, and Back (fromHistory) pushes none', () => {
+    const { shell, pushed } = navigationHarness();
+    shell.setConsoleView('cluster');
+    shell.setConsoleView('cluster');
+    shell.setConsoleView('settings');
+    assert.deepEqual(pushed, ['#cluster', '#settings']);
+    shell.setConsoleView('cluster', { fromHistory: true });
+    assert.deepEqual(pushed, ['#cluster', '#settings']);
 });
 
 test('same-view updates and initial setup do not steal focus from an input', () => {

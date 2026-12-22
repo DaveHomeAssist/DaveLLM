@@ -512,6 +512,11 @@
     </article>
     </div>
     </main>
+<dialog id="commandPalette" class="command-palette" aria-label="Command palette">
+    <input id="commandPaletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="commandPaletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a command, view, node or project" aria-label="Command">
+    <ul id="commandPaletteList" role="listbox" aria-label="Commands"></ul>
+    <p class="command-palette-hint">Enter runs · arrows move · Esc closes · Ctrl or Cmd K opens</p>
+</dialog>
 <dialog id="runtimeDialog" class="sheet"><div class="section-heading"><h2>Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
 <dialog id="projectPickerDialog" class="sheet"><div class="section-heading"><h2>Project for this chat</h2><button data-close-dialog="projectPickerDialog">Done</button></div><select id="chatProjectPicker" aria-label="Attach project to chat"></select><p>Changes the instructions and context for future messages only.</p><div id="chatProjectStatus" role="status"></div><button id="applyChatProject" class="primary">Apply project</button></dialog>
 <dialog id="templateDialog" class="sheet"><div class="section-heading"><h2>Starting mode</h2><button data-close-dialog="templateDialog">Done</button></div><div id="templateControls"></div></dialog>
@@ -691,6 +696,7 @@
     <script src="composer.js"></script>
     <script src="run-ledger.js"></script>
     <script src="image-dialog.js"></script>
+    <script src="command-palette.js"></script>
 </body>
 
 </html>

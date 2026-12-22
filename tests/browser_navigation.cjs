@@ -14,7 +14,7 @@ const baseline = "179a79c0459a77976249bbf1f7a3672496726dcc";
 const views = { chat: "Chat", projects: "Projects", cluster: "Cluster", settings: "Settings" };
 const assets = new Set([
     "index.html", "style.css", "console.js", "on-call.js", "prompt-contract.js", "anticipation.js", "image-tools.js",
-    "tool-routing.js", "app.js", "runtime-picker.js", "composer.js", "run-ledger.js", "image-dialog.js", "vendor/gsap/gsap.min.js", "vendor/lucide/lucide.svg", "brand.svg", "favicon.svg",
+    "tool-routing.js", "app.js", "runtime-picker.js", "composer.js", "run-ledger.js", "image-dialog.js", "command-palette.js", "vendor/gsap/gsap.min.js", "vendor/lucide/lucide.svg", "brand.svg", "favicon.svg",
 ]);
 const api = new Map([
     ["/tools", []], ["/projects", []], ["/conversations", []],

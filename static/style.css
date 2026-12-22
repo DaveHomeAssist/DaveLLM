@@ -632,3 +632,12 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .model-warm-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .model-warm-row .text-btn { padding: 2px 6px; font-size: 12px; }
 .model-load-state { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* DLQ-20: command palette. */
+dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; margin-top: 12vh; }
+.command-palette input { width: 100%; font-size: 16px; padding: 10px 12px; }
+.command-palette ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: min(360px, 50dvh); overflow-y: auto; }
+.command-palette li { padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.command-palette li[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1px solid var(--border-strong); }
+.command-palette .command-palette-empty { color: var(--muted); cursor: default; }
+.command-palette-hint { margin: 8px 4px 0; font-size: 12px; color: var(--muted); }

@@ -112,6 +112,7 @@ def test_static_bundle_revalidates_and_api_headers_are_unchanged(router_factory)
         "/composer.js",
         "/run-ledger.js",
         "/image-dialog.js",
+        "/command-palette.js",
         "/style.css",
         "/console.js",
         "/prompt-contract.js",
