@@ -43,7 +43,8 @@ JSON_NAME = "DAVEHARNESS_CAPABILITIES.json"
 MARKDOWN_NAME = "DAVEHARNESS_CAPABILITIES.md"
 COMMAND = "python scripts/generate_capabilities_manifest.py"
 TOOL_MODULES = ("davellm_shell", "davellm_files", "davellm_markdown", "davellm_git", "davellm_native_tools",
-                "davellm_edit", "davellm_web", "davellm_notion", "davellm_toolpack")
+                "davellm_edit", "davellm_web", "davellm_notion", "davellm_toolpack",
+                "davellm_computer_use", "davellm_computer_loop")
 FLAGS = {
     "DAVE_ENABLE_TOOLS": "Turns on tool execution and the core tools.",
     "DAVE_ENABLE_SHELL_TOOL": "Registers shell.exec. Execution still needs DAVE_ENABLE_TOOLS.",
@@ -60,12 +61,16 @@ FLAGS = {
     "DAVE_ENABLE_TOOLPACK": "Registers the 100 separately bounded expansion tools. Honored only with DAVE_ENABLE_TOOLS; external targets still require named operator configuration.",
     "DAVE_ENABLE_TOOL_INFERENCE": "Separate call-time opt-in for approved tool inference. Does not register additional tools or authorize H9.",
     "DAVE_ENABLE_TOOL_JOBS": "Separate call-time opt-in for configured SSH runner jobs. Does not register additional tools or authorize agents.",
+    "DAVE_ENABLE_COMPUTER_USE": (
+        "Registers Computer Use observe and desktop-input tools. Input tools need approval for every call. "
+        "Honored only with DAVE_ENABLE_TOOLS. Off by default."
+    ),
 }
 # DAVE_ENABLE_TOOLS alone gives the core tools. Each optional flag is then turned
 # on by itself, so a tool lists only the flags it needs; turning every flag on
 # gives the full catalog.
 BASE_FLAG = "DAVE_ENABLE_TOOLS"
-OPTIONAL_FLAGS = ("DAVE_ENABLE_SHELL_TOOL", "DAVE_ENABLE_EXTENDED_TOOLS", "DAVE_ENABLE_NOTION_TOOLS", "DAVE_ENABLE_TOOLPACK")
+OPTIONAL_FLAGS = ("DAVE_ENABLE_SHELL_TOOL", "DAVE_ENABLE_EXTENDED_TOOLS", "DAVE_ENABLE_NOTION_TOOLS", "DAVE_ENABLE_TOOLPACK", "DAVE_ENABLE_COMPUTER_USE")
 ALL_FLAGS = "all"
 HOST_LIMITS = (
     "MAX_ACTIVE_HARNESS_RUNS", "MAX_HARNESS_INPUT_BYTES", "MAX_HARNESS_MODEL_RESPONSE_BYTES",
@@ -203,6 +208,7 @@ def build_manifest() -> dict[str, Any]:
             "DAVE_ENABLE_TOOLPACK": False,
             "DAVE_ENABLE_TOOL_INFERENCE": False,
             "DAVE_ENABLE_TOOL_JOBS": False,
+            "DAVE_ENABLE_COMPUTER_USE": defaults.COMPUTER_USE_ENABLED,
         }
         base = {BASE_FLAG: "true"}
         routers = {

@@ -8,10 +8,10 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 
 ## Summary
 
-- 128 tools with every flag on: 5 from `DAVE_ENABLE_TOOLS`, 1 from `DAVE_ENABLE_SHELL_TOOL`, 17 from `DAVE_ENABLE_EXTENDED_TOOLS`, 3 from `DAVE_ENABLE_NOTION_TOOLS`, 102 from `DAVE_ENABLE_TOOLPACK`.
-- Exact-call approval required: `artnet.discover`, `audio.transcribe`, `chat.summarize`, `cluster.benchmark`, `code.grep_regex`, `comms.log.append`, `data.query`, `dep.audit`, `diagram.render`, `docker.logs`, `docker.ps`, `docs.ask`, `eval.run`, `file.append`, `file.edit`, `file.write`, `gh.issue.create`, `git.commit`, `git.push`, `gmail.draft`, `ha.config.check`, `ha.service.call`, `image.describe`, `lint.run`, `mac.disk.report`, `mac.pressure`, `memory.propose`, `model.ask`, `model.consensus`, `model.delete`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.update`, `node.disk`, `node.wake`, `notify.push`, `notion.block.update`, `notion.comment.add`, `notion.db.create_row`, `notion.db.update_props`, `notion.log_session`, `notion.page.append`, `notion.page.create`, `ocr.image`, `osc.send`, `pdf.read`, `project.brain.pin`, `project.notepad.write`, `shell.exec`, `tailscale.status`, `test.run`, `vector.index`, `video.probe`.
+- 139 tools with every flag on: 5 from `DAVE_ENABLE_TOOLS`, 1 from `DAVE_ENABLE_SHELL_TOOL`, 17 from `DAVE_ENABLE_EXTENDED_TOOLS`, 3 from `DAVE_ENABLE_NOTION_TOOLS`, 102 from `DAVE_ENABLE_TOOLPACK`, 11 from `DAVE_ENABLE_COMPUTER_USE`.
+- Exact-call approval required: `artnet.discover`, `audio.transcribe`, `chat.summarize`, `cluster.benchmark`, `code.grep_regex`, `comms.log.append`, `computer.click`, `computer.drag`, `computer.focus`, `computer.key`, `computer.move`, `computer.scroll`, `computer.type`, `data.query`, `dep.audit`, `diagram.render`, `docker.logs`, `docker.ps`, `docs.ask`, `eval.run`, `file.append`, `file.edit`, `file.write`, `gh.issue.create`, `git.commit`, `git.push`, `gmail.draft`, `ha.config.check`, `ha.service.call`, `image.describe`, `lint.run`, `mac.disk.report`, `mac.pressure`, `memory.propose`, `model.ask`, `model.consensus`, `model.delete`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.update`, `node.disk`, `node.wake`, `notify.push`, `notion.block.update`, `notion.comment.add`, `notion.db.create_row`, `notion.db.update_props`, `notion.log_session`, `notion.page.append`, `notion.page.create`, `ocr.image`, `osc.send`, `pdf.read`, `project.brain.pin`, `project.notepad.write`, `shell.exec`, `tailscale.status`, `test.run`, `vector.index`, `video.probe`.
 - Preflight before approval: `artnet.discover`, `audio.transcribe`, `chat.summarize`, `cluster.benchmark`, `code.grep_regex`, `comms.log.append`, `data.query`, `dep.audit`, `diagram.render`, `docker.logs`, `docker.ps`, `docs.ask`, `eval.run`, `file.edit`, `gh.issue.create`, `git.commit`, `git.push`, `gmail.draft`, `ha.config.check`, `ha.service.call`, `image.describe`, `lint.run`, `mac.disk.report`, `mac.pressure`, `memory.propose`, `model.ask`, `model.consensus`, `model.delete`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.update`, `node.disk`, `node.wake`, `notify.push`, `notion.block.update`, `notion.comment.add`, `notion.db.create_row`, `notion.db.update_props`, `notion.log_session`, `notion.page.append`, `notion.page.create`, `ocr.image`, `osc.send`, `pdf.read`, `project.brain.pin`, `project.notepad.write`, `tailscale.status`, `test.run`, `vector.index`, `video.probe`. A call the preflight finds certain to fail is refused as a tool error instead of asking for approval; the handler still checks everything after approval.
-- Tools by permission: `execute_process` 30; `public_network` 29; `read` 22; `read_files` 21; `read_system` 2; `write` 21; `write_files` 3.
+- Tools by permission: `execute_process` 30; `public_network` 29; `read` 22; `read_files` 21; `read_system` 6; `write` 28; `write_files` 3.
 - Every tool schema rejects unknown arguments (`additionalProperties: false`).
 - Definition fingerprints are not listed: they depend on the checkout path and Python version. `tests/fixtures/davellm/tool_catalog.json` pins their portable inputs.
 
@@ -27,6 +27,7 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 | `DAVE_ENABLE_TOOLPACK` | `false` | `agent.claim.check`, `artnet.discover`, `audio.transcribe`, `av.inventory.lookup`, `calc.eval`, `calendar.list`, `calendar.suggest_time`, `chat.export`, `chat.read`, `chat.summarize`, `claude.memory.read`, `cluster.benchmark`, `code.grep_regex`, `code.symbols`, `comms.log.append`, `comms.log.read`, `contacts.lookup`, `data.query`, `dep.audit`, `diagram.render`, `dmx.patch_check`, `docker.logs`, `docker.ps`, `docs.ask`, `drive.read`, `drive.search`, `eval.run`, `gh.ci.logs`, `gh.issue.create`, `gh.pr.comments`, `gh.pr.status`, `git.commit`, `git.push`, `git.worktrees`, `git.write_preview`, `glossary.lookup`, `gmail.draft`, `gmail.search`, `ha.config.check`, `ha.history`, `ha.service.call`, `ha.state.get`, `image.describe`, `json.validate`, `lint.run`, `mac.disk.report`, `mac.pressure`, `machine.access.lookup`, `memory.propose`, `memory.recall`, `midi.map.lookup`, `model.ask`, `model.consensus`, `model.delete`, `model.inventory_drift`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.read`, `nextsteps.update`, `node.ctx_check`, `node.diagnose`, `node.disk`, `node.wake`, `notify.push`, `notion.comment.add`, `notion.db.create_row`, `notion.db.query`, `notion.db.update_props`, `notion.inbox.triage`, `notion.log_session`, `notion.page.create`, `notion.page.diff`, `notion.routines.read`, `notion.search`, `ocr.image`, `ollama.ps`, `ollama.version_check`, `osc.send`, `pages.deploy_status`, `pdf.read`, `perf.read`, `project.brain.pin`, `project.notepad.snapshot`, `project.notepad.write`, `prompt.lint`, `resolume.status`, `route.suggest`, `rules.lookup`, `runner.select`, `secret.scan`, `service.health`, `setlist.parse`, `tailscale.status`, `test.run`, `time.convert`, `token.count`, `vector.index`, `vector.search`, `vercel.deploy_status`, `video.gap_find`, `video.probe` | Registers the 100 separately bounded expansion tools. Honored only with DAVE_ENABLE_TOOLS; external targets still require named operator configuration. |
 | `DAVE_ENABLE_TOOL_INFERENCE` | `false` | — | Separate call-time opt-in for approved tool inference. Does not register additional tools or authorize H9. |
 | `DAVE_ENABLE_TOOL_JOBS` | `false` | — | Separate call-time opt-in for configured SSH runner jobs. Does not register additional tools or authorize agents. |
+| `DAVE_ENABLE_COMPUTER_USE` | `false` | `computer.active_window`, `computer.click`, `computer.drag`, `computer.focus`, `computer.key`, `computer.move`, `computer.screenshot`, `computer.scroll`, `computer.type`, `computer.wait`, `computer.windows` | Registers Computer Use observe and desktop-input tools. Input tools need approval for every call. Honored only with DAVE_ENABLE_TOOLS. Off by default. |
 
 ## Tools
 
@@ -50,6 +51,17 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 | [`code.symbols`](#codesymbols) | `DAVE_ENABLE_TOOLPACK` | `read_files` | — | `60` | `bounded` | async | **`path`** |
 | [`comms.log.append`](#commslogappend) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`source`**, **`text`**, **`expected_digest`** |
 | [`comms.log.read`](#commslogread) | `DAVE_ENABLE_TOOLPACK` | `read_files` | — | `60` | `bounded` | async | **`source`**, **`limit`** |
+| [`computer.active_window`](#computeractive_window) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | — |
+| [`computer.click`](#computerclick) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target`, `button`, `count` |
+| [`computer.drag`](#computerdrag) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target`, **`x2`**, **`y2`** |
+| [`computer.focus`](#computerfocus) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | `title`, `id`, `intent`, `target` |
+| [`computer.key`](#computerkey) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`keys`**, `intent`, `target` |
+| [`computer.move`](#computermove) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target` |
+| [`computer.screenshot`](#computerscreenshot) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `8` | `bounded` | sync | `monitor` |
+| [`computer.scroll`](#computerscroll) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target`, `dx`, `dy` |
+| [`computer.type`](#computertype) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `20` | `bounded` | sync | **`text`**, `submit`, `intent`, `target` |
+| [`computer.wait`](#computerwait) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `12` | `bounded` | sync | `seconds` |
+| [`computer.windows`](#computerwindows) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | — |
 | [`contacts.lookup`](#contactslookup) | `DAVE_ENABLE_TOOLPACK` | `public_network` | — | `60` | `bounded` | async | **`query`**, **`limit`** |
 | [`data.query`](#dataquery) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`path`**, **`sql`** |
 | [`dep.audit`](#depaudit) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`recipe`** |
@@ -332,6 +344,120 @@ Read bounded current-day entries from an owner-allowlisted log source.
 |---|---|---|---|---|
 | `source` | string | yes | maxLength `80`, minLength `1` | — |
 | `limit` | integer | yes | maximum `50`, minimum `1` | — |
+
+### computer.active_window
+
+Read the active window title.
+
+No arguments.
+
+### computer.click
+
+Click a mapped screen point. Set intent to send, submit, delete, close, or admin when the click is consequential.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
+| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
+| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+| `button` | string or null | no | enum `["left", "right", null]` | — |
+| `count` | integer or null | no | maximum `3`, minimum `1` | — |
+
+### computer.drag
+
+Drag from one mapped point to another.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
+| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
+| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+| `x2` | number | yes | — | — |
+| `y2` | number | yes | — | — |
+
+### computer.focus
+
+Focus a window by title or id from computer.windows.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `title` | string or null | no | maxLength `200` | — |
+| `id` | string or null | no | maxLength `40` | — |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+
+### computer.key
+
+Press a key or hotkey combo such as ctrl+c. Enter, Alt+F4, Win+R, and Delete need approval.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `keys` | string | yes | maxLength `80`, minLength `1` | — |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+
+### computer.move
+
+Move the pointer to a mapped screen point.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
+| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
+| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+
+### computer.screenshot
+
+Capture the selected monitor, scaled for vision. Returns size and DPI metadata, not pixels.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `monitor` | integer or null | no | maximum `15`, minimum `0` | — |
+
+### computer.scroll
+
+Scroll at a mapped screen point.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
+| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
+| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+| `dx` | integer or null | no | maximum `20`, minimum `-20` | — |
+| `dy` | integer or null | no | maximum `20`, minimum `-20` | — |
+
+### computer.type
+
+Type text into the focused window. Set submit true only when Enter would send or submit.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `text` | string | yes | maxLength `2000`, minLength `1` | — |
+| `submit` | boolean or null | no | — | — |
+| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
+| `target` | string or null | no | — | Visible name of the control or window. |
+
+### computer.wait
+
+Wait a short time, aborting immediately if the run is stopped.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `seconds` | number or null | no | maximum `10`, minimum `0` | — |
+
+### computer.windows
+
+List visible window titles on this desktop.
+
+No arguments.
 
 ### contacts.lookup
 
@@ -1698,3 +1824,31 @@ Public constants each module defines, including the fixed refusal messages.
 | `TOOLPACK_SELECTION_LIMIT` | `200` |
 | `TOOLPACK_TIMEOUT_SECONDS` | `60` |
 | `TOOLPACK_VERSION` | `tools100.v1` |
+
+### davellm_computer_use
+
+| Name | Value |
+|---|---|
+| `ACTION_TOOLS` | `["computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
+| `ALL_COMPUTER_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
+| `COMPUTER_TOOL_FAILURE` | `Computer Use action failed` |
+| `CONSEQUENTIAL_COMBOS` | `[["alt", "f4"], ["alt", "space"], ["ctrl", "alt", "del"], ["ctrl", "alt", "delete"], ["ctrl", "enter"], ["ctrl", "return"], ["ctrl", "shift", "esc"], ["ctrl", "w"], ["del"], ["delete"], ["enter"], ["meta", "r"], ["meta", "x"], ["return"], ["shift", "del"], ["shift", "delete"], ["win", "r"], ["win", "x"]]` |
+| `HIGH_RISK_INTENTS` | `["admin", "checkout", "close", "confirm", "delete", "post", "send", "submit"]` |
+| `OBSERVE_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait"]` |
+| `ROUTINE_INTENTS` | `["", "focus", "navigate", "read", "routine"]` |
+| `STOPPED_MESSAGE` | `Computer Use stopped` |
+| `TYPE_MAX_CHARS` | `2000` |
+| `UNAVAILABLE_DEFAULT` | `Desktop control is not available on this host` |
+| `VISION_MAX_EDGE` | `1280` |
+| `WAIT_MAX_SECONDS` | `10.0` |
+| `WINDOW_LIST_LIMIT` | `40` |
+
+### davellm_computer_loop
+
+| Name | Value |
+|---|---|
+| `HIGH_RISK_TOOLS` | `["computer.drag", "computer.key", "computer.type"]` |
+| `KEEP_RECENT_IMAGES` | `1` |
+| `MODES` | `["observe", "step", "live"]` |
+| `SESSION_EVENT_LIMIT` | `400` |
+| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate the local desktop from screenshots. Coordinates are pixels of the latest scaled screenshot unless you set space to normalized (0-1) or screen (physical pixels). After each action, read the next screenshot and verify the result. Routine navigation, reading, clicking, and typing may proceed in Live Auto. Any action that sends a message, submits a form, deletes, closes unsaved work, changes system settings, or uses a risky hotkey must set intent to send, submit, delete, close, or admin and name the target so the user can approve it. Never claim an action ran unless the tool result says it did. Stop when the task is done.` |

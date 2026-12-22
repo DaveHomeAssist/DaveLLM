@@ -12,6 +12,7 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 | [CLAUDE.md](CLAUDE.md) | Maintainer architecture, trust boundaries, and repository constraints. |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Placeholder-only launch, health, inventory, persistence, and troubleshooting runbook. |
 | [docs/DAVELLM_TOOLS.md](docs/DAVELLM_TOOLS.md) | Tool settings, the qualified tools, and the extended tools' arguments, limits, path rules, and approved edits. |
+| [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md) | Opt-in Computer Use, Live modes, approval gates, Stop, and Windows setup. |
 | [docs/TOOLS100.md](docs/TOOLS100.md) | Opt-in 100-tool expansion, named configuration, runner contract, approvals and acceptance boundaries. |
 | [docs/DAVELLM_GIT_SECURITY_REVIEW.md](docs/DAVELLM_GIT_SECURITY_REVIEW.md) | Independent security review of the read-only Git tools, its findings, and their fixes. |
 | [docs/DAVEHARNESS_CAPABILITIES.md](docs/DAVEHARNESS_CAPABILITIES.md) | Generated capabilities manifest: every tool, flag, run budget, host limit, `/tools` route, and tool-module constant, with a JSON twin for tooling. |
@@ -164,6 +165,10 @@ export DAVE_IMAGE_ENHANCE_MODEL='llama3:latest' # text model for Enhance prompt;
 ComfyUI is not started or exposed by DaveLLM. Keep it bound to loopback unless a separately reviewed network boundary is required.
 
 Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the loopback-only portable ComfyUI service when needed, creates a fresh in-memory API key, points DaveLLM at its repo-local Python environment, stores runtime data under `%LOCALAPPDATA%\DaveLLM\data`, and starts Electron. It does not store the key or create a startup task.
+
+## Computer Use
+
+Computer Use is off by default. On a Windows PC, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a vision model such as `qwen2.5vl` or `llava`. Tell DaveLLM the routine steps to carry out. Live Auto runs ordinary clicks, typing, and navigation, and pauses for approval before sending, submitting, deleting, or risky hotkeys. Emergency Stop halts the loop and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
 
 ### When no models load
 

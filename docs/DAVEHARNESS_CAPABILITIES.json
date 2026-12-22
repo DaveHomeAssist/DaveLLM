@@ -80,6 +80,148 @@
         "step_limit"
       ]
     },
+    "davellm_computer_loop": {
+      "HIGH_RISK_TOOLS": [
+        "computer.drag",
+        "computer.key",
+        "computer.type"
+      ],
+      "KEEP_RECENT_IMAGES": 1,
+      "MODES": [
+        "observe",
+        "step",
+        "live"
+      ],
+      "SESSION_EVENT_LIMIT": 400,
+      "SYSTEM_PROMPT": "You are DaveLLM Computer Use. You operate the local desktop from screenshots. Coordinates are pixels of the latest scaled screenshot unless you set space to normalized (0-1) or screen (physical pixels). After each action, read the next screenshot and verify the result. Routine navigation, reading, clicking, and typing may proceed in Live Auto. Any action that sends a message, submits a form, deletes, closes unsaved work, changes system settings, or uses a risky hotkey must set intent to send, submit, delete, close, or admin and name the target so the user can approve it. Never claim an action ran unless the tool result says it did. Stop when the task is done."
+    },
+    "davellm_computer_use": {
+      "ACTION_TOOLS": [
+        "computer.move",
+        "computer.click",
+        "computer.drag",
+        "computer.scroll",
+        "computer.type",
+        "computer.key",
+        "computer.focus"
+      ],
+      "ALL_COMPUTER_TOOLS": [
+        "computer.screenshot",
+        "computer.windows",
+        "computer.active_window",
+        "computer.wait",
+        "computer.move",
+        "computer.click",
+        "computer.drag",
+        "computer.scroll",
+        "computer.type",
+        "computer.key",
+        "computer.focus"
+      ],
+      "COMPUTER_TOOL_FAILURE": "Computer Use action failed",
+      "CONSEQUENTIAL_COMBOS": [
+        [
+          "alt",
+          "f4"
+        ],
+        [
+          "alt",
+          "space"
+        ],
+        [
+          "ctrl",
+          "alt",
+          "del"
+        ],
+        [
+          "ctrl",
+          "alt",
+          "delete"
+        ],
+        [
+          "ctrl",
+          "enter"
+        ],
+        [
+          "ctrl",
+          "return"
+        ],
+        [
+          "ctrl",
+          "shift",
+          "esc"
+        ],
+        [
+          "ctrl",
+          "w"
+        ],
+        [
+          "del"
+        ],
+        [
+          "delete"
+        ],
+        [
+          "enter"
+        ],
+        [
+          "meta",
+          "r"
+        ],
+        [
+          "meta",
+          "x"
+        ],
+        [
+          "return"
+        ],
+        [
+          "shift",
+          "del"
+        ],
+        [
+          "shift",
+          "delete"
+        ],
+        [
+          "win",
+          "r"
+        ],
+        [
+          "win",
+          "x"
+        ]
+      ],
+      "HIGH_RISK_INTENTS": [
+        "admin",
+        "checkout",
+        "close",
+        "confirm",
+        "delete",
+        "post",
+        "send",
+        "submit"
+      ],
+      "OBSERVE_TOOLS": [
+        "computer.screenshot",
+        "computer.windows",
+        "computer.active_window",
+        "computer.wait"
+      ],
+      "ROUTINE_INTENTS": [
+        "",
+        "focus",
+        "navigate",
+        "read",
+        "routine"
+      ],
+      "STOPPED_MESSAGE": "Computer Use stopped",
+      "TYPE_MAX_CHARS": 2000,
+      "UNAVAILABLE_DEFAULT": "Desktop control is not available on this host",
+      "VISION_MAX_EDGE": 1280,
+      "WAIT_MAX_SECONDS": 10.0,
+      "WINDOW_LIST_LIMIT": 40
+    },
     "davellm_edit": {
       "COUNT_MISMATCH": "old_text was found {found} times, not the expected {expected}; nothing was written",
       "EDIT_DEFAULT_REPLACEMENTS": 1,
@@ -460,6 +602,23 @@
     }
   },
   "flags": {
+    "DAVE_ENABLE_COMPUTER_USE": {
+      "default": false,
+      "description": "Registers Computer Use observe and desktop-input tools. Input tools need approval for every call. Honored only with DAVE_ENABLE_TOOLS. Off by default.",
+      "tools": [
+        "computer.active_window",
+        "computer.click",
+        "computer.drag",
+        "computer.focus",
+        "computer.key",
+        "computer.move",
+        "computer.screenshot",
+        "computer.scroll",
+        "computer.type",
+        "computer.wait",
+        "computer.windows"
+      ]
+    },
     "DAVE_ENABLE_EXTENDED_TOOLS": {
       "default": false,
       "description": "Registers the extended tools: bounded reads, web.search and web.read, plus file.edit, which needs approval for every call. Honored only with DAVE_ENABLE_TOOLS.",
@@ -1651,6 +1810,528 @@
         "DAVE_ENABLE_TOOLPACK"
       ],
       "timeout_seconds": 60
+    },
+    "computer.active_window": {
+      "approval_required": false,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Read the active window title.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "permission": "read_system",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.click": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Click a mapped screen point. Set intent to send, submit, delete, close, or admin when the click is consequential.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "button": {
+            "enum": [
+              "left",
+              "right",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "maximum": 3,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "description": "scaled (default), normalized 0-1, or physical screen pixels.",
+            "enum": [
+              "scaled",
+              "normalized",
+              "screen",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "description": "X in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Y in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.drag": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Drag from one mapped point to another.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "description": "scaled (default), normalized 0-1, or physical screen pixels.",
+            "enum": [
+              "scaled",
+              "normalized",
+              "screen",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "description": "X in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          },
+          "x2": {
+            "type": "number"
+          },
+          "y": {
+            "description": "Y in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          },
+          "y2": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "x2",
+          "y2"
+        ],
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.focus": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Focus a window by title or id from computer.windows.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 40,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.key": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Press a key or hotkey combo such as ctrl+c. Enter, Alt+F4, Win+R, and Delete need approval.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keys": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.move": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Move the pointer to a mapped screen point.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "description": "scaled (default), normalized 0-1, or physical screen pixels.",
+            "enum": [
+              "scaled",
+              "normalized",
+              "screen",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "description": "X in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Y in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.screenshot": {
+      "approval_required": false,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Capture the selected monitor, scaled for vision. Returns size and DPI metadata, not pixels.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "monitor": {
+            "maximum": 15,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "permission": "read_system",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 8
+    },
+    "computer.scroll": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Scroll at a mapped screen point.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "dx": {
+            "maximum": 20,
+            "minimum": -20,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dy": {
+            "maximum": 20,
+            "minimum": -20,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space": {
+            "description": "scaled (default), normalized 0-1, or physical screen pixels.",
+            "enum": [
+              "scaled",
+              "normalized",
+              "screen",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "description": "X in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Y in the latest scaled screenshot unless space says otherwise.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.type": {
+      "approval_required": true,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Type text into the focused window. Set submit true only when Enter would send or submit.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "description": "routine, navigate, send, submit, delete, close, or admin.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "Visible name of the control or window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "permission": "write",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 20
+    },
+    "computer.wait": {
+      "approval_required": false,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Wait a short time, aborting immediately if the run is stopped.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "permission": "read_system",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 12
+    },
+    "computer.windows": {
+      "approval_required": false,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "List visible window titles on this desktop.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "permission": "read_system",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
     },
     "contacts.lookup": {
       "approval_required": false,

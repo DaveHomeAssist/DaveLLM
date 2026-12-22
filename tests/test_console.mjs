@@ -51,7 +51,7 @@ function navigationHarness() {
     const document = { body: { dataset: {} }, activeElement: null };
     const elements = new Map();
     const buttons = [];
-    for (const view of ['chat', 'projects', 'cluster', 'settings']) {
+    for (const view of ['chat', 'projects', 'cluster', 'live', 'settings']) {
         const panel = {
             id: `${view}View`, hidden: view !== 'chat',
             focus(options) {
@@ -80,7 +80,7 @@ function navigationHarness() {
 
 test('every view switch exposes one active target and moves focus beyond navigation', () => {
     const { shell, document, elements, buttons, skip } = navigationHarness();
-    for (const view of ['projects', 'cluster', 'settings', 'chat']) {
+    for (const view of ['projects', 'cluster', 'live', 'settings', 'chat']) {
         shell.setConsoleView(view);
         assert.equal(document.body.dataset.view, view);
         assert.equal(document.activeElement.id, `${view}View`);
@@ -114,7 +114,7 @@ test('same-view updates and initial setup do not steal focus from an input', () 
 
 test('skip activation explicitly focuses the active view without fragment navigation', () => {
     const { shell, document } = navigationHarness();
-    for (const view of ['chat', 'projects', 'cluster', 'settings']) {
+    for (const view of ['chat', 'projects', 'cluster', 'live', 'settings']) {
         shell.setConsoleView(view);
         let prevented = false;
         document.activeElement = null;

@@ -55,11 +55,12 @@ def test_check_names_each_stale_file(tmp_path):
 
 
 def test_manifest_tools_match_the_pinned_catalog():
+    from davellm_computer_use import ALL_COMPUTER_TOOLS
     from davellm_toolpack_catalog import ALL_SPECS
     tools = json.loads((REPO / "docs" / JSON_NAME).read_text())["tools"]
     pinned = {**CATALOG["HARNESS_REGISTRY"], **CATALOG["extended_tools"], **CATALOG["notion_tools"]}
 
-    assert set(tools) == set(pinned) | {s.name for s in ALL_SPECS}
+    assert set(tools) == set(pinned) | {s.name for s in ALL_SPECS} | set(ALL_COMPUTER_TOOLS)
     for name in pinned:
         tool = tools[name]
         assert {field: tool[field] for field in PINNED_FIELDS} == {field: pinned[name][field] for field in PINNED_FIELDS}, name
@@ -70,6 +71,7 @@ def test_manifest_tools_match_the_pinned_catalog():
         **{name: ["DAVE_ENABLE_TOOLS", "DAVE_ENABLE_EXTENDED_TOOLS"] for name in CATALOG["extended_tools"]},
         **{name: ["DAVE_ENABLE_TOOLS", "DAVE_ENABLE_NOTION_TOOLS"] for name in CATALOG["notion_tools"]},
         **{s.name: ["DAVE_ENABLE_TOOLS", "DAVE_ENABLE_TOOLPACK"] for s in ALL_SPECS},
+        **{name: ["DAVE_ENABLE_TOOLS", "DAVE_ENABLE_COMPUTER_USE"] for name in ALL_COMPUTER_TOOLS},
     }
     assert {name: tool["requires_flags"] for name, tool in tools.items()} == expected_flags
 

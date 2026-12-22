@@ -2,7 +2,7 @@
 // Classic script loaded last (see index.html); it shares app.js and console.js globals and runs
 // nothing at load except defining functions. initConsoleShell() wires the shortcut and history.
 
-const VIEW_NAMES = { chat: "Chat", projects: "Projects", cluster: "Cluster", settings: "Settings" };
+const VIEW_NAMES = { chat: "Chat", projects: "Projects", cluster: "Cluster", live: "Live", settings: "Settings" };
 let paletteCommands = [];
 let paletteShown = [];
 let paletteIndex = 0;

@@ -1,4 +1,4 @@
-// DLQ-20: the palette filters commands by every typed word, and only the four views are addressable.
+// DLQ-20: the palette filters commands by every typed word, and the console views are addressable.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -27,8 +27,8 @@ test("every word must match the label or keywords, and label prefixes rank first
     assert.deepEqual(labels(context.paletteMatches(commands, "zebra")), []);
 });
 
-test("only the four console views come from a hash", () => {
-    for (const view of ["chat", "projects", "cluster", "settings"]) assert.equal(context.viewFromHash(`#${view}`), view);
+test("only the console views come from a hash", () => {
+    for (const view of ["chat", "projects", "cluster", "live", "settings"]) assert.equal(context.viewFromHash(`#${view}`), view);
     for (const other of ["", "#", "#admin", "#constructor", "#__proto__", "cluster"]) {
         assert.equal(context.viewFromHash(other), other === "cluster" ? "cluster" : null);
     }
