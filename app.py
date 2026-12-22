@@ -6073,25 +6073,28 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
             )
         latency_ms = (time.time() - start) * 1000
     except httpx.TimeoutException:
-        track_model_failure(preferred_model, "timeout")
+        chat_failure(preferred_model, node, "timeout", start)
         raise HTTPException(504, f"Node '{node.name}' timed out")
     except httpx.ConnectError:
-        track_model_failure(preferred_model, "connect_error")
+        chat_failure(preferred_model, node, "connect_error", start)
         raise HTTPException(503, f"Cannot connect to node '{node.name}' at {node.url}")
     except httpx.HTTPStatusError as e:
-        track_model_failure(preferred_model, "http_error")
+        chat_failure(preferred_model, node, "http_error", start)
         raise HTTPException(500, f"Node error: {e.response.text if e.response else str(e)}")
     except OllamaResponseError as e:
         # A 2xx body that is not a native chat reply; not a node failure, so not tracked.
         raise HTTPException(500, f"Invalid response from node: {str(e)}")
     except Exception as e:
-        track_model_failure(preferred_model, "unexpected")
+        chat_failure(preferred_model, node, "unexpected", start)
         # DLQ-05: exception text stays in monitoring, never in the reply.
         record_error("chat_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
         raise HTTPException(500, "Unexpected node error")
 
     # result.thinking, result.metrics and result.done_reason are available here (DL-UX-01).
     output_error = empty_output_limit_error(result.content, result.tool_calls, result.done_reason)
+    if output_error is None:
+        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
+                       latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
     if output_error is not None:
         conversation["updated_at"] = datetime.now().isoformat()
         save_conversations(CONVERSATIONS)
@@ -6408,6 +6411,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         start_time = time.time()
         had_error = False
         interrupted = None  # the model's in-band error, reported after any partial reply is kept
+        failure_kind = None  # DLQ-21: the node failure behind `interrupted`, for model health and the scorecard
         first_token_at = None
         thinking_sent = False
         stats = None
@@ -6465,29 +6469,43 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 print(f"⚠️ Node stream error after {len(full_response)} chars: {e}")
                 interrupted = f"Model stopped with an error: {str(e)[:200]}"
                 had_error = True
+                failure_kind = "node_error"
             # DLQ-01: every transport ending keeps the text already shown, marked incomplete, and
             # reports the same fixed error after the save (see `interrupted` below).
             except httpx.TimeoutException:
                 interrupted = "Node timed out"
                 had_error = True
+                failure_kind = "timeout"
             except httpx.ConnectError:
                 interrupted = "Cannot connect to node"
                 had_error = True
+                failure_kind = "connect_error"
             except httpx.HTTPStatusError as e:
                 body = e.response.content.decode("utf-8", errors="replace")[:200]
                 interrupted = f"Node error {e.response.status_code}: {body}"
                 had_error = True
+                failure_kind = "http_error"
             except httpx.TransportError as e:
                 record_error("stream_transport", type(e).__name__)
                 interrupted = STREAM_CONNECTION_LOST
                 had_error = True
+                failure_kind = "connection_lost"
             except Exception as e:
                 # Exception text stays in monitoring; the reply and the saved turn carry fixed text.
                 record_error("stream_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
                 interrupted = STREAM_UNEXPECTED
                 had_error = True
+                failure_kind = "unexpected"
             finally:
                 NODE_ACTIVITY.finish(node.url)
+            # DLQ-21: a Stop never reaches here (GeneratorExit), so only real endings are counted.
+            if failure_kind is not None:
+                track_model_failure(preferred_model, failure_kind)
+                record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=failure_kind,
+                               latency_ms=(time.time() - start_time) * 1000)
+            elif not had_error:
+                record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
+                               latency_ms=(time.time() - start_time) * 1000, stats=stats)
             # From here on every ending saves (or deliberately skips) the reply itself.
             reply_kept = True
 
@@ -6860,6 +6878,24 @@ async def warm_node_model(node_id: str, req: ModelWarmRequest, _auth=Depends(req
         "node_id": node.id, "model": req.model, "warmed": True,
         "loaded": model_is_loaded(req.model, loaded) if loaded is not None else None,
     }
+
+
+# DLQ-21: model health counts streamed failures too, and every ending feeds the scorecard --------
+
+from davellm_scorecard import SCORECARD_DAYS, record_outcome, scorecard  # below the pinned handlers
+
+
+def chat_failure(model_id: str, node: NodeConfig, kind: str, started: float) -> None:
+    """Count a node failure on `/chat` in model health and the scorecard."""
+    track_model_failure(model_id, kind)
+    record_outcome(PERFORMANCE_DB, model_id=model_id, node_id=node.id, outcome=kind,
+                   latency_ms=(time.time() - started) * 1000)
+
+
+@app.get("/monitoring/models")
+def model_scorecard(_auth=Depends(require_api_key)):
+    """Per model over the last week: replies, failures, error rate, mean time to first token and tokens per second."""
+    return {"days": SCORECARD_DAYS, "models": scorecard(PERFORMANCE_DB, days=SCORECARD_DAYS)}
 
 
 # Serve only the explicit browser bundle. Source, Git metadata, and data stay private.

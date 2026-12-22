@@ -344,7 +344,7 @@ async function refreshCluster() {
         } catch (_) { consoleModelInventory.set(node.id, { error: true }); }
     }));
     if (state.nodes.length) renderConsoleNodes(state.nodes);
-    const results = await Promise.allSettled(["/monitoring/health", "/analytics/costs", "/monitoring/on-call"].map(async (path) => {
+    const results = await Promise.allSettled(["/monitoring/health", "/analytics/costs", "/monitoring/on-call", "/monitoring/models"].map(async (path) => {
         const response = await fetch(routerEndpoint(path), { headers: authHeaders(), signal: AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
@@ -379,8 +379,23 @@ async function refreshCluster() {
         for (const [model, cost] of Object.entries(data.by_model || {})) row(costBox, model, Number.isFinite(cost) ? `$${cost.toFixed(4)}` : "No data");
     } else costBox.textContent = `Unavailable: ${results[1].reason.message}`;
     renderOnCallStatus(results[2]);
+    const scoreBox = document.getElementById("clusterScorecard");
+    scoreBox.replaceChildren();
+    if (results[3].status === "fulfilled") {
+        for (const item of results[3].value.models || []) row(scoreBox, String(item.model), scorecardLine(item));
+        if (!scoreBox.childElementCount) scoreBox.textContent = "No replies recorded in the last 7 days.";
+    } else scoreBox.textContent = `Unavailable: ${results[3].reason.message}`;
     const online = Object.values(state.nodeStatus).filter((node) => node.status === "online").length;
     checked.textContent = `${online} of ${state.nodes.length} nodes online · checked ${new Date().toLocaleTimeString()}${results.some((r) => r.status === "rejected") ? " · some metrics unavailable" : ""}`;
+}
+
+// DLQ-21: one scorecard line per model, from /monitoring/models. Missing timings say so rather than show 0.
+function scorecardLine(row) {
+    const percent = `${Math.round((Number(row.error_rate) || 0) * 100)}% failed`;
+    const ttft = Number.isFinite(row.ttft_ms) ? `first token ${(row.ttft_ms / 1000).toFixed(1)} s` : "first token n/a";
+    const speed = Number.isFinite(row.gen_tps) ? `${row.gen_tps.toFixed(1)} tok/s` : "speed n/a";
+    const replies = `${row.replies} ${row.replies === 1 ? "reply" : "replies"}`;
+    return `${replies} · ${percent} · ${ttft} · ${speed}`;
 }
 
 function renderOnCallStatus(result) {

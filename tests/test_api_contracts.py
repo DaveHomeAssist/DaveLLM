@@ -1116,7 +1116,8 @@ def test_chat_node_failures_keep_existing_strings(router_factory):
         assert '"error": "Node timed out"' in client.post("/chat/stream", headers=AUTH, json=chat_body("s-t")).text
         route.mock(side_effect=httpx.ConnectError("refused"))
         assert '"error": "Cannot connect to node"' in client.post("/chat/stream", headers=AUTH, json=chat_body("s-c")).text
-    assert router.MODEL_HEALTH[MODEL_ID]["failures"] == 3  # the stream path never tracks failures
+    # DLQ-21: streamed failures count too (503, timeout, connect), so the stream adds three more.
+    assert router.MODEL_HEALTH[MODEL_ID] == {"failures": 6, "last_error": "connect_error"}
 
 
 def test_chat_rejects_openai_shaped_body(router_factory):
