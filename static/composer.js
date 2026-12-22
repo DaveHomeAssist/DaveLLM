@@ -301,6 +301,9 @@ async function sendPreparedMessage() {
         state.streamingConversationId = null;
         state.abortController = null;
         setStreamingUi(false);
+        // The reply's last render ran while streaming was still set, which hides Edit, Regenerate
+        // and Continue; draw the chat once more now that it has ended.
+        if (state.sessionId === cid) renderMessages();
         renderConversationList();
         renderPredictions();
         schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history

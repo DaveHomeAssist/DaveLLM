@@ -282,6 +282,7 @@ test("an attachment read error releases preparation without losing the draft", a
 // budget request and the start of the stream, so a second Send (Enter plus the
 // button) never posts a second chat request, and it must be released after.
 function sendContext({ createConversation, streamFetch }) {
+    const renders = [];
     const notices = [];
     const chatRequests = [];
     const state = {
@@ -317,7 +318,7 @@ function sendContext({ createConversation, streamFetch }) {
         },
         updateStatsDisplay: () => {}, anticipationRecord: {}, writeAnticipationRecord: () => {}, updateAnticipationPreferences: () => {},
         schedulePromptSizeCheck: () => {}, sessionStorage: { removeItem: () => {} }, DRAFT_SESSION_KEY: "draft",
-        undoPredictionBtn: null, renderMessages: () => {}, showRelevantMemories: () => {}, setStreamingUi: () => {},
+        undoPredictionBtn: null, renderMessages: () => { renders.push(state.streaming); }, showRelevantMemories: () => {}, setStreamingUi: () => {},
         renderConversationList: () => {}, renderLiveMessage: () => {}, renderPredictions: () => {},
         readerCanSee: () => true, markConversationUnread: () => {}, loadConversationHistory: async () => {},
         streamStatusText: () => "", nodeAutoEnabled: () => false, confirm: () => true,
@@ -325,7 +326,7 @@ function sendContext({ createConversation, streamFetch }) {
         console: { log: () => {}, warn: () => {}, error: () => {} },
     };
     load(["sendMessage", "sendPreparedMessage", "endReplyWithError"], context);
-    return { context, notices, chatRequests, state, promptInput };
+    return { context, notices, chatRequests, state, promptInput, renders };
 }
 
 function doneStream() {
@@ -408,4 +409,15 @@ test("DLQ-15: the read-only pack sends every installed read-only pack tool, and 
     assert.ok(!route("hello", { mode: "pack", catalog: tampered }).some((name) => ["git.diff", "web.search"].includes(name)));
     assert.deepEqual(route("", { mode: "pack", catalog: full }), []);
     assert.deepEqual(route("hello", { mode: "pack", catalog: full, attached: true }), []);
+});
+
+test("the chat is drawn once more after a reply ends, so Edit and Regenerate appear", async () => {
+    // Found live on 2026-12-21: the last render ran while streaming was still set, which hides them.
+    const { context, state, renders } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: doneStream,
+    });
+    await context.sendMessage();
+    assert.equal(state.streaming, false);
+    assert.equal(renders.at(-1), false, "the final render sees the reply as finished");
 });
