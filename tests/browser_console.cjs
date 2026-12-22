@@ -16,11 +16,17 @@ const conversations = [0.1, 48, 96, 240].map((hours, i) => ({
 const nodes = [{ id: 'fixture', name: 'Fixture GPU', url: 'http://fixture.invalid:11434' }, { id: 'offline', name: 'Offline node', url: 'http://offline.invalid:11434' }];
 const model = 'gpt-oss:120b-long-model-name';
 let sent = null;
+let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
+let askedAgain = null;
+let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
 let decided = null;
 let toolRunBody = null;
 let runStatus = 'approval_required';
-const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
-const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
+// DLQ-49: a paused run keeps the calls behind the pending one on that pending call, and lists none
+// outside it. The waiting call comes from the fixture tests/test_queued_edit_review.py holds the router to.
+const waitingCalls = require('./fixtures/davellm/approval_pause_two_edits.json').pending_call.remaining_calls;
+const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, remaining_calls: waitingCalls, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
+const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
     const browser = await chromium.launch({
@@ -55,9 +61,23 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             if (path === '/conversations') return json(conversations);
             if (/^\/conversations\/design_\d$/.test(path)) return json(conversations.find((c) => path.endsWith(c.conversation_id)));
             if (path.endsWith('/memories')) return json({ memories: [] });
+            if (titleStep && path === '/conversations/from_template') return json({ conversation_id: 'conv_title', template: 'general', project_id: null, system_prompt: '', session_override: '' });
+            // The router's copy after the failed reply: the saved message and the title made from it.
+            if (path === '/conversations/conv_title') return json({ conversation_id: 'conv_title', title: 'Name three lights', project_id: null, tool_activity: {}, messages: [{ role: 'user', content: 'Name three lights' }] });
             if (path === '/chat/stream') {
                 sent = route.request().postDataJSON();
+                if (holdReply) return;  // never answered: the page waits until the reader presses Stop
+                if (titleStep) return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":1}\n\n' });
                 return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
+            }
+            if (path === '/chat/redo') {
+                askedAgain = route.request().postDataJSON();
+                // The router's copy afterwards: both exchanges, with the question asked once.
+                conversations[0].messages.push(
+                    { role: 'user', content: 'Review the next edit.' }, { role: 'assistant', content: 'Fixture reply' },
+                    { role: 'user', content: sent.prompt }, { role: 'assistant', content: 'Asked again reply' },
+                );
+                return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Asked again reply","done":false}\n\ndata: {"token":"","done":true,"message_count":6}\n\n' });
             }
             if (path === '/tools') return json({ tools: { 'file.edit': { description: 'Edit an existing file', permission: 'write_files' } } });
             if (path === '/tools/agent/runs' && route.request().method() === 'POST') { toolRunBody = route.request().postDataJSON(); return json(run()); }
@@ -88,6 +108,42 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(memory.postDataJSON(), { query: 'Review the next edit.' });
         assert.equal(sent.model, model);
         assert.equal(sent.node_id, 'fixture');
+        // DLQ-24: Stop before the first visible word leaves no empty reply, and the question offers
+        // Ask again, which gets its reply without sending the question a second time.
+        const replies = await page.locator('.message-assistant').count();
+        holdReply = true;
+        await page.locator('#promptInput').fill('Stop before the first word.');
+        await page.locator('#sendBtn').click();
+        await page.locator('#sendBtn.is-stop').waitFor();
+        await page.locator('.message-assistant').nth(replies).waitFor();  // the bubble that waits on the model
+        await page.locator('#sendBtn').click();
+        await page.locator('#sendBtn:not(.is-stop)').waitFor();
+        holdReply = false;
+        assert.equal(await page.locator('.message-assistant').count(), replies, 'Stop before any text leaves no empty reply');
+        const askAgain = page.locator('.message-user .message-action', { hasText: 'Ask again' });
+        assert.equal(await askAgain.count(), 1);
+        assert.equal(await page.locator('.message-action', { hasText: 'Regenerate' }).count(), 0);
+        await askAgain.click();
+        await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
+        assert.deepEqual(askedAgain, { conversation_id: 'design_0', mode: 'answer', node_id: 'fixture', model });
+        assert.equal(await page.locator('.message-user').filter({ hasText: 'Stop before the first word.' }).count(), 1);
+        assert.equal(await page.locator('.message-action', { hasText: 'Ask again' }).count(), 0);
+        // DLQ-25: a first message whose reply fails still titles its chat in the sidebar. Only the
+        // title is fetched, so the error line this window shows stays on screen.
+        titleStep = true;
+        await page.locator('#newConvoBtn').click();
+        await page.locator('.active-convo .convo-title').filter({ hasText: 'New Conversation' }).waitFor();
+        await page.locator('#promptInput').fill('Name three lights');
+        await page.locator('#sendBtn').click();
+        await page.locator('.message-error').filter({ hasText: 'Node timed out' }).waitFor();
+        await page.locator('.active-convo .convo-title').filter({ hasText: 'Name three lights' }).waitFor();
+        assert.equal(await page.locator('#viewTitle').innerText(), 'Name three lights');
+        assert.equal(sent.conversation_id, 'conv_title');
+        assert.equal(await page.locator('.convo-title').filter({ hasText: 'New Conversation' }).count(), 0);
+        assert.equal(await page.locator('.message-error').filter({ hasText: 'Node timed out' }).count(), 1);
+        titleStep = false;
+        await page.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
+        await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
         for (const width of [390, 820, 1024, 1280, 1440, 1920, 5120]) {
             await page.setViewportSize({ width, height: width === 5120 ? 1440 : 900 });
             await page.waitForTimeout(100);
@@ -146,6 +202,11 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(toolRunBody.selected_tools, ['file.edit']);
         assert.equal(await page.locator('#sendBtn').isDisabled(), true);
         assert.match(await page.locator('#runLedgerApproval').innerText(), /file\.edit · write files/);
+        // DLQ-49: the edit waiting behind this one is listed for review, with no decision controls of its own.
+        const queued = page.locator('#runLedgerApproval details.queued-edits');
+        assert.equal((await queued.locator('summary').innerText()).trim(), '1 more edit next in this step');
+        assert.match(await queued.innerText(), /Edit notes\.txt · replaces 1 occurrence[\s\S]*gamma[\s\S]*GAMMA/);
+        assert.equal(await queued.locator('button').count(), 0);
         await page.screenshot({ path: `${output}/approval-desktop.png` });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: `${output}/approval-phone.png` });
@@ -166,6 +227,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, streaming, credential cancellation.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, a title after a failed first reply, credential cancellation.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

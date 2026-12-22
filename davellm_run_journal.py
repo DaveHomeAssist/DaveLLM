@@ -11,7 +11,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Set
 
 from daveharness.events import RunEvent
 
@@ -79,15 +79,25 @@ def _events(path: Path, max_bytes: int) -> List[RunEvent]:
 
 
 def recent_runs(journal: RunJournal, limit: int = RECENT_RUNS_LIMIT) -> List[Dict[str, Any]]:
-    """The newest runs in the journal, one summary each: when, how far, and how they ended."""
+    """The newest runs in the journal, one summary each: when, how far, and how they ended.
+
+    `tool_calls_requested` counts the calls the run decided on (allowed, paused for approval or
+    refused) and `tool_calls` the ones that started, so a rejected call reads as asked for and
+    not run (DLQ-25). The journal has no event for a call still queued behind one that ended the
+    run, so such calls are in neither count.
+    """
     runs: Dict[str, Dict[str, Any]] = {}
+    decided: Dict[str, Set[str]] = {}
     for event in _events(journal.rotated, journal.max_bytes) + _events(journal.path, journal.max_bytes):
         run = runs.setdefault(event.run_id, {
             "run_id": event.run_id, "started_at": event.timestamp, "updated_at": event.timestamp,
-            "steps": 0, "tool_calls": 0, "approvals": 0, "status": "running", "reason_code": None,
+            "steps": 0, "tool_calls": 0, "tool_calls_requested": 0, "approvals": 0,
+            "status": "running", "reason_code": None,
         })
         run["updated_at"] = event.timestamp
         run["steps"] = max(run["steps"], event.step)
+        if event.call_id is not None:
+            decided.setdefault(event.run_id, set()).add(event.call_id)
         if event.kind == "tool_start":
             run["tool_calls"] += 1
         elif event.kind == "approval_required":
@@ -98,5 +108,8 @@ def recent_runs(journal: RunJournal, limit: int = RECENT_RUNS_LIMIT) -> List[Dic
         elif event.kind in _TERMINAL_KINDS:
             run["status"] = event.status or "ended"
             run["reason_code"] = event.reason_code
+    for run in runs.values():
+        # A call that ran was asked for, whatever its journal line carries.
+        run["tool_calls_requested"] = max(len(decided.get(run["run_id"], ())), run["tool_calls"])
     ordered = sorted(runs.values(), key=lambda item: item["updated_at"], reverse=True)
     return ordered[:max(0, limit)]

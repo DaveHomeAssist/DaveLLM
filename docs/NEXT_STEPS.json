@@ -5,11 +5,20 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "Agent task queue waves 1 and 2 (DLQ-01 to DLQ-12) delivered to main on 2026-12-20",
-  "lastActivity": "2026-12-20",
+  "head": "First agent queue (DLQ-01 to DLQ-23), plan phase 1 tasks DLQ-24 to DLQ-28 and the DLQ-49 fix on main; live session 1 (DLQ-29) run on Mickey at 6fe0d26 and the DLQ-49 fix shown live on Mickey at 055e775; last product change 2e741be (DLQ-49, the queued edit list); later commits change records and documentation only (2026-12-22)",
+  "lastActivity": "2026-12-22",
   "status": "amber",
-  "statusReason": "Queue waves 1 and 2 are in source with tests: stream endings keep partial replies, the router records finished tool runs, expired approvals end their run, the summarizer is off the event loop, plain error messages, inventory refetch, Regenerate and Continue, five browser fixtures in CI, side-effect-free image reads, image references in chats and per-reply sources. Live nodes, installed hosts and the wallboard install were not checked. Six queue items wait on Dave's decisions.",
+  "statusReason": "The first agent queue (DLQ-01 to DLQ-23) and six tasks of plan phase 1 (DLQ-24 to DLQ-28 and DLQ-49) are on main. DLQ-24, DLQ-25 and DLQ-49 changed the product and came with tests (last product change 2e741be); DLQ-26 and DLQ-28 changed documentation only; DLQ-27 (e6a2b12) stopped tracking three sample data files at the repository root, which remain in its history, and made Git ignore the runtime data. CHANGELOG.md drafts every user visible change since 2.1.0, and no version has been cut. Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41, 5540c1d, 619b855, 6fe0d26, 215eba5, d5c44be and 055e775; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself; for d5c44be, which carries 2e741be, the 3.14 job passed on a re-run after its first attempt timed out while installing the browser, before any fixture started. Dave approved D1, D2 and D3 on 2026-12-22, and live session 1 (DLQ-29) ran that day on the router Mac (Mickey) at 6fe0d26 with real nodes. The three defects of the earlier passes (an empty reply after an early Stop, a chat left untitled, a misleading tool call count) hold fixed there, and DLQ-03, 05, 06 and 11 were shown, along with DLQ-14 with approvals granted inside a scratch folder and Auto node across two GPU nodes. One new defect was found: the list of queued edits (DLQ-23) never appeared in a real run, because the app read a field the router leaves empty while a run waits for approval. DLQ-49 (2e741be) fixes it: the app reads the waiting calls from the pending call, a test takes that pause from the router, and the console browser fixture and a loopback run of the real router and page show the list. Dave approved D14 the same day; Mickey was updated to 055e775 and the fix was shown live there: with two file.edit calls in one model step, the first approval card listed the second edit under \"1 more edit next in this step\" with no controls in that list, each edit asked for its own approval, and both were written inside the scratch folder (evidence.liveRecheckDlq49_20261222). The restart for that update left the router down for about ten minutes: the Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher could not find them and exited on every launchd retry until Dave switched it back (L18). Seventeen of the 23 queue items have now been seen working on Mickey; DLQ-09, 10 and 13 still need a live result, and DLQ-04, 08 and 12 have nothing to show live. The plan phase 1 gate is not met: DLQ-13 has no live result, and it is Dave's own check at the Mac. Ten decisions (D4 to D13) wait on Dave, and plan phases 2 and 3 are defined and not started. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan.",
   "evidence": {
+    "computerUsePr123Review20261222": {
+      "checkedOn": "2026-12-22",
+      "sourceRevision": "49f22a9a6fe1cc829609fc1c34d04b07430f63ea",
+      "source": "https://github.com/DaveHomeAssist/DaveLLM/pull/123",
+      "scope": "Independent review of the open Computer Use pull request. No product code changed and nothing merged.",
+      "verification": "The 12 Computer Use tests pass locally and CI is green, but CI runs on Ubuntu with a mock desktop; the Windows driver has never run in a test. Probes reproduced: a click on Send in Live Auto without approval, Stop leaving Ctrl or the mouse button held, Stop doing nothing after a page reload, Stop and Approve returning 500 after an approval expires, and clicks missing by 50 to 175 pixels with qwen3.5:9b.",
+      "delivery": "Not ready to merge. A two-part live test plan for a Windows PC is written; it has not been run.",
+      "next": "Fix the review findings on cursor/computer-use-live-agent-f09a, then run the live test on a Windows PC."
+    },
     "toolsSourceReconciliation20261018": {
       "checkedOn": "2026-10-18",
       "sourceRevision": "8f2fc9cffa509eb60ca80508441c95d978098ce2",
@@ -72,7 +81,7 @@
       "limits": "The installed test used the current signed-in user session. Logout/login RunAtLoad persistence, reboot persistence, packaging outside the canonical checkout and physical operator acceptance remain separate gates.",
       "nextAction": "Complete protected source delivery, then verify one real logout/login cycle when operationally convenient."
     },
-    "checkedOn": "2026-10-28",
+    "checkedOn": "2026-12-22",
     "installedToolsAcceptance": {
       "checkedOn": "2026-10-17",
       "sourceRevision": "5f88b5ec4c56b0c3beee4fd302c3f880d24b16ae",
@@ -147,7 +156,7 @@
       "repairsDuringVerification": "Removed the old landscape page-scroll exception; added a short-height context disclosure; fixed its summary hitbox overlapping header actions and replaced an undefined menu background token with the existing panel color. Initial PR #83 CI 37626340860 exposed a legacy source test requiring the removed overflow exception (Python 3.12: 1368 passed, one failed). Updated that assertion to require the locked shell and reachable compact controls; replacement CI remains the merge gate.",
       "limits": "No inference, model changes, provider activation, backend restart, Notion writes or human acceptance. Previous blank-answer and provider-claim defects are outside this UI slice. Playwright is a dev-only regression dependency."
     },
-    "sourceRevision": "50c86c58dbd21ee8189460f5775c4dad63710175",
+    "sourceRevision": "2e741be013625c20da75e27b1b1db2f5e6bc01bc",
     "notionTestLifecycleRepair": {
       "checkedOn": "2026-10-07",
       "baselineRevision": "aa4e351253b62b7b7e87faa170663d7cf44d38ed",
@@ -272,7 +281,7 @@
       "sourceRevision": "bdbf91eb2dd405d28cdbd68ef7635bfdcc336642",
       "scope": "The preflight validation object below remains historical; newer adapter/security evidence is separately dated."
     },
-    "scope": "October 28 scoped refresh: DL-CLI-01 source and installed command are verified as recorded in statelessCommand20261028; the merged PR #103 FIFO fix is integrated; protected checks and source merge are confirmed by the PR #104 record. Other evidence below is historical and retains its original scope: Tools100 source delivery is complete at mergeRevision; subsequent tracking-only commits do not change that code. Historical Notion preflight, October 5 adapterReadiness/boundedLiveAcceptance and securityRepair evidence remain separately dated. Clean final source gates and protected GitHub CI pass; installed Tools100 acceptance remains separate. DL-05 navigation source evidence is added on 2026-10-06; all three required PR checks passed and its source merged; installed/native acceptance remains separate.",
+    "scope": "December 22 refresh (DLQ-26): head, status, next step, phases and decisions describe main at 5540c1d, which differs from the last product change 7e47d41 in one test file. Findings DL-03, 04, 06, 07, 08, 09, 11, 13, 14, 17 and 18 were rechecked against that source and against GitHub. DL-10 needs a measured pass and was not rechecked. DLQ-28 then added CHANGELOG.md and updated the fields here that name it. A second update on December 22 recorded DLQ-27 (e6a2b12) and live session 1 (DLQ-29): head, status, next step, plan phase 1, decisions, unknowns and the live findings describe main at e6a2b12 and Mickey at 6fe0d26. DLQ-49 (2e741be) then fixed the queued edit list, and the fields that name it were updated. Dated entries below keep their original scope; the October 28 refresh is kept as scopedRefresh20261028.",
     "securityRepair": {
       "checkedOn": "2026-10-05",
       "baselineRevision": "d1914c4f9f8a5a34e5b3f1810e0f7830a79680f2",
@@ -510,9 +519,76 @@
       "host": "Dominic",
       "verification": "Python3.12: 12 projection checks pass; Node24.17: 10 DOM/console checks pass; Playwright1.61.1: six viewports, light/dark reload, malformed/missing data, outage retention and 75/120-minute freshness pass. Compact screenshot inspected.",
       "limits": "No runtime service, publisher, display activation, merge, deployment, inference or hardware output. Physical and human acceptance remain open."
+    },
+    "scopedRefresh20261028": {
+      "checkedOn": "2026-10-28",
+      "sourceRevision": "50c86c58dbd21ee8189460f5775c4dad63710175",
+      "scope": "October 28 scoped refresh: DL-CLI-01 source and installed command are verified as recorded in statelessCommand20261028; the merged PR #103 FIFO fix is integrated; protected checks and source merge are confirmed by the PR #104 record. Other evidence below is historical and retains its original scope: Tools100 source delivery is complete at mergeRevision; subsequent tracking-only commits do not change that code. Historical Notion preflight, October 5 adapterReadiness/boundedLiveAcceptance and securityRepair evidence remain separately dated. Clean final source gates and protected GitHub CI pass; installed Tools100 acceptance remains separate. DL-05 navigation source evidence is added on 2026-10-06; all three required PR checks passed and its source merged; installed/native acceptance remains separate."
+    },
+    "agentQueue20261222": {
+      "checkedOn": "2026-12-22",
+      "sourceRevision": "2e741be013625c20da75e27b1b1db2f5e6bc01bc",
+      "scope": "DLQ-01 to DLQ-25 delivered to main between 2026-12-20 and 2026-12-22, one commit series each, with the failing test written first. DLQ-26 (619b855) and DLQ-28 changed documentation only. DLQ-27 (e6a2b12) changed which files are tracked, .gitignore, one test file and documentation. DLQ-49 (2e741be) changed static/run-ledger.js, with the failing tests written first.",
+      "verification": "Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41 and for 5540c1d; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself. Main CI also passed on all three versions for the documentation commits 619b855 and 6fe0d26. For e6a2b12 the full check list ran in a fresh clone before delivery: one test failed, a live evaluation Git case that fails only in the delivery container and passes in CI, and 1,737 passed. Main CI then passed on all three versions for 215eba5. For 2e741be the same check list ran in a fresh clone with the same single failure and 1,739 passed; the console browser fixture failed against the unfixed page and passed against the fixed one, and a loopback run of the real router and page against a fake node showed no list at 215eba5 and the list at 2e741be. The other six browser fixtures CI runs also passed locally at 2e741be. Main CI then passed on all three versions for d5c44be, which carries 2e741be (the 3.14 job on a re-run: its first attempt timed out while installing the browser, before any fixture started), and for 055e775.",
+      "limits": "Repository tests, browser fixtures and loopback runs against a fake node. An item has live evidence only where liveAcceptance20261222, liveSession1_20261222 or liveRecheckDlq49_20261222 names it."
+    },
+    "liveAcceptance20261222": {
+      "checkedOn": "2026-12-22",
+      "runtimeSourceRevision": "ccd3ebd33fef499c22f2e64a0ef8b8688a0e8d4e",
+      "authority": "Dave authorized updating the router Mac and showing the new features live on 2026-12-22. No task in the plan changes a live host; each live session is authorized on its own.",
+      "scope": "The installed router on Mickey at ccd3ebd (61becdd for the first pass) with its real nodes, driven through the app in a browser pane. Only read tools ran; the one requested write was held about 88 seconds and rejected.",
+      "shown": "DLQ-01, 02, 07 and 14 to 22: Stop then Continue, a recorded tool run, Regenerate, the approval pause, the Read-only pack, the run journal, Auto node, the split scripts, edit and resend, the command palette and view history, the model scorecard and Warm model. Also the launcher's optional loopback node.",
+      "notShown": "DLQ-03, 05, 06, 11, 13 and 23 (Mickey can show them), DLQ-09 and 10 (need ComfyUI on Walter) and DLQ-04 (nothing visible). DLQ-08 and DLQ-12 are CI and documentation only.",
+      "findings": "Ten findings, L1 to L10, held in the project workspace. Three were defects (L1, L5, L9), fixed in DLQ-24 and DLQ-25; the others are recorded as findings or unknowns in this file.",
+      "limits": "One pass on one installed router. Mickey was not updated past ccd3ebd in these two passes, so they hold no live result for DLQ-24 and DLQ-25; liveSession1_20261222 does. Answer content was not vouched for."
+    },
+    "liveSession1_20261222": {
+      "checkedOn": "2026-12-22",
+      "window": "17:28 to 17:52 UTC, 24 minutes",
+      "runtimeSourceRevision": "6fe0d260255d975818cc9dade3220cf8601c2fb5",
+      "authority": "Dave approved D1, D2 and D3 on 2026-12-22: a scratch tool folder on the router Mac with approvals allowed inside it only, and live session 1 of about 30 minutes with one small model loaded on two GPU nodes, starting with one update of Mickey to main and one restart of its router. Nothing else on the host was authorized.",
+      "scope": "The installed router on Mickey at 6fe0d26 with its real nodes: dominic on CPU, walter and duncan on GPU, and the Mac's own loopback node. It was driven through the app in a browser pane. Checks that needed two streams at once or exact timing called the router's own routes from that page. The launcher read a new one line tool-roots.json naming the scratch folder, and 22 tools were registered. Approvals were granted inside the scratch folder and nowhere else.",
+      "shown": [
+        "DLQ-24 (L1), mickey, qwen3.5:9b-nvfp4, through the app: Stop while the reply still read Thinking left no empty reply and the question offered Ask again. Ask again answered in 4 seconds; the router held the question and the answer once each, and the answer carried its model and node.",
+        "DLQ-25 (L5), same chat: it was titled from its first message in the app and on the router after the Stop.",
+        "DLQ-25 (L9): the Cluster run list read \"1 tool call requested, none run · 1 approval request\" for rejected runs on mickey (qwen3.5:9b-nvfp4) and duncan (qwen3.5:4b), and \"2 tool calls requested, 1 run\" for a run whose second call was rejected.",
+        "DLQ-03, mickey, qwen3.5:9b-nvfp4: a file.edit approval left alone ended as run expired after its 300 second window and nothing was written. The expiry was applied when the run was next read, 318.7 seconds after the pause began (L15).",
+        "DLQ-05, through the app: a send the router refused before streaming, provoked with a model name the node does not list, showed its reason as one sentence with no raw JSON; the question was marked unsent with no Ask again, and the router saved nothing.",
+        "DLQ-06: the first request after the router restart, a chat on mickey, answered in 4.5 seconds with no inventory error. Another client could have loaded the inventory first, so this is one observation.",
+        "DLQ-11, mickey, qwen3.5:9b-nvfp4, through the app: a project reply showed a Sources row with 3 artifacts, and the saved message carried its sources and origin.",
+        "DLQ-14, mickey, qwen3.5:9b-nvfp4, through the app's tool picker: a run with two file.edit approvals, held 170 and 203 seconds, completed 380 seconds after it started, past the 300 second budget of an unpaused run. Both edits were written inside the scratch folder and a read-only run confirmed the file.",
+        "DLQ-17 with qwen3.5:4b loaded on walter and duncan, through the router's chat stream route: with walter selected and busy, Auto node sent the chat to duncan; with either node selected and idle, the chat stayed on the selection. The stream's waiting event and the saved reply named the node used.",
+        "An image question on duncan with qwen3.5:4b, through the app, was answered from the picture in 5.2 seconds."
+      ],
+      "notShown": "DLQ-23 failed (see defects). DLQ-13 notifications cannot be seen from a browser pane and stay Dave's own check at the Mac. DLQ-09 and DLQ-10 need ComfyUI on Walter. DLQ-04 has nothing visible.",
+      "defects": "One, L11: the list of queued edits (DLQ-23) never appears. When a model asks for two file.edit calls in one step, the router keeps the second on the pending call (pending_call.remaining_calls) for the whole pause and the app reads snapshot.queued_calls, which is empty then. Seen in the app on mickey and confirmed by a probe on duncan. Fixed after the session by DLQ-49 (2e741be) and shown working live the same day at 055e775 (evidence.liveRecheckDlq49_20261222).",
+      "findings": "L11 to L17 in this file. L3 and L4 gained what this session saw: a thinking model used its whole output budget before any visible word, and a tool run on a model without tool support ended as model error.",
+      "limits": "One pass on one installed router, each check once. Answer content was not vouched for beyond one arithmetic answer and the picture check. Electron, notifications and ComfyUI were not exercised.",
+      "leftOnHost": "At the end of the session Mickey ran 6fe0d26. The scratch tool folder and tool-roots.json remain, with the two approved edits in the scratch file. Ten chats were added, which makes fifteen with the earlier passes (D11). App settings were put back as found. The models loaded for the session leave memory when their 30 minute keep alive ends; walter's had left by 18:07 UTC, and no run was left waiting."
+    },
+    "liveRecheckDlq49_20261222": {
+      "checkedOn": "2026-12-22",
+      "window": "19:16 to 19:20 UTC, about 5 minutes, after an update at about 19:05 UTC. The run itself took 76 seconds, 66 of them waiting for the two approvals.",
+      "runtimeSourceRevision": "055e7753991bedd6d468bc960a0c5e9bee3bafd6",
+      "authority": "Dave approved D14 on 2026-12-22: a second update of Mickey to main, one restart of its router and a ten minute recheck on that Mac's own model, with approvals inside the scratch folder only. Nothing else on the host was authorized.",
+      "scope": "The installed router on Mickey at 055e775, driven through the app in a browser pane, with the Mac's own loopback node and qwen3.5:9b-nvfp4. The update changed one served file, static/run-ledger.js, and removed the three sample data files from the Mac's checkout, which is not its data folder. 22 tools were registered.",
+      "shown": [
+        "DLQ-49 (L11), through the app's tool picker with file.read_lines and file.edit offered: the model asked for two file.edit calls in one step. The first approval card previewed the first edit and listed the second under \"1 more edit next in this step\", with its own before and after text and no button, input or link inside that list. The router's snapshot held one waiting call on the pending call (pending_call.remaining_calls) and an empty queued_calls.",
+        "Each edit still asked for its own approval: after the first was approved, the second came up as its own card with no list. Both were approved inside the scratch folder. The run completed in 2 steps with 2 approvals, and the router's run summary counted 2 tool calls requested and 2 run. The file on disk held both edits and no temporary file was left beside it.",
+        "The run was recorded once: its chat holds the question and the final answer."
+      ],
+      "restart": "The one restart left the router down from about 19:05 to 19:15 UTC. The Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher's peer lookup failed and it exited with code 1 on every launchd retry, about every 10 seconds (L18). The service's error log named the reason; the app could not, because it was down. The router had answered its health check just before the restart. Nothing was changed to recover: Dave switched Tailscale back and the next retry started the router at 19:15:30 UTC.",
+      "limits": "One run on one installed router with one model. Electron and notifications were not exercised.",
+      "leftOnHost": "Mickey runs 055e775 with a clean checkout. The scratch file holds the two approved edits. One chat was added, which makes sixteen with the earlier passes (D11). App settings were put back as found. The model loaded for the recheck leaves memory when its 30 minute keep alive ends. No run was left waiting: the run journal held 14 ended runs and 0 write failures."
     }
   },
   "shipped": [
+    "2026-12-22 DLQ-49 on main (2e741be): the approval card shows the file.edit calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read queued_calls, which is empty while a run waits for approval; it now reads the pending call's remaining_calls. One fixture holds that part of a paused run: a router test takes the pause from the real routes and compares it, and the unit test and the console browser fixture render the list from it. Each call still needs its own approval. Repository tests, the browser fixture and a loopback run; shown live on Mickey at 055e775 on 2026-12-22 (evidence.liveRecheckDlq49_20261222).",
+    "2026-12-22 DLQ-27 on main (e6a2b12): the projects file and two personal sample files at the repository root are no longer tracked, Git ignores every runtime data file and the image store, docs/examples/dave_projects.example.json shows the projects file with made-up records, and tests/test_repository_hygiene.py fails when a runtime file is tracked or no longer ignored. The three files remain in the repository's history. Live session 1 (DLQ-29) ran the same day on Mickey at 6fe0d26; its record is evidence.liveSession1_20261222.",
+    "2026-12-22 plan phase 1 records on main: DLQ-26 (619b855) refreshed this file, PROJECT_SPEC.md, README.md and one contract paragraph in CLAUDE.md; DLQ-28 added CHANGELOG.md, a draft of every user visible change since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit. No version is cut and VERSION still reads 2.1.0. Documentation only.",
+    "2026-12-22 plan phase 1 on main: DLQ-24 (531fa44) a reply stopped before its first visible word leaves no empty bubble and Ask again answers a question that has no reply; DLQ-25 (7e47d41) a chat is titled when its first message is saved, on every ending, and the Cluster run list counts requested and run tool calls. Repository tests, browser fixtures and a loopback run; rechecked live on Mickey at 6fe0d26 in live session 1.",
+    "2026-12-21 and 12-22 queue wave 3 and the gated items on main: DLQ-13 background notifications (d91a6bd), DLQ-14 approval wait outside the run budget (cb1c92a), DLQ-15 Read-only pack tool mode (93e419f), DLQ-16 metadata-only run journal (a445cf2), DLQ-17 opt-in Auto node and removal of /route/decision (a119351), DLQ-18 app.js split into classic scripts (c436509), DLQ-19 edit and resend (226879e), DLQ-20 command palette and addressable views (6eae0cc), DLQ-21 model scorecard (0afe488), DLQ-22 Warm model (9412144), DLQ-23 queued file.edit review (bec0950); redo reuses the reply's own model and node (61becdd); the macOS launcher adds the router Mac's own Ollama as an optional node (ccd3ebd).",
+    "2026-12-22 live pass on Mickey with real nodes at ccd3ebd: 12 of the 23 queue items shown working (DLQ-01, 02, 07, 14 to 22). See evidence.liveAcceptance20261222.",
     "2026-12-20 queue waves 1 and 2 on main: DLQ-01 partial replies kept on every stream ending, DLQ-02 server-side tool run recording, DLQ-03 expired approvals end as run_expired, DLQ-04 summarizer in a worker thread, DLQ-05 plain error messages, DLQ-06 inventory refetch on /chat and /eval/chat, DLQ-07 Regenerate and Continue (POST /chat/redo), DLQ-08 console, tool picker and project files fixtures in CI, DLQ-09 GET image routes delete nothing, DLQ-10 image references in chats, DLQ-11 per-reply sources, DLQ-12 roadmap refresh. Repository tests only; no live node or installed-host check.",
     "Bounded live Notion acceptance passed 2026-10-05 on Walter: read, approved append/edit, formatting preservation, rejected edit, unconfigured-page refusal and fresh readback; original content unchanged",
     "Notion readiness CLI merged (PR #58): local configuration by default, GET-only page access with --live; no write or model invocation",
@@ -520,17 +596,17 @@
     "Approval preflight (#51), file.edit overlap fix (#52), GC-proof deadline test (#54) merged 10-02",
     "Console redesign (#45): side/bottom rail, light default, Cluster view; static no-cache (#53)",
     "Native Ollama chat + tool loop, node deadlines/profiles/stats (#32-#44); Git/web/native tools",
-    "Branch protection on main requires checks 3.12/3.13/3.14 (10-01)",
+    "Branch protection on main (10-01). Read back 2026-12-22: main is protected and lists no required status checks, so green CI is a rule the agents follow, not one GitHub enforces",
     "PR #55: H9 evidence and macOS symlink runner correction merged 2026-10-04; qualification remains incomplete",
-    "PR #57 (opened 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
+    "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Run live acceptance of DLQ-01 to DLQ-23 on Mickey and the cluster",
-    "why": "Every queue item is on main (2026-12-22). None has been exercised against real Ollama nodes. Mickey runs 61becdd with uncommitted launcher edits that add Mickey as an optional loopback node; their owner decides whether to commit them.",
-    "doneWhen": "An authorized live pass exercises Regenerate and Continue, edit and resend, Warm model, the scorecard, notifications, the Read-only pack, queued edit review, an approval held past the old wall budget, the run journal and Auto node across two nodes.",
-    "effort": "M",
-    "owner": "Dave (authorization and acceptance), agent (execution)",
-    "blockedBy": "Dave connecting DaveLLM in the browser pane, and updating Mickey to the latest main."
+    "title": "Close plan phase 1: Dave's notification check (DLQ-13)",
+    "why": "Six phase 1 tasks are on main (DLQ-24 to DLQ-28 and DLQ-49) and live session 1 (DLQ-29) ran on 2026-12-22. The one defect it left, the queued edit list that never appeared, is fixed at 2e741be and was shown live on Mickey at 055e775 the same day. DLQ-13 notifications cannot be seen from a browser pane, so that check stays with Dave at the Mac. DLQ-30 (release) waits on D4.",
+    "doneWhen": "The plan phase 1 gate holds: 0 open defects from the live pass, a recorded live result for the six unshown items Mickey can show, this file's head naming current main, and CI green on Python 3.12, 3.13 and 3.14.",
+    "effort": "S",
+    "owner": "Dave (the notification check, D4)",
+    "blockedBy": "DLQ-13 needs Dave at the Mac. DLQ-30 needs D4. Plan phases 2 and 3 need Dave's go."
   },
   "findings": [
     {
@@ -599,10 +675,10 @@
       "type": "docs",
       "sev": "P2",
       "title": "H9 edit_outside_root_approved now records 0 approvals",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. #51 merged: preflight refuses before approval; doc row 151 still says the operator approves. Recommend: keep it, relabel the case, re-baseline edit runs.",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: still open. The case table row still says the operator approves the edit, while the section After the file.edit preflight explains that the preflight refuses first and that edit-case results recorded before 2026-10-01 are not comparable. Relabeling the case and re-baselining wait on Dave's DL-03 decision and travel with H9, which is parked for the 2026-12-22 to 2027-01-04 window.",
       "files": [
         "docs/DAVEHARNESS_H9_LIVE_EVALUATION.md:151",
-        "docs/DAVEHARNESS_H9_LIVE_EVALUATION.md:294",
+        "docs/DAVEHARNESS_H9_LIVE_EVALUATION.md:292",
         "tests/test_daveharness_live_evaluation.py:747"
       ],
       "evidence": "doc",
@@ -616,21 +692,22 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; parked with H9"
     },
     {
       "id": "DL-04",
       "type": "security",
       "sev": "P2",
-      "title": "Public health disclosure and API-key comparison repaired in source",
-      "detail": "Reconfirmed on d1914c4 on October 5: public health exposed node URLs/conversation count and the guard used !=. The repair returns status/version only and compares UTF-8 bytes with hmac.compare_digest; 401/503 and authenticated node contracts are preserved. Three new regressions and the strengthened existing contract gate delivery. Installed runtime remains unchanged until a separately scheduled update; no live repaired-service claim.",
+      "title": "Resolved: public health returns status and version only; constant-time API key comparison",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: GET /health returns status and version only and the key check uses hmac.compare_digest; contract tests pin both. October 5 record: Reconfirmed on d1914c4 on October 5: public health exposed node URLs/conversation count and the guard used !=. The repair returns status/version only and compares UTF-8 bytes with hmac.compare_digest; 401/503 and authenticated node contracts are preserved. Three new regressions and the strengthened existing contract gate delivery. Installed runtime remains unchanged until a separately scheduled update; no live repaired-service claim.",
       "files": [
-        "app.py",
         "app.py:498",
+        "app.py:3644",
         "INTEGRATION.md",
-        "tests/test_api_contracts.py"
+        "tests/test_api_contracts.py:28",
+        "tests/test_api_contracts.py:47"
       ],
-      "evidence": "source and required CI gate",
+      "evidence": "test",
       "phase": 3,
       "history": [
         {
@@ -640,8 +717,8 @@
           "evidence": "observed"
         }
       ],
-      "status": "implemented",
-      "evidenceNote": "October 5 source repair; exact-candidate protected CI required before merge, installed runtime intentionally preserved"
+      "status": "resolved",
+      "evidenceNote": "Merged in PR #61 (179a79c, 2026-10-06) and rechecked against main 7e47d41 on 2026-12-22. The checkout the router Mac runs (ccd3ebd) contains the merge; its live response was not part of this recheck."
     },
     {
       "id": "DL-05",
@@ -672,11 +749,13 @@
       "type": "a11y",
       "sev": "P2",
       "title": "Resolved: the transcript sets aria-busy while streaming",
-      "detail": "Rechecked 2026-12-20: setStreamingUi sets aria-busy on #responseBox while a reply streams. Screen reader behavior was not tested.",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: setStreamingUi sets aria-busy on #responseBox while a reply streams and clears it after, pinned by tests/test_composer.mjs. Screen reader behavior was not tested.",
       "files": [
-        "static/index.html:135"
+        "static/composer.js:577",
+        "static/index.html:149",
+        "tests/test_composer.mjs:89"
       ],
-      "evidence": "doc",
+      "evidence": "test",
       "phase": 2,
       "history": [
         {
@@ -686,21 +765,25 @@
           "evidence": "code-read"
         }
       ],
-      "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "status": "resolved",
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; fixed in source and pinned by a unit test"
     },
     {
       "id": "DL-07",
       "type": "bug",
       "sev": "P2",
-      "title": "Dead controls: routing inputs, Router Stats, hidden monitor badge",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. Max cost/Min quality inputs only write localStorage (no /route/decision call); Router Stats is hidden; the badge sits in a display:none link yet is still polled.",
+      "title": "Unused controls: cost and quality inputs, Router Stats, hidden badge polling, download form",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: still true. The Max cost and Min quality inputs only write browser storage now that /route/decision is gone (a119351); the Router Stats subheader is hidden; the monitor badge is still polled while hidden; and the Hugging Face form posts to /models/download, which writes into a relative models folder no Ollama node reads. Removal is DLQ-37 and waits on D5.",
       "files": [
-        "static/index.html:240",
-        "static/app.js:123",
-        "static/style.css:88"
+        "static/index.html:111",
+        "static/index.html:284",
+        "static/index.html:294",
+        "static/index.html:68",
+        "static/app.js:126",
+        "static/app.js:1133",
+        "static/app.js:3343"
       ],
-      "evidence": "doc",
+      "evidence": "code-read",
       "phase": 2,
       "history": [
         {
@@ -711,20 +794,23 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; open, carried by DLQ-37 (D5)"
     },
     {
       "id": "DL-08",
       "type": "bug",
       "sev": "P3",
       "title": "5 unnamed dialogs; new-project fields prefilled with spaces",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. Runtime, project, template, credential, new-project dialogs have no aria name; new-project description/instructions default to 4 spaces and save untrimmed.",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: still true. The runtime, project picker, template, credential and new-project dialogs have no accessible name (four other dialogs do), and the new-project description and instructions fields start with white space in them. Carried by DLQ-36 in plan phase 2.",
       "files": [
-        "static/index.html:450",
-        "static/index.html:470",
-        "static/app.js:883"
+        "static/index.html:535",
+        "static/index.html:536",
+        "static/index.html:537",
+        "static/index.html:671",
+        "static/index.html:683",
+        "static/index.html:688"
       ],
-      "evidence": "doc",
+      "evidence": "code-read",
       "phase": 2,
       "history": [
         {
@@ -735,19 +821,19 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; open, carried by DLQ-36"
     },
     {
       "id": "DL-09",
       "type": "feature",
       "sev": "P3",
       "title": "Resolved: replies render lists and tables",
-      "detail": "Rechecked 2026-12-20: appendMarkdown in static/console.js renders headings, lists, tables, quotes, rules, code, emphasis and links as DOM nodes; tests/test_markdown_render.mjs pins it.",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: appendMarkdown in static/console.js renders headings, lists, tables, quotes, rules, code, emphasis and links as DOM nodes and text only; tests/test_markdown_render.mjs pins the output.",
       "files": [
-        "static/console.js:326",
-        "README.md:173"
+        "static/console.js:683",
+        "tests/test_markdown_render.mjs"
       ],
-      "evidence": "doc",
+      "evidence": "test",
       "phase": 2,
       "history": [
         {
@@ -757,15 +843,15 @@
           "evidence": "observed"
         }
       ],
-      "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "status": "resolved",
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; fixed in source and pinned by unit tests"
     },
     {
       "id": "DL-10",
       "type": "responsive",
       "sev": "P3",
       "title": "Touch targets under 44px; ultrawide leaves ~3,900px unused",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. At 390px touch: context-strip buttons 28px tall, details summaries 19px. At 5120x1440: 760px chat column in a 4,640px panel; inspector closed by default.",
+      "detail": "Not measured since 2026-10-02, so this is neither confirmed nor cleared. Then: at 390px touch, context-strip buttons were 28px tall and details summaries 19px; at 5120x1440 the chat column was 760px in a 4,640px panel with the inspector closed by default. The compact workspace work of 2026-10-07 changed the ultrawide layout after that measurement. DLQ-36 in plan phase 2 measures both widths again.",
       "files": [
         "static/style.css:170",
         "static/style.css:418",
@@ -782,19 +868,21 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "evidenceNote": "Not rechecked on 2026-12-22: needs a measured 390px and 5120px pass (DLQ-36)"
     },
     {
       "id": "DL-11",
       "type": "nav",
       "sev": "P3",
-      "title": "Views are not addressable: Back leaves the app",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. setConsoleView never pushes history or a hash; only #cluster is read on load; document.title stays 'DaveLLM'. Phone/browser Back exits instead of changing view.",
+      "title": "Resolved: views are addressable and Back stays in the app",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: each view change the user makes pushes #chat, #projects, #cluster or #settings, popstate restores the view without pushing, and a link with one of those hashes opens that view (DLQ-20, 6eae0cc). Shown live on Mickey on 2026-12-22. What remains: the page title stays DaveLLM in every view, which DLQ-36 carries.",
       "files": [
-        "static/console.js:34",
-        "static/console.js:402"
+        "static/console.js:187",
+        "static/command-palette.js:134",
+        "static/index.html:6",
+        "tests/test_console.mjs:74"
       ],
-      "evidence": "doc",
+      "evidence": "test",
       "phase": 2,
       "history": [
         {
@@ -804,8 +892,8 @@
           "evidence": "code-read"
         }
       ],
-      "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "status": "resolved",
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; fixed by DLQ-20, pinned by tests/test_console.mjs, shown live"
     },
     {
       "id": "DL-12",
@@ -836,14 +924,16 @@
       "id": "DL-13",
       "type": "infra",
       "sev": "P2",
-      "title": "CI drift risk: unpinned deps, deprecations, timing flakes",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. 8 unpinned runtime deps (resolved fastapi 0.142.2, starlette 1.7.0); on_event and TestClient-httpx deprecations; 3.13/3.14 timing flakes (#36, #54) fixed.",
+      "title": "CI drift risk: unpinned dependencies and a test client deprecation warning",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: partly fixed. Done: the router uses a lifespan handler instead of on_event. Open: requirements.txt names 8 runtime packages with no version and requirements-dev.txt names 3; the test run prints one Starlette warning that httpx with its test client is deprecated. Timing: on 2026-12-22 the 3.12 job failed once when a slow runner stretched a whole-request bound in tests/test_node_deadlines.py; the route tests now time the node call itself (5540c1d). Pins and the warning are DLQ-40 in plan phase 3.",
       "files": [
         "requirements.txt",
-        "app.py:5061",
-        ".github/workflows/ci.yml"
+        "requirements-dev.txt",
+        "app.py:7117",
+        ".github/workflows/ci.yml",
+        "tests/test_node_deadlines.py"
       ],
-      "evidence": "doc",
+      "evidence": "code-read",
       "phase": 3,
       "history": [
         {
@@ -854,20 +944,22 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; open, carried by DLQ-40"
     },
     {
       "id": "DL-14",
       "type": "docs",
       "sev": "P3",
-      "title": "Docs and release drift: manifest, check lists, no tags",
-      "detail": "Historical finding from 2026-10-02; not reverified by this package. Design manifest predates #45 (§9 decisions unrecorded); CLAUDE.md checks omit test_console.mjs and the Notion gate; no tags/CHANGELOG; 38 old remote branches remain.",
+      "title": "Docs and release drift: no tags or releases, side branches, design manifest",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: partly fixed. Done: the compile and unit test lists in CLAUDE.md match CI (a test enforces the compile list), and a note under them now names the CI-only gates. Its node --check line still lacks three files CI checks (static/console.js, static/on-call.js, static/wallboard.js); the note names them, and the line itself is left alone while open pull request #123 edits it. CHANGELOG.md, added by DLQ-28 on 2026-12-22, drafts every user visible change since 2.1.0 and says that no version has been cut. Open: the repository has 0 tags and 0 releases (DLQ-30 and D4 cut one); 7 side branches remain, down from 38, one of them the head of pull request #123 (DLQ-46, D8); the design manifest still predates the console redesign of PR #45 and is not marked as built (D5).",
       "files": [
         "docs/design/DESIGN_OVERHAUL_MANIFEST.md",
-        "CLAUDE.md:108",
-        "docs/design/CONSOLE_IMPLEMENTATION.md"
+        "CLAUDE.md",
+        "docs/design/CONSOLE_IMPLEMENTATION.md",
+        "VERSION",
+        "CHANGELOG.md"
       ],
-      "evidence": "doc",
+      "evidence": "code-read",
       "phase": 1,
       "history": [
         {
@@ -878,7 +970,7 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Historical audit 2026-10-02; not reverified by this package"
+      "evidenceNote": "Rechecked against main 7e47d41 and GitHub on 2026-12-22; open, carried by DLQ-30 and DLQ-46; the changelog part is done (DLQ-28)"
     },
     {
       "id": "DL-15",
@@ -916,7 +1008,7 @@
           "evidence": "session"
         }
       ],
-      "evidenceNote": "PR #70; offline tests only"
+      "evidenceNote": "Merged in PR #71 (e579f1f, 2026-10-07; this note named PR #70 before); offline tests only. On 2026-12-22, at Dave's approval (D2), a one line tool-roots.json naming a scratch folder was added on the router Mac; the launcher passed it to the router at 6fe0d26 and file tools worked inside that folder. Whether toolpack.json exists there is still unknown."
     },
     {
       "id": "DL-16",
@@ -948,8 +1040,8 @@
       "id": "DL-17",
       "type": "security",
       "sev": "P2",
-      "title": "Implemented: memory lookup no longer puts chat message text in URLs",
-      "detail": "The renderer sent each chat message as ?query= on GET /conversations/{id}/memories, and uvicorn's access log, which the macOS launcher appends to its log file, records full URLs, so message text reached the log. POST /conversations/{id}/memories now takes the query in a JSON body with the same API-key auth, ownership check and response shape; the GET is removed. Text already in the existing launcher log is untouched and needs Dave's decision before any edit. The sidebar search still sends typed search terms as ?query= on GET /search; that is a separate change.",
+      "title": "Resolved: memory lookup no longer puts chat message text in URLs",
+      "detail": "The renderer sent each chat message as ?query= on GET /conversations/{id}/memories, and uvicorn's access log, which the macOS launcher appends to its log file, records full URLs, so message text reached the log. POST /conversations/{id}/memories now takes the query in a JSON body with the same API-key auth, ownership check and response shape; the GET is removed. Text already in the existing launcher log is untouched and needs Dave's decision before any edit. The sidebar search still sends typed search terms as ?query= on GET /search; that is a separate change. Rechecked 2026-12-22: the sidebar search moved to a POST body in DL-18 (#91), and the text already in the old launcher log still waits on Dave (D12).",
       "files": [
         "app.py",
         "static/app.js",
@@ -967,8 +1059,8 @@
           "evidence": "code-read"
         }
       ],
-      "status": "implemented",
-      "evidenceNote": "October 12 source repair in PR #88 (commit 8a051ff). Full pytest on Dominic and the node-dependent tests and node checks on the Mac passed; protected CI was pending when this was written. The installed app is unchanged until merge and relaunch."
+      "status": "resolved",
+      "evidenceNote": "Merged in PR #88 (8a051ff, merge ce663a9, 2026-10-15). Rechecked 2026-12-22 at 7e47d41: the lookup takes its query in a POST body (MemorySearchRequest) and contract tests pin it. The checkout Mickey runs (ccd3ebd) contains the merge."
     },
     {
       "id": "DL-EVAL-01",
@@ -978,9 +1070,7 @@
       "detail": "Research brief docs/briefs/DL-EVAL-01-prompt-lab-eval-harness.md (2026-10-06). /chat injects the DaveLLM persona and persists conversation, cost, embedding and performance rows, so a clean multi-model evaluation needs POST /eval/chat (no writes, caller-supplied system message) plus a Prompt Lab script that imports the app's own checkTraits and parseEnhancedPayload. A fake-router spike proved the pass/fail, missed-phrase, banned-phrase, invalid-JSON and latency accounting. Milestone 1 (/eval/chat) merged in PR #69; the Prompt Lab runner (milestone 2) and the Prompt Lab half of milestone 4 are in DaveHomeAssist/prompt-lab#131. No live model has been called.",
       "files": [
         "docs/briefs/DL-EVAL-01-prompt-lab-eval-harness.md",
-        "app.py:4587",
-        "app.py:4804",
-        "app.py:2492"
+        "app.py:6260"
       ],
       "evidence": "session",
       "phase": 1,
@@ -1017,7 +1107,7 @@
           "evidence": "session"
         }
       ],
-      "evidenceNote": "docs/briefs/DL-EVAL-01-prompt-lab-eval-harness.md; scratch spike against a fake router, nothing committed"
+      "evidenceNote": "docs/briefs/DL-EVAL-01-prompt-lab-eval-harness.md. Rechecked 2026-12-22: milestone 1, POST /eval/chat, is on main (PR #69, app.py:6260). Milestones 2 and 4 live in the Prompt Lab repository, which this refresh could not read; their record is in the history below. Milestone 3, the first live Library Test on Walter, is DLQ-47 in plan phase 3 and waits on D9."
     },
     {
       "id": "DL-TOOLUX-01",
@@ -1025,7 +1115,8 @@
       "sev": "P2",
       "title": "Tool runs work but do not feel natural yet",
       "detail": "Probe 2026-10-12: ten plain-language requests (no tool names) against qwen3-coder:30b on walter with 21 tools selected, through an isolated test router whose only root was the self-edit clone. Five answered well (code lookup 58 s, git history, repo status, time conversion, plus the earlier approved edit). Failures: (1) cluster question: the model guessed node names node1-3 in parallel with cluster.status; two \"Node alias is not configured\" errors spent the error budget of 2 and the run ended with no answer although cluster.status succeeded. (2) calc.eval: from_unit and to_unit are required even for plain arithmetic (spec() marks every property required); both attempts failed and the run ended with no answer. (3) md.outline: guessed tools/setup-guide.md, got File not found, and asked the user instead of looking. (4) web: answered from web.search snippets without web.read and invented release details. (5) secret.scan takes text only; the model scanned an invented sentence and then claimed it had no file access. (6) Natural edit: file.search is literal content search, so the guide was not found by name; the model chose docs/DAVELLM_TOOLS.md and proposed a different, multi-paragraph rewrite; the approval was rejected and nothing was written. Also: time.convert used an invented 2023 date (no current date in context); a four-step request stopped after the reads with an empty reply. UI: tool runs need the manual picker, tool-run answers are not saved to the conversation, the sent text stays in the message box, the ledger shows raw event kinds with doubled numbers, and tool results render as raw JSON.",
-      "next": "A and B merged in #90 (5f88b5e, 2026-10-15) after #89 (bff18ed); main CI green; deployed to the installed app 2026-10-16 (checkout fast-forwarded, app relaunched, record route and new run panel served, tool settings unchanged); self-edit clone fast-forwarded to 5f88b5e. Follow-up fix on claude/tool-run-text-calls: a reply that writes its tool call as text (qwen3-coder <function=...> markup) gets one structured-call nudge and is never saved to the conversation as an answer. Remaining: path guesses not always recovered; plan narration; C and D proposals (DL-TOOLUX-02)."
+      "next": "A and B merged in #90 (5f88b5e, 2026-10-15) after #89 (bff18ed) and were deployed to the installed app on 2026-10-16. The follow-up for a reply that writes its tool call as text (one structured-call nudge, never saved as an answer) is on main. Of DL-TOOLUX-02, option B shipped as the Read-only pack tool mode (DLQ-15, 93e419f) and was shown live on 2026-12-22. Option A, the ten-request probe as an operator script plus better path hints and a deeper run context map, is DLQ-35 in plan phase 2. Still open: path guesses are not always recovered, and tool use has not been measured since the October probe (5 of 10 answered well).",
+      "status": "implemented"
     },
     {
       "id": "DL-UI-REVIEW-01",
@@ -1033,13 +1124,14 @@
       "sev": "P2",
       "title": "Interface review of the chat screen (2026-10-16)",
       "detail": "Component-by-component review from a screenshot and main 5f88b5e source. Defects: the circular-arrows icon beside Project Home re-applies project instructions but reads as refresh (index.html resyncProject); the sidebar project dropdown filters the list, sets the project for new chats and leaves the open conversation, while the composer Project chip means attachment. Should fix: tool mode is silent and persists across conversations; the 3-7 day age colour reuses the danger red; routing is shown three times (pill, sentence, Node/Model chips), search has three controls, template is set in two places; the DR avatar looks interactive but is not; Model is text-only reads as no tools; empty New Conversation entries clutter the list; titles are cut at 30 characters server-side; the approval card leads with permission and call IDs. Verified: focus-visible ring, labelled icon buttons, keyboard resize separator, starting-mode cards hide once a chat has messages and expose aria-pressed. Not verified: dark theme, narrow widths, keyboard-only and screen-reader walkthroughs, Projects, Cluster and Settings views.",
-      "next": "Dave answers DL-UI-06"
+      "next": "DL-UI-06 default A: DLQ-36 in plan phase 2 rechecks each of the five first fixes against main and applies those still true, unless Dave overrules. DLQ-25 (7e47d41) already titles a chat from its first message on every ending, which removes most untitled entries.",
+      "status": "open"
     },
     {
       "id": "DL-18",
       "type": "security",
       "sev": "P2",
-      "title": "Implemented: sidebar search no longer puts typed search terms in URLs",
+      "title": "Resolved: sidebar search no longer puts typed search terms in URLs",
       "detail": "The sidebar search sent the typed terms as ?query= on GET /search, and uvicorn's access log, which the macOS launcher appends to its log file, records full URLs, so search terms reached the log. POST /search now takes {query, top_k} in a JSON body with the same API-key auth and response shape; top_k is bounded to 1-100 and the query to 100,000 characters. The GET is removed, so the old form gets the static mount's plain 404. Terms already in the existing launcher log are untouched and need Dave's decision before any edit. Mirrors DL-17 (memory lookup, PR #88).",
       "files": [
         "app.py",
@@ -1059,8 +1151,8 @@
           "evidence": "code-read"
         }
       ],
-      "status": "implemented",
-      "evidenceNote": "October 15 source repair on branch claude/elegant-hypatia-6f5b13. Targeted pytest and node checks passed on the Mac; full pytest on Dominic and protected CI are recorded in the PR. The installed app is unchanged until merge and relaunch."
+      "status": "resolved",
+      "evidenceNote": "Merged in PR #91 (dd3dc18, merge 46b7822, 2026-10-17). Rechecked 2026-12-22 at 7e47d41: POST /search is the only method on that route (app.py:5120) and tests/test_api_contracts.py refuses the old GET form. The checkout Mickey runs (ccd3ebd) contains the merge."
     },
     {
       "id": "DL-CLI-01",
@@ -1078,12 +1170,335 @@
       "phase": 3,
       "status": "implemented",
       "evidenceNote": "October 28: 34 targeted offline cases and two live command executions passed. See evidence.statelessCommand20261028. This does not renew H9 or any tool evaluation grant. Source CI on 548cf83 reports the same pre-existing Git FIFO regression as baseline main 7e4a1f3; see the delivery evidence. Source merge remains gated. The earlier gate is superseded by fifoAdmissionRepair20261028: merged PR #103 is integrated and targeted checks pass. Current required checks and merge confirmation are owned by PR #104."
+    },
+    {
+      "id": "L1",
+      "type": "bug",
+      "sev": "P1",
+      "title": "Fixed and rechecked live: Stop before the first visible word left an empty reply",
+      "detail": "Live pass on Mickey, 2026-12-22: pressing Stop while a model was still thinking left an empty reply with Copy and Regenerate until reload, and the question could not be asked again. DLQ-24 (531fa44): a reply stopped before any visible text leaves no bubble, and Ask again (POST /chat/redo, mode answer) replies to a last question that has no reply without saving it twice.",
+      "files": [
+        "static/composer.js",
+        "app.py",
+        "tests/test_reply_redo.py",
+        "tests/test_composer.mjs",
+        "tests/browser_console.cjs"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "verified",
+      "evidenceNote": "Unit and route tests, the browser console fixture and a loopback run; rechecked live on Mickey at 6fe0d26 on 2026-12-22 (DLQ-29, evidence.liveSession1_20261222)",
+      "next": "None. Seen once on one installed router."
+    },
+    {
+      "id": "L2",
+      "type": "decision",
+      "sev": "P2",
+      "title": "Auto node chose a CPU node because the model was already in memory there",
+      "detail": "Live pass on Mickey, 2026-12-22: with Auto node on, a reply went to the CPU-only node at 5.1 tokens a second while two GPU nodes listed the same model, because pick_auto_node ranks a model already in memory first. The node profiles carry compute, and the launcher's local node has no profile (L6). Changing the order changes the DLQ-17 design Dave approved, so it waits on D6 (DLQ-38).",
+      "files": [
+        "app.py (pick_auto_node)",
+        "davellm_node_profiles.py",
+        "scripts/macos/launch-davellm.sh"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once on the installed router at ccd3ebd; working as designed, design question open (D6)",
+      "next": "DLQ-38 in plan phase 2, once Dave answers D6."
+    },
+    {
+      "id": "L3",
+      "type": "feature",
+      "sev": "P2",
+      "title": "No Thinking control",
+      "detail": "Live pass on Mickey, 2026-12-22: a thinking model spent over 30 seconds on reasoning with no visible text. The API takes think as true or false only and the app has no control for it; the transport already passes a level through. DLQ-33 in plan phase 2 adds a control that offers the values the model itself lists. Live session 1, 2026-12-22: on a thinking model, 2 of 3 plain replies sent from the app ended with the output limit message after the model spent the whole 2,048 token budget thinking. That message advises turning thinking off or raising max_tokens, and the app offers neither control.",
+      "files": [
+        "app.py (chat_thinking)",
+        "davellm_ollama.py",
+        "static/composer.js"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed on the installed router at ccd3ebd and again at 6fe0d26; carried by DLQ-33",
+      "next": "DLQ-33 in plan phase 2."
+    },
+    {
+      "id": "L4",
+      "type": "feature",
+      "sev": "P1",
+      "title": "Nothing shows which models can call tools",
+      "detail": "The router already asks each node what a model can do and keeps only vision; the picker shows only an eye mark. Both tool run routes accept any listed model, so a run on a model without tool support fails after the request is built. Run live on 2026-12-22: a tool run on llama3 on the CPU node ended as model error 0.2 seconds after it started, the model call having failed in about 0.1 second, and the app showed a generic message that does not say the model cannot use tools. The node's own answer was not read, so that llama3 lacks tool support there is likely and not confirmed. DLQ-31 shows the capabilities and DLQ-32 refuses such a run before any node call, both in plan phase 2.",
+      "files": [
+        "app.py (apply_show_capabilities)",
+        "static/runtime-picker.js",
+        "static/tool-routing.js"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Gap seen in the live pass on 2026-12-22 and the failure run live the same day at 6fe0d26; carried by DLQ-31 and DLQ-32",
+      "next": "DLQ-31 and DLQ-32 in plan phase 2."
+    },
+    {
+      "id": "L5",
+      "type": "bug",
+      "sev": "P3",
+      "title": "Fixed and rechecked live: a chat stopped and then continued kept the title New Conversation",
+      "detail": "Live pass on Mickey, 2026-12-22. A chat was titled only when its first reply completed. DLQ-25 (7e47d41): a chat still called New Conversation takes its title from its first user message with text wherever a chat path saves, so an error, a Stop, a tool-call-only notice, a redo or a recorded tool run leaves the same title a complete reply does. A renamed chat keeps its title.",
+      "files": [
+        "app.py",
+        "static/composer.js",
+        "tests/test_stream_persistence.py",
+        "tests/test_reply_redo.py",
+        "tests/test_tool_ux.py"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "verified",
+      "evidenceNote": "Route and unit tests, the browser console fixture and a loopback run; rechecked live on Mickey at 6fe0d26 on 2026-12-22 (DLQ-29, evidence.liveSession1_20261222)",
+      "next": "None. Seen once on one installed router."
+    },
+    {
+      "id": "L7",
+      "type": "infra",
+      "sev": "P3",
+      "title": "Lines above the pinned tool handlers in app.py cannot gain or lose a line",
+      "detail": "Tool definition fingerprints pin the handler and preflight line numbers (app.py 1155 to 1601 on 2026-12-22), so every change above them must keep the line count, and new code goes below. This shapes each router change. DLQ-44 in plan phase 3 writes the brief for moving the handlers out of app.py; the move itself needs Dave.",
+      "files": [
+        "app.py",
+        "tests/fixtures/davellm/tool_catalog.json",
+        "tests/test_tool_catalog_provenance.py"
+      ],
+      "evidence": "code-read",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Standing constraint, restated 2026-12-22; brief is DLQ-44",
+      "next": "DLQ-44 in plan phase 3 writes the brief; the move itself needs Dave."
+    },
+    {
+      "id": "L9",
+      "type": "bug",
+      "sev": "P3",
+      "title": "Fixed and rechecked live: the run list read 0 tool calls for a rejected run that asked for one",
+      "detail": "Live pass on Mickey, 2026-12-22: the Cluster card read \"0 tool calls · 1 approval\" for a run whose one requested call was rejected. DLQ-25 (7e47d41): GET /monitoring/runs reports tool_calls_requested beside tool_calls, and the card reads \"1 tool call requested, none run · 1 approval request\". Journal lines are unchanged.",
+      "files": [
+        "davellm_run_journal.py",
+        "static/console.js",
+        "tests/test_run_journal.py",
+        "tests/test_run_journal.mjs"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "verified",
+      "evidenceNote": "Unit tests with real harness events and a fixture router; rechecked live on Mickey at 6fe0d26 on 2026-12-22 (DLQ-29, evidence.liveSession1_20261222)",
+      "next": "None. Seen once on one installed router."
+    },
+    {
+      "id": "L11",
+      "type": "bug",
+      "sev": "P2",
+      "title": "Fixed and rechecked live: the list of queued edits never appeared in a real run",
+      "detail": "DLQ-23 lists the file.edit calls that wait behind the pending one. Live session 1: a model asked for two edits in one step and the approval card showed only the first; the second appeared as its own card after the first was approved. While a run waits for approval the router keeps the waiting calls on the pending call (pending_call.remaining_calls) and snapshot.queued_calls is empty, and the app read queued_calls. The DLQ-23 test fed the app a snapshot built by hand in the shape the router does not send. Each call still paused for its own approval, so nothing ran unapproved. DLQ-49 (2e741be): the app reads the waiting calls from the pending call, and one fixture of a paused run is held to the router by a test and rendered by the unit test and the console browser fixture.",
+      "files": [
+        "static/run-ledger.js (queuedEdits)",
+        "daveharness/state.py",
+        "tests/fixtures/davellm/approval_pause_two_edits.json",
+        "tests/test_queued_edit_review.py",
+        "tests/test_approval_preview.mjs",
+        "tests/browser_console.cjs"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "verified",
+      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22, in the app and by a probe of the run snapshot. Fixed by DLQ-49 (2e741be): router test, unit test, the console browser fixture and a loopback run of the real router and page; rechecked live on Mickey at 055e775 on 2026-12-22 (evidence.liveRecheckDlq49_20261222)",
+      "next": "None. Seen once on one installed router."
+    },
+    {
+      "id": "L12",
+      "type": "bug",
+      "sev": "P3",
+      "title": "Regenerate, Continue and Ask again never show Thinking",
+      "detail": "POST /chat/redo sends the waiting status and no thinking status, so the reply keeps reading \"Reading your message\" while a thinking model reasons; it sat there 31 seconds in one case. Plain chat sends the thinking status once.",
+      "files": [
+        "app.py (chat_redo)",
+        "static/composer.js"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
+      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+    },
+    {
+      "id": "L13",
+      "type": "bug",
+      "sev": "P2",
+      "title": "A tool run that fails at the model ends as model error with no cause",
+      "detail": "Two runs ended as model error with only a generic line in the app. One ran on a model without tool support (L4). The other offered only file.edit to a model that can call tools and ended after one completed model call; a call to a tool that was not offered is the likely cause and was not confirmed. In both the run record held no reason a user could act on.",
+      "files": [
+        "app.py (_invoke_harness_model_once)",
+        "static/run-ledger.js"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed twice in live session 1 on the installed router at 6fe0d26, 2026-12-22; the first case is carried by DLQ-32",
+      "next": "DLQ-32 in plan phase 2 covers the model without tool support. The second case is not scheduled."
+    },
+    {
+      "id": "L14",
+      "type": "infra",
+      "sev": "P3",
+      "title": "Walter's first reply after a model load took 158 seconds to its first token",
+      "detail": "With qwen3.5:4b freshly loaded on walter (the load took 79 seconds), the first chat read its 908 prompt tokens at about 6 tokens a second and showed its first token after 158 seconds. A later prompt on the warm model read at about 350 tokens a second. The cause is unknown; duncan loaded the same model in 8 seconds.",
+      "files": [],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not investigated, and no node was changed",
+      "next": "Not scheduled. A node question for Dave, not a repository change."
+    },
+    {
+      "id": "L15",
+      "type": "bug",
+      "sev": "P3",
+      "title": "An approval expiry is applied only when the run is next read",
+      "detail": "A pending call expires 300 seconds after the pause begins, and the run ends as run expired when a request next touches it (a read, a decision, a cancel or a record call); the router has no timer for it. A run left alone read as expired 318.7 seconds after its pause began, with the read time as its end time.",
+      "files": [
+        "app.py (_approval_lapsed)"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
+      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+    },
+    {
+      "id": "L16",
+      "type": "responsive",
+      "sev": "P3",
+      "title": "The console notice has no timeout and covers the composer at phone width",
+      "detail": "A notice stays until it is dismissed. In a pane about 375 pixels wide it covered the composer controls.",
+      "files": [
+        "static/console.js",
+        "static/style.css"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
+      "next": "Not scheduled. It fits the interface review fixes of DLQ-36 if Dave wants it there."
+    },
+    {
+      "id": "L17",
+      "type": "bug",
+      "sev": "P3",
+      "title": "A question the router refuses cannot be sent again and its draft is cleared",
+      "detail": "When the router refuses a send before streaming, the question is marked unsent, with no retry, and the composer is already empty. The user has to type it again.",
+      "files": [
+        "static/composer.js"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22, after it was first read from the source; not scheduled",
+      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+    },
+    {
+      "id": "L18",
+      "type": "infra",
+      "sev": "P2",
+      "title": "The router Mac's app stays down while its required Tailscale peers are missing, and nothing tells the operator",
+      "detail": "The macOS service script resolves dominic and walter from Tailscale at each start and exits when either is missing, as documented. launchd then runs it again about every 10 seconds, so the app is down until both peers are back, including the Mac's own loopback node, which needs no Tailscale. The reason is written only to the service's error log. On 2026-12-22 the Mac's Tailscale was not on the tailnet that holds the nodes when the router was restarted after an update. The router that had been running until then still answered its health check, because it keeps the node list it built at its own start; whether its nodes still answered was not checked before the restart. The app was down for about ten minutes and came back by itself on the first retry after Tailscale was switched back. The launcher was not changed. Options for Dave: A keep the behavior and add a check mode that runs the script's preconditions without starting anything, so an update can test them before a restart; B start with the nodes that answer when at least one does and show the missing ones, which needs a way to pick the others up later without a restart; C leave it as it is.",
+      "files": [
+        "scripts/macos/launch-davellm.sh (resolve_node_ip)",
+        "scripts/macos/install-launcher.sh",
+        "docs/OPERATIONS.md",
+        "tests/test_macos_launcher.py"
+      ],
+      "evidence": "observed",
+      "history": [],
+      "status": "open",
+      "evidenceNote": "Observed once on the installed router Mac on 2026-12-22, at the restart before the DLQ-49 recheck (evidence.liveRecheckDlq49_20261222). docs/OPERATIONS.md now says what to check before a restart; the launcher is unchanged",
+      "next": "Not scheduled. Needs Dave's word; DLQ-48 reviews it for the next window."
     }
   ],
   "phases": [
     {
-      "name": "Active scope: Tools100",
-      "goal": "Deliver all 100 independently bounded tools, with configured runtime acceptance kept separate",
+      "name": "Plan phase 1: Trust what shipped (2026-12-22 to 12-24)",
+      "goal": "Close the defects the live pass found, finish the live proof and make the records true. Dave authorized the four tasks that need no decision (DLQ-24, 25, 26, 28) on 2026-12-22, approved D1, D2 and D3 later that day and D14 that afternoon",
+      "items": [
+        "DLQ-24 done (531fa44): a reply stopped before its first visible word leaves no empty bubble, and Ask again answers a question that has no reply",
+        "DLQ-25 done (7e47d41): a chat is titled when its first message is saved, on every ending; the run list counts requested and run tool calls",
+        "DLQ-26 done (619b855): roadmap files brought to main; the private project records wait on D10",
+        "DLQ-27 done (e6a2b12): the three sample data files at the repository root are no longer tracked and Git ignores the runtime data; the files remain in the repository's history",
+        "DLQ-28 done: CHANGELOG.md drafts every user visible change since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit; no version is cut and VERSION still reads 2.1.0",
+        "DLQ-29 run on 2026-12-22 on Mickey at 6fe0d26: the DLQ-24 and DLQ-25 fixes hold live and DLQ-03, 05, 06 and 11 were shown; DLQ-23 failed, was fixed the same day (DLQ-49) and was then shown live at 055e775; DLQ-13 stays Dave's own check at the Mac",
+        "DLQ-49 done (2e741be): the approval card shows the edits waiting behind the pending one; shown live on Mickey at 055e775 on 2026-12-22, after Dave approved a second update (D14)",
+        "DLQ-30 waits on D4: cut the next release (version, dated changelog, tag)"
+      ],
+      "gate": "0 open defects from the live pass; a recorded live result for the six unshown items Mickey can show; this file's head names current main; CI green on Python 3.12, 3.13 and 3.14"
+    },
+    {
+      "name": "Plan phase 2: Capability aware chat and tool reliability (2026-12-26 to 12-30)",
+      "goal": "The app knows what each model can do, and tool use is measured. Defined, not started; needs Dave's go",
+      "items": [
+        "DLQ-31: show what each model can do (vision, tools, thinking, context size, quantization; DL-UI-04 default A)",
+        "DLQ-32: refuse tool runs on models that cannot call tools, before any node call",
+        "DLQ-33: a Thinking control that offers the values the model lists",
+        "DLQ-34: mark a reply incomplete when the node ends it without its final line (default A)",
+        "DLQ-35: commit the ten-request probe and improve path hints and the run context map (DL-TOOLUX-02 A)",
+        "DLQ-36: the five first interface review fixes, a name for each dialog, trimmed new-project fields and a page title per view (DL-UI-06 default A; DL-08, DL-10)",
+        "DLQ-37 waits on D5: remove the unused controls (DL-07)",
+        "DLQ-38 waits on D6: stop Auto node from picking a CPU node over a GPU node",
+        "DLQ-39 waits on Dave's go: accept phase 2 live on Mickey"
+      ],
+      "gate": "Each listed model carries a capability list or an explicit unknown; a tool run on a model without tool support makes 0 node calls; the ten-request probe has a recorded baseline score; 0 unnamed dialogs (5 on 2026-12-22); CI green"
+    },
+    {
+      "name": "Plan phase 3: Hygiene, hardening and evaluation (2026-12-31 to 2027-01-04)",
+      "goal": "Lower the risk of silent breakage and clean the public repository. Defined, not started; needs Dave's go",
+      "items": [
+        "DLQ-40: pin dependencies and clear the test client deprecation warning (DL-13)",
+        "DLQ-41: a content security policy on static responses and an explicit Electron sandbox",
+        "DLQ-42: keep approved work inside the four-run cap",
+        "DLQ-43: tighten image generation settings",
+        "DLQ-44: write the brief for moving tool handlers out of app.py (brief only; the move needs Dave)",
+        "DLQ-45 waits on D7: retire the legacy run and download routes and the old node leftovers",
+        "DLQ-46 waits on D8: prune the side branches",
+        "DLQ-47 waits on D9: first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3)",
+        "DLQ-48: review the two weeks and define the next window"
+      ],
+      "gate": "0 unpinned runtime packages (8 on 2026-12-22); the security policy header on all static responses with 0 violations in the 7 browser fixtures CI runs; a fifth run is refused while four are active, approved work included; each gated item answered or deferred in writing; CI green"
+    },
+    {
+      "name": "Parked for the 2026-12-22 to 2027-01-04 window",
+      "goal": "Work that needs Dave, hardware or its own authorization and is not scheduled in this window",
+      "items": [
+        "H9 live qualification, D-006 and DL-03: need a token budget and a time window; DaveHarness stays 1.0.0-rc.1",
+        "Wallboard kiosk install on Dominic (DL-DISPLAY-01): the source is on main and tested in CI; the install needs the hardware",
+        "Live image run on Walter and live checks of DLQ-09 and DLQ-10: need a ComfyUI session",
+        "Notion token in Keychain (Notion setup B) and unread marks that follow Dave across devices (DL-UI-01 B)",
+        "Full conversation move to SQLite: deferred in CLAUDE.md, no failure forces it"
+      ],
+      "gate": "Each item starts only on Dave's word. The project workspace queue holds the full parked list"
+    },
+    {
+      "name": "Done: first agent queue, DLQ-01 to DLQ-23 (2026-12-20 to 12-22)",
+      "goal": "All 23 items are on main with tests. 17 were shown live on Mickey on 2026-12-22 (12 in the first two passes, 4 more in live session 1 and DLQ-23 after its fix); 3 still need a live result (DLQ-09, 10 and 13) and 3 have nothing to show live (DLQ-04, 08 and 12)",
+      "items": [
+        "Wave 1 (P1): DLQ-01 partial replies kept on every stream ending, DLQ-02 server-side run recording, DLQ-03 expired approvals end their run, DLQ-04 summarizer off the event loop",
+        "Wave 2 (P2): DLQ-05 plain error messages, DLQ-06 inventory refetch, DLQ-07 Regenerate and Continue, DLQ-08 browser fixtures in CI, DLQ-09 side-effect-free image reads, DLQ-10 image references in chats, DLQ-11 per-reply sources, DLQ-12 roadmap refresh",
+        "Wave 3 (P3): DLQ-18 app.js split, DLQ-19 edit and resend, DLQ-20 command palette and addressable views, DLQ-21 model scorecard, DLQ-22 Warm model",
+        "Gated items: DLQ-13 notifications, DLQ-15 Read-only pack and DLQ-23 queued edit review on the queue's recommendation; DLQ-14 approval pause, DLQ-16 run journal and DLQ-17 Auto node on Dave's go"
+      ],
+      "gate": "Repository tests and main CI for delivery; live results are recorded separately in evidence.liveAcceptance20261222, evidence.liveSession1_20261222 and evidence.liveRecheckDlq49_20261222"
+    },
+    {
+      "name": "Delivered in source: Tools100 (2026-10)",
+      "goal": "All 100 independently bounded tools are delivered in source behind default-off gates; configured runtime acceptance stays separate. No longer the active scope.",
       "items": [
         "Catalog and 100 implementations, plus two read-only freshness previews; no broad action-switch schema",
         "Offline provider, owner/freshness, isolated runner, cancellation, provenance and full repository checks on Dominic",
@@ -1104,38 +1519,38 @@
     },
     {
       "name": "Phase 1 - Docs truth and decisions",
-      "goal": "Make docs match HEAD; record the H9, manifest and version decisions",
+      "goal": "Superseded by plan phase 1. Docs truth was DLQ-12 (2026-12-20) and DLQ-26 (2026-12-22); the release decision is D4 with DLQ-28 and DLQ-30; branch cleanup is D8 with DLQ-46; DL-03 is parked with H9",
       "items": [
-        "DL-03: relabel edit_outside_root case, fix table row, note baselines not comparable",
-        "DL-14: mark design manifest as-built, record §9 outcomes, fix CLAUDE.md check list",
-        "Decide VERSION bump/CHANGELOG/tags and prune old branches (Dave)"
+        "DL-03 open: the H9 case row still says the operator approves; parked with H9",
+        "DL-14 partly done: the CLAUDE.md compile and unit test lists match CI and a note names the rest; the design manifest is not marked as built (D5); a changelog draft exists (DLQ-28) and there are no tags or releases yet (DLQ-30)",
+        "Version, changelog, tags and old branches: D4 and D8"
       ],
       "gate": "pytest -q tests/test_documentation_contracts.py tests/test_capabilities_manifest.py; git diff --check"
     },
     {
       "name": "Phase 2 - Console a11y, nav and dead UI",
-      "goal": "Paused outside tools-only scope; historical landmarks, focus and UI findings retained without new work or merge",
+      "goal": "Partly done. DL-05, DL-06, DL-09 and DL-11 are resolved; DL-08 and DL-10 are carried by DLQ-36 and DL-07 by DLQ-37 (D5), both in plan phase 2",
       "items": [
-        "DL-05/11: main per view, live skip link, focus heading, hash/Back, document.title",
-        "DL-06/08: aria-busy while streaming, name 5 dialogs, trim new-project fields",
-        "DL-07: remove routing inputs, Router Stats and hidden badge polling",
-        "DL-10/09: 44px context strip + summary, ultrawide columns, lists/tables"
+        "DL-05/11 resolved: main per view, live skip link and focus heading (PR #62); hash routes and Back (DLQ-20). A page title per view is carried by DLQ-36",
+        "DL-06 resolved: aria-busy while streaming. DL-08 open: five dialogs unnamed and new-project fields untrimmed (DLQ-36)",
+        "DL-07 open: routing inputs, Router Stats, hidden badge polling and the download form (DLQ-37, D5)",
+        "DL-09 resolved: lists and tables render. DL-10 open: 44px targets and ultrawide columns not measured since 2026-10-02 (DLQ-36)"
       ],
       "gate": "node tests/browser_console.cjs passes; axe 0 violations x4 views light+dark; no page scroll at 390/1440/5120"
     },
     {
       "name": "Phase 3 - Harden API and CI",
-      "goal": "Close the public-info leak and CI drift; spare doomed Notion approvals",
+      "goal": "Partly done. DL-04 and DL-12 are closed and the lifespan migration is done; dependency pins are DLQ-40 in plan phase 3",
       "items": [
-        "DL-04 implemented in source: minimal /health, compare_digest and contract regressions; protected CI gates merge, installed runtime update remains separate",
+        "DL-04 resolved: minimal /health and compare_digest merged in PR #61 and pinned by contract tests",
         "DL-12 resolved: local write preflight verified against simulated Notion; exact approval and remote handler checks preserved",
-        "DL-13: pin or lock deps, migrate on_event to lifespan, keep 3.12-3.14 green"
+        "DL-13 open: 8 runtime packages unpinned and one test client deprecation warning (DLQ-40); on_event moved to a lifespan handler; 3.12 to 3.14 run in CI"
       ],
       "gate": "pytest + mypy + node tests green on CI 3.12/3.13/3.14; a test asserts /health has no url"
     },
     {
       "name": "Phase 4 - H9 live qualification (Dave-gated)",
-      "goal": "Qualify a target model under renewed authorization; keep rc.1 until human sign-off",
+      "goal": "Qualify a target model under renewed authorization; keep rc.1 until human sign-off. Parked for the 2026-12-22 to 2027-01-04 window",
       "items": [
         "DL-02: D-002 already chose the fixed runner; preserve the stopped run, its nominal end time, the expired September 23 grant and historical usage",
         "Resolve D-006 before transport changes, re-governance or any newly authorized live run",
@@ -1145,28 +1560,72 @@
     }
   ],
   "decisionsForDave": [
-    "DLQ-13 [Built, 2026-12-21]: option A (hidden or unfocused only, Settings toggle on by default), picked by the coordinator from the queue recommendation and delivered in d91a6bd. Dave can still choose B or C.",
-    "DLQ-14 [Built, 2026-12-22]: option A, Dave's go 2026-12-22. The run wall budget stops while an approval waits (run-state contract version 2, paused_seconds); the pending call's 300 s expiry still bounds the wait.",
-    "DLQ-15 [Built, 2026-12-21]: DL-TOOLUX-02 option B as a Read-only pack tool mode (file, Markdown, Git and web read tools), picked by the coordinator from the queue recommendation and delivered in 93e419f. Auto stays the default.",
-    "DLQ-16 [Built, 2026-12-22]: option A, Dave's go 2026-12-22. Metadata-only run journal (run_journal.jsonl, rotated at 2 MiB) through the harness EventSink, history only; Cluster shows recent runs from GET /monitoring/runs.",
-    "DLQ-17 [Built, 2026-12-22]: option A, Dave's go 2026-12-22. Opt-in Auto node (node_policy auto, checkbox under the model picker; manual stays default) and the legacy /route/decision routes removed.",
-    "DLQ-23 [Built, 2026-12-21]: queued file.edit calls are listed for review under the pending one; each still pauses for its own exact-call approval (bec0950).",
-    "DL-UI-05 [Open, 2026-10-07]: projects in the sidebar. A expandable projects containing their conversations (recommended, direct browsing); B project links opening Project Home (simpler navigation). No answer is recorded; existing sidebar behavior is preserved.",
-    "D-006 [Open]: B diagnose /v1 first (recommended): Dominic Linux execution, Walter pinned qwen3-coder:30b, ten specified cases, at most 30 serial model dispatches / 512 completion tokens each, 20 minutes / 60,000 additional charged tokens, exact disposable-root writes only. Current CLI needs an offline-tested bounded driver first. C explicitly re-govern the native adapter after equivalent accounting/full-corpus/assertion/exit gates; A accept unqualified status under Dave's finish-line exception. Full 500-case renewal is separate: six hours, cumulative 1,000,000-token cap seeded at 379,556 plus diagnostic usage. Exact boundaries are in the October 5 H9 readiness review; no permission activated.",
-    "DL-03 [Open, carried from 2026-10-02]: ratify the zero-approval outside-root edit case. Options: A retain preflight and explicitly re-baseline the case (recommended); B leave the historical comparison unresolved. This package changes no corpus or qualification assertion.",
-    "DL-14 [Open, carried from 2026-10-02]: design-manifest and unused-control decisions. Options: A ratify the implemented console and scope removal of confirmed unused controls (recommended); B retain controls until product behavior is specified.",
-    "DL-14 [Open, carried from 2026-10-02]: version, changelog and release policy. Options: A define a release package with its own acceptance gates (recommended); B leave current versions unchanged. No release is authorized here.",
-    "DL-14 [Open, carried from 2026-10-02]: old branch cleanup and administrator protection. Options: A review branch ownership and protections separately (recommended); B retain existing policy. Historical branch counts require refresh; no branch deletion is authorized.",
-    "Notion setup [Open for future scope]: A continue the now-proven environment-only launcher path (recommended for now); B scope a Keychain-backed configuration feature for restart durability. Live acceptance is complete; no credential persistence or service restart is authorized by this evidence.",
-    "DL-UI-01 [Open, 2026-10-05]: unread scope. Options: A per-device marks in browser storage (built, recommended for now); B a router read_at per conversation so marks follow Dave across the app and browsers.",
-    "DL-UI-02 [Open, 2026-10-05]: desktop notifications when a reply finishes. Options: A only while the window is hidden or unfocused, with a Settings toggle on by default (recommended); B always; C none.",
-    "DL-UI-03 [Open, 2026-10-05]: sending during a reply. Options: A refuse and keep the draft (built, recommended); B stop the current reply and send; C queue until the reply ends.",
-    "DL-UI-04 [Open, 2026-10-05]: model capabilities band. Options: A vision, audio, tools, context and quantization chips per model from Ollama model details, needing a small router change (recommended); B vision only, as today.",
-    "DL-TOOLUX-02 [Open, 2026-10-16]: next tool-use slice. A reliability (recommended): path descriptions that point to file.search/file.list, deeper Markdown paths in the run context map, and the ten-request probe committed as an operator script so every change is measured; B no picker: a default read-only tool set per conversation with a visible Tools on state (option C of DL-TOOLUX-01); C web sources: show the pages web.read used under the answer (option D). A unlocks measured progress for B and C.",
-    "DL-UI-06 [Open, 2026-10-16]: interface review fixes (DL-UI-REVIEW-01). A fix the five first items: label the re-apply action, make the sidebar dropdown a filter only, show tool mode on the Tools button, neutral age colours, one home each for routing, search and template (recommended); B only the two defects (re-apply icon, project dropdown); C defer.",
-    "DL-LOG-01 [Open, 2026-10-16]: ~/Library/Logs/DaveLLM/launcher.log still holds message text written before DL-17 (#88) and sidebar search terms until #91 merges. A rotate the log once #91 merges (recommended); B keep it. Nothing is deleted without an answer."
+    "D4 / DL-14 [Open, carried from 2026-10-02]: version, changelog and release policy. A cut the next release with a dated changelog and a tag after the plan phase 1 gate (recommended; 2.2.0 if the removed /route/decision routes count as internal, 3.0.0 if they count as public); B stay on 2.1.0 and keep the changelog as unreleased. The draft is CHANGELOG.md (DLQ-28), and it stays marked unreleased until a version is cut. No release is authorized here.",
+    "D5 / DL-14 [Open, carried from 2026-10-02]: unused controls and the design manifest. A ratify the implemented console and remove the cost and quality inputs, the hidden Router Stats, the hidden badge polling and the Hugging Face download form (recommended, DLQ-37); B keep them until their behavior is specified.",
+    "D6 [Open, 2026-12-22]: Auto node order (DLQ-38). A among nodes that list the model, a CPU profile loses to a GPU profile before memory, load and prompt size are compared, and the launcher gives its local node a GPU profile (recommended); B rank by the measured median speed for that model and node once each has 5 samples, with A as the fallback; C keep the DLQ-17 order.",
+    "D7 [Open, 2026-12-22]: the legacy routes /tools/agent/run, /tools/agent/resume and /models/download, and the old node names left in the cluster scripts (DLQ-45). Recommended: retire them.",
+    "D8 / DL-14 [Open, carried from 2026-10-02]: side branches. Seven remain on 2026-12-22, down from 38; one is the head of open pull request #123 and is not part of this. Recommended for the other six: tag each tip as archive/<name>, then delete the branch (DLQ-46). No branch is deleted without an answer. Branch protection stays a separate question: main is protected but lists no required status checks.",
+    "D9 [Open, 2026-12-22]: first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3, DLQ-47). Recommended: yes, with a dry run first.",
+    "D10 [Open, 2026-12-22]: bring the private project records up to date with main (the Notion part of DLQ-26). They are written and read back only after Dave says to use Notion.",
+    "D11 [Open, 2026-12-22]: sixteen demo chats the live passes left on the router Mac, five from the first two passes, ten from live session 1 and one from the DLQ-49 recheck. Recommended: delete them.",
+    "D12 / DL-LOG-01 [Open, 2026-10-16]: the old launcher log still holds message text written before DL-17 (#88) and sidebar search terms written before DL-18 (#91). A rotate it during the next live session (recommended; live session 1 and the DLQ-49 recheck left it alone); B keep it. Nothing is deleted without an answer.",
+    "D13 / DL-UI-05 [Open, 2026-10-07]: projects in the sidebar. A expandable projects containing their conversations (recommended, direct browsing); B project links opening Project Home (simpler navigation). It joins plan phase 2 if answered by 2026-12-27, otherwise the next window. Existing sidebar behavior is preserved until then.",
+    "L18 [Open, 2026-12-22, no task in this plan]: what the router Mac does when its required Tailscale peers are missing at a service start. A keep the exit and retry behavior and add a check mode to the service script that an update runs before a restart (recommended: the smallest change, and the trust boundary stays as it is); B start with the nodes that answer when at least one does and show the missing ones, which needs a way to pick the others up later without a restart; C leave it as it is.",
+    "DL-UI-04 [Default A, 2026-12-22]: model capability marks for vision, tools, thinking, context size and quantization from Ollama model details (DLQ-31). The default applies unless Dave overrules; B is vision only, as today.",
+    "DL-TOOLUX-02 [B built 2026-12-21, default A next]: option B shipped as the Read-only pack tool mode (DLQ-15, 93e419f). Option A, measure plain language tool runs with the ten-request probe and then improve path hints and the run context map, is DLQ-35 and applies unless Dave overrules. Option C, showing the pages web.read used under an answer, stays a proposal.",
+    "DL-UI-06 [Default A, 2026-12-22]: the five first interface review fixes (DL-UI-REVIEW-01): label the re-apply action, make the sidebar dropdown a filter only, show tool mode on the Tools button, neutral age colours, one home each for routing, search and template (DLQ-36). The default applies unless Dave overrules.",
+    "Early stream end [Default A, 2026-12-22]: a reply the node ends without its final line is saved as incomplete and offers Continue (DLQ-34). The default applies unless Dave overrules; B keeps today's behavior, where it is saved as complete.",
+    "DLQ-13 / DL-UI-02 [Built 2026-12-21 on the queue's recommendation]: option A, notifications only while the app is hidden or unfocused, with a Settings toggle on by default (d91a6bd). Dave can still choose B always or C none.",
+    "DLQ-23 [Built 2026-12-21 on the queue's recommendation]: queued file.edit calls are listed for review under the pending one; each still pauses for its own exact-call approval (bec0950). Live session 1 found that the list never appeared in a real run (L11); DLQ-49 (2e741be) fixes it, and the list was shown live on Mickey at 055e775 on 2026-12-22. The approvals themselves worked throughout. Dave can still change it.",
+    "DL-UI-01 [Open, no task in this plan]: unread scope. Options: A per-device marks in browser storage (built, recommended for now); B a router read_at per conversation so marks follow Dave across the app and browsers.",
+    "DL-UI-03 [Open, no task in this plan]: sending during a reply. Options: A refuse and keep the draft (built, recommended); B stop the current reply and send; C queue until the reply ends.",
+    "D-006 [Open, parked with H9]: B diagnose /v1 first (recommended): Dominic Linux execution, Walter pinned qwen3-coder:30b, ten specified cases, at most 30 serial model dispatches / 512 completion tokens each, 20 minutes / 60,000 additional charged tokens, exact disposable-root writes only. Current CLI needs an offline-tested bounded driver first. C explicitly re-govern the native adapter after equivalent accounting/full-corpus/assertion/exit gates; A accept unqualified status under Dave's finish-line exception. Full 500-case renewal is separate: six hours, cumulative 1,000,000-token cap seeded at 379,556 plus diagnostic usage. Exact boundaries are in the October 5 H9 readiness review; no permission activated.",
+    "DL-03 [Open, carried from 2026-10-02, parked with H9]: ratify the zero-approval outside-root edit case. Options: A retain preflight and explicitly re-baseline the case (recommended); B leave the historical comparison unresolved. This package changes no corpus or qualification assertion.",
+    "Notion setup [Open for future scope]: A continue the now-proven environment-only launcher path (recommended for now); B scope a Keychain-backed configuration feature for restart durability. Live acceptance is complete; no credential persistence or service restart is authorized by this evidence."
   ],
   "decisionHistory": [
+    {
+      "id": "D14",
+      "status": "accepted and executed",
+      "date": "2026-12-22",
+      "decision": "Dave approved a second update of the router Mac to main and one restart of its router, for a ten minute live recheck of DLQ-49 on that Mac's own model with approvals inside the scratch folder only. Executed at 055e775 (evidence.liveRecheckDlq49_20261222). The restart left the router down until Dave switched the Mac's Tailscale back himself (L18). A later update or restart of Mickey is not covered."
+    },
+    {
+      "id": "D1, D2 and D3",
+      "status": "accepted and executed",
+      "date": "2026-12-22",
+      "decision": "Dave approved both asks on one card. D1, option A: stop tracking the three sample data files and ignore them, with no history rewrite (DLQ-27, e6a2b12). D2 and D3: a scratch tool folder on the router Mac with approvals allowed inside it only, and live session 1 with one small model loaded on two GPU nodes, starting with one update of Mickey to main and one restart of its router (DLQ-29, evidence.liveSession1_20261222). A later update or restart of Mickey is not covered."
+    },
+    {
+      "id": "Two week plan, phase 1",
+      "status": "accepted",
+      "date": "2026-12-22",
+      "decision": "Dave chose to start plan phase 1: its four tasks that need no decision (DLQ-24, 25, 26, 28) run, each pushed to main when CI is green, with a check-in at the phase gate. Phases 2 and 3 and decisions D1 to D13 are not covered."
+    },
+    {
+      "id": "Launcher loopback node",
+      "status": "accepted and executed",
+      "date": "2026-12-22",
+      "decision": "Dave's yes: the launcher edits that had run uncommitted on the router Mac were committed byte for byte as ccd3ebd (the router Mac's own Ollama as optional node mickey), and that Mac was updated to ccd3ebd."
+    },
+    {
+      "id": "Live demonstration on the router Mac",
+      "status": "accepted and executed",
+      "date": "2026-12-22",
+      "decision": "Dave authorized updating the router Mac and showing the new features live with its real nodes. Only read tools ran and the one requested write was rejected. See evidence.liveAcceptance20261222."
+    },
+    {
+      "id": "DLQ-14, DLQ-16, DLQ-17",
+      "status": "accepted",
+      "date": "2026-12-22",
+      "decision": "Option A for each on Dave's go. DLQ-14: the run wall budget stops while an approval waits (run-state contract version 2, paused_seconds; the pending call's 300 s expiry still bounds the wait), cb1c92a. DLQ-16: a metadata-only run journal (run_journal.jsonl, rotated at 2 MiB) through the harness event sink, history only, with recent runs on the Cluster view, a445cf2. DLQ-17: an opt-in Auto node (node_policy auto; manual stays the default) and removal of the legacy /route/decision routes, a119351."
+    },
+    {
+      "id": "DLQ-15",
+      "status": "built on the queue's recommendation; Dave can still change it",
+      "date": "2026-12-21",
+      "decision": "DL-TOOLUX-02 option B as a Read-only pack tool mode (file, Markdown, Git and web read tools), picked by the project coordinator from the queue recommendation and delivered in 93e419f. Auto stays the default."
+    },
     {
       "id": "D-MODEL-32K",
       "status": "accepted",
@@ -1328,10 +1787,58 @@
     {
       "path": "docs/briefs/DL-EVAL-01-prompt-lab-eval-harness.md",
       "why": "Prompt Lab eval harness research, decisions and milestones"
+    },
+    {
+      "path": "static/composer.js",
+      "why": "Send, Stop, the redo actions and chat titles after a reply ends (DLQ-24, DLQ-25)"
+    },
+    {
+      "path": "davellm_run_journal.py",
+      "why": "Run journal summaries behind GET /monitoring/runs (DLQ-16, DLQ-25)"
+    },
+    {
+      "path": "PROJECT_SPEC.md",
+      "why": "Section 14 holds the dated implementation snapshot"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "why": "Draft of every user visible change since 2.1.0, unreleased (DLQ-28)"
+    },
+    {
+      "path": "tests/test_repository_hygiene.py",
+      "why": "Fails when a runtime data file is tracked or no longer ignored (DLQ-27)"
+    },
+    {
+      "path": "docs/examples/dave_projects.example.json",
+      "why": "Made-up example of the projects file (DLQ-27)"
+    },
+    {
+      "path": "static/run-ledger.js",
+      "why": "Approval card, edit preview and the list of edits waiting behind the pending one (DLQ-23, fixed by DLQ-49)"
+    },
+    {
+      "path": "tests/test_queued_edit_review.py",
+      "why": "Holds the router to the paused run fixture the approval card is tested against (DLQ-49)"
+    },
+    {
+      "path": "tests/fixtures/davellm/approval_pause_two_edits.json",
+      "why": "The part of a paused run the approval card reads, shared by the router test, the unit test and the console fixture (DLQ-49)"
+    },
+    {
+      "path": "scripts/macos/launch-davellm.sh",
+      "why": "macOS service script: resolves the required Tailscale peers at each start and exits when one is missing (L18)"
+    },
+    {
+      "path": "docs/OPERATIONS.md",
+      "why": "Operator runbook, including what to check before restarting the backend service on macOS (L18)"
     }
   ],
   "context": [
-    "2026-12-20: the agent task queue (DLQ-01 to DLQ-23) and the ranking it came from live in the project workspace, not this repository. Waves 1 and 2 are delivered; the gated items above wait on Dave.",
+    "2026-12-22: the task queue (DLQ-01 to DLQ-49), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D14 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-28 and DLQ-49 are delivered and live session 1 (DLQ-29) ran on 2026-12-22. Dave authorized plan phase 1 that day and answered D1 to D3 and D14; D4 to D13 are open, and phases 2 and 3 need his go.",
+    "2026-12-22: delivery and live acceptance are separate. No task in the plan changes a live node, ComfyUI, Notion, the launcher or a service; each live session is authorized by Dave on its own.",
+    "2026-12-22: before an authorized restart of an installed router, check what its service script needs to start again (the required Tailscale peers listed and their Ollama answering) and that no reply or tool run is in progress. A healthy running router proves neither: it keeps the node list it built at its own start (L18, docs/OPERATIONS.md).",
+    "2026-12-22: pull request #123 (opt-in Computer Use and Live desktop execution on Windows) was opened by another session against ccd3ebd. On 2026-12-22 it merged without conflicts (git merge-tree) with main at 5540c1d and later with e6a2b12. This projection does not review or schedule it.",
+    "2026-12-22: findings L1 to L18 carry the labels of the live pass tables in the project workspace; L11 to L17 come from live session 1 and L18 from the restart before the DLQ-49 recheck. The owning records have not given them DL numbers yet (decision D10).",
     "2026-10-07 compact workspace uses the MUT-7 direct-current-instruction exception. Tools menu access is explicitly accepted; compact rows and ultrawide/resizing are the implementation slice. The project sidebar choice is pending, and blank checklist slots do not authorize invented work. The previous integration-family next step remains deferred: provider grants, aliases and bounded live acceptance still gate each family.",
     "2026-10-05 Tools100 uses the MUT-7 direct-current-instruction exception with Focus unchanged. All tools are source implementations, not claims of installed/native/provider acceptance. The earlier DL-05 next action is paused by Dave's tools-only scope; historical findings and unresolved D-006 remain preserved.",
     "2026-10-05 renewed project-completion scope applies the MUT-7 direct-instruction exception despite Focus=None. DL-04 was confirmed on current main and repaired without changing qualified tool definitions, version, configuration or installed services. Other findings remain historical until revalidated.",
@@ -1339,7 +1846,7 @@
     "2026-10-05 readiness slice uses the existing NotionSettings, read_page transport and a temporary ledger, without importing the router or initializing persistence. It follows existing validation/error handling conventions; no dependency or tool-definition changes.",
     "An existing Notion approval/reject regression was flaky because its TestClient closed the run event loop between requests. Reusing the adversarial tests' persistent-portal pattern fixes the test only; production behavior is unchanged.",
     "This is a public-safe projection of the owning records, not a second roadmap or blanket execution permission.",
-    "Historical DL-01 through DL-14 finding IDs and evidence are preserved. Untouched UI and infrastructure findings remain historical, not newly verified.",
+    "Historical DL-01 through DL-18 finding IDs and their history are preserved. DL-03, 04, 06, 07, 08, 09, 11, 13, 14, 17 and 18 were rechecked against main 7e47d41 on 2026-12-22; DL-10 needs a measured pass; the others keep their dated evidence.",
     "PR #48 merged the Notion adapter; #51 added generic preflight; #52 fixed overlapping file edits; #53 added static revalidation; #54 fixed a deadline-test GC flake; #55 records the unqualified H9 run and runner correction.",
     "DaveLLM runtime uses native /api/chat; the governing H9 fixed runner uses /v1/chat/completions. Their evidence is not interchangeable.",
     "Approval state and Notion ledgers remain per-process and per-run. No process-restart durability is claimed.",
@@ -1353,17 +1860,73 @@
     "python -m pytest -q",
     "python -m mypy daveharness",
     "python scripts/generate_capabilities_manifest.py --check",
-    "node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs",
-    "Use .github/workflows/ci.yml for full compilation, coverage, offline qualification, syntax and dependency gates."
+    "The maintained check list is in CLAUDE.md under Running and verification (py_compile, mypy, pytest, node --check, node --test, bash -n, npm ci, npm ls, npm audit, git diff --check)",
+    "CI (.github/workflows/ci.yml) adds the Notion adapter coverage gate, offline qualification and load, and seven browser fixtures on Python 3.14; read its result back for the pushed commit."
   ],
   "links": [
     {
-      "label": "Notion adapter readiness: PR #58",
-      "url": "https://github.com/DaveHomeAssist/DaveLLM/pull/58"
-    },
-    {
       "label": "Repository",
       "url": "https://github.com/DaveHomeAssist/DaveLLM"
+    },
+    {
+      "label": "Main CI at 055e775",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51140097580"
+    },
+    {
+      "label": "Main CI at d5c44be",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51135445865"
+    },
+    {
+      "label": "Main CI at 215eba5",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51132162920"
+    },
+    {
+      "label": "Main CI at 6fe0d26",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51016219236"
+    },
+    {
+      "label": "Main CI at 619b855",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51013820631"
+    },
+    {
+      "label": "Main CI at 5540c1d",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51010052709"
+    },
+    {
+      "label": "Main CI at 7e47d41",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51005760945"
+    },
+    {
+      "label": "DLQ-24: Stop before the first word and Ask again",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/531fa449f0be5e3a99d26e0dd123018610ae6dd5"
+    },
+    {
+      "label": "DLQ-25: chat titles and requested tool calls",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/7e47d41d43c0c88d6c6640c7f29e843684730177"
+    },
+    {
+      "label": "DLQ-26: roadmap files",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/619b855f5595090fd9c86c545fd96141aeebc74a"
+    },
+    {
+      "label": "DLQ-27: sample data files no longer tracked",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949"
+    },
+    {
+      "label": "DLQ-49: the queued edit list",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc"
+    },
+    {
+      "label": "DLQ-28: changelog draft (unreleased)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md"
+    },
+    {
+      "label": "Open pull request #123 (another session)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/pull/123"
+    },
+    {
+      "label": "Notion adapter readiness: PR #58",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/pull/58"
     },
     {
       "label": "H9 record and correction: PR #55",
@@ -1378,48 +1941,58 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/bdbf91eb2dd405d28cdbd68ef7635bfdcc336642"
     }
   ],
-  "kickoffPrompt": "Finish DaveLLM Tools100 as working software. Preserve credentials and unrelated services, but do not impose obsolete source-only, no-inference or no-GUI limits. Complete protected delivery, restart through the canonical launcher, verify the native Tools picker and selected-schema enforcement, and run a real read-only selected-tool inference acceptance. Keep provider-specific families fail-closed until their actual grants and aliases are configured. Do not create subagents.",
-  "confidence": "high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate.",
+  "kickoffPrompt": "Continue the DaveLLM two week plan (2026-12-22 to 2027-01-04) from docs/NEXT_STEPS.json. Read CLAUDE.md, then AGENTS.md. Before each task, confirm main CI is green and recheck the lines the task cites. Plan phase 1 tasks DLQ-24 to DLQ-28 are on main and live session 1 (DLQ-29) ran on 2026-12-22. The DLQ-49 fix (the queued edit list, 2e741be) was shown live on Mickey at 055e775 that day. Open in phase 1: Dave's own notification check (DLQ-13) and DLQ-30, which waits on D4. Report at the phase gate. For a code change write the failing test first, run the full check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Do not start plan phases 2 or 3, act on decisions D4 to D13, update or restart an installed host, touch a live node, ComfyUI, Notion or the launcher, delete a branch, cut a release or merge pull request #123 without Dave's word. Before an authorized restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
+  "confidence": "High for what repository tests, browser fixtures and main CI cover at 055e775 (product source as of 2e741be). Medium for live behavior: 17 of the 23 queue items and the DLQ-24, DLQ-25 and DLQ-49 fixes were seen working, each once, on one installed router with real nodes (12 items at ccd3ebd, 4 at 6fe0d26 and the queued edit list at 055e775). That item, DLQ-23, first passed its fixture test and failed live because the fixture built the router's answer by hand; an item whose only evidence is such a fixture deserves less trust than its green test suggests. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate.",
   "unknowns": [
+    "2026-12-22: live behavior of DLQ-09 and DLQ-10 (they need ComfyUI on Walter) and of DLQ-13 notifications (they cannot be seen from a browser pane; Dave's own check at the Mac). Mickey runs 055e775.",
+    "2026-12-22: whether the router Mac has toolpack.json. tool-roots.json exists there since live session 1 and names one scratch folder (D2); 22 tools were registered at 6fe0d26 and at 055e775. The session was not allowed to read toolpack.json.",
+    "2026-12-22: why a tool run that offered only file.edit ended as model error after one completed model call (L13). A call to a tool that was not offered is the likely cause and was not confirmed.",
+    "2026-12-22: why walter's first reply after a model load took 158 seconds to its first token (L14). Not investigated.",
+    "2026-12-22: touch target sizes at 390px and the ultrawide layout at 5120px, last measured 2026-10-02 (DL-10). The Cluster view scrolled once inside a very short browser pane and that was not confirmed as a defect (L8).",
+    "2026-12-22: which checkout Walter, Duncan and Dominic run, and whether the wallboard unit is installed. None was checked in December.",
+    "2026-12-22: pull request #123 was not reviewed for this plan; another session's review of that day is evidence.computerUsePr123Review20261222.",
     "October 17 authenticated installed-app probes verified Dominic, Walter and Duncan online with 1, 4 and 5 models respectively, including after the second launcher start. No inference or fresh runner-capability test was performed in this activation slice; model-answer quality remains unverified.",
     "Tools100 runtime target configuration, provider credentials/grants, recipes, executable installations and POSIX helper deployment are not established by source tests. Windows job-object isolation is not implemented; Windows helper calls fail closed.",
     "Duncan gpt-oss:20b is not currently viable on the required path: the October 7 request-local CPU-only 4K baseline failed allocating a 10152345600-byte CPU repack buffer, and Ollama reported no usable GPU for its current runner build. No higher profile or actual-context request was attempted after the required stop.",
     "H9 structured-write compatibility and the remaining fixed corpus; passing native bounded acceptance is not governing qualification.",
     "Screen reader behavior, physical phone keyboard behavior and native Electron approval flow require separate acceptance.",
-    "Historical console, dependency and release findings outside this package have not been re-audited.",
     "Dave's acceptance of the 2026-10-05 chat UI fixes in the Electron app; the reply-link handler in desktop/main.js loads only after the app restarts.",
     "Historical checkout divergence at 6aad6d6 is superseded: the model-context work started from clean canonical main d6e7972 matching origin/main."
   ],
   "concurrentSendPreparation": {
     "sourceRevision": "48dd5c2cc9bb04a7dbac49807285bee471a07556",
     "observedAt": "2026-10-27T22:11:05.251500+00:00",
-    "status": "implemented and offline regression verified; PR review pending",
+    "status": "merged in PR #102 (e88c91f, 2026-10-28); read back 2026-12-22",
     "scope": "Serialize Send before asynchronous preparation to prevent duplicate chat requests. Release on failure while preserving drafts.",
     "evidence": "Dominic Node 22: concurrent-send regression fails on the base; composer and console checks pass after repair. No inference or provider calls.",
-    "nextAction": "Review the isolated PR. Installed browser acceptance and deployment remain open."
+    "nextAction": "None in source. The checkout the router Mac runs (ccd3ebd) contains the merge; no installed check of the duplicate-send case is recorded.",
+    "statusAtObservation": "implemented and offline regression verified; PR review pending"
   },
   "pr102DependencyRepair": {
     "sourceRevision": "a13dab564010e652d773a0eaec6efd5dc7ffe843",
     "observedAt": "2026-10-28T00:43:38.781720+00:00",
-    "status": "dependency repair verified on Dominic; PR CI pending",
+    "status": "merged in PR #102 (e88c91f, 2026-10-28); read back 2026-12-22",
     "scope": "Electron 44.0.0 to 44.9.1 and optional transitive undici 7.30.0 to 7.30.1; no other packages changed.",
     "evidence": "Clean install and npm audit: zero vulnerabilities. 36 JavaScript tests and Chromium workspace fixture pass. Unmodified Electron navigation fixture passes 24 cases under Xvfb with software rendering and 256 MiB shared memory; default virtual GPU runs stalled. No inference or production service changes.",
-    "nextAction": "Collect exact updated PR CI. No merge, deployment or installed application acceptance is authorized by this repair."
+    "nextAction": "None. Recheck npm audit for the current lockfile instead of relying on this dated result: on 2026-12-22 it reports one moderate advisory (semver) and none at high or above, which is the level CI gates on.",
+    "statusAtObservation": "dependency repair verified on Dominic; PR CI pending"
   },
   "wallboardPublisher1030": {
     "branch": "codex/wallboard-publisher-1030",
     "base": "63f4d1ee4d6ee4dfe34a0732d7ffbb8fe17a25fb",
     "scope": "Publisher and atomic receiver source only; no real publication or installation.",
     "verification": "Dominic: 24 focused projection and publisher tests pass, including real receiver subprocess, interrupted writes, symlink refusal, timeout/retry and lost acknowledgement. Full repository CI remains separate.",
-    "delivery": "Source candidate prepared for stacked PR; branch push and CI verified separately.",
-    "next": "Prepare service and installer source fixtures without activating services."
+    "delivery": "Merged to main in dbab3c4 (#106 + #107 + #108, 2026-11-23); read back 2026-12-22. The branch still exists and is covered by decision D8.",
+    "next": "The install on Dominic is parked: it needs the hardware and Dave's word (DL-DISPLAY-01).",
+    "deliveryAtObservation": "Source candidate prepared for stacked PR; branch push and CI verified separately."
   },
   "wallboardService1030": {
     "branch": "codex/wallboard-server-1030",
     "base": "79b7bd3aa40a9de294019e848c109f3a445a387d",
     "scope": "Loopback HTTP service and inert hash-verified bundle source. No service installation or activation.",
     "verification": "Dominic: 38 projection/publisher/HTTP/staging tests; real staged Python service browser smoke; systemd user unit syntax pass. Full repository CI separate.",
-    "delivery": "Prepared stacked source candidate; push and PR evidence maintained separately.",
-    "next": "Installation plan recorded. Runtime, capacity, deployment and physical acceptance gates remain; continue other eligible source work."
+    "delivery": "Merged to main in dbab3c4 (#106 + #107 + #108, 2026-11-23); read back 2026-12-22. The branch still exists and is covered by decision D8.",
+    "next": "The install on Dominic is parked: it needs the hardware and Dave's word (DL-DISPLAY-01). Runtime, capacity, deployment and physical acceptance gates remain.",
+    "deliveryAtObservation": "Prepared stacked source candidate; push and PR evidence maintained separately."
   }
 }

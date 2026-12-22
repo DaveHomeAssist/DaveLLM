@@ -1,11 +1,19 @@
 """DLQ-07: Regenerate replaces the last reply and Continue finishes an incomplete one.
 
 Both keep the earlier reply until the new one completes, so any failure or Stop leaves it as it was.
+
+DLQ-24: Ask again (mode ``answer``) replies to a question that was left without a reply. It never
+saves a second copy of the question, and it ends the way a first send does.
+
+DLQ-25: a redo that saves a reply also titles a chat that was left as "New Conversation".
 """
 
+import asyncio
 import json
+import sqlite3
 
 import httpx
+import pytest
 import respx
 
 from conftest import TEST_NODE_URL
@@ -129,3 +137,200 @@ def test_a_redo_counts_in_the_model_scorecard(router_factory):
     [row] = client.get("/monitoring/models", headers=AUTH).json()["models"]
     assert row["replies"] == 2 and row["failures"] == 1
     assert saved(router, cid)[-1]["content"] == "New"
+
+
+# ---------------------------------------------------------------------------
+# DLQ-24: Ask again
+# ---------------------------------------------------------------------------
+EARLIER = [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi"}]
+ORIGIN = {"model": "inventory-model:latest", "node_id": "node-test"}
+NO_QUESTION = "There is no unanswered message to ask again"
+
+
+def test_ask_again_answers_the_saved_question_without_a_second_copy_of_it(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [*EARLIER, ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        response, route = _redo(client, mock, cid, "answer", ndjson(line("PAR, "), line("Fresnel"), line("", done=True)))
+    assert response.status_code == 200, response.text
+    sent = events(response.text)
+    assert "".join(e.get("token", "") for e in sent) == "PAR, Fresnel"
+    assert not any("error" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 4}
+    payload = json.loads(route.calls.last.request.content)["messages"]
+    assert payload[-3:] == [*EARLIER, ASKED]  # the question is sent once, as the last message
+    assert saved(router, cid) == [*EARLIER, ASKED, {"role": "assistant", "content": "PAR, Fresnel", "origin": ORIGIN}]
+    # The question and its reply are both searchable, as after a first send.
+    with sqlite3.connect(router.VECTOR_DB) as connection:
+        rows = connection.execute(
+            "SELECT message_index, role FROM embeddings WHERE conversation_id = ? ORDER BY message_index", (cid,),
+        ).fetchall()
+    assert rows == [(2, "user"), (3, "assistant")]
+
+
+def test_ask_again_needs_a_question_that_has_no_reply(router_factory):
+    router, client, _ = router_factory()
+    answered = _conversation(router, client, [ASKED, {"role": "assistant", "content": "Done"}])
+    empty = _conversation(router, client, [])
+    with respx.mock(assert_all_called=False) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        node = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ndjson(line("x", done=True)))
+        body = {"node_id": "node-test", "model": MODEL_ID, "mode": "answer"}
+        refused = [client.post("/chat/redo", headers=AUTH, json={**body, "conversation_id": c}) for c in (answered, empty)]
+    assert [(r.status_code, r.json()["detail"]) for r in refused] == [(409, NO_QUESTION), (409, NO_QUESTION)]
+    assert node.call_count == 0
+    assert saved(router, answered) == [ASKED, {"role": "assistant", "content": "Done"}]
+
+
+def test_ask_again_keeps_a_partial_reply_marked_incomplete_when_the_node_fails(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, "answer", broken_reply(httpx.ReadTimeout("idle"), line("Half an")))
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": "Node timed out", "done": True}]
+    assert sent[-1] == {"token": "", "done": True, "message_count": 2}
+    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "Half an", "incomplete": True,
+                                          "error": "Node timed out", "origin": ORIGIN}]
+
+
+@pytest.mark.parametrize("reply, message", [
+    (ndjson(line("", done=True)), "The model returned no text; no reply was saved"),
+    (ndjson(line("  \n", done=True)), "The model returned no text; no reply was saved"),
+    (httpx.Response(503, text="busy"), "Node error 503"),
+])
+def test_ask_again_never_saves_an_empty_reply(router_factory, reply, message):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, "answer", reply)
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": message, "done": True}]
+    assert sent[-1] == {"token": "", "done": True, "message_count": 1}
+    assert saved(router, cid) == [ASKED]  # the question still has no reply, so it can be asked again
+
+
+def test_ask_again_adds_nothing_when_the_question_was_answered_meanwhile(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    elsewhere = {"role": "assistant", "content": "Answered in another window"}
+
+    def node(request):
+        router.CONVERSATIONS[cid]["messages"].append(dict(elsewhere))
+        return ndjson(line("Late answer"), line("", done=True))
+
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        response = client.post("/chat/redo", headers=AUTH, json={
+            "conversation_id": cid, "mode": "answer", "node_id": "node-test", "model": MODEL_ID,
+        })
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [
+        {"error": "The conversation changed during the reply; nothing was saved", "done": True},
+    ]
+    assert router.CONVERSATIONS[cid]["messages"] == [ASKED, elsewhere]
+
+
+def test_ask_again_leaves_no_reply_behind_when_the_save_fails(router_factory, monkeypatch):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+
+    def fail(_data):
+        raise router.PersistenceError("disk full")
+
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ndjson(line("An answer"), line("", done=True)))
+        monkeypatch.setattr(router, "save_conversations", fail)
+        response = client.post("/chat/redo", headers=AUTH, json={
+            "conversation_id": cid, "mode": "answer", "node_id": "node-test", "model": MODEL_ID,
+        })
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": "Changes could not be saved to disk", "done": True}]
+    assert sent[-1] == {"token": "", "done": True, "message_count": 1}
+    assert router.CONVERSATIONS[cid]["messages"] == [ASKED]  # memory matches the disk, which kept only the question
+
+
+async def _stop_ask_again(router, cid, after_tokens):
+    """Start Ask again, read `after_tokens` tokens, then leave the way a client that pressed Stop does."""
+    request = router.ChatRedoRequest(conversation_id=cid, mode="answer", node_id="node-test", model=MODEL_ID)
+    response = await router.chat_redo(request, None, "default")
+    body = response.body_iterator
+    seen = 0
+    async for chunk in body:
+        seen += 1 if json.loads(chunk[6:]).get("token") else 0
+        if seen == after_tokens:
+            break
+    await body.aclose()
+
+
+@pytest.mark.asyncio
+async def test_stopping_ask_again_keeps_the_text_shown_marked_stopped(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(
+            return_value=broken_reply(asyncio.CancelledError(), line("Stopped "), line("here")),
+        )
+        await _stop_ask_again(router, cid, after_tokens=2)
+    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "Stopped here", "incomplete": True,
+                                          "error": router.STREAM_STOPPED, "origin": ORIGIN}]
+    assert router.NODE_ACTIVITY.in_flight(TEST_NODE_URL) == 0
+
+
+@pytest.mark.asyncio
+async def test_stopping_ask_again_before_any_text_saves_no_reply(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=False) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=broken_reply(asyncio.CancelledError()))
+        await _stop_ask_again(router, cid, after_tokens=0)
+    assert saved(router, cid) == [ASKED]
+    assert router.NODE_ACTIVITY.in_flight(TEST_NODE_URL) == 0
+
+
+# DLQ-25: a redo titles a chat that was left untitled -----------------------------------------
+
+def title(router, cid):
+    return json.loads(router.DATA_FILE.read_text())[cid]["title"]
+
+
+@pytest.mark.parametrize("mode, history", [
+    ("continue", [ASKED, {"role": "assistant", "content": "Fresnel, ", "incomplete": True, "error": "Stopped before the reply finished"}]),
+    ("regenerate", [ASKED, {"role": "assistant", "content": "Old answer"}]),
+    ("answer", [ASKED]),
+])
+def test_a_redo_titles_a_chat_that_was_left_untitled(router_factory, mode, history):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, history)
+    assert title(router, cid) == router.DEFAULT_CONVO_TITLE
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, mode, ndjson(line("PAR, ellipsoidal."), line("", done=True)))
+    assert response.status_code == 200, response.text
+    assert title(router, cid) == "Name three lights"
+
+
+def test_ask_again_that_fails_part_way_titles_the_chat_it_saved_to(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "answer", broken_reply(httpx.ReadError("reset by peer"), line("Half ")))
+    assert saved(router, cid)[-1]["incomplete"] is True
+    assert title(router, cid) == "Name three lights"
+
+
+def test_a_redo_leaves_a_renamed_chat_its_title(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED, {"role": "assistant", "content": "Old answer"}])
+    client.post(f"/conversations/{cid}/rename", headers=AUTH, json={"title": "Lighting plot"})
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "regenerate", ndjson(line("New answer"), line("", done=True)))
+    assert title(router, cid) == "Lighting plot"

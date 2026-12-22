@@ -413,12 +413,17 @@ function runJournalLabel(run) {
     return Number.isNaN(when.getTime()) ? "Time unavailable" : when.toLocaleString();
 }
 
+// DLQ-25: a call the run asked for can end without running (rejected, refused or not allowed), so
+// the line gives both numbers when they differ. A call that ran was asked for.
 function runJournalLine(run) {
     const status = String(run.status || "ended").replaceAll("_", " ");
-    const calls = Number(run.tool_calls) || 0;
+    const ran = Number(run.tool_calls) || 0;
+    const requested = Math.max(ran, Number(run.tool_calls_requested) || 0);
+    const calls = `${requested} tool call${requested === 1 ? "" : "s"}`;
     const approvals = Number(run.approvals) || 0;
-    const parts = [status, `${calls} tool call${calls === 1 ? "" : "s"}`];
-    if (approvals) parts.push(`${approvals} approval${approvals === 1 ? "" : "s"}`);
+    const parts = [status, requested === ran ? calls : `${calls} requested, ${ran || "none"} run`];
+    // The count is of requests, granted or not: "1 approval" beside "approval rejected" read as granted.
+    if (approvals) parts.push(`${approvals} approval request${approvals === 1 ? "" : "s"}`);
     if (run.reason_code && run.reason_code !== run.status) parts.push(String(run.reason_code).replaceAll("_", " "));
     return parts.join(" · ");
 }

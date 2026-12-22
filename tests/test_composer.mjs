@@ -281,10 +281,15 @@ test("an attachment read error releases preparation without losing the draft", a
 // TA-02: the happy path. The lock must hold through conversation creation, the
 // budget request and the start of the stream, so a second Send (Enter plus the
 // button) never posts a second chat request, and it must be released after.
-function sendContext({ createConversation, streamFetch }) {
+function sendContext({ createConversation, streamFetch, titleReply }) {
     const renders = [];
     const notices = [];
     const chatRequests = [];
+    const titleRequests = [];
+    const listTitles = [];  // the chat's title each time the sidebar is drawn
+    const headerTitles = [];  // and each time the bar above the chat is
+    const reloads = [];
+    const warnings = [];
     const state = {
         streaming: false, sessionId: null, conversations: {}, pendingImages: [],
         nodes: [{ id: "node-a" }], selectedNode: "node-a", modelMeta: { "model-a": {} },
@@ -312,21 +317,29 @@ function sendContext({ createConversation, streamFetch }) {
             if (url.endsWith("/analytics/costs")) return { ok: true, json: async () => ({ total_cost: 0 }) };
             if (url.endsWith("/chat/stream")) {
                 chatRequests.push(JSON.parse(init.body));
-                return streamFetch();
+                return streamFetch(init);
+            }
+            if (titleReply && url.includes("/conversations/")) {
+                titleRequests.push(url);
+                return titleReply();
             }
             throw new Error(`unexpected request ${url}`);
         },
         updateStatsDisplay: () => {}, anticipationRecord: {}, writeAnticipationRecord: () => {}, updateAnticipationPreferences: () => {},
         schedulePromptSizeCheck: () => {}, sessionStorage: { removeItem: () => {} }, DRAFT_SESSION_KEY: "draft",
         undoPredictionBtn: null, renderMessages: () => { renders.push(state.streaming); }, showRelevantMemories: () => {}, setStreamingUi: () => {},
-        renderConversationList: () => {}, renderLiveMessage: () => {}, renderPredictions: () => {},
-        readerCanSee: () => true, markConversationUnread: () => {}, loadConversationHistory: async () => {},
+        renderConversationList: () => { listTitles.push(state.conversations[state.sessionId]?.title); },
+        updateContextStrip: () => { headerTitles.push(state.conversations[state.sessionId]?.title); },
+        renderLiveMessage: () => {}, renderPredictions: () => {},
+        readerCanSee: () => true, markConversationUnread: () => {},
+        loadConversationHistory: async (cid) => { reloads.push(cid); },
         streamStatusText: () => "", nodeAutoEnabled: () => false, confirm: () => true,
         setInterval: () => 0, clearInterval: () => {}, AbortController, TextDecoder, TextEncoder,
-        console: { log: () => {}, warn: () => {}, error: () => {} },
+        console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
+        STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "endReplyWithError"], context);
-    return { context, notices, chatRequests, state, promptInput, renders };
+    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped", "refreshConversationTitle"], context);
+    return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
 }
 
 function doneStream() {
@@ -420,4 +433,208 @@ test("the chat is drawn once more after a reply ends, so Edit and Regenerate app
     await context.sendMessage();
     assert.equal(state.streaming, false);
     assert.equal(renders.at(-1), false, "the final render sees the reply as finished");
+});
+
+// DLQ-24. Found live on 2026-12-22: Stop while the model was still thinking left an empty reply
+// bubble, and Regenerate on it could only fail because the router had saved no reply.
+function thinkingUntilStopped(init) {
+    const chunks = [new TextEncoder().encode('data: {"status":"thinking","done":false}\n')];
+    const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+    return {
+        ok: true,
+        body: { getReader: () => ({ read: () => {
+            if (chunks.length) return Promise.resolve({ done: false, value: chunks.shift() });
+            if (init.signal.aborted) return Promise.reject(stopped());
+            return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(stopped())));
+        } }) },
+    };
+}
+
+test("Stop before the first visible word leaves the question and no empty reply", async () => {
+    const { context, state, renders } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: thinkingUntilStopped,
+    });
+    context.streamStatusText = (data) => data.status;
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.statusText !== "thinking"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    assert.equal(state.conversations.c1.messages.at(-1).statusText, "thinking", "the reply bubble is waiting on the model");
+    state.abortController.abort();  // the Stop button
+    await sending;
+
+    assert.deepEqual(state.conversations.c1.messages.map((m) => [m.role, m.content]), [["user", "Hello there"]]);
+    assert.equal(state.streaming, false);
+    assert.equal(renders.at(-1), false, "the chat is drawn again once the reply has ended");
+});
+
+test("a message the router refuses or never receives is marked unsent; an accepted one is not", async () => {
+    const newChat = async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; };
+    const question = (state) => state.conversations.c1.messages.find((m) => m.role === "user");
+
+    const refused = sendContext({
+        createConversation: newChat,
+        streamFetch: async () => ({ ok: false, status: 409, text: async () => '{"detail":"Model inventory for node \'n\' could not be refreshed"}' }),
+    });
+    refused.context.httpErrorMessage = (status, body) => JSON.parse(body).detail;
+    await refused.context.sendMessage();
+    assert.equal(question(refused.state).unsent, true);
+    assert.equal(refused.state.conversations.c1.messages.at(-1).role, "error");
+
+    const unreachable = sendContext({ createConversation: newChat, streamFetch: async () => { throw new Error("Failed to fetch"); } });
+    await unreachable.context.sendMessage();
+    assert.equal(question(unreachable.state).unsent, true);
+
+    // Once the reply stream has started the router holds the question, however the reply ends.
+    const failedLater = sendContext({
+        createConversation: newChat,
+        streamFetch: async () => {
+            const chunks = [new TextEncoder().encode('data: {"error":"Node timed out","done":true}\n')];
+            return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }) }) } };
+        },
+    });
+    await failedLater.context.sendMessage();
+    assert.equal(question(failedLater.state).unsent, undefined);
+    assert.equal(failedLater.state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+test("Stop after some text still keeps it, marked stopped", async () => {
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: (init) => {
+            const chunks = [new TextEncoder().encode('data: {"token":"Half an","done":false}\n')];
+            const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+            return { ok: true, body: { getReader: () => ({ read: () => (chunks.length
+                ? Promise.resolve({ done: false, value: chunks.shift() })
+                : new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(stopped())))) }) } };
+        },
+    });
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.content !== "Half an"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    state.abortController.abort();
+    await sending;
+    const reply = state.conversations.c1.messages.at(-1);
+    assert.deepEqual([reply.role, reply.content, reply.incomplete, reply.error],
+        ["assistant", "Half an", true, "Stopped before the reply finished"]);
+});
+
+// DLQ-25. Found live on 2026-12-22: a chat whose first reply was stopped kept "New Conversation".
+// The router now titles a chat when it saves the first message; only a complete reply reloads the
+// history, so every other ending asks the router for the title alone.
+const untitledChat = async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "New Conversation", messages: [] }; };
+const routerTitle = (title) => async () => ({ ok: true, json: async () => ({ title, messages: [] }) });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const eventStream = (...events) => {
+    const chunks = [new TextEncoder().encode(events.map((event) => `data: ${JSON.stringify(event)}\n`).join(""))];
+    return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }) }) } };
+};
+
+test("a first message whose reply fails shows the title the router gave the chat", async () => {
+    const { context, state, titleRequests, listTitles, headerTitles, reloads, warnings } = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+        titleReply: routerTitle("Hello there"),
+    });
+    await context.sendMessage();
+    await settle();
+    assert.deepEqual(titleRequests, ["http://router.test/conversations/c1"]);
+    assert.equal(state.conversations.c1.title, "Hello there");
+    assert.equal(listTitles.at(-1), "Hello there", "the sidebar is drawn again with the title");
+    assert.equal(headerTitles.at(-1), "Hello there", "and so is the title above the chat");
+    assert.deepEqual(warnings, []);
+    // Only the title is taken: the error line is this window's own and a history reload would drop it.
+    assert.deepEqual(reloads, []);
+    assert.equal(state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+test("a first message stopped before any reply shows its title", async () => {
+    const { context, state, listTitles } = sendContext({
+        createConversation: untitledChat, streamFetch: thinkingUntilStopped, titleReply: routerTitle("Hello there"),
+    });
+    context.streamStatusText = (data) => data.status;
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.statusText !== "thinking"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    state.abortController.abort();
+    await sending;
+    await settle();
+    assert.equal(state.conversations.c1.title, "Hello there");
+    assert.equal(listTitles.at(-1), "Hello there");
+});
+
+test("a first message answered with only a tool call shows its title and keeps the notice", async () => {
+    const { context, state, reloads } = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => eventStream({ notice: "The model tried to use a tool.", done: false }, { token: "", done: true }),
+        titleReply: routerTitle("Hello there"),
+    });
+    await context.sendMessage();
+    await settle();
+    assert.equal(state.conversations.c1.title, "Hello there");
+    assert.deepEqual(reloads, [], "the notice is not in the router's history, so the history is not reloaded");
+    assert.deepEqual([state.conversations.c1.messages.at(-1).role, state.conversations.c1.messages.at(-1).content],
+        ["system", "The model tried to use a tool."]);
+});
+
+test("a message the router refused asks for no title, and neither does a chat that has one", async () => {
+    const refused = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => ({ ok: false, status: 409, text: async () => '{"detail":"refused"}' }),
+        titleReply: routerTitle("Hello there"),
+    });
+    refused.context.httpErrorMessage = (status, body) => JSON.parse(body).detail;
+    await refused.context.sendMessage();
+    await settle();
+    assert.deepEqual(refused.titleRequests, []);
+    assert.equal(refused.state.conversations.c1.title, "New Conversation");
+
+    const named = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lighting plot", messages: [] }; },
+        streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+        titleReply: routerTitle("Hello there"),
+    });
+    await named.context.sendMessage();
+    await settle();
+    assert.deepEqual(named.titleRequests, []);
+    assert.equal(named.state.conversations.c1.title, "Lighting plot");
+});
+
+test("a title that cannot be fetched leaves the chat as it is and the composer free", async () => {
+    for (const titleReply of [
+        async () => { throw new Error("Failed to fetch"); },
+        async () => ({ ok: false, status: 500, json: async () => ({}) }),
+        async () => ({ ok: true, json: async () => ({ title: "" }) }),
+    ]) {
+        const { context, state, titleRequests, headerTitles } = sendContext({
+            createConversation: untitledChat,
+            streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+            titleReply,
+        });
+        await context.sendMessage();
+        await settle();
+        assert.equal(titleRequests.length, 1);
+        assert.equal(state.conversations.c1.title, "New Conversation");
+        assert.equal(state.preparingMessage, false);
+        assert.deepEqual(headerTitles.filter((title) => title !== "New Conversation"), []);
+    }
+});
+
+test("Send is free again before the title arrives", async () => {
+    let answer;
+    const { context, state } = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+        titleReply: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    await context.sendMessage();
+    assert.equal(state.preparingMessage, false, "a slow or silent router never holds the composer");
+    assert.equal(state.conversations.c1.title, "New Conversation");
+    assert.equal(typeof answer, "function", "the router was asked for the title");
+    answer({ ok: true, json: async () => ({ title: "Hello there" }) });
+    await settle();
+    assert.equal(state.conversations.c1.title, "Hello there");
 });

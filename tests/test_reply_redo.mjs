@@ -1,4 +1,5 @@
 // DLQ-07: Regenerate and Continue are offered only on the last reply, and Continue only when it is incomplete.
+// DLQ-24: a question left without a reply offers Ask again, which ends the way a first send does.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -7,7 +8,7 @@ import { appSource } from "./app_source.mjs";
 
 const source = appSource();
 function extract(name) {
-    const start = source.search(new RegExp(`^function ${name}\\(`, "m"));
+    const start = source.search(new RegExp(`^(async )?function ${name}\\(`, "m"));
     assert.ok(start >= 0, `${name} is defined`);
     return source.slice(start, source.indexOf("\n}\n", start) + 2);
 }
@@ -46,4 +47,228 @@ test("redo uses the reply's own model while its node still lists it, else the se
     assert.deepEqual(pick(origin, null), { node_id: "dominic", model: "small:3b", original: false });
     assert.deepEqual(pick({ node_id: "gone", model: "big:35b" }, ["big:35b"]), { node_id: "dominic", model: "small:3b", original: false });
     assert.deepEqual(pick(undefined, ["big:35b"]), { node_id: "dominic", model: "small:3b", original: false });
+});
+
+// ---------------------------------------------------------------------------
+// DLQ-24: Ask again
+// ---------------------------------------------------------------------------
+test("a question left without a reply offers Ask again", () => {
+    assert.deepEqual([...context.redoActions([asked], 0, false)], ["answer"]);
+    assert.deepEqual([...context.redoActions([asked, reply, asked], 2, false)], ["answer"]);
+    // An error note or an image record after the question is not a reply to it.
+    assert.deepEqual([...context.redoActions([asked, { role: "error", content: "❌ Error: Node timed out" }], 0, false)], ["answer"]);
+    const image = { role: "assistant", type: "image_ref", image_id: "x", content: "[image]" };
+    assert.deepEqual([...context.redoActions([asked, image], 0, false)], ["answer"]);
+});
+
+test("Ask again is not offered while a reply streams, on an earlier or answered question, or on a tool run's question", () => {
+    assert.deepEqual([...context.redoActions([asked], 0, true)], []);
+    assert.deepEqual([...context.redoActions([asked, reply, asked], 0, false)], []);
+    assert.deepEqual([...context.redoActions([asked, reply], 0, false)], []);
+    assert.deepEqual([...context.redoActions([asked, { ...reply, isStreaming: true }], 0, false)], []);
+    // A question that started a tool run recovers through that run's own actions.
+    assert.deepEqual([...context.redoActions([asked], 0, false, true)], []);
+});
+
+test("Ask again is not offered on a message the router never accepted", () => {
+    // The router holds no such question, so asking it again could only fail.
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, false)], []);
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }, { role: "error", content: "❌ Error: x" }], 0, false)], []);
+});
+
+test("Ask again is offered only on a text question, because images are not kept to send again", () => {
+    const picture = { role: "user", type: "image", content: "data:image/png;base64,AAAA" };
+    assert.deepEqual([...context.redoActions([asked, picture], 0, false)], []);
+    assert.deepEqual([...context.redoActions([asked, picture], 1, false)], []);
+    assert.deepEqual([...context.redoActions([{ role: "user", content: "  " }], 0, false)], []);
+});
+
+// redoReply against stubs: the router's stream, the conversation and the selection.
+const STREAM_STOPPED = "Stopped before the reply finished";
+const labels = source.match(/^const REDO_LABELS = \{[^}]*\};$/m)?.[0] || "";
+
+function sse(...events) {
+    return new TextEncoder().encode(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
+}
+
+const stopError = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+
+// A router reply that sends `chunks`, then waits until the reader stops (as a model still writing does).
+function streamThenHang(signal, ...chunks) {
+    const queue = [...chunks];
+    return {
+        ok: true,
+        body: { getReader: () => ({ read: () => {
+            if (queue.length) return Promise.resolve({ done: false, value: queue.shift() });
+            if (signal.aborted) return Promise.reject(stopError());
+            return new Promise((_, reject) => signal.addEventListener("abort", () => reject(stopError())));
+        } }) },
+    };
+}
+
+function streamOf(...chunks) {
+    const queue = [...chunks];
+    return { ok: true, body: { getReader: () => ({ read: async () => (queue.length ? { done: false, value: queue.shift() } : { done: true }) }) } };
+}
+
+function redoContext(messages, respond, overrides = {}) {
+    const requests = [];
+    const notices = [];
+    const reloaded = [];
+    const listTitles = [];  // the chat's title each time the sidebar is drawn
+    const headerTitles = [];  // and each time the bar above the chat is
+    const warnings = [];
+    const state = {
+        streaming: false, preparingMessage: false, sessionId: "c1", abortController: null,
+        conversations: { c1: { title: "Chat", messages } },
+        nodes: [{ id: "walter" }, { id: "dominic" }], selectedNode: "dominic", autoScroll: false,
+    };
+    const ctx = {
+        approvalBusy: false, state, STREAM_STOPPED,
+        currentConversation: () => state.conversations[state.sessionId],
+        modelSelect: { value: "small:3b" },
+        routerEndpoint: (path) => `http://router.test${path}`,
+        authHeaders: (extra = {}) => extra,
+        normalizeModelMeta: (model) => model,
+        notifyConsole: (message) => notices.push(message),
+        setStreamingUi: () => {}, renderMessages: () => {}, renderLiveMessage: () => {},
+        renderConversationList: () => { listTitles.push(state.conversations.c1.title); },
+        updateContextStrip: () => { headerTitles.push(state.conversations.c1.title); },
+        console: { warn: (...args) => warnings.push(args.map(String).join(" ")) },
+        streamStatusText: (data) => data.status,
+        loadConversationHistory: async (cid) => { reloaded.push(cid); },
+        fetch: async (url, init = {}) => {
+            if (init.signal?.aborted) throw stopError();  // as fetch does for a signal already aborted
+            requests.push({ url, body: init.body ? JSON.parse(init.body) : null });
+            if (url.endsWith("/chat/redo")) return respond(init);
+            if (url.endsWith("/conversations/c1") && ctx.titleReply) return ctx.titleReply();
+            throw new Error(`unexpected request ${url}`);
+        },
+        AbortController, TextDecoder, TextEncoder,
+        ...overrides,
+    };
+    vm.createContext(ctx);
+    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle"];
+    vm.runInContext(`${labels}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
+    return { ctx, state, requests, notices, reloaded, listTitles, headerTitles, warnings, messages: () => state.conversations.c1.messages };
+}
+
+async function until(check) {
+    for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+    assert.ok(check(), "the awaited state was reached");
+}
+
+const earlier = { role: "assistant", content: "An earlier reply", origin: { node_id: "walter", model: "big:35b" } };
+
+test("Ask again asks the node and model selected now, then shows the router's copy", async () => {
+    const { ctx, state, requests, reloaded } = redoContext(
+        [asked, earlier, { role: "user", content: "And the second question?" }],
+        () => streamOf(sse({ token: "New", done: false }, { token: "", done: true, message_count: 4 })),
+    );
+    await ctx.redoReply("answer");
+    // The earlier reply's own node is not looked up: Ask again is a new answer, not a redo of that reply.
+    assert.deepEqual(requests.map((r) => r.url), ["http://router.test/chat/redo"]);
+    assert.deepEqual({ ...requests[0].body }, { conversation_id: "c1", mode: "answer", node_id: "dominic", model: "small:3b" });
+    assert.deepEqual(reloaded, ["c1"]);
+    assert.equal(state.streaming, false);
+});
+
+test("Ask again that is refused shows the reason and stays available", async () => {
+    const { ctx, messages } = redoContext([asked], () => ({
+        ok: false, status: 409, text: async () => '{"detail":"There is no unanswered message to ask again"}',
+    }));
+    await ctx.redoReply("answer");
+    assert.deepEqual(messages().map((m) => ({ ...m })), [
+        asked, { role: "error", content: "❌ Error: There is no unanswered message to ask again", isStreaming: false,
+            startedAt: messages()[1].startedAt },
+    ]);
+    assert.deepEqual([...ctx.redoActions(messages(), 0, false)], ["answer"]);
+});
+
+test("a failure after some text keeps it marked incomplete, as the router saves it", async () => {
+    const { ctx, messages, reloaded } = redoContext([asked], () => streamOf(
+        sse({ token: "Half an", done: false }, { error: "Node timed out", done: true }, { token: "", done: true, message_count: 2 }),
+    ));
+    await ctx.redoReply("answer");
+    const last = messages().at(-1);
+    assert.deepEqual([last.role, last.content, last.incomplete, last.error, last.isStreaming],
+        ["assistant", "Half an", true, "Node timed out", false]);
+    assert.deepEqual(reloaded, []);
+    assert.deepEqual([...ctx.redoActions(messages(), 1, false)], ["regenerate", "continue"]);
+});
+
+test("Stop during Ask again keeps the text shown, marked stopped", async () => {
+    const { ctx, state, messages } = redoContext([asked], (init) => streamThenHang(init.signal, sse({ token: "Half", done: false })));
+    const running = ctx.redoReply("answer");
+    await until(() => messages().at(-1).content === "Half");
+    state.abortController.abort();
+    await running;
+    const last = messages().at(-1);
+    assert.deepEqual([last.role, last.content, last.incomplete, last.error, last.isStreaming],
+        ["assistant", "Half", true, STREAM_STOPPED, false]);
+    assert.equal(messages().length, 2);
+    assert.equal(state.streaming, false);
+});
+
+test("Stop during Ask again before any text leaves the question as it was", async () => {
+    const { ctx, state, messages } = redoContext([asked], (init) => streamThenHang(init.signal, sse({ status: "thinking", done: false })));
+    const running = ctx.redoReply("answer");
+    await until(() => messages().at(-1).statusText === "thinking");  // the model is thinking; no word yet
+    state.abortController.abort();
+    await running;
+    assert.deepEqual(messages().map((m) => ({ ...m })), [asked]);
+    assert.deepEqual([...ctx.redoActions(messages(), 0, false)], ["answer"]);
+});
+
+test("a redo waits for a live tool run and for a message being prepared, as Send does", async () => {
+    const busy = redoContext([asked], () => streamOf(sse({ token: "", done: true })), { approvalBusy: true });
+    await busy.ctx.redoReply("answer");
+    assert.deepEqual(busy.requests, []);
+    assert.deepEqual(busy.notices, ["Finish or stop the active tool run first."]);
+    assert.deepEqual(busy.messages().map((m) => ({ ...m })), [asked]);
+
+    const preparing = redoContext([asked, reply], () => streamOf(sse({ token: "", done: true })));
+    preparing.state.preparingMessage = true;
+    await preparing.ctx.redoReply("regenerate");
+    assert.deepEqual(preparing.requests, []);
+});
+
+test("Ask again with no model selected says so instead of asking the router", async () => {
+    const { ctx, requests, messages } = redoContext([asked], () => streamOf(sse({ token: "", done: true })));
+    ctx.modelSelect.value = "";
+    await ctx.redoReply("answer");
+    assert.deepEqual(requests, []);
+    assert.equal(messages().at(-1).content, "❌ Error: Select a node and one of that node's loaded models first.");
+});
+
+test("Regenerate that does not finish still keeps the reply and says so", async () => {
+    const { ctx, messages } = redoContext([asked, reply], () => ({ ok: false, status: 503, text: async () => "busy" }));
+    await ctx.redoReply("regenerate");
+    assert.deepEqual(messages().map((m) => ({ ...m })), [asked, reply, { role: "system", content: "Regenerate did not finish: busy" }]);
+});
+
+// DLQ-25: a redo that saves a reply also titles a chat the router had left as "New Conversation".
+test("a redo draws the sidebar again, with the title its reload brought", async () => {
+    const stopped = { role: "assistant", content: "Fresnel, ", incomplete: true, error: STREAM_STOPPED };
+    const { ctx, state, listTitles, requests } = redoContext([asked, stopped],
+        () => streamOf(sse({ token: "PAR.", done: false }, { token: "", done: true, message_count: 2 })));
+    state.conversations.c1.title = "New Conversation";
+    ctx.loadConversationHistory = async (cid) => { state.conversations[cid].title = "Name three lights"; };
+    await ctx.redoReply("continue");
+    assert.equal(listTitles.at(-1), "Name three lights");
+    assert.deepEqual(requests.map((r) => r.url), ["http://router.test/chat/redo"], "the reload already brought the title");
+});
+
+test("Ask again that keeps only part of a reply asks the router for the chat's title", async () => {
+    const { ctx, state, listTitles, headerTitles, warnings, reloaded, messages } = redoContext([asked], () => streamOf(
+        sse({ token: "Half an", done: false }, { error: "Node timed out", done: true }, { token: "", done: true, message_count: 2 }),
+    ), { titleReply: async () => ({ ok: true, json: async () => ({ title: "Name three lights" }) }) });
+    state.conversations.c1.title = "New Conversation";
+    await ctx.redoReply("answer");
+    await until(() => headerTitles.at(-1) === "Name three lights");
+    assert.equal(state.conversations.c1.title, "Name three lights");
+    assert.equal(listTitles.at(-1), "Name three lights");
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(reloaded, [], "the partial reply and its error stay as this window shows them");
+    assert.equal(messages().at(-1).content, "Half an");
 });

@@ -1,0 +1,24 @@
+{
+  "status": "approval_required",
+  "queued_calls": [],
+  "pending_call": {
+    "call_id": "call_first",
+    "tool_name": "file.edit",
+    "arguments": {
+      "new_text": "ALPHA",
+      "old_text": "alpha",
+      "path": "notes.txt"
+    },
+    "remaining_calls": [
+      {
+        "arguments": {
+          "new_text": "GAMMA",
+          "old_text": "gamma",
+          "path": "notes.txt"
+        },
+        "call_id": "call_second",
+        "name": "file.edit"
+      }
+    ]
+  }
+}

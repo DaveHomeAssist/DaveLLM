@@ -1,0 +1,410 @@
+# Changelog
+
+All user visible changes to DaveLLM since version 2.1.0.
+
+**No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
+
+- **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
+- **Coverage:** the 173 first-parent commits on `main` after the baseline, through [`2e741be`](https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc) (2026-12-22). 122 of them are cited below. The other 51 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
+- **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
+- **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
+
+## Unreleased
+
+62 added, 24 changed, 36 fixed, 6 removed.
+
+### Added
+
+#### Chat
+
+- Ask again on a last question that has no reply. It answers the saved question through `POST /chat/redo` (mode `answer`) and does not save the question a second time. [`531fa44`][531fa44] DLQ-24 2026-12-22
+- Background notifications for a pending approval, a finished tool run or a finished streamed reply while the app is hidden or unfocused, with a Settings toggle that is on by default. A notification carries a fixed phrase and the chat title, and no message text. [`d91a6bd`][d91a6bd] DLQ-13 2026-12-22
+- A command palette on Ctrl or Cmd K (views, new chat, search, warm model, theme, each node and project), and addressable views: `#chat`, `#projects`, `#cluster` and `#settings` follow Back and Forward. [`6eae0cc`][6eae0cc] DLQ-20 2026-12-22
+- Edit on a past user message. `POST /conversations/{conversation_id}/fork` copies the turns before it into a new conversation and returns the message to the composer; the original conversation is not changed. [`226879e`][226879e] DLQ-19 2026-12-22
+- Regenerate and Continue for the last reply (`POST /chat/redo`). The saved reply is replaced only after the new one completes. [`9bf72dd`][9bf72dd] DLQ-07 2026-12-20
+- Sources under each project reply: the BRAIN revision, file names and artifact titles that reply used. [`5ac7fb9`][5ac7fb9] DLQ-11 2026-12-20
+- Images added to a chat are saved as references to the local image library (`POST /conversations/{conversation_id}/images`) and come back after a reload. A deleted image shows a placeholder, and references are not sent to a model. [`e9a902c`][e9a902c] DLQ-10 2026-12-20
+- `scripts/davellm_ask.py`, a repeatable stateless inference command. [`c527059`][c527059] [#104][pr104] 2026-10-29
+- A prompt size check before sending (`POST /chat/size-check`), Stop in place of Send while a reply streams, and a close control on finished tool run cards. [`cfc4bf2`][cfc4bf2] [#66][pr66] 2026-10-09
+- `POST /eval/chat`, a stateless chat route for evaluation requests that leaves conversations untouched. [`4dc477c`][4dc477c] [#69][pr69] 2026-10-06
+- Unread marks, a sort order and a compact view for the conversation sidebar, kept in this browser. [`896a371`][896a371] [#57][pr57] 2026-10-05
+- The waiting status says whether the model is already loaded on the node and whether the router has other requests in flight there. [`f42244c`][f42244c] [#43][pr43] 2026-09-27
+- Optional node profiles in `DAVE_NODES`, returned by `GET /nodes`, and a warning when a prompt is over a node's advisory limit. The limits are advice and do not reroute a chat. [`29fbb3a`][29fbb3a] [#42][pr42] 2026-09-27
+- Status while a reply is silent (`waiting`, then `thinking` when reasoning arrives before any text) and stats after a reply, such as the time to the first token. [`93aa3d4`][93aa3d4] [#40][pr40] 2026-09-27
+
+#### Tool runs and approvals
+
+- A run journal that holds metadata only (`run_journal.jsonl`: ids, kinds, statuses, counts and timings) and a Recent tool runs list in the Cluster view (`GET /monitoring/runs`). [`a445cf2`][a445cf2] DLQ-16 2026-12-22
+- Queued `file.edit` calls from one model step are listed together under the pending one for review. Each call still needs its own approval. [`bec0950`][bec0950] DLQ-23 2026-12-22
+- The Read-only pack tool mode: up to eleven installed read tools that need no approval travel with each message, under a visible Tools on label. [`93e419f`][93e419f] DLQ-15 2026-12-22
+- Tool activity summaries are saved with the chat, with better inline approvals and recovery. [`9020cc3`][9020cc3] 2026-12-20
+- A tool mode for each message: Auto picks a tool for the draft from fixed patterns, Chat sends no tools and Custom sends your selection. [`72cf557`][72cf557] 2026-12-20
+- Live tool activity and collapsible results inline in the chat. [`3b40b0f`][3b40b0f] 2026-12-20
+- `POST /tools/agent/runs/{run_id}/record`, which saves a finished run's question and final answer to its conversation, once for each run. [`5f88b5e`][5f88b5e] [#90][pr90] 2026-10-15
+- Optional `max_input_tokens` and `total_wall_seconds` limits on `POST /tools/agent/runs`. [`b34e69b`][b34e69b] [#85][pr85] 2026-10-09
+- A plain explanation when a tool run stops on its error budget, with no further model call. [`3255711`][3255711] [#84][pr84] 2026-10-07
+- A composer menu to choose the tools a message may use. [`2ae84c0`][2ae84c0] [#79][pr79] 2026-10-07
+- Approval preflight: a call that is certain to be refused is refused before an approval is asked for. `file.edit` uses it. [`6e0a6cc`][6e0a6cc] [#51][pr51] 2026-10-02
+- The run lifecycle API under `/tools/agent/runs`: start, read, events, decisions and cancel. [`1662021`][1662021] [#12][pr12] 2026-09-23
+- Exact-call approval for mutating and execution tools (DaveHarness 0.2.0). A pending call is held with its canonical arguments, a digest, a single use nonce and a 300 second expiry, and `POST /tools/agent/resume` runs only that stored call. [`b18d27a`][b18d27a] 2026-09-02
+
+#### Tools
+
+- `numbered_lines`, with absolute line numbers, in `file.read_lines` and `md.section` results. [`3e0b76b`][3e0b76b] [#86][pr86] 2026-10-09
+- Readiness checkers: `scripts/check_tools100_readiness.py`, which reads no secret, and `scripts/check_notion_adapter.py`, which makes no inference call. [`203a427`][203a427] [#77][pr77] 2026-10-07; [`2a2df35`][2a2df35] [#58][pr58] 2026-10-05
+- `enabled_tools` to limit which Tools100 tools register, and the operator files `tool-roots.json` and `toolpack.json`, which the macOS launcher reads from the data folder. [`e579f1f`][e579f1f] [#71][pr71] 2026-10-07
+- Tools100, a gated tool pack behind `DAVE_ENABLE_TOOLPACK`, with an isolated job runner. [`0dc9f68`][0dc9f68] [#63][pr63] 2026-10-06
+- Notion tools behind `DAVE_ENABLE_NOTION_TOOLS`: `notion.page.read`, `notion.page.append` and `notion.block.update`. Each write needs an approval and reports `verified`, `failed` or `unknown`. [`2381c1b`][2381c1b] [#48][pr48] 2026-10-02
+- `web.search`, which queries the search service the operator sets in `DAVE_SEARCH_URL`, and `web.read`, which returns the visible text of a public page. [`962be33`][962be33] [#34][pr34] 2026-09-27
+- `file.edit`, which replaces exact text in an existing file after you approve a before and after preview. [`f6a672f`][f6a672f] [#31][pr31] 2026-09-25
+- A generated capabilities manifest, `docs/DAVEHARNESS_CAPABILITIES.json` and `docs/DAVEHARNESS_CAPABILITIES.md`. [`f87489b`][f87489b] [#25][pr25] 2026-09-25
+- Run scoped read tools: `project.notepad.read`, `project.brain.read`, `project.artifacts`, `chat.search` and `cluster.status`. [`f1341c5`][f1341c5] [#24][pr24] 2026-09-25
+- Read only Git tools: `git.status`, `git.diff`, `git.log` and `git.show`. [`8d0471b`][8d0471b] [#23][pr23] 2026-09-25
+- Markdown readers: `md.outline` and `md.section`. [`6f513fd`][6f513fd] [#22][pr22] 2026-09-25
+- Extended tools behind `DAVE_ENABLE_EXTENDED_TOOLS`, starting with `file.list`, `file.search` and `file.read_lines`: bounded reads inside the tool roots, with a denylist for secret paths. [`e582e10`][e582e10] [#20][pr20] 2026-09-25; [`1285693`][1285693] [#19][pr19] 2026-09-25; [`af11365`][af11365] [#18][pr18] 2026-09-25
+
+#### Nodes and models
+
+- On the Mac named Mickey, the launcher adds that Mac's own Ollama as the optional node `mickey` when it answers. An unavailable local Ollama is skipped and does not block startup. [`ccd3ebd`][ccd3ebd] 2026-12-22
+- The opt-in Auto node (`node_policy: "auto"`). The router may send a reply to another node that lists the selected model, and it does not change the model. Manual stays the default. [`a119351`][a119351] DLQ-17 2026-12-22
+- A 7 day scorecard for each model in the Cluster view (`GET /monitoring/models`). Streamed node failures now count toward model health. [`0afe488`][0afe488] DLQ-21 2026-12-22
+- A Warm model button, with `POST /nodes/{node_id}/models/warm` and `GET /nodes/{node_id}/loaded`. [`9412144`][9412144] DLQ-22 2026-12-22
+- Context settings for each model that the macOS launcher keeps across restarts. [`aa4e351`][aa4e351] [#81][pr81] 2026-10-07
+- Connect, first chunk, idle and total deadlines for node calls (`DAVE_NODE_CONNECT_TIMEOUT`, `DAVE_NODE_FIRST_CHUNK_TIMEOUT`, `DAVE_NODE_IDLE_TIMEOUT`, `DAVE_NODE_TOTAL_TIMEOUT`). [`9903be1`][9903be1] [#39][pr39] 2026-09-27
+- A context size (`DAVE_CHAT_NUM_CTX`) and a keep alive (`DAVE_CHAT_KEEP_ALIVE`) that the router sets on each plain chat call. [`bd3395b`][bd3395b] [#37][pr37] 2026-09-27
+
+#### Images
+
+- Image tools: a gallery, remix, variations, image to image, inpainting, aspect and style presets, a job queue, export, favorites and collections. [`3e880f7`][3e880f7] [#120][pr120] 2026-11-17
+- `DAVE_IMAGE_ENHANCE_MODEL`, which picks the model behind Enhance prompt. [`3dcaa7c`][3dcaa7c] [#119][pr119] 2026-11-17
+- Local image generation through a loopback ComfyUI: a draft and an optional quality pass, review modes, and a local image store with provenance manifests. [`fc89c27`][fc89c27] [#118][pr118] 2026-11-17
+
+#### Monitoring and operations
+
+- A read only cluster wallboard view, with a bounded publisher and a loopback service in source. This change installs nothing. [`dbab3c4`][dbab3c4] [#106][pr106] 2026-11-23
+- On-call monitoring: an hourly snapshot written by `scripts/record_monitor_status.py`, `GET /monitoring/on-call` and a card in the Cluster view. [`8850997`][8850997] [#98][pr98] 2026-10-18
+- `scripts/qualify_live_daveharness.py`, the live qualification runner at library level. [`ebcd823`][ebcd823] [#14][pr14] 2026-09-25
+- `scripts/evaluate_live_daveharness.py`, the authorized live evaluation runner. [`59bb5c6`][59bb5c6] [#15][pr15] 2026-09-24
+
+#### DaveHarness
+
+- 1.0.0-rc.1: offline qualification and bounded JSON admission. [`329c4f7`][329c4f7] [#13][pr13] 2026-09-23
+- 0.9.0: the DaveLLM run lifecycle and a frozen BRAIN run context. [`1662021`][1662021] [#12][pr12] 2026-09-23
+- 0.8.0: a bounded store and an instance owned facade. [`2b8d778`][2b8d778] [#11][pr11] 2026-09-23
+- 0.7.0: ordered events that carry metadata only. [`7bee8a9`][7bee8a9] [#10][pr10] 2026-09-23
+- 0.6.0: opt-in cooperative cancellation and absolute deadlines. [`7d510b9`][7d510b9] [#9][pr9] 2026-09-23
+- 0.5.0: serializable run snapshots and exact decision operations. [`b667946`][b667946] [#8][pr8] 2026-09-23
+- 0.4.0: policy, definition fingerprints and budgets. [`52dd346`][52dd346] [#7][pr7] 2026-09-23
+- 0.3.0: versioned leaf contracts and an internal module split. [`40e0338`][40e0338] [#6][pr6] 2026-09-23
+- 0.1.0: the tool executor becomes the in-process `daveharness` package. `tool_executor.py` stays as a compatibility import. [`b680e69`][b680e69] 2026-09-02
+
+### Changed
+
+#### Chat and interface
+
+- Saved replies record the model and node that wrote them, and Regenerate and Continue reuse them while that node still lists the model. A finished run's ledger stays in the chat. [`61becdd`][61becdd] 2026-12-22
+- A refused send shows a plain sentence, and exception text stays out of replies. [`d6da969`][d6da969] DLQ-05 2026-12-20
+- The tool menu is compact and the workspace panels can be resized. [`7726f02`][7726f02] [#83][pr83] 2026-10-07
+- Replies render through a Markdown renderer that builds DOM nodes and text only: headings, nested lists, tables, quotes, rules, emphasis and safe links. [`896a371`][896a371] [#57][pr57] 2026-10-05
+- The console is redesigned. The colored age groups in the sidebar are kept. [`19eb774`][19eb774] [#45][pr45] 2026-10-01
+
+#### Tool runs
+
+- A run's wall budget stops while an approval waits. Only the pending call's 300 second expiry ends a paused run. [`cb1c92a`][cb1c92a] DLQ-14 2026-12-22
+- The router records a finished tool run in its conversation itself. `/record` becomes a retry and a readback. [`66a12dc`][66a12dc] DLQ-02 2026-12-20
+- Approved file writes resolve inside the project's assigned folder, and project file listings stay relative to it. [`b3709af`][b3709af] [#97][pr97] 2026-10-18
+- Tool runs read more like chat: a context message with the date and a folder map, an error budget of four, at most one nudge for each step, and runs that answer without tools are shown. [`5f88b5e`][5f88b5e] [#90][pr90] 2026-10-15
+- Tool runs reserve room for the tool descriptions they send and count tool calls in the budget. A run that cannot fit the context window is refused with 413 before any model call. [`e579f1f`][e579f1f] [#71][pr71] 2026-10-07
+- Invalid Notion writes are refused before an approval is asked for. [`abe9f27`][abe9f27] [#56][pr56] 2026-10-04
+
+#### Nodes, transport and launcher
+
+- SDXL Turbo text to image uses the Turbo noise schedule. [`94af041`][94af041] [#121][pr121] 2026-11-24
+- Vision support is read from Ollama's `/api/show` capabilities instead of the model name. [`57ba463`][57ba463] [#113][pr113] 2026-11-01
+- Electron is raised from `^44.0.0` to `^44.9.1`. [`e88c91f`][e88c91f] [#102][pr102] 2026-10-28
+- On macOS a LaunchAgent for the user, `com.davellm.backend`, owns the router, so closing the desktop app no longer stops it. `npm run stop:macos` unloads it. [`be41960`][be41960] [#95][pr95] 2026-10-18
+- Static files are served with `Cache-Control: no-cache`, so a browser or the desktop app revalidates the bundle on each load. [`2182588`][2182588] [#53][pr53] 2026-10-01
+- The tool loop talks to Ollama through native `/api/chat` too. [`7de4224`][7de4224] [#38][pr38] 2026-09-27
+- The macOS launcher turns tools on by default (`DAVE_ENABLE_TOOLS`). An environment value still wins. [`c627413`][c627413] [#33][pr33] 2026-09-27
+- Plain chat talks to Ollama through its native `POST /api/chat` instead of `/v1/chat/completions`. [`a927755`][a927755] [#32][pr32] 2026-09-26
+
+#### Security and privacy
+
+- Git ignores every runtime data file and the image store, and a test fails when one of them is tracked or no longer ignored. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
+- Sidebar search sends its terms in a POST body (`POST /search`) instead of the URL. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
+- Memory lookup sends its query in a POST body (`POST /conversations/{conversation_id}/memories`) instead of the URL. [`ce663a9`][ce663a9] [#88][pr88] 2026-10-15
+- The API key is compared in constant time. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
+- Extended tools also refuse OpenSSH ed25519, ECDSA and DSA key names. [`fcf4a0f`][fcf4a0f] [#28][pr28] 2026-09-25
+
+### Fixed
+
+#### Chat and replies
+
+- A chat still called New Conversation is titled from its first user message wherever a chat path saves, so an error, a Stop, a redo or a recorded tool run leaves the same title a complete reply does. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
+- A reply stopped before its first visible word leaves no empty bubble. [`531fa44`][531fa44] DLQ-24 2026-12-22
+- Regenerated and continued replies count in the model scorecard. [`726278f`][726278f] 2026-12-22
+- Edit and Regenerate appear as soon as a reply ends. [`2e89881`][2e89881] 2026-12-22
+- A streamed reply is kept through each ending. The user turn is saved before the node call, and a timeout, a dropped connection, an unexpected error or a Stop keeps the partial text, marked incomplete. [`771b948`][771b948] DLQ-01 2026-12-20
+- The compact composer keeps one control row on short windows. [`8ee85d8`][8ee85d8] 2026-12-20
+- Vision replies no longer come back blank when hidden thinking uses up the answer budget. [`762967b`][762967b] [#122][pr122] 2026-12-06
+- A partial reply stays, marked incomplete, when the model stream fails. [`72d9699`][72d9699] [#116][pr116] 2026-11-01
+- A failed model stream is reported as an error instead of a normal completion. [`6cc15fb`][6cc15fb] [#114][pr114] 2026-11-01
+- A project notepad load that finishes after a project switch is ignored. [`0e37d9c`][0e37d9c] [#111][pr111] 2026-11-01
+- A change is confirmed as saved only after it is written. A persistence failure is reported instead. [`b306d4b`][b306d4b] [#110][pr110] 2026-11-01
+- Send is serialized before its asynchronous preparation, so one message cannot be sent twice. [`e88c91f`][e88c91f] [#102][pr102] 2026-10-28
+- Console landmarks, the skip link and focus after a view change. [`92dc458`][92dc458] [#62][pr62] 2026-10-06
+- Rename saves to the router for each chat, streaming redraws only the reply bubble and stops following when you scroll up, and sidebar row actions no longer move the rows. [`896a371`][896a371] [#57][pr57] 2026-10-05
+- A reply that holds only a tool call shows a notice, and no empty assistant turn is saved. [`31c0f5a`][31c0f5a] [#35][pr35] 2026-09-27
+
+#### Tool runs and tools
+
+- The approval card shows the `file.edit` calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read `queued_calls`, which is empty while a run waits for approval; the waiting calls are on the pending call. [`2e741be`][2e741be] DLQ-49 2026-12-22
+- The Cluster run list counts calls requested and calls run separately, so a rejected call no longer reads as 0 tool calls. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
+- A run whose approval lapsed ends as expired. [`40af59d`][40af59d] DLQ-03 2026-12-20
+- Bounded Git pipe capture and timeouts work on Windows. [`103b723`][103b723] 2026-12-20
+- The qualified file tools keep their root containment through the final read or write. [`9b39e9b`][9b39e9b] [#117][pr117] 2026-11-01
+- The Git tools refuse special files in discovery metadata and in object alternates before Git runs, linked worktrees included. [`3395971`][3395971] [#105][pr105] 2026-11-01; [`99a86e0`][99a86e0] [#109][pr109] 2026-11-01; [`14a241d`][14a241d] [#103][pr103] 2026-10-29
+- A tool call written as reply text is not saved; the run nudges once for a real call. [`ea2bc48`][ea2bc48] [#92][pr92] 2026-10-17
+- The Tools100 job runner boundaries are hardened. [`8e8bc3c`][8e8bc3c] [#72][pr72] 2026-10-07
+- The live evaluation runner no longer reports a false positive when its disposable root sits behind a symlink, and its setup Git no longer leaves auto maintenance running during the Git cases. [`7f4fb39`][7f4fb39] [#55][pr55] 2026-10-04; [`544a2a6`][544a2a6] [#36][pr36] 2026-09-27
+- `file.edit` counts overlapping matches of `old_text` and refuses overlapping edits. [`8a5f06a`][8a5f06a] [#52][pr52] 2026-10-02
+- Findings from the security review of the Git tools. [`af28043`][af28043] [#30][pr30] 2026-09-25
+- A folder modification time side channel in the extended file discovery tools is closed. [`4ce7dfc`][4ce7dfc] [#21][pr21] 2026-09-25
+- Shell cancellation treats a process group that holds only zombies as stopped. [`4e7667c`][4e7667c] [#16][pr16] 2026-09-24
+
+#### Nodes and models
+
+- `/chat` and `/eval/chat` rebuild a model inventory lost to a router restart, as the stream already did. [`3c91704`][3c91704] DLQ-06 2026-12-20
+- The hourly summarizer runs off the event loop, so the router keeps answering while it works. [`513dd7e`][513dd7e] DLQ-04 2026-12-20
+- A model inventory that arrives after the node selection changed is discarded. [`fd33290`][fd33290] [#115][pr115] 2026-11-01
+- The app recovers its model inventory after the backend restarts. [`f5effec`][f5effec] [#96][pr96] 2026-10-18
+- The total node deadline holds as a wall clock, during blocked reads too, and a streamed error body is read within the first chunk budget. [`7cf5fce`][7cf5fce] [#44][pr44] 2026-09-27; [`bfa0cb6`][bfa0cb6] [#41][pr41] 2026-09-27
+
+#### Images
+
+- Reading the image library no longer deletes files. Retention runs only through `POST /image/prune`. [`c7ebb51`][c7ebb51] DLQ-09 2026-12-20
+
+#### Launcher and operations
+
+- `node_status_monitor.py` parses status samples without silently dropping nodes. [`7e4a1f3`][7e4a1f3] [#100][pr100] 2026-10-28
+- The macOS launcher wrapper exits after it hands off to the desktop app, and overlapping detached launches are guarded before the backend starts. [`f10897f`][f10897f] [#94][pr94] 2026-10-17
+
+### Removed
+
+- The tracked projects file `dave_projects.json` and two personal sample files at the repository root. [docs/examples/dave_projects.example.json](docs/examples/dave_projects.example.json) shows the shape of the projects file with made-up records. A router that uses a fresh clone as its data folder, the default when `DAVE_DATA_DIR` is unset, now starts with no projects. The three files stay in the history of the repository. In a checkout that is also the data folder, a pull removes an unchanged `dave_projects.json` and stops on a changed one: move the file aside, pull, and put it back. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
+- `POST /route/decision` and `POST /route/decision/cascade`. The app did not call them. [`a119351`][a119351] DLQ-17 2026-12-22
+- `GET /search`. Search terms no longer travel in a URL; use `POST /search`. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
+- `GET /conversations/{conversation_id}/memories`. Use `POST /conversations/{conversation_id}/memories`. [`ce663a9`][ce663a9] [#88][pr88] 2026-10-15
+- Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
+- Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
+
+[b680e69]: https://github.com/DaveHomeAssist/DaveLLM/commit/b680e69aa27ecc3f3ed0f72eb1f5d4169911e2d2
+[b18d27a]: https://github.com/DaveHomeAssist/DaveLLM/commit/b18d27aad34c2a1539f09da0368759e0402d9680
+[e7fa5d8]: https://github.com/DaveHomeAssist/DaveLLM/commit/e7fa5d8e0d8f4c6364165836395d8c4709fd8df9
+[40e0338]: https://github.com/DaveHomeAssist/DaveLLM/commit/40e03382dc185e4991b3e3223018d1044a55f869
+[52dd346]: https://github.com/DaveHomeAssist/DaveLLM/commit/52dd3463057190c449f2f3b6efc9b70f92f24357
+[b667946]: https://github.com/DaveHomeAssist/DaveLLM/commit/b6679468e6b53b86d82c2d8ac7a72ac415510b91
+[7d510b9]: https://github.com/DaveHomeAssist/DaveLLM/commit/7d510b9eb6e0212440ad72130fe23df10bf5d3ae
+[7bee8a9]: https://github.com/DaveHomeAssist/DaveLLM/commit/7bee8a9f940d70e6b6fa7270e88a2e72b45bd80a
+[2b8d778]: https://github.com/DaveHomeAssist/DaveLLM/commit/2b8d778f7eb7dd019ea72e4ae2292f87b0a3c0e8
+[1662021]: https://github.com/DaveHomeAssist/DaveLLM/commit/16620214335c735fe947a9347d15620d2a2272a7
+[329c4f7]: https://github.com/DaveHomeAssist/DaveLLM/commit/329c4f70b86a61fdbc11bc738565f341ff4ce85c
+[59bb5c6]: https://github.com/DaveHomeAssist/DaveLLM/commit/59bb5c667a446cf17c5044299c1c1865ded4b829
+[4e7667c]: https://github.com/DaveHomeAssist/DaveLLM/commit/4e7667c67eb3644f57cb2d34b0da7f4ac6cfb413
+[af11365]: https://github.com/DaveHomeAssist/DaveLLM/commit/af1136546fdb2dbc5a3375e1924eb505a52f263f
+[ebcd823]: https://github.com/DaveHomeAssist/DaveLLM/commit/ebcd823eb7f0b43fb164c629ad7e46b3031ef9f4
+[1285693]: https://github.com/DaveHomeAssist/DaveLLM/commit/12856938dd9affabef8b070aeaeb733fb3bf4894
+[e582e10]: https://github.com/DaveHomeAssist/DaveLLM/commit/e582e105d151c254b858766865605675422496ad
+[4ce7dfc]: https://github.com/DaveHomeAssist/DaveLLM/commit/4ce7dfcf051f7d32cb244afa9964f4d4c65c63f4
+[6f513fd]: https://github.com/DaveHomeAssist/DaveLLM/commit/6f513fd08b833a675aa858d8fb9cf5307ac7dc0a
+[8d0471b]: https://github.com/DaveHomeAssist/DaveLLM/commit/8d0471b8859380a81aa63c6180f1d402878d31dd
+[f1341c5]: https://github.com/DaveHomeAssist/DaveLLM/commit/f1341c5396e5275a630ae15b022003be3d62f781
+[f87489b]: https://github.com/DaveHomeAssist/DaveLLM/commit/f87489b10fb873a7a89cabf7008d21ffb8f5d991
+[fcf4a0f]: https://github.com/DaveHomeAssist/DaveLLM/commit/fcf4a0f87d9cb5202f7cf7487734e50a71e92c1e
+[af28043]: https://github.com/DaveHomeAssist/DaveLLM/commit/af280432fdcb5c72a380c11a73e0b01ddb72cba4
+[f6a672f]: https://github.com/DaveHomeAssist/DaveLLM/commit/f6a672f872dd19ab9183c578995ccdf51f509f09
+[a927755]: https://github.com/DaveHomeAssist/DaveLLM/commit/a92775516e3f429820bbcbce631277905bedc1b5
+[544a2a6]: https://github.com/DaveHomeAssist/DaveLLM/commit/544a2a6e8cb8839360cc96e0c8dcd7e66c587e03
+[c627413]: https://github.com/DaveHomeAssist/DaveLLM/commit/c627413ecf8828e483c5334bace56330292e7f5d
+[962be33]: https://github.com/DaveHomeAssist/DaveLLM/commit/962be331de0cc292d84047c8b41158e664ba0f1e
+[31c0f5a]: https://github.com/DaveHomeAssist/DaveLLM/commit/31c0f5ad7ecb6c1243e5515184c88deb29fd7770
+[bd3395b]: https://github.com/DaveHomeAssist/DaveLLM/commit/bd3395bccbfef7162f99f4ee34c21bd4c1a369bf
+[7de4224]: https://github.com/DaveHomeAssist/DaveLLM/commit/7de4224b056292729ef6e24cb78539c8399062ea
+[9903be1]: https://github.com/DaveHomeAssist/DaveLLM/commit/9903be133657e6441b60bba638d10ee0417ecaf7
+[93aa3d4]: https://github.com/DaveHomeAssist/DaveLLM/commit/93aa3d471931ab9095ee9da4f90b87edff29288b
+[bfa0cb6]: https://github.com/DaveHomeAssist/DaveLLM/commit/bfa0cb6eda0978f21e4ca5f46b655bb59f31b175
+[29fbb3a]: https://github.com/DaveHomeAssist/DaveLLM/commit/29fbb3a4381491736ce1bb1a19ec76878894c4b8
+[f42244c]: https://github.com/DaveHomeAssist/DaveLLM/commit/f42244c19dffaaf20d0f75cad166dd4e715794cf
+[7cf5fce]: https://github.com/DaveHomeAssist/DaveLLM/commit/7cf5fcecca33f67bcb9a64b26bd769b03a403ce9
+[19eb774]: https://github.com/DaveHomeAssist/DaveLLM/commit/19eb774e75cb9e6f1de33c450342084004c8b07e
+[2182588]: https://github.com/DaveHomeAssist/DaveLLM/commit/2182588c6337f57a1373a54e5659d9e8e3fc691b
+[2381c1b]: https://github.com/DaveHomeAssist/DaveLLM/commit/2381c1b928cead053b2e9203d9d55d80a1700bc3
+[8a5f06a]: https://github.com/DaveHomeAssist/DaveLLM/commit/8a5f06a26ff98c8925ec266148e56e457318269f
+[6e0a6cc]: https://github.com/DaveHomeAssist/DaveLLM/commit/6e0a6ccc9c19df27e125ff51a8f3a752e77152bb
+[7f4fb39]: https://github.com/DaveHomeAssist/DaveLLM/commit/7f4fb396c746b0f95ff14b5891f7f2febc13e4d4
+[abe9f27]: https://github.com/DaveHomeAssist/DaveLLM/commit/abe9f2746bebb29d9731e788822db823f081c0a4
+[896a371]: https://github.com/DaveHomeAssist/DaveLLM/commit/896a371a79b4c193f55c918a3b1e10431cd3c1d7
+[2a2df35]: https://github.com/DaveHomeAssist/DaveLLM/commit/2a2df35e8628a3688186087b3a9f1faac9002547
+[179a79c]: https://github.com/DaveHomeAssist/DaveLLM/commit/179a79c0459a77976249bbf1f7a3672496726dcc
+[0dc9f68]: https://github.com/DaveHomeAssist/DaveLLM/commit/0dc9f68fa4946a09f2e64a953c3c4d2ac6025452
+[92dc458]: https://github.com/DaveHomeAssist/DaveLLM/commit/92dc458019a8c1c3aeb8950ab5d7a65b1848fc7e
+[4dc477c]: https://github.com/DaveHomeAssist/DaveLLM/commit/4dc477ce218232b020f1a0bd13b3facde4668891
+[8e8bc3c]: https://github.com/DaveHomeAssist/DaveLLM/commit/8e8bc3cb62cbd83aa9de7a56dcf036446734b8c5
+[e579f1f]: https://github.com/DaveHomeAssist/DaveLLM/commit/e579f1f0a5c41186d4e4fc0e73bb20217bcf6a45
+[203a427]: https://github.com/DaveHomeAssist/DaveLLM/commit/203a42732afd90235b3289522f09ab7e36babb71
+[2ae84c0]: https://github.com/DaveHomeAssist/DaveLLM/commit/2ae84c04620aa2da5353dc0cf44c49fd44c1b088
+[aa4e351]: https://github.com/DaveHomeAssist/DaveLLM/commit/aa4e351253b62b7b7e87faa170663d7cf44d38ed
+[7726f02]: https://github.com/DaveHomeAssist/DaveLLM/commit/7726f028f030b25ed98ba27828ca28b9b47a6fef
+[3255711]: https://github.com/DaveHomeAssist/DaveLLM/commit/325571108af1348af899a143a89822caae9ec313
+[b34e69b]: https://github.com/DaveHomeAssist/DaveLLM/commit/b34e69b7c132ce9d3b49d79d66ee852a86c666ba
+[3e0b76b]: https://github.com/DaveHomeAssist/DaveLLM/commit/3e0b76b11972b223b7f27484d60d05e12e12f2d8
+[cfc4bf2]: https://github.com/DaveHomeAssist/DaveLLM/commit/cfc4bf2edfa1f974aa1d0d17cfafc4f1ca47deb1
+[ce663a9]: https://github.com/DaveHomeAssist/DaveLLM/commit/ce663a928a11ec2a51aa4008682c50fbaedef5f8
+[5f88b5e]: https://github.com/DaveHomeAssist/DaveLLM/commit/5f88b5ec4c56b0c3beee4fd302c3f880d24b16ae
+[f10897f]: https://github.com/DaveHomeAssist/DaveLLM/commit/f10897f8e21123245d44545c407b6328d4fec87b
+[46b7822]: https://github.com/DaveHomeAssist/DaveLLM/commit/46b7822ae8dad8794666b8609b3c763a9ec795f4
+[ea2bc48]: https://github.com/DaveHomeAssist/DaveLLM/commit/ea2bc48726cf9badac82f2c1d53c529ec2ec0727
+[be41960]: https://github.com/DaveHomeAssist/DaveLLM/commit/be41960e9baa4f9a863f518f06fe6fd6cfe6b9d5
+[f5effec]: https://github.com/DaveHomeAssist/DaveLLM/commit/f5effec4024e33f0d09b89b4024c356ad58d481e
+[b3709af]: https://github.com/DaveHomeAssist/DaveLLM/commit/b3709af5d4c5e8e5bb8a0f1117d6305d1ab70964
+[8850997]: https://github.com/DaveHomeAssist/DaveLLM/commit/8850997348a9508124c5e49f77fca9ff18b387cb
+[e88c91f]: https://github.com/DaveHomeAssist/DaveLLM/commit/e88c91fe12e75d5f25afa53a597f334953536e71
+[7e4a1f3]: https://github.com/DaveHomeAssist/DaveLLM/commit/7e4a1f3ce3cca149e0d879f7b3bfff21cbf3c276
+[14a241d]: https://github.com/DaveHomeAssist/DaveLLM/commit/14a241d06e1c137923f6d35e690e72a1593ea44f
+[c527059]: https://github.com/DaveHomeAssist/DaveLLM/commit/c527059a2319393cdea1de784c0e42622fbab7a2
+[3395971]: https://github.com/DaveHomeAssist/DaveLLM/commit/339597140d70539c3ddc30be8d6a5f020fa742e5
+[99a86e0]: https://github.com/DaveHomeAssist/DaveLLM/commit/99a86e0ea2f6dceb66ebe001a80b1457bc2eeb4e
+[b306d4b]: https://github.com/DaveHomeAssist/DaveLLM/commit/b306d4bcd87d1775147b8cea281c59101415b22d
+[0e37d9c]: https://github.com/DaveHomeAssist/DaveLLM/commit/0e37d9c440f9ccb6e92c65373983339006c9d5f8
+[57ba463]: https://github.com/DaveHomeAssist/DaveLLM/commit/57ba4636142208bb79b07dd374063bba210d52a2
+[6cc15fb]: https://github.com/DaveHomeAssist/DaveLLM/commit/6cc15fb9b6e9030fbeeae9896328d0e00f82dd9f
+[fd33290]: https://github.com/DaveHomeAssist/DaveLLM/commit/fd33290c03c4c9ca919ab22cd00e13751e0d13d8
+[72d9699]: https://github.com/DaveHomeAssist/DaveLLM/commit/72d969906fc45314244ddebebbd2f5fba86bb277
+[9b39e9b]: https://github.com/DaveHomeAssist/DaveLLM/commit/9b39e9b885372962ddebeb22c7702dfbd4089c8e
+[fc89c27]: https://github.com/DaveHomeAssist/DaveLLM/commit/fc89c27f6a756e96722f31eb1e683821e9300845
+[3dcaa7c]: https://github.com/DaveHomeAssist/DaveLLM/commit/3dcaa7c2c90710f6200177ea380e61062cd12116
+[3e880f7]: https://github.com/DaveHomeAssist/DaveLLM/commit/3e880f7865dff8a6367ba31605e8454f32f600c4
+[dbab3c4]: https://github.com/DaveHomeAssist/DaveLLM/commit/dbab3c4d7b7b3aa0940da7eba3995b3e69a1ba5c
+[94af041]: https://github.com/DaveHomeAssist/DaveLLM/commit/94af041de064d4312d85405f81a5cca00c059551
+[762967b]: https://github.com/DaveHomeAssist/DaveLLM/commit/762967b48c49e76b27965df74556b2f9bbffee4f
+[103b723]: https://github.com/DaveHomeAssist/DaveLLM/commit/103b723bc5c62190afc226193c5a012d9d6af27d
+[3b40b0f]: https://github.com/DaveHomeAssist/DaveLLM/commit/3b40b0fbe18ed57daee8644b9e82ecde5ce6a0e9
+[72cf557]: https://github.com/DaveHomeAssist/DaveLLM/commit/72cf557889bcd4b04e3384426964732bfb113c7c
+[9020cc3]: https://github.com/DaveHomeAssist/DaveLLM/commit/9020cc3c8c176f7a0a7774bb32190954988ea0c8
+[8ee85d8]: https://github.com/DaveHomeAssist/DaveLLM/commit/8ee85d802604319ba2e60284b0b14218a7395a87
+[513dd7e]: https://github.com/DaveHomeAssist/DaveLLM/commit/513dd7eaca9886b3cf5eb9aa9ae764655c3eff14
+[40af59d]: https://github.com/DaveHomeAssist/DaveLLM/commit/40af59dd80a36d91c2ac158d8092991901342ffa
+[66a12dc]: https://github.com/DaveHomeAssist/DaveLLM/commit/66a12dca8f439358283c16eae5900d029dd03949
+[771b948]: https://github.com/DaveHomeAssist/DaveLLM/commit/771b948ec2d9643052bd3b8f565f24116f48b08c
+[3c91704]: https://github.com/DaveHomeAssist/DaveLLM/commit/3c91704c0b5bff91234b62d4ea547d09509d445b
+[d6da969]: https://github.com/DaveHomeAssist/DaveLLM/commit/d6da969ce345f896d8bc55439d9de04c513f6187
+[c7ebb51]: https://github.com/DaveHomeAssist/DaveLLM/commit/c7ebb5188ba84b06e928b1274e8112d588e74685
+[e9a902c]: https://github.com/DaveHomeAssist/DaveLLM/commit/e9a902cf587a5d66062d576090b665339d98811c
+[5ac7fb9]: https://github.com/DaveHomeAssist/DaveLLM/commit/5ac7fb988cc83a5a623b5cf533097eca3f8e1b40
+[9bf72dd]: https://github.com/DaveHomeAssist/DaveLLM/commit/9bf72dda177b9a10c2ac8fa6f13e36c2253b591c
+[9412144]: https://github.com/DaveHomeAssist/DaveLLM/commit/941214472f4f20bd2f9941d52113336f63204320
+[0afe488]: https://github.com/DaveHomeAssist/DaveLLM/commit/0afe488efb31a73cf87e8b172331e6cbf6f51125
+[226879e]: https://github.com/DaveHomeAssist/DaveLLM/commit/226879e67f24f93085475833a7072ed281e075b1
+[6eae0cc]: https://github.com/DaveHomeAssist/DaveLLM/commit/6eae0ccfd4b8aab3545c862da91d0dc38aee36f4
+[d91a6bd]: https://github.com/DaveHomeAssist/DaveLLM/commit/d91a6bd974ce18e8a6a1bf1ebf0e1ee7874f77a0
+[93e419f]: https://github.com/DaveHomeAssist/DaveLLM/commit/93e419f254daf2a001831403cbede6ff150b05e5
+[bec0950]: https://github.com/DaveHomeAssist/DaveLLM/commit/bec095061549b0994bbcdcd6a4ac14d0d190fff8
+[61becdd]: https://github.com/DaveHomeAssist/DaveLLM/commit/61becdd5e7a021585095c5b967513f0c0e0f8cbf
+[cb1c92a]: https://github.com/DaveHomeAssist/DaveLLM/commit/cb1c92a329aa5a9db72383354d81c1120edba715
+[a445cf2]: https://github.com/DaveHomeAssist/DaveLLM/commit/a445cf2e3e72a0a57104c2d734a0e0e07fb00bff
+[a119351]: https://github.com/DaveHomeAssist/DaveLLM/commit/a119351d1148fe3085e8970a994df29c308687db
+[2e89881]: https://github.com/DaveHomeAssist/DaveLLM/commit/2e8988114e5d9362cbf7a4f0efce75c6f4237664
+[726278f]: https://github.com/DaveHomeAssist/DaveLLM/commit/726278f37b609515f77a98fe4f7a85ddd66f44a9
+[ccd3ebd]: https://github.com/DaveHomeAssist/DaveLLM/commit/ccd3ebd33fef499c22f2e64a0ef8b8688a0e8d4e
+[531fa44]: https://github.com/DaveHomeAssist/DaveLLM/commit/531fa449f0be5e3a99d26e0dd123018610ae6dd5
+[7e47d41]: https://github.com/DaveHomeAssist/DaveLLM/commit/7e47d41d43c0c88d6c6640c7f29e843684730177
+[e6a2b12]: https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949
+[2e741be]: https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc
+[pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
+[pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
+[pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
+[pr8]: https://github.com/DaveHomeAssist/DaveLLM/pull/8
+[pr9]: https://github.com/DaveHomeAssist/DaveLLM/pull/9
+[pr10]: https://github.com/DaveHomeAssist/DaveLLM/pull/10
+[pr11]: https://github.com/DaveHomeAssist/DaveLLM/pull/11
+[pr12]: https://github.com/DaveHomeAssist/DaveLLM/pull/12
+[pr13]: https://github.com/DaveHomeAssist/DaveLLM/pull/13
+[pr14]: https://github.com/DaveHomeAssist/DaveLLM/pull/14
+[pr15]: https://github.com/DaveHomeAssist/DaveLLM/pull/15
+[pr16]: https://github.com/DaveHomeAssist/DaveLLM/pull/16
+[pr18]: https://github.com/DaveHomeAssist/DaveLLM/pull/18
+[pr19]: https://github.com/DaveHomeAssist/DaveLLM/pull/19
+[pr20]: https://github.com/DaveHomeAssist/DaveLLM/pull/20
+[pr21]: https://github.com/DaveHomeAssist/DaveLLM/pull/21
+[pr22]: https://github.com/DaveHomeAssist/DaveLLM/pull/22
+[pr23]: https://github.com/DaveHomeAssist/DaveLLM/pull/23
+[pr24]: https://github.com/DaveHomeAssist/DaveLLM/pull/24
+[pr25]: https://github.com/DaveHomeAssist/DaveLLM/pull/25
+[pr28]: https://github.com/DaveHomeAssist/DaveLLM/pull/28
+[pr30]: https://github.com/DaveHomeAssist/DaveLLM/pull/30
+[pr31]: https://github.com/DaveHomeAssist/DaveLLM/pull/31
+[pr32]: https://github.com/DaveHomeAssist/DaveLLM/pull/32
+[pr33]: https://github.com/DaveHomeAssist/DaveLLM/pull/33
+[pr34]: https://github.com/DaveHomeAssist/DaveLLM/pull/34
+[pr35]: https://github.com/DaveHomeAssist/DaveLLM/pull/35
+[pr36]: https://github.com/DaveHomeAssist/DaveLLM/pull/36
+[pr37]: https://github.com/DaveHomeAssist/DaveLLM/pull/37
+[pr38]: https://github.com/DaveHomeAssist/DaveLLM/pull/38
+[pr39]: https://github.com/DaveHomeAssist/DaveLLM/pull/39
+[pr40]: https://github.com/DaveHomeAssist/DaveLLM/pull/40
+[pr41]: https://github.com/DaveHomeAssist/DaveLLM/pull/41
+[pr42]: https://github.com/DaveHomeAssist/DaveLLM/pull/42
+[pr43]: https://github.com/DaveHomeAssist/DaveLLM/pull/43
+[pr44]: https://github.com/DaveHomeAssist/DaveLLM/pull/44
+[pr45]: https://github.com/DaveHomeAssist/DaveLLM/pull/45
+[pr48]: https://github.com/DaveHomeAssist/DaveLLM/pull/48
+[pr51]: https://github.com/DaveHomeAssist/DaveLLM/pull/51
+[pr52]: https://github.com/DaveHomeAssist/DaveLLM/pull/52
+[pr53]: https://github.com/DaveHomeAssist/DaveLLM/pull/53
+[pr55]: https://github.com/DaveHomeAssist/DaveLLM/pull/55
+[pr56]: https://github.com/DaveHomeAssist/DaveLLM/pull/56
+[pr57]: https://github.com/DaveHomeAssist/DaveLLM/pull/57
+[pr58]: https://github.com/DaveHomeAssist/DaveLLM/pull/58
+[pr61]: https://github.com/DaveHomeAssist/DaveLLM/pull/61
+[pr62]: https://github.com/DaveHomeAssist/DaveLLM/pull/62
+[pr63]: https://github.com/DaveHomeAssist/DaveLLM/pull/63
+[pr66]: https://github.com/DaveHomeAssist/DaveLLM/pull/66
+[pr69]: https://github.com/DaveHomeAssist/DaveLLM/pull/69
+[pr71]: https://github.com/DaveHomeAssist/DaveLLM/pull/71
+[pr72]: https://github.com/DaveHomeAssist/DaveLLM/pull/72
+[pr77]: https://github.com/DaveHomeAssist/DaveLLM/pull/77
+[pr79]: https://github.com/DaveHomeAssist/DaveLLM/pull/79
+[pr81]: https://github.com/DaveHomeAssist/DaveLLM/pull/81
+[pr83]: https://github.com/DaveHomeAssist/DaveLLM/pull/83
+[pr84]: https://github.com/DaveHomeAssist/DaveLLM/pull/84
+[pr85]: https://github.com/DaveHomeAssist/DaveLLM/pull/85
+[pr86]: https://github.com/DaveHomeAssist/DaveLLM/pull/86
+[pr88]: https://github.com/DaveHomeAssist/DaveLLM/pull/88
+[pr90]: https://github.com/DaveHomeAssist/DaveLLM/pull/90
+[pr91]: https://github.com/DaveHomeAssist/DaveLLM/pull/91
+[pr92]: https://github.com/DaveHomeAssist/DaveLLM/pull/92
+[pr94]: https://github.com/DaveHomeAssist/DaveLLM/pull/94
+[pr95]: https://github.com/DaveHomeAssist/DaveLLM/pull/95
+[pr96]: https://github.com/DaveHomeAssist/DaveLLM/pull/96
+[pr97]: https://github.com/DaveHomeAssist/DaveLLM/pull/97
+[pr98]: https://github.com/DaveHomeAssist/DaveLLM/pull/98
+[pr100]: https://github.com/DaveHomeAssist/DaveLLM/pull/100
+[pr102]: https://github.com/DaveHomeAssist/DaveLLM/pull/102
+[pr103]: https://github.com/DaveHomeAssist/DaveLLM/pull/103
+[pr104]: https://github.com/DaveHomeAssist/DaveLLM/pull/104
+[pr105]: https://github.com/DaveHomeAssist/DaveLLM/pull/105
+[pr106]: https://github.com/DaveHomeAssist/DaveLLM/pull/106
+[pr109]: https://github.com/DaveHomeAssist/DaveLLM/pull/109
+[pr110]: https://github.com/DaveHomeAssist/DaveLLM/pull/110
+[pr111]: https://github.com/DaveHomeAssist/DaveLLM/pull/111
+[pr113]: https://github.com/DaveHomeAssist/DaveLLM/pull/113
+[pr114]: https://github.com/DaveHomeAssist/DaveLLM/pull/114
+[pr115]: https://github.com/DaveHomeAssist/DaveLLM/pull/115
+[pr116]: https://github.com/DaveHomeAssist/DaveLLM/pull/116
+[pr117]: https://github.com/DaveHomeAssist/DaveLLM/pull/117
+[pr118]: https://github.com/DaveHomeAssist/DaveLLM/pull/118
+[pr119]: https://github.com/DaveHomeAssist/DaveLLM/pull/119
+[pr120]: https://github.com/DaveHomeAssist/DaveLLM/pull/120
+[pr121]: https://github.com/DaveHomeAssist/DaveLLM/pull/121
+[pr122]: https://github.com/DaveHomeAssist/DaveLLM/pull/122

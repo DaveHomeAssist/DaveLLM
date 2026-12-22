@@ -1210,7 +1210,7 @@ def test_chat_tool_call_only_reply_returns_notice_and_persists_no_empty_turn(rou
         convo = router.CONVERSATIONS["tool-only"]
         # The user turn stays, exactly as after a node error; no assistant turn of any kind is kept.
         assert convo["messages"] == [{"role": "user", "content": "weather in Philadelphia?"}]
-        assert convo["title"] == router.DEFAULT_CONVO_TITLE
+        assert convo["title"] == "weather in Philadelphia?"  # DLQ-25: made from the saved first message
         assert writes == []
         assert not router.COST_LOG.exists()
         assert router.MODEL_HEALTH == {}  # the node answered; this is not a node failure
@@ -1256,7 +1256,7 @@ def test_chat_stream_tool_call_only_reply_emits_notice_event_and_persists_no_emp
     assert "I should browse" not in response.text
     convo = router.CONVERSATIONS["tool-stream"]
     assert convo["messages"] == [{"role": "user", "content": "weather?"}]
-    assert convo["title"] == router.DEFAULT_CONVO_TITLE
+    assert convo["title"] == "weather?"  # DLQ-25: made from the saved first message
     assert writes == []
     assert not router.COST_LOG.exists()
     assert list(router.RECENT_ERRORS) == []

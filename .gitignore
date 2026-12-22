@@ -5,7 +5,9 @@ __pycache__/
 *.db
 *.tmp
 *.jsonl
+run_journal.jsonl.1
 dave_conversations.json
+dave_projects.json
 dave_settings.json
 dave_data.json
 knowledge_chunks.json
@@ -14,9 +16,15 @@ dist/
 .DS_Store
 tmp_audio_*
 project_uploads/
+/images/
 .coverage
 .coverage-*
 .hypothesis/
 coverage.xml
 qualification-report.json
 load-report.json
+
+# Personal sample files that were tracked until DLQ-27. Keep your own copies out of commits;
+# docs/examples/dave_projects.example.json is the neutral example.
+/about_me.md
+/dave.json

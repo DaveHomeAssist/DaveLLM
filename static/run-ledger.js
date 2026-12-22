@@ -115,10 +115,13 @@ function setToolPickerOpen(open, filter = "") {
 
 // A readable before/after view of a pending file.edit or Notion write, so an approval
 // covers the exact change. Text nodes only: the model supplies every string shown here.
-// DLQ-23: the file.edit calls queued behind the pending one in this model step. They are shown
+// DLQ-23: the file.edit calls waiting behind the pending one in this model step. They are shown
 // for review only; each still pauses for its own exact-call approval when its turn comes.
+// DLQ-49: while a run waits for approval the router keeps those calls on the pending call
+// (`pending_call.remaining_calls`); `queued_calls` is empty for the whole pause.
 function queuedEdits(snapshot) {
-    const queued = Array.isArray(snapshot?.queued_calls) ? snapshot.queued_calls : [];
+    const waiting = snapshot?.pending_call?.remaining_calls;
+    const queued = Array.isArray(waiting) ? waiting : [];
     return queued.filter((call) => call && call.name === "file.edit" && call.arguments && typeof call.arguments === "object")
         .map((call) => ({ call_id: String(call.call_id || ""), tool_name: "file.edit", arguments: call.arguments }));
 }
