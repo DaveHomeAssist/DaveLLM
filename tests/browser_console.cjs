@@ -22,8 +22,11 @@ let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the 
 let decided = null;
 let toolRunBody = null;
 let runStatus = 'approval_required';
-const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
-const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
+// DLQ-49: a paused run keeps the calls behind the pending one on that pending call, and lists none
+// outside it. The waiting call comes from the fixture tests/test_queued_edit_review.py holds the router to.
+const waitingCalls = require('./fixtures/davellm/approval_pause_two_edits.json').pending_call.remaining_calls;
+const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, remaining_calls: waitingCalls, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
+const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
     const browser = await chromium.launch({
@@ -199,6 +202,11 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(toolRunBody.selected_tools, ['file.edit']);
         assert.equal(await page.locator('#sendBtn').isDisabled(), true);
         assert.match(await page.locator('#runLedgerApproval').innerText(), /file\.edit · write files/);
+        // DLQ-49: the edit waiting behind this one is listed for review, with no decision controls of its own.
+        const queued = page.locator('#runLedgerApproval details.queued-edits');
+        assert.equal((await queued.locator('summary').innerText()).trim(), '1 more edit next in this step');
+        assert.match(await queued.innerText(), /Edit notes\.txt · replaces 1 occurrence[\s\S]*gamma[\s\S]*GAMMA/);
+        assert.equal(await queued.locator('button').count(), 0);
         await page.screenshot({ path: `${output}/approval-desktop.png` });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: `${output}/approval-phone.png` });
@@ -219,6 +227,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, streaming, Stop before the first word and Ask again, a title after a failed first reply, credential cancellation.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, a title after a failed first reply, credential cancellation.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

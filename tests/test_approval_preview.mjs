@@ -185,19 +185,22 @@ function loadQueued() {
     return context;
 }
 
-test("DLQ-23: file.edit calls queued behind the pending one are listed for review, with no decision buttons", () => {
+test("DLQ-23: file.edit calls waiting behind the pending one are listed for review, with no decision buttons", () => {
     const { queuedEdits, queuedEditsView } = loadQueued();
     const hostile = "<img src=x onerror=alert(1)>";
-    const snapshot = { queued_calls: [
+    // DLQ-49: a paused run keeps the calls behind the pending one on that pending call.
+    const snapshot = { queued_calls: [], pending_call: { call_id: "c1", tool_name: "file.edit", remaining_calls: [
         { call_id: "c2", name: "file.edit", arguments: { path: "a.md", old_text: hostile, new_text: "b", expected_count: 1 } },
         { call_id: "c3", name: "file.read", arguments: { path: "a.md" } },
         { call_id: "c4", name: "file.edit", arguments: { path: "b.md", old_text: "x", new_text: "y", expected_count: 1 } },
         null, { call_id: "c5", name: "file.edit", arguments: "not an object" },
-    ] };
+    ] } };
     const upcoming = queuedEdits(snapshot);
     assert.deepEqual(JSON.parse(JSON.stringify(upcoming)).map((call) => call.call_id), ["c2", "c4"]);
     assert.deepEqual([...queuedEdits({})], []);
     assert.deepEqual([...queuedEdits(null)], []);
+    assert.deepEqual([...queuedEdits({ pending_call: null })], []);
+    assert.deepEqual([...queuedEdits({ pending_call: { remaining_calls: "not a list" } })], []);
     const view = queuedEditsView(upcoming);
     assert.equal(view.tagName, "DETAILS");
     assert.equal(view.children[0].textContent, "2 more edits next in this step");
@@ -205,4 +208,18 @@ test("DLQ-23: file.edit calls queued behind the pending one are listed for revie
     const flat = JSON.stringify(view);
     assert.doesNotMatch(flat, /BUTTON/);
     assert.ok(flat.includes(JSON.stringify(hostile).slice(1, -1)), "hostile text is carried as text");
+});
+
+test("DLQ-49: the waiting edit is listed from the paused run exactly as the router reports it", () => {
+    const { queuedEdits, queuedEditsView } = loadQueued();
+    // The same fixture tests/test_queued_edit_review.py holds the router to.
+    const paused = JSON.parse(readFileSync(new URL("./fixtures/davellm/approval_pause_two_edits.json", import.meta.url), "utf8"));
+    assert.equal(paused.status, "approval_required");
+    assert.deepEqual(paused.queued_calls, [], "a paused run lists nothing outside its pending call");
+    const upcoming = queuedEdits(paused);
+    assert.deepEqual(JSON.parse(JSON.stringify(upcoming)), [{
+        call_id: "call_second", tool_name: "file.edit",
+        arguments: { new_text: "GAMMA", old_text: "gamma", path: "notes.txt" },
+    }]);
+    assert.equal(queuedEditsView(upcoming).children[0].textContent, "1 more edit next in this step");
 });
