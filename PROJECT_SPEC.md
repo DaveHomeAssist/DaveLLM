@@ -216,7 +216,7 @@ FastAPI router on 127.0.0.1
 There is no `/api` prefix.
 
 - Readiness and inventory: `/health`, `/nodes`, `/nodes/status`, `/nodes/{node_id}/models`, `/nodes/{node_id}/models/warm`, `/nodes/{node_id}/loaded`
-- Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed), `/chat/redo` (Regenerate, Continue and Ask again), `/chat/size-check`, and the stateless `/eval/chat`
+- Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed), `/chat/redo` (Regenerate, Continue and Ask again); all three take an optional `think` that must be a value the model lists (DLQ-33), `/chat/size-check`, and the stateless `/eval/chat`
 - Conversations and instructions: `/conversations/...` (including `fork`, `images`, `memories` and `export`), `/instructions/global`
 - Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad
 - Local transcription: `/audio/transcribe`
@@ -368,6 +368,13 @@ A DaveLLM release is acceptable only when all applicable checks below pass:
 Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and seven browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
 
 ## 14. Current implementation snapshot
+
+Updated 2026-12-22 from `main` (plan items DLQ-49 and DLQ-31 to DLQ-33). These are repository facts. DLQ-49 was also seen working once on the installed router on 2026-12-22; DLQ-31 to DLQ-33 have no live result yet:
+
+- While a run waits for approval, the `file.edit` calls behind the pending one are listed from the pending call itself (DLQ-49).
+- `GET /nodes/{node_id}/models` publishes what Ollama lists for each model (capabilities, thinking values, context length, quantization), each `null` when unknown; the model picker, the Send to dialog and the Cluster view show the same marks (DLQ-31).
+- Both tool run routes refuse a model whose own list has no `tools` entry with one fixed message before any node call, a node's own refusal ends a run with the same message, and the app sends the draft as plain chat for such a model (DLQ-32).
+- `think` on `/chat`, `/chat/stream` and `/chat/redo` is a switch or one of the model's own named levels, checked against the list the router holds before any node call. The Thinking control in the Send to dialog offers exactly those values plus "Model default" and keeps the choice per model in this browser (DLQ-33).
 
 Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product change `7e47d41`). These are repository facts. Twelve of the 23 first-queue items were also seen working once on the installed router with real nodes on 2026-12-22; `docs/NEXT_STEPS.json` lists them under `evidence.liveAcceptance20261222`. DLQ-24 and DLQ-25 have no live result yet:
 

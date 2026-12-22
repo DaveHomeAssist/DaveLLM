@@ -180,7 +180,7 @@
                     <button id="contextProjectBtn" type="button" class="context-item" data-context-target="projectSelect"><span>Project</span><strong id="contextProjectValue">None</strong></button>
                     <button id="contextTemplateBtn" type="button" class="context-item" data-context-target="templateSelect"><span>Template</span><strong id="contextTemplateValue">General</strong></button>
                     <button id="contextNodeBtn" type="button" class="context-item" data-context-target="targetNodeSelect"><span>Node</span><strong id="contextNodeValue">None</strong></button>
-                    <button id="contextModelBtn" type="button" class="context-item" data-context-target="modelSelect"><span>Model</span><strong id="contextModelValue">None</strong><small id="contextModelMarker" class="context-marker hidden">Last used</small></button>
+                    <button id="contextModelBtn" type="button" class="context-item" data-context-target="modelSelect"><span>Model</span><strong id="contextModelValue">None</strong><small id="contextModelMarker" class="context-marker hidden">Last used</small><small id="contextThinkingMarker" class="context-marker hidden"></small></button>
                     <span id="promptSizeHint" class="prompt-size-hint hidden"></span>
                     <button id="undoPredictionBtn" type="button" class="text-btn hidden">Undo</button>
                     <button id="resetSuggestionsBtn" type="button" class="text-btn">Reset suggestions</button>
@@ -273,6 +273,11 @@
             </div>
             <select id="modelSelect" class="model-select" aria-label="Runtime model" aria-describedby="modelCapabilities"></select>
             <p id="modelCapabilities" class="model-capabilities"></p>
+            <div id="thinkingRow" class="thinking-row" hidden>
+                <label for="thinkingSelect">Thinking</label>
+                <select id="thinkingSelect" aria-describedby="thinkingHint"></select>
+                <p id="thinkingHint" class="model-capabilities">Kept for this model in this browser. Tool runs use the model's own default.</p>
+            </div>
             <div class="model-warm-row">
                 <button id="warmModelBtn" class="text-btn" type="button" title="Load this model on its node now, so the first reply starts sooner">Warm model</button>
                 <span id="modelLoadState" class="model-load-state" aria-live="polite"></span>

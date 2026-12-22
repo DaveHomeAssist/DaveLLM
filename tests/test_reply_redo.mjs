@@ -86,6 +86,12 @@ test("Ask again is offered only on a text question, because images are not kept 
 // redoReply against stubs: the router's stream, the conversation and the selection.
 const STREAM_STOPPED = "Stopped before the reply finished";
 const labels = source.match(/^const REDO_LABELS = \{[^}]*\};$/m)?.[0] || "";
+// DLQ-33: where the Thinking control keeps its choices, declared as the app declares it.
+const thinkingState = ["THINKING_KEY", "thinkingChoices"].map((name) => {
+    const found = source.match(new RegExp(`^(const|let) ${name} = .*;.*$`, "m"));
+    assert.ok(found, `${name} is declared`);
+    return found[0];
+}).join("\n");
 
 function sse(...events) {
     return new TextEncoder().encode(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""));
@@ -122,6 +128,7 @@ function redoContext(messages, respond, overrides = {}) {
         streaming: false, preparingMessage: false, sessionId: "c1", abortController: null,
         conversations: { c1: { title: "Chat", messages } },
         nodes: [{ id: "walter" }, { id: "dominic" }], selectedNode: "dominic", autoScroll: false,
+        modelMeta: {},  // the selected node's models, as the picker keeps them
     };
     const ctx = {
         approvalBusy: false, state, STREAM_STOPPED,
@@ -130,6 +137,7 @@ function redoContext(messages, respond, overrides = {}) {
         routerEndpoint: (path) => `http://router.test${path}`,
         authHeaders: (extra = {}) => extra,
         normalizeModelMeta: (model) => model,
+        localStorage: { getItem: () => null, setItem: () => {} },  // DLQ-33: no Thinking choice unless a test stores one
         notifyConsole: (message) => notices.push(message),
         setStreamingUi: () => {}, renderMessages: () => {}, renderLiveMessage: () => {},
         renderConversationList: () => { listTitles.push(state.conversations.c1.title); },
@@ -148,8 +156,9 @@ function redoContext(messages, respond, overrides = {}) {
         ...overrides,
     };
     vm.createContext(ctx);
-    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle"];
-    vm.runInContext(`${labels}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
+    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle",
+        "getSelectedModelMeta", "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"];
+    vm.runInContext(`${labels}\n${thinkingState}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
     return { ctx, state, requests, notices, reloaded, listTitles, headerTitles, warnings, messages: () => state.conversations.c1.messages };
 }
 
@@ -171,6 +180,34 @@ test("Ask again asks the node and model selected now, then shows the router's co
     assert.deepEqual({ ...requests[0].body }, { conversation_id: "c1", mode: "answer", node_id: "dominic", model: "small:3b" });
     assert.deepEqual(reloaded, ["c1"]);
     assert.equal(state.streaming, false);
+});
+
+test("DLQ-33: Ask again and Regenerate carry the Thinking choice of the model that answers", async () => {
+    const done = () => streamOf(sse({ token: "New", done: false }, { token: "", done: true, message_count: 2 }));
+    const switched = { id: "small:3b", capabilities: ["completion", "thinking"], thinking: { values: [true, false], default: true } };
+    const levels = { id: "big:35b", capabilities: ["completion", "thinking"], thinking: { values: ["low", "high"], default: "low" } };
+    const stored = JSON.stringify({ "small:3b": false, "big:35b": "high" });
+    const storage = { getItem: () => stored, setItem: () => {} };
+    // Ask again uses the selection, so it carries the selected model's choice.
+    const again = redoContext([asked], done, { localStorage: storage });
+    again.state.modelMeta["small:3b"] = switched;
+    await again.ctx.redoReply("answer");
+    assert.deepEqual({ ...again.requests[0].body }, { conversation_id: "c1", mode: "answer", node_id: "dominic", model: "small:3b", think: false });
+    // Regenerate asks the reply's own model while its node still lists it, with that model's choice.
+    const redo = redoContext([asked, earlier], done, { localStorage: storage });
+    redo.state.modelMeta["small:3b"] = switched;
+    redo.ctx.fetch = async (url, init = {}) => {
+        redo.requests.push({ url, body: init.body ? JSON.parse(init.body) : null });
+        if (url.endsWith("/nodes/walter/models")) return { ok: true, json: async () => ({ models: [levels] }) };
+        return done();
+    };
+    await redo.ctx.redoReply("regenerate");
+    assert.deepEqual({ ...redo.requests.at(-1).body }, { conversation_id: "c1", mode: "regenerate", node_id: "walter", model: "big:35b", think: "high" });
+    // Without a stored choice neither request carries the field.
+    const plain = redoContext([asked], done);
+    plain.state.modelMeta["small:3b"] = switched;
+    await plain.ctx.redoReply("answer");
+    assert.equal("think" in plain.requests[0].body, false);
 });
 
 test("Ask again that is refused shows the reason and stays available", async () => {

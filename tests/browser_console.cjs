@@ -101,6 +101,17 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
         assert.equal(await page.locator('.code-toolbar span').innerText(), 'json');
         assert.equal(await page.locator('.code-block code').innerText(), '{"limit": 8}');
+        // DLQ-33: the Thinking control sits with the model in the Send to dialog and offers exactly what the
+        // router's entry lists for this model. The choice is named on the Model chip and travels as `think`.
+        assert.equal(await page.locator('#contextThinkingMarker').isVisible(), false);
+        await page.locator('#topbarRuntime').click();
+        await page.locator('#runtimeDialog').waitFor({ state: 'visible' });
+        assert.deepEqual(await page.locator('#runtimeDialog #thinkingSelect option').allInnerTexts(),
+            ['Model default (Medium)', ...modelEntry.thinking.values.map((value) => value[0].toUpperCase() + value.slice(1))]);
+        assert.equal(await page.locator('#thinkingSelect option:checked').innerText(), 'Model default (Medium)');
+        await page.locator('#thinkingSelect').selectOption({ label: 'High' });
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        assert.equal(await page.locator('#contextThinkingMarker').innerText(), 'Thinking high');
         await page.locator('#promptInput').fill('Review the next edit.');
         const memoryRequest = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/memories'));
         await page.locator('#sendBtn').click();
@@ -113,6 +124,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(memory.postDataJSON(), { query: 'Review the next edit.' });
         assert.equal(sent.model, model);
         assert.equal(sent.node_id, 'fixture');
+        assert.equal(sent.think, 'high');
         // DLQ-24: Stop before the first visible word leaves no empty reply, and the question offers
         // Ask again, which gets its reply without sending the question a second time.
         const replies = await page.locator('.message-assistant').count();
@@ -130,7 +142,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await page.locator('.message-action', { hasText: 'Regenerate' }).count(), 0);
         await askAgain.click();
         await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
-        assert.deepEqual(askedAgain, { conversation_id: 'design_0', mode: 'answer', node_id: 'fixture', model });
+        assert.deepEqual(askedAgain, { conversation_id: 'design_0', mode: 'answer', node_id: 'fixture', model, think: 'high' });
         assert.equal(await page.locator('.message-user').filter({ hasText: 'Stop before the first word.' }).count(), 1);
         assert.equal(await page.locator('.message-action', { hasText: 'Ask again' }).count(), 0);
         // DLQ-25: a first message whose reply fails still titles its chat in the sidebar. Only the
@@ -169,7 +181,13 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         // The marks sit with the picker in the Send to dialog, where the model is chosen.
         assert.equal(await page.locator('#runtimeDialog #modelCapabilities').innerText(), modelMarks);
         assert.equal(await page.locator('#modelCapabilities').isVisible(), true);
+        // DLQ-33: the choice is still there at phone width, and Model default forgets it.
+        assert.equal(await page.locator('#thinkingSelect option:checked').innerText(), 'High');
+        assert.equal(await page.evaluate(() => localStorage.getItem('dave_thinking_by_model')), JSON.stringify({ [model]: 'high' }));
+        await page.locator('#thinkingSelect').selectOption({ index: 0 });
+        assert.equal(await page.evaluate(() => localStorage.getItem('dave_thinking_by_model')), '{}');
         await page.getByRole('button', { name: 'Done', exact: true }).click();
+        assert.equal(await page.locator('#contextThinkingMarker').isVisible(), false);
         await page.locator('#themeToggle').click();
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
         await page.screenshot({ path: `${output}/phone-dark.png` });
@@ -237,6 +255,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, a title after a failed first reply, credential cancellation.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, the Thinking choice on Send and Ask again, a title after a failed first reply, credential cancellation.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

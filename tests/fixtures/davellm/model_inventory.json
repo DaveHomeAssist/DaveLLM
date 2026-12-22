@@ -82,6 +82,18 @@
       "thinking": null,
       "context_length": null,
       "quantization": null
+    },
+    {
+      "id": "thinker:8b",
+      "vision": false,
+      "capabilities_source": "ollama",
+      "capabilities": [
+        "completion",
+        "thinking"
+      ],
+      "thinking": null,
+      "context_length": 40960,
+      "quantization": "Q4_K_M"
     }
   ],
   "error": null

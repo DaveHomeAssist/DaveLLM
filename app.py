@@ -2456,6 +2456,7 @@ PERSISTENCE_FAILED = "Changes could not be saved to disk"
 
 # DLA-03: final I/O of the qualified file.read, file.write and file.append handlers.
 from davellm_contained_io import ContainedFileTooLarge, contained_read_text, contained_write_text  # noqa: E402
+from typing import Any, Union  # noqa: E402  (the first typing import sits above the pinned tool handlers)
 
 
 STREAM_STOPPED = "Stopped before the reply finished"
@@ -3076,18 +3077,64 @@ def chat_keep_alive(conversation: dict | None) -> str | int | float | None:
     return CHAT_KEEP_ALIVE if conversation is not None else None
 
 
-def chat_thinking(node: NodeConfig, model_id: str, *, images: bool, requested: bool | None) -> bool | None:
+def listed_thinking(node: NodeConfig, model_id: str) -> list | None:
+    """The thinking values Ollama listed for this model, or None when the router holds no list."""
+    cached = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
+    thinking = cached[2].get("thinking") if cached is not None and len(cached) > 2 else None
+    return thinking["values"] if thinking else None
+
+
+# DLQ-33: fixed messages. They name no model, node or value.
+THINKING_NOT_LISTED = (
+    "This model does not list that thinking setting. Choose one it lists, or leave thinking at the model default."
+)
+THINKING_LEVELS_UNKNOWN = (
+    "The router holds no thinking levels for this model, so it cannot send one. "
+    "Load the node's models again, or leave thinking at the model default."
+)
+
+
+def thinking_refusal(node: NodeConfig, model_id: str, requested: bool | str | None) -> str | None:
+    """Why this node cannot take an explicit thinking setting for the model, or None when it can (DLQ-33).
+
+    Ollama lists a model's own values in `/api/show` (switches, or named levels) and falls back
+    to the model default for a name it does not know, so a wrong value would pass silently. The
+    router holds the same list (DLQ-31) and checks against it, with the exact type: `True` is
+    not the name "true". Without a list a switch is passed on as before, and a named level is
+    refused, because nothing names it.
+    """
+    if requested is None:
+        return None
+    listed = listed_thinking(node, model_id)
+    if listed is None:
+        return THINKING_LEVELS_UNKNOWN if isinstance(requested, str) else None
+    offered = any(type(value) is type(requested) and value == requested for value in listed)
+    return None if offered else THINKING_NOT_LISTED
+
+
+def require_listed_thinking(node: NodeConfig, model_id: str, requested: bool | str | None) -> None:
+    """Answer 422 for a thinking setting the model does not list, before any node call or save."""
+    refusal = thinking_refusal(node, model_id, requested)
+    if refusal:
+        raise HTTPException(422, refusal)
+
+
+def chat_thinking(node: NodeConfig, model_id: str, *, images: bool, requested: bool | str | None) -> bool | str | None:
     """Keep image answers within their output budget without changing text-chat defaults.
 
     Only disable thinking automatically when Ollama has reported that capability.
     Non-thinking models must not receive an unsupported think parameter. An explicit
-    request can opt back into thinking for an image question that needs it.
+    request can opt back into thinking for an image question that needs it. DLQ-33: the
+    automatic off is sent only where off is a value the model lists, or where the router
+    holds no list; a model that lists named levels only keeps its own default.
     """
     if requested is not None:
         return requested
     capabilities = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
     if images and capabilities is not None and "thinking" in capabilities[1]:
-        return False
+        listed = listed_thinking(node, model_id)
+        if listed is None or any(value is False for value in listed):
+            return False
     return None
 
 
@@ -3202,12 +3249,28 @@ def assert_convo_owner(conversation_id: str, user_id: str):
 # REQUEST/RESPONSE MODELS
 # ============================================================
 
+from pydantic import StrictBool, StrictStr  # noqa: E402  (kept below the pinned tool handlers)
+
+# DLQ-33: a thinking setting is Ollama's `think`: a switch, or one of the model's own named levels.
+# Strict types keep numbers out (Ollama does not take them) and keep "true" a name, not a switch.
+ThinkSetting = Optional[Union[StrictBool, StrictStr]]
+
+
+def checked_think_setting(value: bool | str | None) -> bool | str | None:
+    """A named level must look like the names the inventory keeps (`_show_text`): short and printable."""
+    if isinstance(value, str) and _show_text(value) is None:
+        raise ValueError("think must be true, false or one of the model's thinking levels")
+    return value
+
+
 class ChatRequest(BaseModel):
     conversation_id: str
     prompt: str = ""
     model: Optional[str] = None
     max_tokens: Optional[int] = 2048
-    think: Optional[bool] = None
+    think: ThinkSetting = None
+
+    _think_shape = field_validator("think")(checked_think_setting)
 
     @field_validator("prompt")
     @classmethod
@@ -6123,8 +6186,9 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
     if req.node_policy == "auto":
-        node = pick_auto_node_sync(node, req.model, estimate_tokens(req.prompt))
+        node = pick_auto_node_sync(node, req.model, estimate_tokens(req.prompt), req.think)
     require_model_available_sync(node, req.model)  # DLQ-06: rebuilds an inventory lost to a restart
+    require_listed_thinking(node, req.model, req.think)
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
@@ -6463,8 +6527,9 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
     if req.node_policy == "auto":
-        node = await pick_auto_node(node, req.model, estimate_tokens(req.prompt))
+        node = await pick_auto_node(node, req.model, estimate_tokens(req.prompt), req.think)
     await require_model_available(node, req.model)
+    require_listed_thinking(node, req.model, req.think)
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
@@ -6749,7 +6814,9 @@ class ChatRedoRequest(BaseModel):
     model: str
     max_tokens: Optional[int] = Field(default=2048, ge=1)
     temperature: Optional[float] = 0.7
-    think: Optional[bool] = None
+    think: ThinkSetting = None
+
+    _think_shape = field_validator("think")(checked_think_setting)
 
 
 def last_chat_turn(messages: List[dict]) -> Optional[int]:
@@ -6809,6 +6876,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
     project_cfg = get_project(project_id, user_id) if project_id else {}
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
+    require_listed_thinking(node, req.model, req.think)
     preferred_model = req.model
     origin = {"model": preferred_model, "node_id": node.id}
 
@@ -7095,18 +7163,23 @@ def run_history(_auth=Depends(require_api_key)):
 
 # DLQ-17: opt-in Auto node -----------------------------------------------------------------
 
-async def pick_auto_node(selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0) -> NodeConfig:
+async def pick_auto_node(
+    selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0, think: bool | str | None = None,
+) -> NodeConfig:
     """Among nodes whose known inventory lists ``model_id``, the one likely to answer soonest.
 
     Order: the model already in memory, then fewer of this router's requests in flight, then a
     prompt within the node's profile limit (DL-ROUTE-02), then the selected node. Only nodes whose inventory is already known compete with the selected one,
     so Auto never adds an inventory fetch, and the result still passes ``require_model_available``.
+    DLQ-33: a message with an explicit thinking setting competes only among nodes that would take
+    that setting (``thinking_refusal``), so Auto never trades the setting for a faster node.
     """
     if not model_id:
         return selected
     candidates = [selected] + [
         node for node in NODE_CONFIGS
         if node.id != selected.id and model_id in (MODEL_INVENTORY.get(node.id) or ())
+        and thinking_refusal(node, model_id, think) is None
     ]
     if len(candidates) == 1:
         return selected
@@ -7123,11 +7196,13 @@ async def pick_auto_node(selected: NodeConfig, model_id: Optional[str], prompt_t
     return min(enumerate(candidates), key=rank)[1]
 
 
-def pick_auto_node_sync(selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0) -> NodeConfig:
+def pick_auto_node_sync(
+    selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0, think: bool | str | None = None,
+) -> NodeConfig:
     """`pick_auto_node` for synchronous routes, which FastAPI runs in a worker thread."""
     import anyio.from_thread
 
-    return anyio.from_thread.run(pick_auto_node, selected, model_id, prompt_tokens)
+    return anyio.from_thread.run(pick_auto_node, selected, model_id, prompt_tokens, think)
 
 
 # DLQ-19: edit and resend forks a new conversation at the edited user turn ------------------

@@ -87,7 +87,8 @@ def test_lookups_are_cached_and_bounded(router_factory, monkeypatch):
 
 
 # DLQ-31: the inventory carries what Ollama says each model can do, not only vision.
-DETAIL_TAGS = ["gpt-oss:20b", "qwen3.5:4b", "llama3:latest", "flaky:latest", "old-node:latest", "odd:latest"]
+DETAIL_TAGS = ["gpt-oss:20b", "qwen3.5:4b", "llama3:latest", "flaky:latest", "old-node:latest", "odd:latest",
+               "thinker:8b"]
 DETAIL_SHOW = {
     "gpt-oss:20b": httpx.Response(200, json={
         "capabilities": ["completion", "tools", "thinking"],
@@ -108,6 +109,12 @@ DETAIL_SHOW = {
     }),
     "flaky:latest": httpx.Response(500, text="runner busy"),
     "old-node:latest": httpx.Response(200, json={"modelfile": "FROM x"}),  # predates capabilities
+    # DLQ-33: the thinking capability with no listed values, as Ollama sent it before it listed them.
+    "thinker:8b": httpx.Response(200, json={
+        "capabilities": ["completion", "thinking"],
+        "details": {"parameter_size": "8.2B", "quantization_level": "Q4_K_M"},
+        "model_info": {"general.architecture": "qwen3", "qwen3.context_length": 40960},
+    }),
     # A node is not trusted to send well formed details: wrong types are dropped one by one.
     "odd:latest": httpx.Response(200, json={
         "capabilities": ["completion", "tools"],
@@ -158,8 +165,9 @@ def test_the_inventory_lists_what_ollama_says_each_model_can_do(router_factory):
 
 
 # The app tests read this file instead of a copy typed there, so the router and the app are held to one
-# answer: tests/test_model_capabilities_ui.mjs builds the marks from it and tests/browser_console.cjs
-# shows one of its entries. Change it only together with them.
+# answer: tests/test_model_capabilities_ui.mjs builds the marks from it, tests/test_thinking_control.mjs
+# builds the Thinking control's options from it, and tests/browser_console.cjs shows one of its entries.
+# Change it only together with them.
 INVENTORY_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "model_inventory.json"
 
 

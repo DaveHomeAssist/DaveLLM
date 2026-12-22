@@ -120,6 +120,8 @@ A `DAVE_NODES` entry can carry an optional capability profile (DL-ROUTE-01): `"p
 
 While a streamed reply is still silent, the chat shows what the model is doing: "Waiting for the model (loading it and reading your message)…", then "Thinking…" if it reasons first. When the reply finishes, a small line under it gives the speed, e.g. `58.2 tok/s · first token 1.9 s · 256 tokens · model load 1.5 s`. Model load is shown only when it took at least 1 s. These are the `status` and `stats` stream events (DL-UX-01) in [INTEGRATION.md](INTEGRATION.md). The speed line is not saved with the conversation. While a reply streams, the Send button reads Stop; pressing it ends the reply and keeps what has arrived, and Enter does not start a second reply until it finishes. The Tool run card shows a close button (and closes with Esc) once its run has finished, been stopped or failed to start; a live run keeps the card until Stop run ends it.
 
+A model that lists thinking settings gets a Thinking control under the model picker in the Send to dialog: the model's own levels (for example Low, Medium and High) or On and Off, plus "Model default". The choice is kept for that model in this browser, shown on the Model chip above the composer, and applied to chat replies, Regenerate, Continue and Ask again. Tool runs use the model's own default. The router refuses a setting the model does not list.
+
 The repository intentionally contains no real node addresses or verified model inventory. Cluster reachability and installed models remain runtime-dependent.
 
 ## Local image generation

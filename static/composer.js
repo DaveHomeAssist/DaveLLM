@@ -183,6 +183,7 @@ async function sendPreparedMessage() {
                 model: modelSelect.value || undefined,
                 node_id: state.selectedNode || undefined,
                 node_policy: nodeAutoEnabled() ? "auto" : undefined,
+                think: thinkField(getSelectedModelMeta()),  // DLQ-33: the Thinking control's choice, or nothing
                 project_id: convo.project_id ?? undefined,
                 images: state.pendingImages.map(i => i.image_url)
             })
@@ -405,18 +406,20 @@ function chooseRedoTarget(origin, nodes, listed, selected) {
         : { node_id: selected.node_id, model: selected.model, original: false };
 }
 
+// DLQ-33: `meta` is the answering model's own entry, so the redo carries that model's thinking choice.
 async function redoTarget(previous) {
     const selected = { node_id: state.selectedNode || undefined, model: modelSelect.value || undefined };
     const origin = previous?.origin;
     if (!origin || !state.nodes.some((node) => node.id === origin.node_id)) {
-        return chooseRedoTarget(null, state.nodes, null, selected);
+        return { ...chooseRedoTarget(null, state.nodes, null, selected), meta: getSelectedModelMeta() };
     }
     let listed = null;
     try {
         const res = await fetch(routerEndpoint(`/nodes/${encodeURIComponent(origin.node_id)}/models`), { headers: authHeaders() });
-        if (res.ok) listed = ((await res.json()).models || []).map((m) => normalizeModelMeta(m)?.id).filter(Boolean);
+        if (res.ok) listed = ((await res.json()).models || []).map((m) => normalizeModelMeta(m)).filter(Boolean);
     } catch { /* fall back to the current selection */ }
-    return chooseRedoTarget(origin, state.nodes, listed, selected);
+    const target = chooseRedoTarget(origin, state.nodes, listed && listed.map((meta) => meta.id), selected);
+    return { ...target, meta: target.original ? listed.find((meta) => meta.id === target.model) : getSelectedModelMeta() };
 }
 
 // DLQ-07: stream a new version of the last reply from /chat/redo. The saved reply stays until the
@@ -457,6 +460,7 @@ async function redoReply(mode) {
                 conversation_id: cid, mode,
                 node_id: target.node_id,
                 model: target.model,
+                think: thinkField(target.meta),
             }),
         });
         if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));

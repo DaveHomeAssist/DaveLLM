@@ -156,6 +156,30 @@ async function warmSelectedModel() {
 function renderModelCapabilities() {
     renderSelectedTools();  // DLQ-32: the tool modes follow what the selected model can do
     modelCapabilities.textContent = modelCapabilityMarks(getSelectedModelMeta()).join(" · ");
+    renderThinkingControl();
+}
+
+// DLQ-33: the Thinking control offers what the selected model lists, with the saved choice selected.
+// It stays hidden for a model with nothing to choose.
+function renderThinkingControl() {
+    const meta = getSelectedModelMeta();
+    const chosen = thinkingSetting(meta, savedThinkingChoices());
+    const options = thinkingOptions(meta);
+    thinkingRow.hidden = options.length === 0;
+    thinkingSelect.replaceChildren(...options.map((option) => {
+        const item = document.createElement("option");
+        item.textContent = option.label;
+        item.selected = option.value === chosen;
+        return item;
+    }));
+}
+
+function chooseSelectedThinking() {
+    const meta = getSelectedModelMeta();
+    const option = thinkingOptions(meta)[thinkingSelect.selectedIndex];
+    if (!meta || !option) return;
+    chooseThinking(meta.id, option.value);
+    updateContextStrip();
 }
 
 async function loadModelsFromNode(preferredModelId = null) {

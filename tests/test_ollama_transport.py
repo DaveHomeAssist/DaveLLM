@@ -57,6 +57,13 @@ def test_payload_defaults_send_only_native_keys():
     assert bare == {"model": "m", "messages": MESSAGES, "stream": False, "options": {"top_p": 1.0}}
 
 
+@pytest.mark.parametrize("value", [True, False, "low", "medium", "high"])
+def test_payload_carries_each_thinking_setting_as_given(value):
+    """DLQ-33: a switch stays a switch and a named level stays that name; nothing is converted."""
+    payload = build_ollama_chat_payload("m", MESSAGES, stream=True, think=value)
+    assert payload["think"] == value and type(payload["think"]) is type(value)
+
+
 def test_payload_caller_options_merge_last_and_keep_alive_passthrough():
     payload = build_ollama_chat_payload(
         "m", MESSAGES, stream=False, num_predict=64, temperature=0.7,

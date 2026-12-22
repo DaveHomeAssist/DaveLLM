@@ -750,7 +750,7 @@ function initConsoleShell() {
     document.getElementById("inspectorClose").addEventListener("click", () => { showInspector(inspectorTab, false); document.getElementById("inspectorToggle").focus(); });
     document.querySelectorAll("[data-inspector]").forEach((button) => button.addEventListener("click", () => showInspector(button.dataset.inspector)));
     document.getElementById("inspectorNotepad").append(notepadPanel);
-    document.getElementById("runtimeSelectors").append(document.querySelector(".model-selector-row"), modelSelect, modelCapabilities);
+    document.getElementById("runtimeSelectors").append(document.querySelector(".model-selector-row"), modelSelect, modelCapabilities, thinkingRow);
     document.getElementById("templateControls").append(document.querySelector(".template-row"));
     document.getElementById("suggestionSettings").append(resetSuggestionsBtn);
     const modes = uiElement("section", "starting-modes"); modes.id = "startingModes";

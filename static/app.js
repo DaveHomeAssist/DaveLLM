@@ -265,6 +265,8 @@ const loadModelsBtn = document.getElementById("loadModelsBtn");
 const warmModelBtn = document.getElementById("warmModelBtn");
 const modelLoadState = document.getElementById("modelLoadState");
 const modelCapabilities = document.getElementById("modelCapabilities");
+const thinkingRow = document.getElementById("thinkingRow");
+const thinkingSelect = document.getElementById("thinkingSelect");
 const imageInput = document.getElementById("imageInput");
 const imageStatus = document.getElementById("imageStatus");
 const generateImageBtn = document.getElementById("generateImageBtn");
@@ -307,6 +309,7 @@ const contextTemplateValue = document.getElementById("contextTemplateValue");
 const contextNodeValue = document.getElementById("contextNodeValue");
 const contextModelValue = document.getElementById("contextModelValue");
 const contextModelMarker = document.getElementById("contextModelMarker");
+const contextThinkingMarker = document.getElementById("contextThinkingMarker");
 const topbarStatusDot = document.getElementById("topbarStatusDot");
 const topbarNodeValue = document.getElementById("topbarNodeValue");
 const topbarStatusValue = document.getElementById("topbarStatusValue");
@@ -583,6 +586,12 @@ function updateContextStrip() {
     }
     if (contextModelMarker) {
         contextModelMarker.classList.toggle("hidden", !state.restoredSelection || state.selectionFallback);
+    }
+    if (contextThinkingMarker) {
+        // DLQ-33: a thinking choice changes the next reply, so the chip says when one applies.
+        const mark = thinkingMark(thinkField(getSelectedModelMeta()));
+        contextThinkingMarker.textContent = mark;
+        contextThinkingMarker.classList.toggle("hidden", !mark);
     }
     if (contextStatus && !state.lastPredictionUndo) {
         contextStatus.textContent = state.selectionFallback
@@ -879,6 +888,74 @@ function modelLacksTools(meta) {
 function getSelectedModelMeta() {
     const id = modelSelect.value;
     return state.modelMeta[id] || null;
+}
+
+// DLQ-33: the Thinking control. The choice is kept per model id in this browser, and it holds
+// true, false or a level name, never message text.
+const THINKING_KEY = "dave_thinking_by_model";
+let thinkingChoices = null;  // a Map of model id to choice, read from storage once and then kept here
+
+// The settings a model offers: exactly the values Ollama lists for it, or the plain switch for a
+// model known to think whose values the node did not list. One value leaves nothing to choose.
+function thinkingValues(meta) {
+    const listed = meta?.thinking ? meta.thinking.values
+        : (Array.isArray(meta?.capabilities) && meta.capabilities.includes("thinking") ? [true, false] : []);
+    const values = [...new Set(listed)];
+    return values.length > 1 ? values : [];
+}
+
+function thinkingLabel(value) {
+    if (typeof value === "boolean") return value ? "On" : "Off";
+    return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// The control's options: Model default first, then each value. `value` is what a choice sends as `think`.
+function thinkingOptions(meta) {
+    const values = thinkingValues(meta);
+    if (!values.length) return [];
+    const usual = meta.thinking ? meta.thinking.default : null;
+    return [
+        { value: null, label: usual === null ? "Model default" : `Model default (${thinkingLabel(usual)})` },
+        ...values.map((value) => ({ value, label: thinkingLabel(value) })),
+    ];
+}
+
+// The setting to send for a model: the saved choice while the model still offers it, else null.
+function thinkingSetting(meta, saved) {
+    const choice = meta ? saved.get(meta.id) : undefined;
+    return thinkingValues(meta).some((value) => value === choice) ? choice : null;
+}
+
+// The words the Model chip adds while a choice other than the model default applies.
+function thinkingMark(setting) {
+    return setting === null || setting === undefined ? "" : `Thinking ${thinkingLabel(setting).toLowerCase()}`;
+}
+
+function savedThinkingChoices() {
+    if (thinkingChoices) return thinkingChoices;
+    thinkingChoices = new Map();
+    try {
+        const saved = JSON.parse(localStorage.getItem(THINKING_KEY) || "{}");
+        const entries = saved && typeof saved === "object" && !Array.isArray(saved) ? Object.entries(saved) : [];
+        for (const [id, value] of entries) {
+            if (typeof value === "boolean" || (typeof value === "string" && value)) thinkingChoices.set(id, value);
+        }
+    } catch (_) { /* storage blocked or unreadable: no choices yet */ }
+    return thinkingChoices;
+}
+
+// `value` null is Model default, which forgets the choice.
+function chooseThinking(modelId, value) {
+    const choices = savedThinkingChoices();
+    if (value === null) choices.delete(modelId);
+    else choices.set(modelId, value);
+    storeSetting(THINKING_KEY, JSON.stringify(Object.fromEntries(choices)));
+}
+
+// The `think` field of a chat request: the reader's choice for the model that answers, or nothing.
+function thinkField(meta) {
+    const setting = thinkingSetting(meta, savedThinkingChoices());
+    return setting === null ? undefined : setting;
 }
 
 function modelSupportsVision(modelId) {
@@ -2927,6 +3004,7 @@ refreshNodesBtn.onclick = () => fetchNodes();
 newConvoBtn.onclick = createNewConversation;
 loadModelsBtn.onclick = () => loadModelsFromNode();
 warmModelBtn.onclick = () => warmSelectedModel();
+thinkingSelect.addEventListener("change", () => chooseSelectedThinking());
 
 nodeSelect.addEventListener("change", (e) => {
     clearUndoState();

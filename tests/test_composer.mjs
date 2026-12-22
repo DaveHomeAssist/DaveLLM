@@ -310,7 +310,15 @@ test("an attachment read error releases preparation without losing the draft", a
 // TA-02: the happy path. The lock must hold through conversation creation, the
 // budget request and the start of the stream, so a second Send (Enter plus the
 // button) never posts a second chat request, and it must be released after.
-function sendContext({ createConversation, streamFetch, titleReply }) {
+// DLQ-33: `modelMeta` is the selected model's entry and `thinking` is what this browser stored for the
+// Thinking control; the real helpers read both, so a send carries what the control would send.
+const THINKING_STATE = ["THINKING_KEY", "thinkingChoices"].map((name) => {
+    const found = source.match(new RegExp(`^(const|let) ${name} = .*;.*$`, "m"));
+    assert.ok(found, `${name} is declared`);
+    return found[0];
+}).join("\n");
+
+function sendContext({ createConversation, streamFetch, titleReply, modelMeta = {}, thinking = null }) {
     const renders = [];
     const notices = [];
     const chatRequests = [];
@@ -338,7 +346,8 @@ function sendContext({ createConversation, streamFetch, titleReply }) {
         createNewConversation: () => createConversation(state),
         createConversationFromTemplate: async () => null,
         modelSelect: { value: "model-a" }, routeStatus: null,
-        getSelectedModelMeta: () => ({ vision: false }),
+        getSelectedModelMeta: () => ({ id: "model-a", vision: false, ...modelMeta }),
+        localStorage: { getItem: () => thinking, setItem: () => {} },
         imageStatus: { textContent: "" }, imageInput: { value: "" }, fileInput: null, fileStatus: null, audioStatus: null,
         routerEndpoint: (path) => `http://router.test${path}`,
         authHeaders: (extra = {}) => extra,
@@ -367,7 +376,9 @@ function sendContext({ createConversation, streamFetch, titleReply }) {
         console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
         STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped", "refreshConversationTitle"], context);
+    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
+        "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"], context);
+    vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
 }
 
@@ -411,6 +422,29 @@ test("a second Send during a successful send's preparation posts exactly one cha
     await context.sendMessage();
     assert.equal(chatRequests.length, 2);
     assert.equal(state.preparingMessage, false);
+});
+
+test("DLQ-33: Send carries the Thinking choice saved for the selected model, and nothing without one", async () => {
+    const createConversation = async (s) => {
+        s.sessionId = "c1";
+        s.conversations.c1 = { title: "Chat", messages: [] };
+    };
+    const levels = { capabilities: ["completion", "thinking"], thinking: { values: ["low", "medium", "high"], default: "medium" } };
+    const send = async (options) => {
+        const { context, chatRequests } = sendContext({ createConversation, streamFetch: doneStream, ...options });
+        await context.sendMessage();
+        assert.equal(chatRequests.length, 1);
+        return chatRequests[0];
+    };
+    assert.equal((await send({ modelMeta: levels, thinking: JSON.stringify({ "model-a": "high" }) })).think, "high");
+    // No choice, a choice for another model, or a choice this model does not list: the field is absent.
+    assert.equal("think" in await send({ modelMeta: levels }), false);
+    assert.equal("think" in await send({ modelMeta: levels, thinking: JSON.stringify({ "model-b": "high" }) }), false);
+    assert.equal("think" in await send({ modelMeta: levels, thinking: JSON.stringify({ "model-a": "max" }) }), false);
+    assert.equal("think" in await send({ thinking: JSON.stringify({ "model-a": true }) }), false);
+    // Off is sent as false, so the model's own default does not apply.
+    const switched = { capabilities: ["completion", "thinking"], thinking: { values: [true, false], default: true } };
+    assert.equal((await send({ modelMeta: switched, thinking: JSON.stringify({ "model-a": false }) })).think, false);
 });
 
 test("a stream request that fails releases the send lock and reports the error", async () => {
