@@ -6689,6 +6689,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         first_token_at = None
         stats = None
         failure = None
+        failure_kind = None
         done_reason = None
         others_in_flight = NODE_ACTIVITY.start(node.url, None)
         try:
@@ -6712,23 +6713,28 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                 done_reason = stream.done_reason
         except OllamaStreamError as e:
             record_error("stream_node_error", str(e))
-            failure = f"Model stopped with an error: {str(e)[:200]}"
+            failure, failure_kind = f"Model stopped with an error: {str(e)[:200]}", "node_error"
         except httpx.TimeoutException:
-            failure = "Node timed out"
+            failure, failure_kind = "Node timed out", "timeout"
         except httpx.ConnectError:
-            failure = "Cannot connect to node"
+            failure, failure_kind = "Cannot connect to node", "connect_error"
         except httpx.HTTPStatusError as e:
-            failure = f"Node error {e.response.status_code}"
+            failure, failure_kind = f"Node error {e.response.status_code}", "http_error"
         except httpx.TransportError as e:
             record_error("stream_transport", type(e).__name__)
-            failure = STREAM_CONNECTION_LOST
+            failure, failure_kind = STREAM_CONNECTION_LOST, "connection_lost"
         except (asyncio.CancelledError, GeneratorExit):
             raise  # Stop: the earlier reply stays as it was.
         except Exception as e:
             record_error("stream_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
-            failure = STREAM_UNEXPECTED
+            failure, failure_kind = STREAM_UNEXPECTED, "unexpected"
         finally:
             NODE_ACTIVITY.finish(node.url)
+        # DLQ-21: a redo is a reply like any other, so it feeds model health and the scorecard.
+        if failure_kind:
+            track_model_failure(preferred_model, failure_kind)
+        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=failure_kind or "ok",
+                       latency_ms=(time.time() - start_time) * 1000, stats=None if failure_kind else stats)
 
         if failure is None:
             failure = empty_output_limit_error(full_response, tool_calls, done_reason)

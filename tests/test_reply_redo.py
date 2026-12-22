@@ -114,3 +114,18 @@ def test_reply_origin_is_saved_but_never_sent_to_a_model(router_factory):
     assert response.status_code == 200, response.text
     payload = json.loads(route.calls.last.request.content)["messages"]
     assert all("origin" not in m and "sources" not in m for m in payload)
+
+
+def test_a_redo_counts_in_the_model_scorecard(router_factory):
+    """Found live on 2026-12-21: a regenerated reply was missing from the scorecard."""
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED, {"role": "assistant", "content": "Old answer"}])
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "regenerate", ndjson(line("New"), line("", done=True)))
+    [row] = client.get("/monitoring/models", headers=AUTH).json()["models"]
+    assert row["replies"] == 1 and row["failures"] == 0
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "regenerate", httpx.Response(503, text="busy"))
+    [row] = client.get("/monitoring/models", headers=AUTH).json()["models"]
+    assert row["replies"] == 2 and row["failures"] == 1
+    assert saved(router, cid)[-1]["content"] == "New"
