@@ -5,19 +5,20 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 180 first-parent commits on `main` after the baseline, through [`23b1499`](https://github.com/DaveHomeAssist/DaveLLM/commit/23b1499834e224ff9ecdb436f67449535b2f6054) (2026-12-22). 124 of them are cited below. The other 56 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 182 first-parent commits on `main` after the baseline, through [`bae2e34`](https://github.com/DaveHomeAssist/DaveLLM/commit/bae2e3445a76e8721fa8075ae71f0c3548dd5746) (2026-12-22). 125 of them are cited below. The other 57 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-63 added, 25 changed, 36 fixed, 6 removed.
+64 added, 26 changed, 36 fixed, 6 removed.
 
 ### Added
 
 #### Chat
 
+- A Thinking control under the model picker in the Send to dialog. It offers the values Ollama lists for the selected model plus Model default, a plain switch for a model that has the thinking capability and lists no values, and nothing for any other model. The choice is kept per model in this browser, the Model chip shows it, and Send, Regenerate, Continue and Ask again send it for the model that answers. Tool runs send no thinking setting. [`bae2e34`][bae2e34] DLQ-33 2026-12-22
 - Ask again on a last question that has no reply. It answers the saved question through `POST /chat/redo` (mode `answer`) and does not save the question a second time. [`531fa44`][531fa44] DLQ-24 2026-12-22
 - Background notifications for a pending approval, a finished tool run or a finished streamed reply while the app is hidden or unfocused, with a Settings toggle that is on by default. A notification carries a fixed phrase and the chat title, and no message text. [`d91a6bd`][d91a6bd] DLQ-13 2026-12-22
 - A command palette on Ctrl or Cmd K (views, new chat, search, warm model, theme, each node and project), and addressable views: `#chat`, `#projects`, `#cluster` and `#settings` follow Back and Forward. [`6eae0cc`][6eae0cc] DLQ-20 2026-12-22
@@ -104,6 +105,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- `think` on `/chat`, `/chat/stream` and `/chat/redo` takes a boolean or a short level name, never a number, and is checked against the values the model lists before any node call or save. A value the model does not list answers 422 with one fixed message, and so does a named level when the router holds no list for the model. A boolean with no held list passes as before. With Auto node on, a message that carries a setting is not moved to a node that does not offer it. [`bae2e34`][bae2e34] DLQ-33 2026-12-22
 - Saved replies record the model and node that wrote them, and Regenerate and Continue reuse them while that node still lists the model. A finished run's ledger stays in the chat. [`61becdd`][61becdd] 2026-12-22
 - A refused send shows a plain sentence, and exception text stays out of replies. [`d6da969`][d6da969] DLQ-05 2026-12-20
 - The tool menu is compact and the workspace panels can be resized. [`7726f02`][7726f02] [#83][pr83] 2026-10-07
@@ -325,6 +327,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [2e741be]: https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc
 [eea0811]: https://github.com/DaveHomeAssist/DaveLLM/commit/eea08118487e4011b54d2e05ffeeec1a63b8a57a
 [23b1499]: https://github.com/DaveHomeAssist/DaveLLM/commit/23b1499834e224ff9ecdb436f67449535b2f6054
+[bae2e34]: https://github.com/DaveHomeAssist/DaveLLM/commit/bae2e3445a76e8721fa8075ae71f0c3548dd5746
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
