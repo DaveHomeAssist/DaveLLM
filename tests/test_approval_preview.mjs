@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { appSource } from "./app_source.mjs";
 
 // A minimal DOM: elements record text and children. There is no innerHTML, so
 // any attempt to render markup would throw instead of passing silently.
@@ -17,7 +18,7 @@ class FakeElement {
 }
 
 function loadPreview() {
-    const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8");
+    const source = appSource();
     const start = source.indexOf("function approvalPreview(pending) {");
     const end = source.indexOf("\nfunction renderToolRun(run)", start);
     assert.ok(start >= 0 && end > start);
@@ -145,7 +146,7 @@ test("malformed Notion arguments keep the plain argument view", () => {
 });
 
 function loadContextPreview() {
-    const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8");
+    const source = appSource();
     const start = source.indexOf("function approvalPreview(pending) {");
     const end = source.indexOf("\nfunction renderToolRun(run)", start);
     const context = { document: { createElement: (tag) => new FakeElement(tag) } };

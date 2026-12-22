@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { appSource } from "./app_source.mjs";
 
-const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8");
+const source = appSource();
 function extract(name) {
     const start = source.search(new RegExp(`^function ${name}\\(`, "m"));
     assert.ok(start >= 0, `${name} is defined`);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { appSource } from "./app_source.mjs";
 
 function ledgerHarness() {
     class Element {
@@ -16,7 +17,7 @@ function ledgerHarness() {
         append(...children) { this.children.push(...children); }
         appendChild(child) { this.children.push(child); }
     }
-    const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8");
+    const source = appSource();
     const start = source.indexOf("function renderToolRun(run) {");
     const end = source.indexOf("\nasync function attachNotionContext", start);
     const context = {
@@ -60,7 +61,7 @@ test("error-budget rendering shows the harness explanation and both literal erro
 });
 
 test("a late frame from a prior run cannot advance the new run cursor", async () => {
-    const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8");
+    const source = appSource();
     const start = source.indexOf("async function watchToolRun(runId) {");
     const end = source.indexOf("\nasync function startToolRun()", start);
     assert.ok(start >= 0 && end > start);

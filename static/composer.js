@@ -1,0 +1,918 @@
+// composer.js: sending, streaming, redo, edit and resend, message rendering, attachments
+// Classic script loaded after app.js (see index.html); it shares app.js globals and
+// runs no code that app.js needs before init(). DLQ-18 split it out of app.js.
+
+// ---------------------------------------------
+// MESSAGE FLOW
+// ---------------------------------------------
+// The text an attached file adds to the prompt; shared by sending and the pre-send size check.
+async function attachedFilePromptText() {
+    const file = fileInput?.files?.[0];
+    if (!file) return { text: "" };
+    if (file.size > 1024 * 1024) return { text: "", tooLarge: true };
+    return { text: `\n\n[Attached file: ${file.name}]\n${await file.text()}` };
+}
+
+async function sendMessage() {
+    if (approvalBusy) { notifyConsole("Finish or stop the active tool run before sending. Your draft is preserved."); return; }
+    // One reply at a time: a second stream would interleave with the first and lose its Stop button.
+    if (state.streaming) { notifyConsole("A reply is still being written. Press Stop to end it, or wait for it to finish. Your draft is kept."); return; }
+    if (state.preparingMessage) { notifyConsole("A message is being prepared. Wait for it to send. Your draft is kept."); return; }
+    // Claim the send before attachment reads, conversation creation or budget requests yield.
+    state.preparingMessage = true;
+    try {
+        await sendPreparedMessage();
+    } finally {
+        state.preparingMessage = false;
+    }
+}
+
+async function sendPreparedMessage() {
+    const prompt = promptInput.value.trim();
+    const attached = await attachedFilePromptText();
+    if (attached.tooLarge) {
+        notifyConsole("Attached file is too large (max 1MB for inline include).");
+        return;
+    }
+    const attachedFileText = attached.text;
+    const basePrompt = `${prompt}${attachedFileText}`;
+    if (!basePrompt.trim() && state.pendingImages.length === 0) return;
+    const effectivePrompt = window.DavePrompt.buildDisplayedPrompt(
+        prompt,
+        attachedFileText,
+        Boolean(supportFlag && supportFlag.checked),
+    );
+
+    const pendingConversation = currentConversation();
+    const selectedTemplate = templateSelect?.value || "general";
+    if (
+        selectedTemplate !== "general"
+        && (!pendingConversation || (pendingConversation.messages || []).length === 0)
+        && !pendingConversation?.system_prompt
+    ) {
+        const replaceableId = state.sessionId;
+        const createdId = await createConversationFromTemplate(selectedTemplate);
+        if (
+            createdId
+            && replaceableId
+            && replaceableId !== createdId
+            && state.conversations[replaceableId]
+            && (state.conversations[replaceableId].messages || []).length === 0
+        ) {
+            delete state.conversations[replaceableId];
+            renderConversationList();
+        }
+    } else if (!state.sessionId || !state.conversations[state.sessionId]) {
+        console.log("No active conversation, creating a new General conversation");
+        await createNewConversation();
+    }
+
+    const cid = state.sessionId;
+    const convo = state.conversations[cid];
+    if (!convo) {
+        console.error("Failed to get conversation, aborting send");
+        return;
+    }
+
+    const selectedNodeExists = state.nodes.some((node) => node.id === state.selectedNode);
+    const selectedModelExists = Boolean(state.modelMeta[modelSelect.value]);
+    if (!selectedNodeExists || !selectedModelExists) {
+        const message = "Select a node and one of that node's loaded models before sending.";
+        if (routeStatus) routeStatus.textContent = message;
+        notifyConsole(message);
+        return;
+    }
+
+    const selectedMeta = getSelectedModelMeta();
+    if (state.pendingImages.length > 0 && selectedMeta && !selectedMeta.vision) {
+        const proceed = confirm("Selected model is marked text-only. Send anyway (images may be ignored)?");
+        if (!proceed) {
+            state.pendingImages = [];
+            imageStatus.textContent = "Images cleared (text-only model selected)";
+            imageInput.value = "";
+            return;
+        }
+    }
+
+    if (routeStatus) routeStatus.textContent = `Using manual selection: ${modelSelect.value}`;
+
+    // Optional budget check
+    try {
+        const costRes = await fetch(routerEndpoint("/analytics/costs"), { headers: authHeaders() });
+        if (costRes.ok) {
+            const costData = await costRes.json();
+            if (typeof costData.total_cost === "number" && costData.total_cost > 10) {
+                const proceed = confirm(`⚠️ Total cost is $${costData.total_cost.toFixed(2)}. Continue?`);
+                if (!proceed) return;
+            }
+        } else {
+            console.warn("Cost analytics unavailable:", costRes.status);
+        }
+    } catch (e) {
+        console.warn("Failed to fetch cost analytics:", e);
+    }
+    updateStatsDisplay();
+
+    anticipationRecord = window.DaveAnticipation.incrementUsage(
+        anticipationRecord,
+        "templateCounts",
+        templateSelect?.value || "general"
+    );
+    if (supportFlag?.checked && selectedProjectId) {
+        anticipationRecord = window.DaveAnticipation.incrementUsage(
+            anticipationRecord,
+            "supportCountsByProject",
+            selectedProjectId
+        );
+    }
+    writeAnticipationRecord(anticipationRecord);
+    updateAnticipationPreferences();
+
+    promptInput.value = "";
+    promptInput.style.height = "auto";
+    schedulePromptSizeCheck();  // the draft is gone; clears the size line
+    sessionStorage.removeItem(DRAFT_SESSION_KEY);
+    state.lastPredictionUndo = null;
+    undoPredictionBtn?.classList.add("hidden");
+    
+    const now = Date.now();
+
+    if (effectivePrompt) {
+        convo.messages.push({
+            role: "user",
+            content: effectivePrompt,
+            timestamp: now
+        });
+        state.stats.totalMessages += 1;
+        state.stats.totalTokens += Math.max(1, effectivePrompt.length / 4);
+    }
+    
+    state.pendingImages.forEach(img => {
+        convo.messages.push({
+            role: "user",
+            type: "image",
+            content: img.image_url,
+            timestamp: now
+        });
+    });
+
+    state.autoScroll = true;
+    renderMessages();
+    
+    if (effectivePrompt) showRelevantMemories(effectivePrompt);
+
+    const streamingMsg = { role: "assistant", content: "", isStreaming: true, startedAt: Date.now() };
+    convo.messages.push(streamingMsg);
+
+    state.streaming = true;
+    state.streamingConversationId = cid;
+    state.abortController = new AbortController();
+    setStreamingUi(true);
+    renderConversationList();
+    renderMessages();
+    const workingTimer = setInterval(() => renderLiveMessage(streamingMsg, false), 1000);
+
+    try {
+        const res = await fetch(routerEndpoint("/chat/stream"), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            signal: state.abortController.signal,
+            body: JSON.stringify({
+                conversation_id: cid,
+                prompt: effectivePrompt,
+                max_tokens: 2048,
+                temperature: 0.7,
+                model: modelSelect.value || undefined,
+                node_id: state.selectedNode || undefined,
+                project_id: convo.project_id ?? undefined,
+                images: state.pendingImages.map(i => i.image_url)
+            })
+        });
+
+        // Clear pending images (UI + state)
+        state.pendingImages = [];
+        imageStatus.textContent = "";
+        imageInput.value = "";
+        if (fileInput) {
+            fileInput.value = "";
+            if (fileStatus) fileStatus.textContent = "";
+        }
+        if (audioStatus) audioStatus.textContent = "";
+        // Remove image-only placeholder messages from convo (optional)
+        convo.messages = convo.messages.filter(m => m.type !== "image" || m.role !== "user" || m.content);
+
+        if (!res.ok) {
+            throw new Error(httpErrorMessage(res.status, await res.text()));
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let sawNotice = false;
+        
+        streamLoop: while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            
+            buffer += decoder.decode(value, { stream: true });
+
+            let newlineIndex;
+            while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
+                const line = buffer.slice(0, newlineIndex).trimEnd();
+                buffer = buffer.slice(newlineIndex + 1);
+
+                if (!line.startsWith("data: ")) continue;
+
+                let data;
+                try {
+                    data = JSON.parse(line.slice(6));
+                } catch (error) {
+                    console.warn("Ignoring malformed SSE event:", error);
+                    continue;
+                }
+                if (data.error) throw new Error(data.error);
+
+                if (data.status) {
+                    streamingMsg.statusText = streamStatusText(data);
+                    renderLiveMessage(streamingMsg);
+                    continue;
+                }
+
+                if (data.stats) {
+                    streamingMsg.stats = data.stats;
+                    continue;
+                }
+
+                if (data.sources) {
+                    streamingMsg.sources = data.sources;
+                    continue;
+                }
+
+                if (data.notice) {
+                    // The model replied with only a tool call and the router saved no reply:
+                    // show the router's notice (plain text) instead of a blank assistant bubble.
+                    streamingMsg.role = "system";
+                    streamingMsg.content = String(data.notice);
+                    streamingMsg.isStreaming = false;
+                    sawNotice = true;
+                    renderMessages();
+                    continue;
+                }
+
+                if (data.token && !data.done) {
+                    streamingMsg.content += data.token;
+                    renderLiveMessage(streamingMsg);
+                }
+
+                if (data.done) {
+                    streamingMsg.isStreaming = false;
+                    // A reload would replace the local notice with server history, which has no reply to show.
+                    if (!sawNotice && convo.title === "New Conversation") {
+                        // The reader may have opened another chat meanwhile: reload the one that replied.
+                        await loadConversationHistory(cid);
+                        // Server history has no client-only stats: carry them over to the reloaded reply.
+                        const reloaded = state.conversations[cid]?.messages || [];
+                        const reply = reloaded[reloaded.length - 1];
+                        if (streamingMsg.stats && reply && reply.role === "assistant") {
+                            reply.stats = streamingMsg.stats;
+                        }
+                    }
+                    if (!readerCanSee(cid)) markConversationUnread(cid);
+                    renderMessages();
+                    break streamLoop;
+                }
+            }
+        }
+    } catch (err) {
+        if (err.name === "AbortError") {
+            console.log("🛑 Streaming stopped by user");
+            endReplyStopped(streamingMsg);
+        } else {
+            console.error("Chat error:", err);
+            endReplyWithError(streamingMsg, err.message);
+        }
+        streamingMsg.isStreaming = false;
+        renderMessages();
+    } finally {
+        clearInterval(workingTimer);
+        state.streaming = false;
+        state.streamingConversationId = null;
+        state.abortController = null;
+        setStreamingUi(false);
+        renderConversationList();
+        renderPredictions();
+        schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history
+    }
+}
+
+// DLQ-07: which redo actions the message at `index` offers. Only the last chat turn, when it is a
+// finished reply, can be regenerated; Continue also needs it to be incomplete.
+function redoActions(messages, index, streaming) {
+    if (streaming) return [];
+    const isTurn = (m) => (m.role === "user" || m.role === "assistant") && m.type !== "image_ref";
+    let last = -1;
+    messages.forEach((m, i) => { if (isTurn(m)) last = i; });
+    const m = messages[index];
+    if (index !== last || !m || m.role !== "assistant" || m.isStreaming) return [];
+    return m.incomplete ? ["regenerate", "continue"] : ["regenerate"];
+}
+
+// DLQ-19: any of your own past messages can be edited; images and messages still being written cannot.
+function canEditMessage(m, streaming) {
+    return !streaming && Boolean(m) && m.role === "user" && m.type !== "image_ref" && !m.isStreaming
+        && typeof m.content === "string" && m.content.trim() !== "";
+}
+
+// DLQ-19: Edit forks a copy of the chat up to that message, opens it, and puts the message in the
+// composer to change and send. The original chat is never changed.
+async function editAndResend(index) {
+    const cid = state.sessionId;
+    if (!cid || state.streaming || state.preparingMessage) return;
+    try {
+        const res = await fetch(routerEndpoint(`/conversations/${encodeURIComponent(cid)}/fork`), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ message_index: index }),
+        });
+        if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));
+        const data = await res.json();
+        const now = new Date().toISOString();
+        state.conversations[data.conversation_id] = {
+            title: data.title, messages: data.messages || [], created_at: now, updated_at: now,
+            project_id: data.project_id || null, system_prompt: data.system_prompt || "",
+        };
+        await switchConversation(data.conversation_id);
+        promptInput.value = data.draft || "";
+        resizeComposer();
+        persistSessionDraft();
+        promptInput.focus();
+        notifyConsole("Editing in a copy of this chat. The original is unchanged.");
+    } catch (err) {
+        notifyConsole(`Edit failed: ${err.message}`);
+    }
+}
+
+// DLQ-07: stream a new version of the last reply from /chat/redo. The saved reply stays until the
+// router replaces it, so the draft is shown below it and the router's copy is reloaded at the end.
+async function redoReply(mode) {
+    const cid = state.sessionId;
+    const convo = currentConversation();
+    if (!convo || state.streaming) return;
+    const previous = convo.messages.filter(m => m.role === "assistant" && m.type !== "image_ref").pop();
+    const draft = {
+        role: "assistant", isStreaming: true, startedAt: Date.now(),
+        content: mode === "continue" ? String(previous?.content || "") : "",
+    };
+    convo.messages.push(draft);
+    state.streaming = true;
+    state.streamingConversationId = cid;
+    state.abortController = new AbortController();
+    setStreamingUi(true);
+    state.autoScroll = true;
+    renderMessages();
+    let failure = null;
+    let replaced = false;
+    try {
+        const res = await fetch(routerEndpoint("/chat/redo"), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            signal: state.abortController.signal,
+            body: JSON.stringify({
+                conversation_id: cid, mode,
+                node_id: state.selectedNode || undefined,
+                model: modelSelect.value || undefined,
+            }),
+        });
+        if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        read: while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split("\n\n");
+            buffer = blocks.pop();
+            for (const block of blocks) {
+                if (!block.startsWith("data: ")) continue;
+                let data;
+                try { data = JSON.parse(block.slice(6)); } catch { continue; }
+                if (data.status) { draft.statusText = streamStatusText(data); renderLiveMessage(draft); continue; }
+                if (data.error) { failure = String(data.error); continue; }
+                if (data.notice) { failure = String(data.notice); continue; }
+                if (data.token) { draft.content += data.token; renderLiveMessage(draft); }
+                if (data.done) { replaced = !failure; break read; }
+            }
+        }
+    } catch (err) {
+        failure = err.name === "AbortError" ? "Stopped. The earlier reply was kept." : err.message;
+    } finally {
+        state.streaming = false;
+        state.streamingConversationId = null;
+        state.abortController = null;
+        setStreamingUi(false);
+    }
+    if (replaced) {
+        await loadConversationHistory(cid);
+    } else {
+        const index = convo.messages.indexOf(draft);
+        if (index >= 0) convo.messages.splice(index, 1);
+        const verb = mode === "continue" ? "Continue" : "Regenerate";
+        convo.messages.push({ role: "system", content: `${verb} did not finish: ${failure || "no reply"}` });
+    }
+    renderMessages();
+}
+
+// DLQ-05: a refused send shows a plain sentence, never a raw JSON body.
+function httpErrorMessage(status, bodyText) {
+    let detail = "";
+    try {
+        const parsed = JSON.parse(bodyText);
+        if (typeof parsed?.detail === "string") detail = parsed.detail;
+    } catch {
+        detail = String(bodyText || "").trim();
+        if (detail.startsWith("<") || detail.length > 200) detail = "";
+    }
+    if (status === 401) return "The API key was not accepted. Enter it again.";
+    if (status === 413) return "This message is too large for the model's context window. Shorten it or start a new chat.";
+    if (status === 422) return "The request was not valid. Reload the app and try again.";
+    if (status === 429) return "Too many messages in a short time. Wait a moment, then send again.";
+    if (detail) return detail;
+    if (status >= 500) return `The router hit an error (${status}). Try again; if it repeats, check the router log.`;
+    return `The router refused the message (${status}).`;
+}
+
+// A reply the model stopped mid-way keeps its text, marked incomplete, as the router saves it;
+// a failure before any text replaces the bubble with the error.
+function endReplyWithError(msg, errorText) {
+    if (String(msg.content || "").trim()) {
+        msg.incomplete = true;
+        msg.error = errorText;
+    } else {
+        msg.content = `❌ Error: ${errorText}`;
+        msg.role = "error";
+    }
+}
+
+// DLQ-01: Stop keeps the text shown so far, marked the way the router saves it, so a reload
+// shows the same reply.
+const STREAM_STOPPED = "Stopped before the reply finished";
+function endReplyStopped(msg) {
+    msg.role = "assistant";
+    if (String(msg.content || "").trim()) {
+        msg.incomplete = true;
+        msg.error = STREAM_STOPPED;
+    }
+}
+
+function incompleteNotice(m) {
+    const notice = document.createElement("div");
+    notice.className = "message-incomplete";
+    notice.setAttribute("role", "note");
+    notice.textContent = `Incomplete reply: ${m.error || "the model stopped before finishing."}`;
+    return notice;
+}
+
+// The composer's Send button stops the reply while one streams; say so.
+function setStreamingUi(streaming) {
+    sendBtn.textContent = streaming ? "Stop" : "Send";
+    sendBtn.classList.toggle("is-stop", streaming);
+    sendBtn.setAttribute("aria-label", streaming ? "Stop the reply" : "Send message");
+    responseBox.setAttribute("aria-busy", String(streaming));
+}
+
+function renderEmptyChatState() {
+    const empty = uiElement("section", "empty-chat");
+    const logo = uiElement("div", "empty-logo");
+    const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    mark.setAttribute("aria-hidden", "true");
+    const markUse = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    markUse.setAttribute("href", "brand.svg#davellm-mark");
+    mark.append(markUse); logo.append(mark);
+    const detail = uiElement("p"); detail.id = "emptyRuntime";
+    empty.append(logo, uiElement("h3", "", "What would you like to do?"), detail);
+    responseBox.appendChild(empty);
+}
+
+// DL-UX-01: the router's stream status events, shown in the reply bubble until the first token.
+const STREAM_STATUS_TEXT = {
+    waiting: "Waiting for the model (loading it and reading your message)…",
+    thinking: "Thinking…",
+};
+
+// The waiting status can carry routing hints: whether the model is already in memory (DL-ROUTE-03),
+// whether the node is busy with other replies (DL-ROUTE-04), and a prompt over the node's limit (DL-ROUTE-02).
+function streamStatusText(data) {
+    let text = STREAM_STATUS_TEXT[data.status] || "";
+    if (data.status !== "waiting") return text;
+    if (data.model_loaded === false) text = "Loading the model into memory, then reading your message…";
+    else if (data.model_loaded === true) text = "Reading your message…";
+    if (Number.isInteger(data.others_in_flight) && data.others_in_flight > 0) {
+        const others = data.others_in_flight === 1 ? "1 other reply" : `${data.others_in_flight} other replies`;
+        text = `This node is also busy with ${others}, so yours may wait. ${text}`;
+    }
+    if (Number.isFinite(data.prompt_tokens) && Number.isFinite(data.prompt_token_limit)) {
+        const size = (n) => Math.round(n).toLocaleString("en-US");
+        text += ` This prompt is about ${size(data.prompt_tokens)} tokens and this node reads about `
+            + `${size(data.prompt_token_limit)} in reasonable time, so the reply may take several minutes.`;
+    }
+    return text;
+}
+
+// DL-ROUTE-05: size the draft before it is sent, with the same assembly the stream uses.
+function renderPromptSize(report) {
+    if (!promptSizeHint) return;
+    const node = state.nodes.find((item) => item.id === report?.node_id);
+    const view = promptSizeText(report, node?.name);
+    promptSizeHint.classList.toggle("hidden", !view);
+    promptSizeHint.classList.toggle("is-over", Boolean(view?.over));
+    promptSizeHint.textContent = view ? view.text : "";
+    promptSizeHint.title = view ? view.title : "";
+}
+
+function schedulePromptSizeCheck() {
+    clearTimeout(promptSizeTimer);
+    promptSizeAbort?.abort();
+    promptSizeSeq += 1;
+    if (!promptInput.value.trim()) { renderPromptSize(null); return; }
+    promptSizeTimer = setTimeout(runPromptSizeCheck, PROMPT_SIZE_DEBOUNCE_MS);
+}
+
+async function runPromptSizeCheck() {
+    const seq = ++promptSizeSeq;
+    const prompt = promptInput.value.trim();
+    if (!prompt || !state.selectedNode || !modelSelect.value || !state.modelMeta[modelSelect.value]) {
+        renderPromptSize(null);
+        return;
+    }
+    const abort = new AbortController();
+    promptSizeAbort = abort;
+    try {
+        const attached = await attachedFilePromptText();
+        const draft = window.DavePrompt.buildDisplayedPrompt(prompt, attached.text, Boolean(supportFlag?.checked));
+        const response = await fetch(routerEndpoint("/chat/size-check"), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            signal: abort.signal,
+            body: JSON.stringify({
+                conversation_id: state.sessionId || null,
+                prompt: draft,
+                node_id: state.selectedNode,
+                model: modelSelect.value,
+                project_id: currentConversation()?.project_id ?? null,
+                max_tokens: 2048,
+            }),
+        });
+        const report = response.ok ? await response.json() : null;
+        if (seq === promptSizeSeq) renderPromptSize(report);
+    } catch (error) {
+        if (error.name !== "AbortError" && seq === promptSizeSeq) renderPromptSize(null);
+    } finally {
+        if (promptSizeAbort === abort) promptSizeAbort = null;
+    }
+}
+
+// DLQ-11: the project context a reply used, by name only, folded away by default.
+function replySourcesView(sources) {
+    if (!sources) return null;
+    const lines = [];
+    if (sources.brain_revision) lines.push(`BRAIN revision ${sources.brain_revision}`);
+    for (const name of sources.files || []) lines.push(`File: ${name}`);
+    for (const title of sources.artifacts || []) lines.push(`Artifact: ${title}`);
+    if (!lines.length) return null;
+    const details = document.createElement("details");
+    details.className = "message-sources";
+    const summary = document.createElement("summary");
+    summary.textContent = `Sources (${lines.length})`;
+    const list = document.createElement("ul");
+    for (const text of lines) {
+        const item = document.createElement("li");
+        item.textContent = text;
+        list.appendChild(item);
+    }
+    details.append(summary, list);
+    return details;
+}
+
+function formatReplyStats(stats) {
+    const parts = [];
+    if (Number.isFinite(stats.gen_tps)) parts.push(`${stats.gen_tps.toFixed(1)} tok/s`);
+    if (Number.isFinite(stats.ttft_s)) parts.push(`first token ${stats.ttft_s.toFixed(1)} s`);
+    if (Number.isFinite(stats.gen_tokens)) parts.push(`${stats.gen_tokens} tokens`);
+    if (Number.isFinite(stats.load_s) && stats.load_s >= 1) parts.push(`model load ${stats.load_s.toFixed(1)} s`);
+    return parts.join(" · ");
+}
+
+// A streaming reply redraws only its own bubble (renderLiveMessage), so the rest of the chat keeps
+// its text selection and the reader's scroll position between tokens.
+const liveMessageViews = new WeakMap();
+// DLQ-10: one object URL per library image for the life of the page.
+const chatImageUrls = new Map();
+
+function fillMessageContent(contentSpan, m) {
+    contentSpan.replaceChildren();
+
+    const renderImage = (src) => {
+        const img = document.createElement("img");
+        img.src = src;
+        img.alt = "uploaded image";
+        img.style.maxWidth = "220px";
+        img.style.maxHeight = "220px";
+        img.style.display = "block";
+        img.style.marginTop = "6px";
+        img.style.borderRadius = "6px";
+        contentSpan.appendChild(img);
+    };
+
+    const imageRef = window.DaveImageTools?.chatImageRef(m);
+    if (imageRef) {
+        // DLQ-10: fetch with the API key, then show it from a local object URL.
+        const missing = () => {
+            const note = document.createElement("span");
+            note.className = "message-status";
+            note.textContent = imageRef.missingText;
+            contentSpan.replaceChildren(note);
+        };
+        if (!imageRef.path) {
+            missing();
+        } else {
+            if (!chatImageUrls.has(imageRef.path)) {
+                chatImageUrls.set(imageRef.path, fetch(routerEndpoint(imageRef.path), { headers: authHeaders() })
+                    .then(res => (res.ok ? res.blob() : Promise.reject(new Error("missing"))))
+                    .then(blob => URL.createObjectURL(blob))
+                    .catch(error => { chatImageUrls.delete(imageRef.path); throw error; }));
+            }
+            chatImageUrls.get(imageRef.path)
+                .then(url => { contentSpan.replaceChildren(); renderImage(url); })
+                .catch(missing);
+        }
+    } else if (m.type === "image") {
+        renderImage(m.content);
+    } else if (Array.isArray(m.content)) {
+        m.content.forEach((part) => {
+            if (part.type === "text") {
+                contentSpan.appendChild(document.createTextNode(part.text || ""));
+            } else if (part.type === "image_url" && part.image_url && part.image_url.url) {
+                renderImage(part.image_url.url);
+            }
+        });
+    } else if (typeof m.content === "string" && m.content.startsWith("data:image")) {
+        renderImage(m.content);
+    } else {
+        appendMarkdown(contentSpan, m.content);
+    }
+
+    if (m.isStreaming && !m.content && m.statusText) {
+        // DL-UX-01: say what the node is doing until the first token arrives.
+        const status = document.createElement("span");
+        status.className = "message-status";
+        status.setAttribute("role", "status");
+        status.textContent = m.statusText;
+        contentSpan.appendChild(status);
+    }
+
+    if (m.isStreaming) {
+        // The cursor sits at the end of the last line of text, not on a line of its own.
+        let tail = contentSpan.lastElementChild;
+        while (tail && ["UL", "OL", "LI", "BLOCKQUOTE"].includes(tail.tagName) && tail.lastElementChild) tail = tail.lastElementChild;
+        const target = tail && ["P", "LI", "H2", "H3", "H4", "H5", "H6"].includes(tail.tagName) ? tail : contentSpan;
+        const indicator = uiElement("span", "stream-cursor", "▌");
+        indicator.setAttribute("aria-hidden", "true");
+        target.appendChild(indicator);
+    }
+}
+
+function updateWorkingLabel(label, m) {
+    const seconds = Math.max(0, Math.floor((Date.now() - (m.startedAt || Date.now())) / 1000));
+    label.textContent = `${m.content ? "Writing" : "Working"} · ${seconds} s`;
+}
+
+// Animated dots and elapsed time under a reply that is still streaming.
+function workingLine(m) {
+    const line = uiElement("div", "message-working");
+    line.setAttribute("aria-hidden", "true");
+    const dots = uiElement("span", "working-dots");
+    dots.append(uiElement("span"), uiElement("span"), uiElement("span"));
+    const label = uiElement("span", "working-label");
+    updateWorkingLabel(label, m);
+    line.append(dots, label);
+    return line;
+}
+
+function renderLiveMessage(message, redrawContent = true) {
+    const view = liveMessageViews.get(message);
+    if (!view || !view.content.isConnected) return; // its conversation is not on screen
+    if (redrawContent) fillMessageContent(view.content, message);
+    updateWorkingLabel(view.label, message);
+    if (redrawContent) followLatest();
+}
+
+function renderMessages() {
+    const convo = state.conversations[state.sessionId];
+
+    const keptScrollTop = responseBox.scrollTop;
+    responseBox.replaceChildren();
+    if (liveTurn && liveTurn.conversationId !== state.sessionId && !toolRunClosable) {
+        const back = document.createElement("button");
+        back.type = "button";
+        back.className = "secondary";
+        back.textContent = "Return to active tool run";
+        const owner = liveTurn.conversationId;
+        back.addEventListener("click", () => switchConversation(owner));
+        responseBox.appendChild(back);
+    }
+
+    if (!convo || !Array.isArray(convo.messages) || convo.messages.length === 0) {
+        renderEmptyChatState();
+        updateContextStrip();
+        if (!state.streaming) renderPredictions();
+        updateScrollBottomButton();
+        return;
+    }
+
+    // Context hygiene: nudge to start fresh on long threads
+    if (convo.messages.length > 12) {
+        const banner = document.createElement("div");
+        banner.className = "info-banner";
+        banner.textContent = "Conversation getting long. Consider starting fresh for best context.";
+        responseBox.appendChild(banner);
+    }
+
+    convo.messages.forEach((m, index) => {
+        if (!m || !m.role) return;
+
+        const msgDiv = document.createElement("div");
+        msgDiv.className = `message message-${m.role}`;
+
+        const header = document.createElement("div");
+        header.className = "message-header";
+
+        const roleLabel = document.createElement("strong");
+        roleLabel.textContent = m.role.toUpperCase() + ": ";
+        header.appendChild(roleLabel);
+
+        const messageActions = document.createElement("div");
+        messageActions.className = "message-actions";
+        const actionStatus = document.createElement("span");
+        actionStatus.className = "visually-hidden";
+        actionStatus.setAttribute("role", "status");
+        actionStatus.setAttribute("aria-live", "polite");
+
+        if (["user", "assistant"].includes(m.role) && !m.isStreaming) {
+            const copyButton = document.createElement("button");
+            copyButton.type = "button";
+            copyButton.className = "message-action";
+            setLucideIcon(copyButton, "copy");
+            copyButton.append(uiElement("span", "message-action-label", "Copy"));
+            copyButton.setAttribute("aria-label", `Copy ${m.role} message raw markdown`);
+            copyButton.addEventListener("click", () => copyRawMessage(m, copyButton, actionStatus));
+            messageActions.appendChild(copyButton);
+
+            const noteButton = document.createElement("button");
+            noteButton.type = "button";
+            noteButton.className = "message-action";
+            noteButton.textContent = "Add to notepad";
+            noteButton.setAttribute("aria-label", `Append selected text from ${m.role} message to project notepad`);
+            noteButton.addEventListener("click", () => appendSelectionToNotepad(msgDiv));
+            messageActions.appendChild(noteButton);
+        }
+
+        if (canEditMessage(m, state.streaming)) {
+            const edit = document.createElement("button");
+            edit.type = "button";
+            edit.className = "message-action";
+            setLucideIcon(edit, "pencil");
+            edit.append(uiElement("span", "message-action-label", "Edit"));
+            edit.setAttribute("aria-label", "Edit this message and send it again in a copy of this chat");
+            edit.addEventListener("click", () => editAndResend(index));
+            messageActions.appendChild(edit);
+        }
+
+        for (const mode of redoActions(convo.messages, index, state.streaming)) {
+            const redo = document.createElement("button");
+            redo.type = "button";
+            redo.className = "message-action";
+            redo.textContent = mode === "continue" ? "Continue" : "Regenerate";
+            redo.setAttribute("aria-label", mode === "continue"
+                ? "Continue this incomplete reply" : "Regenerate this reply with the selected node and model");
+            redo.addEventListener("click", () => redoReply(mode));
+            messageActions.appendChild(redo);
+        }
+
+        if (m.role === "assistant" && !m.isStreaming) {
+            const fb = document.createElement("div");
+            fb.className = "message-feedback";
+            const up = document.createElement("button");
+            up.className = "action-icon";
+            setLucideIcon(up, "thumbs-up");
+            up.title = "Good answer";
+            up.setAttribute("aria-label", "Mark answer as good");
+            up.onclick = () => sendFeedback(1, m.content || "", m.model);
+            const down = document.createElement("button");
+            down.className = "action-icon";
+            setLucideIcon(down, "thumbs-down");
+            down.title = "Bad answer";
+            down.setAttribute("aria-label", "Mark answer as bad");
+            down.onclick = () => sendFeedback(-1, m.content || "", m.model);
+            fb.appendChild(up);
+            fb.appendChild(down);
+            messageActions.appendChild(fb);
+        }
+
+        if (messageActions.childElementCount) {
+            messageActions.appendChild(actionStatus);
+            header.appendChild(messageActions);
+        }
+
+        const contentSpan = document.createElement("div");
+        contentSpan.className = "message-content";
+        msgDiv.appendChild(contentSpan);
+        fillMessageContent(contentSpan, m);
+
+        if (m.isStreaming) {
+            const working = workingLine(m);
+            msgDiv.appendChild(working);
+            liveMessageViews.set(m, { content: contentSpan, label: working.querySelector(".working-label") });
+        }
+
+        if (!m.isStreaming && m.incomplete) {
+            msgDiv.classList.add("message-is-incomplete");
+            msgDiv.appendChild(incompleteNotice(m));
+        }
+
+        const sourcesView = m.isStreaming ? null : replySourcesView(m.sources);
+        if (sourcesView) msgDiv.appendChild(sourcesView);
+
+        if (!m.isStreaming && m.stats) {
+            const stats = document.createElement("div");
+            stats.className = "message-stats";
+            stats.textContent = formatReplyStats(m.stats);
+            msgDiv.appendChild(stats);
+        }
+        
+        msgDiv.appendChild(header);
+        responseBox.appendChild(msgDiv);
+        if (m.role === "user") {
+            const turn = inlineRuns.get(JSON.stringify([state.sessionId, index]));
+            if (liveTurn?.conversationId === state.sessionId && liveTurn.index === index
+                && liveTurn.prompt === m.content) responseBox.appendChild(runLedger);
+            else if (turn && turn.prompt === m.content && convo.toolActivity?.[index]) responseBox.appendChild(turn.details);
+            else if (convo.toolActivity?.[index]) responseBox.appendChild(savedActivity(convo.toolActivity[index], m.content));
+        }
+    });
+
+    // Rebuilding the list must not move a reader who has scrolled up.
+    responseBox.scrollTop = state.autoScroll ? responseBox.scrollHeight : keptScrollTop;
+    updateScrollBottomButton();
+    updateContextStrip();
+    if (!state.streaming) renderPredictions();
+}
+
+// ---------------------------------------------
+// IMAGE HANDLING
+// ---------------------------------------------
+imageInput.addEventListener("change", (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) {
+        state.pendingImages = [];
+        imageStatus.textContent = "";
+        updateImageSupportNotice();
+        renderPredictions();
+        return;
+    }
+
+    // Simple: support up to 3 images, base64 data URLs
+    const maxImages = 3;
+    const selected = files.slice(0, maxImages);
+    state.pendingImages = [];
+    imageStatus.textContent = "Loading image(s)...";
+
+    let loaded = 0;
+    const finishImageLoad = () => {
+        if (loaded !== selected.length) return;
+        if (state.pendingImages.length === 0) {
+            imageStatus.textContent = "Images could not be read";
+        } else {
+            const base = `${state.pendingImages.length} image${state.pendingImages.length > 1 ? "s" : ""} attached`;
+            const visionNote = modelSupportsVision(modelSelect.value) ? " (vision-enabled)" : " (model may ignore images)";
+            imageStatus.textContent = base + visionNote;
+            maybePrefillForAttachment("image");
+        }
+        renderPredictions();
+    };
+
+    selected.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            state.pendingImages.push({ image_url: reader.result });
+            loaded += 1;
+            finishImageLoad();
+        };
+        reader.onerror = () => {
+            console.error("Failed to read image file");
+            loaded += 1;
+            finishImageLoad();
+        };
+        reader.readAsDataURL(file);
+    });
+});

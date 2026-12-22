@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import "../static/tool-routing.js";
+import { appSource } from "./app_source.mjs";
 
 const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
     "git.diff", "git.show", "git.status", "system.info", "dmx.patch_check"].map(name =>
@@ -39,7 +40,7 @@ test("Custom uses only available user selections and Auto caps its schemas", () 
     assert.equal(route("git.status git.log git.diff git.show calc.eval").length, 4);
 });
 
-const source = readFileSync(new URL("../static/app.js", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const source = appSource().replaceAll("\r\n", "\n");
 
 // One top-level function from app.js, so it runs against stubs without the DOM.
 function extract(name) {

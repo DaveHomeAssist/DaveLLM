@@ -1136,7 +1136,7 @@ def render_preview(pending):
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    app_js = pathlib.Path(__file__).resolve().parents[1] / "static" / "app.js"
+    app_js = pathlib.Path(__file__).resolve().parents[1] / "static" / "run-ledger.js"  # DLQ-18
     done = subprocess.run([node, "-e", PREVIEW_SCRIPT, str(app_js)], input=_json.dumps(pending),
                           capture_output=True, text=True, timeout=30, check=True)
     return _json.loads(done.stdout)

@@ -8,6 +8,7 @@ import httpx
 import respx
 
 from conftest import TEST_API_KEY
+from app_source import app_source as read_app_source
 
 
 AUTH = {"X-API-Key": TEST_API_KEY}
@@ -215,7 +216,7 @@ def test_displayed_prompt_contract_and_renderer_security():
     )
     subprocess.run(["node", "-e", script], check=True)
 
-    app_source = (repo / "static" / "app.js").read_text()
+    app_source = read_app_source()
     index_source = (repo / "static" / "index.html").read_text()
     style_source = (repo / "static" / "style.css").read_text()
     gsap_source = (repo / "static" / "vendor" / "gsap" / "gsap.min.js").read_text()
@@ -332,7 +333,7 @@ def test_displayed_prompt_contract_and_renderer_security():
 
 def test_stream_notice_replaces_the_blank_bubble_and_is_not_reloaded_away():
     """A tool-call-only reply arrives as a `notice` event; the renderer shows it as plain text."""
-    app_source = (Path(__file__).resolve().parents[1] / "static" / "app.js").read_text()
+    app_source = read_app_source()
     error_check = app_source.index("if (data.error) throw new Error(data.error);")
     notice = app_source.index("if (data.notice) {")
     token = app_source.index("if (data.token && !data.done) {")
@@ -394,7 +395,7 @@ def test_chat_ui_rename_streaming_scroll_and_sidebar_contracts():
     """Rename saves every time, one reply streams at a time and redraws only its bubble,
     upward scrolling stops following, and the sidebar never reflows on hover."""
     repo = Path(__file__).resolve().parents[1]
-    app_source = (repo / "static" / "app.js").read_text()
+    app_source = read_app_source()
     style_source = (repo / "static" / "style.css").read_text()
     index_source = (repo / "static" / "index.html").read_text()
     main_source = (repo / "desktop" / "main.js").read_text()
@@ -442,7 +443,7 @@ def test_sidebar_search_sends_terms_in_the_body_never_the_url():
     """Typed search terms reach the router's access log through a URL, so the sidebar
     search posts them in a JSON body."""
     repo = Path(__file__).resolve().parents[1]
-    app_source = (repo / "static" / "app.js").read_text()
+    app_source = read_app_source()
     search = app_source.split('results.textContent = "Searching...";', 1)[1].split("const data = await res.json();", 1)[0]
     assert 'fetch(routerEndpoint("/search"), {' in search
     assert 'method: "POST"' in search

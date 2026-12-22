@@ -1,5 +1,6 @@
 import subprocess
 from pathlib import Path
+from app_source import app_source as read_app_source
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -148,7 +149,7 @@ assert.equal(Date.parse(dismissed.dismissals.vision_model_suggestion.expiresAt),
 
 
 def test_frontend_wires_manual_control_storage_and_mobile_accessibility():
-    app_source = (REPO / "static" / "app.js").read_text()
+    app_source = read_app_source()
     anticipation_source = ANTICIPATION.read_text()
     html_source = (REPO / "static" / "index.html").read_text()
     css_source = (REPO / "static" / "style.css").read_text()
