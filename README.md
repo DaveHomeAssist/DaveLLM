@@ -122,6 +122,8 @@ While a streamed reply is still silent, the chat shows what the model is doing: 
 
 A model that lists thinking settings gets a Thinking control under the model picker in the Send to dialog: the model's own levels (for example Low, Medium and High) or On and Off, plus "Model default". The choice is kept for that model in this browser, shown on the Model chip above the composer, and applied to chat replies, Regenerate, Continue and Ask again. Tool runs use the model's own default. The router refuses a setting the model does not list.
 
+A reply that a node cuts off part way is kept and marked incomplete with the reason, whether the node timed out, the connection dropped, the model stopped with an error, or the node closed the reply without finishing it. Continue then asks the model to finish it, and Regenerate asks again.
+
 The repository intentionally contains no real node addresses or verified model inventory. Cluster reachability and installed models remain runtime-dependent.
 
 ## Local image generation

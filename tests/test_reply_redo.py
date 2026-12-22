@@ -6,6 +6,9 @@ DLQ-24: Ask again (mode ``answer``) replies to a question that was left without 
 saves a second copy of the question, and it ends the way a first send does.
 
 DLQ-25: a redo that saves a reply also titles a chat that was left as "New Conversation".
+
+DLQ-34: a redo whose node stream closes without its final line did not finish. Regenerate and
+Continue keep the earlier reply, and Ask again keeps the text shown, marked incomplete.
 """
 
 import asyncio
@@ -334,3 +337,54 @@ def test_a_redo_leaves_a_renamed_chat_its_title(router_factory):
     with respx.mock(assert_all_called=True) as mock:
         _redo(client, mock, cid, "regenerate", ndjson(line("New answer"), line("", done=True)))
     assert title(router, cid) == "Lighting plot"
+
+
+# ---------------------------------------------------------------------------
+# DLQ-34: the node closes the stream without its final line
+# ---------------------------------------------------------------------------
+ENDED_EARLY = "Node ended the reply before it finished"
+
+
+@pytest.mark.parametrize("mode, last", [
+    ("regenerate", {"role": "assistant", "content": "Old answer"}),
+    ("continue", {"role": "assistant", "content": "Fresnel, ", "incomplete": True, "error": "Node timed out"}),
+])
+def test_a_redo_the_node_ends_early_keeps_the_earlier_reply(router_factory, mode, last):
+    router, client, _ = router_factory()
+    before = [ASKED, last]
+    cid = _conversation(router, client, before)
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, mode, ndjson(line("Half"), line(" a reply")))
+    sent = events(response.text)
+    assert "".join(e.get("token", "") for e in sent) == "Half a reply"
+    assert [e for e in sent if "error" in e] == [{"error": ENDED_EARLY, "done": True}]
+    assert not any("stats" in e or "sources" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 2}
+    assert saved(router, cid) == before
+    # It counts as a failed reply of its own kind, like any other node failure.
+    assert router.MODEL_HEALTH[MODEL_ID] == {"failures": 1, "last_error": "ended_early"}
+    with sqlite3.connect(router.PERFORMANCE_DB) as conn:
+        assert conn.execute("SELECT outcome FROM reply_outcomes").fetchall() == [("ended_early",)]
+
+
+def test_ask_again_keeps_a_reply_the_node_ends_early_marked_incomplete(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, "answer", ndjson(line("Half an")))
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": ENDED_EARLY, "done": True}]
+    assert sent[-1] == {"token": "", "done": True, "message_count": 2}
+    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "Half an", "incomplete": True,
+                                          "error": ENDED_EARLY, "origin": ORIGIN}]
+
+
+def test_ask_again_saves_nothing_when_the_node_ends_before_any_text(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, "answer", ndjson())
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": ENDED_EARLY, "done": True}]
+    assert sent[-1] == {"token": "", "done": True, "message_count": 1}
+    assert saved(router, cid) == [ASKED]  # the question still has no reply, so it can be asked again

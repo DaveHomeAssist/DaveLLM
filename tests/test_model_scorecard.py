@@ -1,4 +1,7 @@
-"""DLQ-21: streamed failures count toward model health, and every ending feeds the model scorecard."""
+"""DLQ-21: streamed failures count toward model health, and every ending feeds the model scorecard.
+
+DLQ-34: a reply the node ends without its final line is a failure of its own kind, ``ended_early``.
+"""
 
 import sqlite3
 
@@ -77,3 +80,27 @@ def test_plain_chat_records_its_outcomes(router_factory):
         assert client.post("/chat", headers=AUTH, json=chat_body("c-down")).status_code == 503
     [row] = scorecard(router.PERFORMANCE_DB)
     assert row["replies"] == 2 and row["failures"] == 1 and row["gen_tps"] == 20.0
+
+
+def test_a_reply_the_node_ends_early_is_its_own_kind_of_failure(router_factory, tmp_path):
+    assert record_outcome(tmp_path / "performance.db", model_id="a", node_id="n", outcome="ended_early", latency_ms=1200)
+    [row] = scorecard(tmp_path / "performance.db")
+    assert row["replies"] == 1 and row["failures"] == 1
+
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=False) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        route = mock.post(f"{TEST_NODE_URL}/api/chat")
+        mock.get(f"{TEST_NODE_URL}/api/ps").mock(return_value=httpx.Response(200, json={"models": []}))
+        route.mock(return_value=ndjson(line("Half an answer")))  # no final line
+        assert client.post("/chat/stream", headers=AUTH, json=chat_body("s-cut")).status_code == 200
+        route.mock(return_value=ndjson(line("Hi"), line("", done=True)))
+        assert client.post("/chat/stream", headers=AUTH, json=chat_body("s-ok")).status_code == 200
+    assert router.MODEL_HEALTH[MODEL_ID] == {"failures": 1, "last_error": "ended_early"}
+    with sqlite3.connect(router.PERFORMANCE_DB) as conn:
+        outcomes = conn.execute("SELECT outcome, ttft_ms, gen_tps FROM reply_outcomes ORDER BY id").fetchall()
+    assert [kind for kind, _, _ in outcomes] == ["ended_early", "ok"]
+    assert outcomes[0][1:] == (None, None)  # timings come from completed replies only
+    [row] = client.get("/monitoring/models", headers=AUTH).json()["models"]
+    assert row["model"] == MODEL_ID and row["replies"] == 2 and row["failures"] == 1 and row["error_rate"] == 0.5

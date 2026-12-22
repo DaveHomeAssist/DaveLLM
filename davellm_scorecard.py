@@ -12,7 +12,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-OUTCOMES = ("ok", "timeout", "connect_error", "http_error", "node_error", "connection_lost", "unexpected")
+OUTCOMES = (
+    "ok", "timeout", "connect_error", "http_error", "node_error", "connection_lost", "unexpected",
+    "ended_early",  # DLQ-34: the node closed a streamed reply without its final line
+)
 SCORECARD_DAYS = 7
 
 _SCHEMA = """

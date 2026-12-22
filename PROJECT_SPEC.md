@@ -369,12 +369,13 @@ Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.m
 
 ## 14. Current implementation snapshot
 
-Updated 2026-12-22 from `main` (plan items DLQ-49 and DLQ-31 to DLQ-33). These are repository facts. DLQ-49 was also seen working once on the installed router on 2026-12-22; DLQ-31 to DLQ-33 have no live result yet:
+Updated 2026-12-22 from `main` (plan items DLQ-49 and DLQ-31 to DLQ-34). These are repository facts. DLQ-49 was also seen working once on the installed router on 2026-12-22; DLQ-31 to DLQ-34 have no live result yet:
 
 - While a run waits for approval, the `file.edit` calls behind the pending one are listed from the pending call itself (DLQ-49).
 - `GET /nodes/{node_id}/models` publishes what Ollama lists for each model (capabilities, thinking values, context length, quantization), each `null` when unknown; the model picker, the Send to dialog and the Cluster view show the same marks (DLQ-31).
 - Both tool run routes refuse a model whose own list has no `tools` entry with one fixed message before any node call, a node's own refusal ends a run with the same message, and the app sends the draft as plain chat for such a model (DLQ-32).
 - `think` on `/chat`, `/chat/stream` and `/chat/redo` is a switch or one of the model's own named levels, checked against the list the router holds before any node call. The Thinking control in the Send to dialog offers exactly those values plus "Model default" and keeps the choice per model in this browser (DLQ-33).
+- A streamed reply whose node stream closes without Ollama's final `done` line is kept marked incomplete with one fixed reason, so Continue is offered; with no visible text nothing is saved. A redo that ends that way keeps the earlier reply. The scorecard counts it as its own failure kind, `ended_early` (DLQ-34).
 
 Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product change `7e47d41`). These are repository facts. Twelve of the 23 first-queue items were also seen working once on the installed router with real nodes on 2026-12-22; `docs/NEXT_STEPS.json` lists them under `evidence.liveAcceptance20261222`. DLQ-24 and DLQ-25 have no live result yet:
 

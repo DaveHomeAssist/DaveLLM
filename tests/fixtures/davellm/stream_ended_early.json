@@ -1,0 +1,42 @@
+{
+  "about": "A streamed reply the node ended without its final line (DLQ-34): the events POST /chat/stream sent, and the messages GET /conversations/{id} returned afterwards. tests/test_stream_persistence.py holds the routes to this file.",
+  "events": [
+    {
+      "status": "waiting",
+      "done": false
+    },
+    {
+      "token": "Half ",
+      "done": false
+    },
+    {
+      "token": "an answer",
+      "done": false
+    },
+    {
+      "error": "Node ended the reply before it finished",
+      "done": true
+    },
+    {
+      "token": "",
+      "done": true,
+      "message_count": 2
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "hello"
+    },
+    {
+      "role": "assistant",
+      "content": "Half an answer",
+      "incomplete": true,
+      "error": "Node ended the reply before it finished",
+      "origin": {
+        "model": "inventory-model:latest",
+        "node_id": "node-test"
+      }
+    }
+  ]
+}

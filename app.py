@@ -2462,6 +2462,10 @@ from typing import Any, Union  # noqa: E402  (the first typing import sits above
 STREAM_STOPPED = "Stopped before the reply finished"
 STREAM_CONNECTION_LOST = "Connection to node lost"
 STREAM_UNEXPECTED = "Unexpected error while streaming"
+# DLQ-34: Ollama marks the last object of a streamed reply `done` and puts the statistics on it.
+# A stream that closes without that object did not finish, whatever text it carried, so it is an
+# ending like the three above.
+STREAM_ENDED_EARLY = "Node ended the reply before it finished"
 
 
 def keep_incomplete_reply(conversation: dict, partial: str, error: str, origin: Optional[dict] = None) -> str:
@@ -6634,9 +6638,17 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                             full_response += chunk.content
                             yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
                     stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
-                    interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
-                    if interrupted is not None:
+                    if not stream.completed:
+                        # DLQ-34: the node closed the stream without its final line. The text shown is
+                        # kept marked incomplete below, like any other ending that is not a whole reply.
+                        record_error("stream_ended_early", "The node closed the stream without its final line")
+                        interrupted = STREAM_ENDED_EARLY
                         had_error = True
+                        failure_kind = "ended_early"
+                    else:
+                        interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
+                        if interrupted is not None:
+                            had_error = True
             except OllamaStreamError as e:
                 # An in-band {"error"} NDJSON line (for example a runner crash) ends the reply. /v1 hid it
                 # as an empty delta and the partial text was saved as a normal reply; now the partial text
@@ -6940,6 +6952,9 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                         yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
                 stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
                 done_reason = stream.done_reason
+                if not stream.completed:  # DLQ-34: no final line, so this is not a whole reply
+                    record_error("stream_ended_early", "The node closed the stream without its final line")
+                    failure, failure_kind = STREAM_ENDED_EARLY, "ended_early"
         except OllamaStreamError as e:
             record_error("stream_node_error", str(e))
             failure, failure_kind = f"Model stopped with an error: {str(e)[:200]}", "node_error"

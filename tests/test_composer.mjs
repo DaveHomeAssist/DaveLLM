@@ -7,6 +7,8 @@ import { appSource } from "./app_source.mjs";
 
 // What the routes return for a run the node refused for missing tool support (held by tests/test_tool_capable_models.py).
 const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8"));
+// What the routes send for a reply the node ended without its final line (held by tests/test_stream_persistence.py).
+const EARLY_END = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
 const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
     "git.diff", "git.show", "git.status", "system.info", "dmx.patch_check"].map(name =>
     [name, { permission: "read_files", approval_required: false }]));
@@ -623,6 +625,31 @@ test("a first message whose reply fails shows the title the router gave the chat
     // Only the title is taken: the error line is this window's own and a history reload would drop it.
     assert.deepEqual(reloads, []);
     assert.equal(state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+// DLQ-34: the router marks a reply incomplete when the node closes the stream without its final line.
+// The app is given the events the real route sent and must end up showing what the router saved.
+test("DLQ-34: a reply the node ended early is shown the way the router saved it, and Continue is offered", async () => {
+    const { context, state, reloads, warnings } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+        streamFetch: async () => eventStream(...EARLY_END.events),
+        titleReply: routerTitle("Lights"),
+    });
+    await context.sendMessage();
+    await settle();
+    const saved = EARLY_END.messages.at(-1);
+    assert.equal(saved.incomplete, true, "the router saved the reply as incomplete");
+    const messages = state.conversations.c1.messages;
+    const shown = messages.at(-1);
+    assert.deepEqual([shown.role, shown.content, shown.incomplete, shown.error],
+        [saved.role, saved.content, saved.incomplete, saved.error]);
+    assert.equal(Boolean(shown.isStreaming), false);
+    assert.equal(messages.length, EARLY_END.messages.length, "one question and one reply, as the router holds them");
+    load(["redoActions"], context);
+    assert.deepEqual([...context.redoActions(messages, messages.length - 1, state.streaming)], ["regenerate", "continue"]);
+    // Only a complete reply reloads the history; this one is already what the router holds.
+    assert.deepEqual(reloads, []);
+    assert.deepEqual(warnings, []);
 });
 
 test("a first message stopped before any reply shows its title", async () => {

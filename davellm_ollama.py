@@ -396,7 +396,8 @@ class OllamaChatStream:
     ``OllamaChatChunk`` per NDJSON line, accumulates ``content``,
     ``thinking`` and ``tool_calls`` on the object, records ``done_reason`` and ``metrics`` from
     the ``done`` line, and stops there. A stream that ends without a ``done``
-    line leaves ``completed`` false; the caller decides what that means.
+    line leaves ``completed`` false; the caller decides what that means
+    (DLQ-34: plain chat keeps the text marked incomplete and reports an early end).
     The context manager closes the response and the client, including on a
     UI abort in the middle of the stream.
 

@@ -2,10 +2,14 @@
 
 DLQ-25: a chat takes its title from its first message when that message is saved, so every ending
 of the reply leaves the same title a complete reply does.
+
+DLQ-34: a node stream that closes without Ollama's final ``done`` line is an ending like the others.
+The reply is not complete, so the text shown is kept marked incomplete with one fixed reason.
 """
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -169,6 +173,130 @@ async def test_stop_before_any_text_saves_only_the_user_turn(router_factory):
     assert MODEL_ID  # same inventory as the contract tests
 
 
+# DLQ-34: the node closes the stream without its final line ------------------------------------
+
+ENDED_EARLY = "Node ended the reply before it finished"
+ORIGIN = {"model": "inventory-model:latest", "node_id": "node-test"}
+THINKING_LINE = (json.dumps({"message": {"role": "assistant", "content": "", "thinking": "plan"}, "done": False}) + "\n").encode()
+TOOL_CALL_LINE = (json.dumps({"message": {"role": "assistant", "content": "", "tool_calls": [TOOL_CALL]}, "done": False}) + "\n").encode()
+
+
+def ends_early(*lines):
+    """A node reply whose connection closes cleanly before Ollama's final ``done`` line."""
+    return httpx.Response(200, headers={"content-type": "application/x-ndjson"}, content=b"".join(lines))
+
+
+def test_a_reply_the_node_ends_early_is_kept_marked_incomplete(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ends_early(line("Half "), line("an answer")))
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("cut-short"))
+
+    sent = events(response.text)
+    assert [e["token"] for e in sent if e.get("token")] == ["Half ", "an answer"]
+    assert [e for e in sent if "error" in e] == [{"error": ENDED_EARLY, "done": True}]
+    assert not any("stats" in e or "sources" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 2}
+    expected = [
+        {"role": "user", "content": "hello"},
+        {"role": "assistant", "content": "Half an answer", "incomplete": True, "error": ENDED_EARLY, "origin": ORIGIN},
+    ]
+    assert router.CONVERSATIONS["cut-short"]["messages"] == expected
+    assert saved(router, "cut-short") == expected
+    assert router.STREAM_ENDED_EARLY == ENDED_EARLY
+    assert not router.COST_LOG.exists()
+    assert router.NODE_ACTIVITY.in_flight(TEST_NODE_URL) == 0
+
+
+def test_an_early_end_is_recorded_for_the_operator_without_any_reply_text(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ends_early(line("Half an answer")))
+        client.post("/chat/stream", headers=AUTH, json=chat_body("cut-short"))
+
+    assert [e["event"] for e in router.RECENT_ERRORS] == ["stream_ended_early"]
+    assert "Half" not in json.dumps(router.RECENT_ERRORS)
+
+
+@pytest.mark.parametrize("lines", [(), (THINKING_LINE,), (TOOL_CALL_LINE,), (line("  \n"),)],
+                         ids=["nothing at all", "only reasoning", "only a tool call", "only blank text"])
+def test_an_early_end_before_any_visible_text_saves_no_reply(router_factory, lines):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ends_early(*lines))
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("cut-empty"))
+
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": ENDED_EARLY, "done": True}]
+    assert not any("notice" in e for e in sent)  # a cut off tool call is not a finished tool-call-only reply
+    assert sent[-1] == {"token": "", "done": True, "message_count": 1}
+    assert saved(router, "cut-empty") == [{"role": "user", "content": "hello"}]
+    assert "plan" not in response.text
+
+
+def test_an_early_end_reports_a_failed_save_of_the_partial_reply(router_factory, monkeypatch):
+    """The error event is written after the save, so it is the failed save that the client reads."""
+    router, client, _ = router_factory()
+    real_save = router.save_conversations
+    saves = []
+
+    def fail(data):
+        saves.append(1)
+        if len(saves) == 1:  # DLQ-01: the user turn is saved before the node is asked
+            return real_save(data)
+        raise router.PersistenceError("disk full")
+
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ends_early(line("Half an answer")))
+        monkeypatch.setattr(router, "save_conversations", fail)
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("cut-nodisk"))
+
+    assert [e for e in events(response.text) if "error" in e] == [{"error": "Changes could not be saved to disk", "done": True}]
+    assert [m["role"] for m in router.CONVERSATIONS["cut-nodisk"]["messages"]] == ["user"]
+
+
+EARLY_END_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "stream_ended_early.json"
+
+
+def early_end_exchange(client):
+    """What /chat/stream sends, and what the conversation then holds, when the node ends a reply early."""
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ends_early(line("Half "), line("an answer")))
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("cut-short"))
+        shown = client.get("/conversations/cut-short", headers=AUTH).json()
+    return {"events": events(response.text), "messages": shown["messages"]}
+
+
+def test_the_stored_early_end_is_what_the_routes_send(router_factory):
+    """tests/test_composer.mjs feeds these events to the app and compares its reply with these messages."""
+    _, client, _ = router_factory()
+    fixture = json.loads(EARLY_END_FIXTURE.read_text(encoding="utf-8"))
+    assert early_end_exchange(client) == {key: fixture[key] for key in ("events", "messages")}
+
+
+def test_a_reply_that_ends_with_its_final_line_is_still_complete(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ends_early(line("Whole "), line("answer", done=True)))
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("whole"))
+
+    assert not any("error" in e for e in events(response.text))
+    assert saved(router, "whole")[-1] == {"role": "assistant", "content": "Whole answer", "origin": ORIGIN}
+    assert router.RECENT_ERRORS == []
+
+
 # DLQ-25: a chat is titled when its first message is saved -------------------------------------
 
 def title(router, conversation_id):
@@ -201,7 +329,8 @@ def test_a_first_message_is_titled_on_disk_before_the_node_is_asked(router_facto
         {"message": {"role": "assistant", "content": "", "tool_calls": [TOOL_CALL]}, "done": False},
         {"message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop"},
     )},
-], ids=["error after some text", "error before any text", "error from the model", "tool call only"])
+    lambda: {"return_value": ends_early(line("Half "))},
+], ids=["error after some text", "error before any text", "error from the model", "tool call only", "ended early"])
 def test_a_first_message_keeps_its_title_however_the_reply_ends(router_factory, node):
     router, client, _ = router_factory()
     with respx.mock(assert_all_called=True) as mock:
