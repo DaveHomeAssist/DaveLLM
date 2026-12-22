@@ -87,3 +87,55 @@ def test_no_text_field_starts_with_white_space():
     assert len(page.textareas) >= 6
     padded = [name for name, text in page.textareas if text and not text.strip()]
     assert padded == []
+
+
+STYLE = INDEX.with_name("style.css")
+
+
+def theme_tokens():
+    """The color tokens of the light and the dark theme, read from the two blocks at the top of the sheet."""
+    import re
+
+    source = STYLE.read_text(encoding="utf-8")
+    blocks = {
+        "light": re.search(r":root \{(.*?)\n\}", source, re.S).group(1),
+        "dark": re.search(r':root\[data-theme="dark"\] \{(.*?)\n\}', source, re.S).group(1),
+    }
+    found = {theme: re.findall(r"(--[a-z0-9-]+):\s*#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", block) for theme, block in blocks.items()}
+    return {theme: {name: "#" + (value if len(value) == 6 else "".join(char * 2 for char in value)) for name, value in pairs}
+            for theme, pairs in found.items()}
+
+
+def channels(color):
+    return [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+
+
+def saturation(color):
+    high, low = max(channels(color)), min(channels(color))
+    lightness = (high + low) / 2
+    return 0.0 if high == low else (high - low) / (1 - abs(2 * lightness - 1))
+
+
+def luminance(color):
+    return sum(weight * (value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+               for weight, value in zip((0.2126, 0.7152, 0.0722), channels(color)))
+
+
+def contrast(first, second):
+    lighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_a_week_old_chat_is_not_shown_in_a_status_color():
+    # DLQ-36: the 3 to 7 day band used the danger red, so an older chat read as an error.
+    for theme, tokens in theme_tokens().items():
+        week = tokens["--age-week"]
+        assert week not in {tokens["--danger"], tokens["--warning"], tokens["--success"]}, theme
+        assert saturation(week) < 0.25, (theme, week)
+
+
+def test_the_week_band_is_readable_and_differs_from_the_old_band():
+    for theme, tokens in theme_tokens().items():
+        week, old = tokens["--age-week"], tokens["--age-old"]
+        assert contrast(week, tokens["--panel"]) >= 4.5, theme
+        assert contrast(week, old) >= 1.5, theme
