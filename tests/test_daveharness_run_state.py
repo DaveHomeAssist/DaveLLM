@@ -99,7 +99,10 @@ def test_snapshot_round_trip_and_unknown_versions_fail_closed():
     encoded["transcript"][0]["content"] = "mutated"
     assert value.transcript[0]["content"] == "go"
     for changed in (
-        {**value.to_dict(), "contract_version": 2},
+        {**value.to_dict(), "contract_version": 1},
+        {**value.to_dict(), "contract_version": 3},
+        {key: item for key, item in value.to_dict().items() if key != "paused_seconds"},
+        {**value.to_dict(), "paused_seconds": -1.0},
         {key: item for key, item in value.to_dict().items() if key != "run_id"},
         {**value.to_dict(), "status": "unknown"},
     ):
@@ -452,3 +455,32 @@ async def test_definition_change_invalidates_pending_approval(change):
     result = await decide_run(store, approval(pending), second, model, clock=clock)
     assert result.status == "run_conflict"
     assert store.load("run_1").pending_call is None
+
+
+@pytest.mark.asyncio
+async def test_approval_wait_does_not_count_against_the_wall_budget():
+    """DLQ-14: the run clock stops while an approval waits; the pending call's expiry still bounds it."""
+    effects = []
+    registry = ToolRegistry()
+    registry.register(definition("write", effects, permission="write", approval=True))
+
+    async def model(messages, _schemas):
+        return {"role": "assistant", "tool_calls": [native_call("call_1", "write")]} if len(messages) == 1 else {"role": "assistant", "content": "done"}
+
+    store = FakeCAS(snapshot(budget=RunBudget(total_wall_seconds=60)))
+    paused = await resume_run(store, "run_1", registry, model, clock=clock)
+    assert paused.status == "approval_required" and paused.snapshot.paused_seconds == 0
+    later = lambda: NOW + timedelta(seconds=200)
+    done = await decide_run(store, approval(paused.snapshot.pending_call), registry, model, clock=later)
+    assert done.status == "completed" and effects == [("write", {})]
+    assert done.snapshot.paused_seconds == 200
+    assert datetime.fromisoformat(done.snapshot.deadline_at) == NOW + timedelta(seconds=260)
+
+    # Past the pending call's own expiry the run still ends, with no effect.
+    effects.clear()
+    store = FakeCAS(snapshot(budget=RunBudget(total_wall_seconds=60)))
+    paused = await resume_run(store, "run_1", registry, model, clock=clock)
+    expired = await decide_run(store, approval(paused.snapshot.pending_call), registry, model,
+                               clock=lambda: NOW + timedelta(seconds=301))
+    assert expired.status == "run_expired" and expired.reason_code == "approval_expired" and effects == []
+    assert expired.snapshot.paused_seconds == 301  # the wait is recorded even when it ends the run

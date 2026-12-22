@@ -1461,7 +1461,7 @@ Public constants each module defines, including the fixed refusal messages.
 
 | Name | Value |
 |---|---|
-| `RUN_STATE_VERSION` | `1` |
+| `RUN_STATE_VERSION` | `2` |
 | `RUN_STATUSES` | `["approval_rejected", "approval_required", "budget_exceeded", "cancellation_failed", "cancelled", "cancelling", "completed", "created", "error_budget", "model_error", "model_timeout", "run_conflict", "run_expired", "running", "step_limit"]` |
 | `TERMINAL_RUN_STATUSES` | `["approval_rejected", "budget_exceeded", "cancellation_failed", "cancelled", "completed", "error_budget", "model_error", "model_timeout", "run_conflict", "run_expired", "step_limit"]` |
 

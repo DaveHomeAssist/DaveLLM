@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, cast
@@ -13,7 +14,7 @@ from .budgets import RunBudget
 from .contracts import CONTRACT_VERSION, ContractDecodeError, ParsedToolCall
 
 
-RUN_STATE_VERSION = 1
+RUN_STATE_VERSION = 2
 RUN_STATUSES = frozenset({
     "created", "running", "approval_required", "completed", "model_timeout",
     "model_error", "error_budget", "step_limit", "budget_exceeded",
@@ -221,6 +222,8 @@ class RunSnapshot:
     model_inflight: bool = False
     used_decision_ids: tuple[str, ...] = ()
     last_content: str | None = None
+    # Seconds spent waiting on approvals; the wall budget does not count them (DLQ-14).
+    paused_seconds: float = 0.0
     contract_version: int = RUN_STATE_VERSION
 
     def __post_init__(self) -> None:
@@ -287,6 +290,9 @@ class RunSnapshot:
                 raise ValueError("ledger and policy values must be string tuples")
         if self.last_content is not None and not isinstance(self.last_content, str):
             raise ValueError("last_content must be a string or null")
+        if (type(self.paused_seconds) not in (int, float) or not math.isfinite(self.paused_seconds)
+                or self.paused_seconds < 0):
+            raise ValueError("paused_seconds must be finite and nonnegative")
 
     @property
     def transcript(self) -> list[dict[str, Any]]:
@@ -331,11 +337,12 @@ class RunSnapshot:
             "model_inflight": self.model_inflight,
             "used_decision_ids": list(self.used_decision_ids),
             "last_content": self.last_content,
+            "paused_seconds": self.paused_seconds,
         }
 
     @classmethod
     def from_dict(cls, value: Any) -> RunSnapshot:
-        names = {"contract_version", "run_id", "status", "optimistic_version", "transcript", "steps", "errors", "tool_calls", "created_at", "updated_at", "deadline_at", "pending_call", "executed_call_ids", "event_cursor", "budget", "allowed_permissions", "queued_calls", "inflight_call_id", "model_inflight", "used_decision_ids", "last_content"}
+        names = {"contract_version", "run_id", "status", "optimistic_version", "transcript", "steps", "errors", "tool_calls", "created_at", "updated_at", "deadline_at", "pending_call", "executed_call_ids", "event_cursor", "budget", "allowed_permissions", "queued_calls", "inflight_call_id", "model_inflight", "used_decision_ids", "last_content", "paused_seconds"}
         data = _exact_fields(value, names)
         if type(data["contract_version"]) is not int or data["contract_version"] != RUN_STATE_VERSION:
             raise ContractDecodeError("unsupported run-state version")
@@ -359,6 +366,7 @@ class RunSnapshot:
                 model_inflight=data["model_inflight"],
                 used_decision_ids=tuple(data["used_decision_ids"]),
                 last_content=data["last_content"],
+                paused_seconds=data["paused_seconds"],
             )
         except (TypeError, ValueError, RecursionError) as exc:
             raise ContractDecodeError(f"invalid run snapshot: {exc}") from exc

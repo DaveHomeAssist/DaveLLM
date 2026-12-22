@@ -53,6 +53,8 @@ Exact-call approval is also implemented in `0.2.0`. A pending record holds the r
 
 DaveHarness `0.3.0` adds an internal version-one envelope for existing parsed calls, pending calls, tool executions, and outcomes. `encode_contract` and `decode_contract` validate complete payloads and own nested JSON copies. DaveHarness `0.4.0` adds injected policy decisions, definition fingerprints, and immutable budgets. The legacy `ExecutorOutcome.to_dict()` and DaveLLM HTTP responses are unchanged. DaveHarness `0.5.0` adds versioned run snapshots, exact approval decisions, and compare-and-swap resume operations. DaveHarness `0.6.0` adds opt-in cooperative cancellation and absolute deadlines without changing the legacy route. DaveHarness `0.7.0` adds metadata-only ordered events. DaveHarness `0.8.0` adds a bounded run store and instance-owned facade. `0.9.0` adds DaveLLM lifecycle routes, ledger UI, and frozen run context.
 
+Run-state contract version 2 (DLQ-14, 2026-12-22, within `1.0.0-rc.1`): `RunSnapshot` gains `paused_seconds`. A run's wall budget stops while an approval waits: on the decision, `decide_run` adds the wait since the pending call was created to `paused_seconds` and moves `deadline_at` forward by it, so `deadline_at` is the effective deadline, not a fixed instant. The pending call's own expiry still ends a run that waits too long. Version 1 snapshots fail closed; the default store is in process, so none survive a restart.
+
 ### Consequences
 
 - DaveLLM and DaveHarness are separate product concepts with an explicit dependency direction: DaveLLM depends on DaveHarness, never the reverse.

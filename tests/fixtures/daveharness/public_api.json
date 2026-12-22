@@ -878,6 +878,7 @@
       "model_inflight",
       "used_decision_ids",
       "last_content",
+      "paused_seconds",
       "contract_version"
     ],
     "parameters": [
@@ -979,6 +980,11 @@
       {
         "kind": "POSITIONAL_OR_KEYWORD",
         "name": "last_content",
+        "required": false
+      },
+      {
+        "kind": "POSITIONAL_OR_KEYWORD",
+        "name": "paused_seconds",
         "required": false
       },
       {

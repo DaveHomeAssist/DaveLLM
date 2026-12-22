@@ -4473,16 +4473,13 @@ def _lifecycle_run(run_id: str, user_id: str):
 
 
 def _approval_lapsed(snapshot, now: datetime) -> bool:
-    """Whether a paused run's approval or the run's own wall deadline has passed (DLQ-03)."""
+    """Whether a paused run's approval has expired (DLQ-03).
+
+    DLQ-14: the run's wall clock stops while an approval waits, so only the pending call's own
+    expiry can end a paused run.
+    """
     pending = snapshot.pending_call
-    if pending is not None and now >= datetime.fromisoformat(pending.expires_at):
-        return True
-    deadlines = [datetime.fromisoformat(snapshot.deadline_at)] if snapshot.deadline_at else []
-    if snapshot.budget.total_wall_seconds is not None:
-        deadlines.append(
-            datetime.fromisoformat(snapshot.created_at) + timedelta(seconds=snapshot.budget.total_wall_seconds)
-        )
-    return any(now >= deadline for deadline in deadlines)
+    return pending is not None and now >= datetime.fromisoformat(pending.expires_at)
 
 
 async def _expire_lapsed_approval(run_id: str, result, binding):

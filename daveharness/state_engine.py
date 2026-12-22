@@ -113,7 +113,7 @@ def _run_remaining(
     if snapshot.budget.total_wall_seconds is not None:
         budget_deadline = (
             datetime.fromisoformat(snapshot.created_at)
-            + timedelta(seconds=snapshot.budget.total_wall_seconds)
+            + timedelta(seconds=snapshot.budget.total_wall_seconds + snapshot.paused_seconds)
         )
         if deadline is None or datetime.fromisoformat(deadline) > budget_deadline:
             deadline = budget_deadline.isoformat()
@@ -122,6 +122,21 @@ def _run_remaining(
         controller.remaining_run(snapshot.run_id, wall_remaining, monotonic_clock)
         if controller is not None else wall_remaining
     )
+
+
+def _resume_from_pause(snapshot: RunSnapshot, now: datetime) -> RunSnapshot:
+    """Credit the time a run waited on its approval back to its wall budget (DLQ-14).
+
+    The pending call keeps its own expiry, so a pause is bounded by that, never by the run clock.
+    """
+    pending = snapshot.pending_call
+    if snapshot.status != "approval_required" or pending is None:
+        return snapshot
+    waited = max(0.0, (now - datetime.fromisoformat(pending.created_at)).total_seconds())
+    deadline = snapshot.deadline_at
+    if deadline is not None:
+        deadline = (datetime.fromisoformat(deadline) + timedelta(seconds=waited)).isoformat()
+    return replace(snapshot, deadline_at=deadline, paused_seconds=snapshot.paused_seconds + waited)
 
 
 def _run_expired(
@@ -621,10 +636,14 @@ async def decide_run(
         return _result(None, "run_not_found")
     if snapshot.status != "approval_required" or snapshot.pending_call is None:
         return _result(snapshot, "approval_not_pending")
-    if _run_expired(snapshot, clock, monotonic_clock, controller):
-        return _terminal(store, snapshot, "run_expired", "run_deadline", clock, events)
-    pending = snapshot.pending_call
     now = _now(clock)
+    stored = snapshot
+    snapshot = _resume_from_pause(snapshot, now)
+    if _run_expired(snapshot, clock, monotonic_clock, controller):
+        return _terminal(store, stored, "run_expired", "run_deadline", clock, events)
+    pending = snapshot.pending_call
+    if pending is None:
+        return _result(stored, "approval_not_pending")
     if now >= datetime.fromisoformat(pending.expires_at) or now >= datetime.fromisoformat(decision.expires_at):
         return _terminal(store, snapshot, "run_expired", "approval_expired", clock, events)
     if decision.decision_id in snapshot.used_decision_ids:

@@ -48,7 +48,7 @@
       ]
     },
     "daveharness.state": {
-      "RUN_STATE_VERSION": 1,
+      "RUN_STATE_VERSION": 2,
       "RUN_STATUSES": [
         "approval_rejected",
         "approval_required",
