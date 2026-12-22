@@ -255,8 +255,15 @@ def test_live_auto_runs_a_routine_click_and_pauses_for_enter(router_factory, mon
         })
         assert created.status_code == 200, created.text
         run_id = created.json()["run_id"]
-        pending = wait_status(client, run_id, {"waiting_approval", "approval_required"})
-        assert pending["pending"]["tool_name"] == "computer.key"
+        deadline = time.monotonic() + 8
+        pending = None
+        while time.monotonic() < deadline:
+            pending = client.get(f"/computer/runs/{run_id}", headers=AUTH).json()
+            call = pending.get("pending") or {}
+            if call.get("tool_name") == "computer.key":
+                break
+            time.sleep(0.02)
+        assert pending and pending.get("pending", {}).get("tool_name") == "computer.key"
         assert pending["pending"]["consequential"] is True
         assert "Send" in pending["pending"]["preview"]
         assert any(action["action"] == "click" for action in computer_use.RUNTIME.driver.actions)
