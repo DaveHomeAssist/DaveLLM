@@ -353,6 +353,30 @@ async function editAndResend(index) {
     }
 }
 
+// Redo asks the model and node that wrote the reply while that node still lists the model,
+// and otherwise the current selection. `listed` holds the origin node's model ids, or null.
+function chooseRedoTarget(origin, nodes, listed, selected) {
+    const usable = origin && typeof origin.model === "string" && typeof origin.node_id === "string"
+        && (nodes || []).some((node) => node.id === origin.node_id)
+        && Array.isArray(listed) && listed.includes(origin.model);
+    return usable ? { node_id: origin.node_id, model: origin.model, original: true }
+        : { node_id: selected.node_id, model: selected.model, original: false };
+}
+
+async function redoTarget(previous) {
+    const selected = { node_id: state.selectedNode || undefined, model: modelSelect.value || undefined };
+    const origin = previous?.origin;
+    if (!origin || !state.nodes.some((node) => node.id === origin.node_id)) {
+        return chooseRedoTarget(null, state.nodes, null, selected);
+    }
+    let listed = null;
+    try {
+        const res = await fetch(routerEndpoint(`/nodes/${encodeURIComponent(origin.node_id)}/models`), { headers: authHeaders() });
+        if (res.ok) listed = ((await res.json()).models || []).map((m) => normalizeModelMeta(m)?.id).filter(Boolean);
+    } catch { /* fall back to the current selection */ }
+    return chooseRedoTarget(origin, state.nodes, listed, selected);
+}
+
 // DLQ-07: stream a new version of the last reply from /chat/redo. The saved reply stays until the
 // router replaces it, so the draft is shown below it and the router's copy is reloaded at the end.
 async function redoReply(mode) {
@@ -374,14 +398,16 @@ async function redoReply(mode) {
     let failure = null;
     let replaced = false;
     try {
+        const target = await redoTarget(previous);
+        if (!target.original && previous?.origin) notifyConsole(`${previous.origin.model} is no longer listed, so this uses the selected model.`);
         const res = await fetch(routerEndpoint("/chat/redo"), {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
             signal: state.abortController.signal,
             body: JSON.stringify({
                 conversation_id: cid, mode,
-                node_id: state.selectedNode || undefined,
-                model: modelSelect.value || undefined,
+                node_id: target.node_id,
+                model: target.model,
             }),
         });
         if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));
@@ -857,7 +883,8 @@ function renderMessages() {
             const turn = inlineRuns.get(JSON.stringify([state.sessionId, index]));
             if (liveTurn?.conversationId === state.sessionId && liveTurn.index === index
                 && liveTurn.prompt === m.content) responseBox.appendChild(runLedger);
-            else if (turn && turn.prompt === m.content && convo.toolActivity?.[index]) responseBox.appendChild(turn.details);
+            // A finished run stays visible even when the router saved no activity for it.
+            else if (turn && turn.prompt === m.content) responseBox.appendChild(turn.details);
             else if (convo.toolActivity?.[index]) responseBox.appendChild(savedActivity(convo.toolActivity[index], m.content));
         }
     });

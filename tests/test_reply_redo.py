@@ -53,7 +53,7 @@ def test_regenerate_replaces_the_last_reply_and_sends_history_without_it(router_
     payload = json.loads(route.calls.last.request.content)["messages"]
     assert payload[-1] == ASKED
     assert all(m.get("content") != "Old answer" for m in payload)
-    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "New answer"}]
+    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "New answer", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}]
 
 
 def test_continue_sends_the_partial_as_prefix_and_joins_the_reply(router_factory):
@@ -65,7 +65,7 @@ def test_continue_sends_the_partial_as_prefix_and_joins_the_reply(router_factory
     assert response.status_code == 200, response.text
     payload = json.loads(route.calls.last.request.content)["messages"]
     assert payload[-1] == {"role": "assistant", "content": "Fresnel, "}
-    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "Fresnel, PAR, ellipsoidal."}]
+    assert saved(router, cid) == [ASKED, {"role": "assistant", "content": "Fresnel, PAR, ellipsoidal.", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}]
 
 
 def test_a_failed_redo_keeps_the_earlier_reply(router_factory):
@@ -98,3 +98,19 @@ def test_redo_refuses_when_there_is_nothing_to_redo(router_factory):
     router.CONVERSATIONS[complete]["user_id"] = "someone-else"
     with respx.mock(assert_all_called=False):
         assert client.post("/chat/redo", headers=AUTH, json={**body, "conversation_id": complete, "mode": "regenerate"}).status_code == 403
+
+
+def test_reply_origin_is_saved_but_never_sent_to_a_model(router_factory):
+    router, client, _ = router_factory()
+    previous = {"role": "assistant", "content": "Old answer", "origin": {"model": "other:7b", "node_id": "elsewhere"},
+                "sources": {"files": ["notes.md"]}}
+    history = router.prepare_history_for_prompt([ASKED, previous])
+    assert history[-1] == {"role": "assistant", "content": "Old answer"}
+    assert previous["origin"] == {"model": "other:7b", "node_id": "elsewhere"}  # the saved copy is untouched
+    cid = _conversation(router, client, [ASKED, previous, {"role": "user", "content": "And one more"},
+                                         {"role": "assistant", "content": "Spot"}])
+    with respx.mock(assert_all_called=True) as mock:
+        response, route = _redo(client, mock, cid, "regenerate", ndjson(line("Flood"), line("", done=True)))
+    assert response.status_code == 200, response.text
+    payload = json.loads(route.calls.last.request.content)["messages"]
+    assert all("origin" not in m and "sources" not in m for m in payload)

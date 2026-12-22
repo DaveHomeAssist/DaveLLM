@@ -2460,7 +2460,7 @@ STREAM_CONNECTION_LOST = "Connection to node lost"
 STREAM_UNEXPECTED = "Unexpected error while streaming"
 
 
-def keep_incomplete_reply(conversation: dict, partial: str, error: str) -> str:
+def keep_incomplete_reply(conversation: dict, partial: str, error: str, origin: Optional[dict] = None) -> str:
     """Save a reply the model stopped mid-way, marked incomplete, and return the error to report.
 
     Whitespace-only output saves nothing. Inline image data is redacted as in a normal reply.
@@ -2470,7 +2470,7 @@ def keep_incomplete_reply(conversation: dict, partial: str, error: str) -> str:
     if not partial.strip():
         return error
     messages = conversation.setdefault("messages", [])
-    messages.append({"role": "assistant", "content": partial, "incomplete": True, "error": error})
+    messages.append({"role": "assistant", "content": partial, "incomplete": True, "error": error, **({"origin": origin} if origin else {})})
     conversation["updated_at"] = datetime.now().isoformat()
     try:
         save_conversations(CONVERSATIONS)
@@ -2756,7 +2756,7 @@ def prepare_history_for_prompt(
     legacy_count = len(get_leading_system_messages(messages))
     # DLQ-10: image references are for the reader only and never reach the model.
     chat_messages = [
-        {k: v for k, v in m.items() if k != "sources"} if "sources" in m else m
+        {k: v for k, v in m.items() if k not in READER_ONLY_KEYS} if READER_ONLY_KEYS & m.keys() else m
         for m in messages[legacy_count:]
         if m.get("type") != IMAGE_REF_TYPE
     ]
@@ -6131,7 +6131,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Save assistant response to history using persisted raw-history indexes.
     assistant_msg_idx = len(raw_history)
     sources = reply_sources(context_budget)
-    raw_history.append({"role": "assistant", "content": assistant_msg, **({"sources": sources} if sources else {})})
+    raw_history.append(saved_reply(assistant_msg, sources, preferred_model, node.id))
     # Log approximate cost
     try:
         actual_tokens = estimate_tokens(assistant_msg) + (estimate_tokens(user_text) if user_text else 0)
@@ -6539,7 +6539,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                     convo_history = get_history(req.conversation_id, user_id=user_id)
                     assistant_msg_idx = len(convo_history)
                     sources = reply_sources(context_budget)
-                    convo_history.append({"role": "assistant", "content": full_response, **({"sources": sources} if sources else {})})
+                    convo_history.append(saved_reply(full_response, sources, preferred_model, node.id))
                     if user_text:
                         store_message_embedding(req.conversation_id, user_msg_idx, "user", user_text)
                     store_message_embedding(req.conversation_id, assistant_msg_idx, "assistant", full_response)
@@ -6591,7 +6591,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                     record_error("stream_finalize", str(e))
 
             if interrupted is not None:
-                interrupted = keep_incomplete_reply(conversation, full_response, interrupted)
+                interrupted = keep_incomplete_reply(conversation, full_response, interrupted, {"model": preferred_model, "node_id": node.id})
                 yield f"data: {json.dumps({'error': interrupted, 'done': True})}\n\n"
 
             if sources and not had_error and notice is None:
@@ -6604,7 +6604,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
             # DLQ-01: the client went away (Stop or a closed window) mid reply. Keep what it was
             # shown, marked as stopped, so a reload matches the screen.
             if not reply_kept:
-                keep_incomplete_reply(conversation, full_response, STREAM_STOPPED)
+                keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, {"model": preferred_model, "node_id": node.id})
             raise
     
     return StreamingResponse(stream_generator(), media_type="text/event-stream")
@@ -6616,6 +6616,19 @@ REDO_NOTHING = "There is no reply to redo"
 REDO_NOT_INCOMPLETE = "Only an incomplete reply can be continued"
 REDO_CHANGED = "The conversation changed during the reply; nothing was replaced"
 REDO_EMPTY = "The model returned no text; the earlier reply was kept"
+
+
+# Keys on saved messages that are for the reader only and never reach a model.
+READER_ONLY_KEYS = frozenset({"sources", "origin"})
+
+
+def saved_reply(content: str, sources: Optional[list], model: str, node_id: str) -> dict:
+    """A completed reply as saved: its text, its project sources, and which model and node wrote it."""
+    reply = {"role": "assistant", "content": content}
+    if sources:
+        reply["sources"] = sources
+    reply["origin"] = {"model": model, "node_id": node_id}
+    return reply
 
 
 class ChatRedoRequest(BaseModel):
@@ -6751,7 +6764,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                     r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+", "[image]", full_response,
                 )
                 sources = reply_sources(context_budget)
-                raw_history[target_idx] = {"role": "assistant", "content": content, **({"sources": sources} if sources else {})}
+                raw_history[target_idx] = saved_reply(content, sources, preferred_model, node.id)
                 conversation["updated_at"] = datetime.now().isoformat()
                 try:
                     save_conversations(CONVERSATIONS)

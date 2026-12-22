@@ -62,7 +62,7 @@ def test_a_partial_reply_survives_a_transport_failure(router_factory, error, mes
     assert sent[-1] == {"token": "", "done": True, "message_count": 2}
     expected = [
         {"role": "user", "content": "hello"},
-        {"role": "assistant", "content": "Half an answer", "incomplete": True, "error": message},
+        {"role": "assistant", "content": "Half an answer", "incomplete": True, "error": message, "origin": {"model": "inventory-model:latest", "node_id": "node-test"}},
     ]
     assert router.CONVERSATIONS["broken"]["messages"] == expected
     assert saved(router, "broken") == expected
@@ -97,7 +97,7 @@ def test_the_user_turn_is_on_disk_before_the_node_is_asked(router_factory):
         client.post("/chat/stream", headers=AUTH, json=chat_body("first"))
 
     assert seen_on_disk == [[{"role": "user", "content": "hello"}]]
-    assert saved(router, "first")[-1] == {"role": "assistant", "content": "Hi"}
+    assert saved(router, "first")[-1] == {"role": "assistant", "content": "Hi", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
 
 
 def test_a_failed_save_of_the_user_turn_asks_no_node(router_factory, monkeypatch):
@@ -141,7 +141,7 @@ async def test_stop_keeps_the_partial_reply_marked_stopped(router_factory):
 
     assert tokens == ["Stopped ", "here"]
     expected = {"role": "assistant", "content": "Stopped here", "incomplete": True,
-                "error": router.STREAM_STOPPED}
+                "error": router.STREAM_STOPPED, "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
     assert router.CONVERSATIONS["stopped"]["messages"][-1] == expected
     assert saved(router, "stopped")[-1] == expected
     assert router.NODE_ACTIVITY.in_flight(TEST_NODE_URL) == 0

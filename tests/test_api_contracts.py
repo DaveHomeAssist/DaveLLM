@@ -1001,7 +1001,7 @@ def test_stream_keeps_thinking_private_and_done_line_content(router_factory):
     assert 'data: {"status": "thinking", "done": false}\n\n' in response.text
     assert '"error"' not in response.text
     assert response.text.rstrip().endswith('data: {"token": "", "done": true, "message_count": 2}')
-    assert router.CONVERSATIONS["think"]["messages"][1] == {"role": "assistant", "content": "Hello"}
+    assert router.CONVERSATIONS["think"]["messages"][1] == {"role": "assistant", "content": "Hello", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
 
 
 def test_stream_mid_stream_error_keeps_the_partial_reply_marked_incomplete(router_factory, capsys):
@@ -1033,7 +1033,7 @@ def test_stream_mid_stream_error_keeps_the_partial_reply_marked_incomplete(route
     )
     assert '"stats"' not in response.text
     incomplete = {"role": "assistant", "content": "partial", "incomplete": True,
-                  "error": "Model stopped with an error: runner crashed"}
+                  "error": "Model stopped with an error: runner crashed", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
     assert router.CONVERSATIONS["crash"]["messages"][-1] == incomplete
     assert reloaded[-1] == incomplete
     assert json.loads(router.DATA_FILE.read_text())["crash"]["messages"][-1] == incomplete
@@ -1083,7 +1083,7 @@ def test_stream_eof_without_done_line_keeps_partial_reply(router_factory):
     assert 'data: {"token": "partial", "done": false}\n\n' in response.text
     assert '"error"' not in response.text
     assert response.text.rstrip().endswith('data: {"token": "", "done": true, "message_count": 2}')
-    assert router.CONVERSATIONS["eof"]["messages"][1] == {"role": "assistant", "content": "partial"}
+    assert router.CONVERSATIONS["eof"]["messages"][1] == {"role": "assistant", "content": "partial", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
 
 
 def test_chat_node_failures_keep_existing_strings(router_factory):
@@ -1227,7 +1227,7 @@ def test_chat_tool_call_only_reply_returns_notice_and_persists_no_empty_turn(rou
     assert saved == [
         {"role": "user", "content": "weather in Philadelphia?"},
         {"role": "user", "content": "just guess"},
-        {"role": "assistant", "content": "Probably mild."},
+        {"role": "assistant", "content": "Probably mild.", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}},
     ]
 
 
@@ -1322,7 +1322,7 @@ def test_replies_with_content_keep_the_existing_contract_even_with_a_tool_call(r
         'data: {"token": "Plain", "done": false}\n\n'
         'data: {"token": "", "done": true, "message_count": 2}\n\n'
     )
-    assert router.CONVERSATIONS["mixed-stream"]["messages"][1] == {"role": "assistant", "content": "Let me check."}
+    assert router.CONVERSATIONS["mixed-stream"]["messages"][1] == {"role": "assistant", "content": "Let me check.", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
     assert chat.json() == {
         "response": "Let me check.",
         "node": "Test Ollama",
@@ -1357,7 +1357,7 @@ def test_tool_call_only_notice_retains_user_turn_after_disk_reload(router_factor
     reloaded = router.load_conversations()[conversation_id]
     assert reloaded == memory
     expected = ([{"role": "user", "content": "Earlier question"},
-                 {"role": "assistant", "content": "Earlier answer"}] if existing else [])
+                 {"role": "assistant", "content": "Earlier answer", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}] if existing else [])
     assert reloaded["messages"] == expected + [{"role": "user", "content": "Retain this question"}]
     assert writes == []
     assert (router.COST_LOG.read_bytes() if router.COST_LOG.exists() else None) == cost_before

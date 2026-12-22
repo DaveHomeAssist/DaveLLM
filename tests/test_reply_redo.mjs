@@ -34,3 +34,16 @@ test("earlier replies, images, streaming and system notes offer nothing", () => 
     assert.deepEqual([...context.redoActions([asked, image], 1, false)], []);
     assert.deepEqual([...context.redoActions([asked, { role: "system", content: "note" }], 1, false)], []);
 });
+
+test("redo uses the reply's own model while its node still lists it, else the selection", () => {
+    vm.runInContext(`${extract("chooseRedoTarget")}\nglobalThis.chooseRedoTarget = chooseRedoTarget;`, context);
+    const nodes = [{ id: "walter" }, { id: "dominic" }];
+    const selected = { node_id: "dominic", model: "small:3b" };
+    const origin = { node_id: "walter", model: "big:35b" };
+    const pick = (o, listed) => ({ ...context.chooseRedoTarget(o, nodes, listed, selected) });
+    assert.deepEqual(pick(origin, ["big:35b", "x"]), { node_id: "walter", model: "big:35b", original: true });
+    assert.deepEqual(pick(origin, ["x"]), { node_id: "dominic", model: "small:3b", original: false });
+    assert.deepEqual(pick(origin, null), { node_id: "dominic", model: "small:3b", original: false });
+    assert.deepEqual(pick({ node_id: "gone", model: "big:35b" }, ["big:35b"]), { node_id: "dominic", model: "small:3b", original: false });
+    assert.deepEqual(pick(undefined, ["big:35b"]), { node_id: "dominic", model: "small:3b", original: false });
+});
