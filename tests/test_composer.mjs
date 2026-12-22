@@ -320,7 +320,7 @@ function sendContext({ createConversation, streamFetch }) {
         undoPredictionBtn: null, renderMessages: () => {}, showRelevantMemories: () => {}, setStreamingUi: () => {},
         renderConversationList: () => {}, renderLiveMessage: () => {}, renderPredictions: () => {},
         readerCanSee: () => true, markConversationUnread: () => {}, loadConversationHistory: async () => {},
-        streamStatusText: () => "", confirm: () => true,
+        streamStatusText: () => "", nodeAutoEnabled: () => false, confirm: () => true,
         setInterval: () => 0, clearInterval: () => {}, AbortController, TextDecoder, TextEncoder,
         console: { log: () => {}, warn: () => {}, error: () => {} },
     };

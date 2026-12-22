@@ -3364,6 +3364,11 @@ async function init() {
     initTheme();
     initConsoleShell();
     initNotifications();
+    const nodeAutoToggle = document.getElementById("nodeAutoToggle");
+    if (nodeAutoToggle) {
+        nodeAutoToggle.checked = nodeAutoEnabled();
+        nodeAutoToggle.addEventListener("change", () => setNodeAuto(nodeAutoToggle.checked));
+    }
     renderMessages();
     initVisualViewport();
     anticipationRecord = readAnticipationRecord();

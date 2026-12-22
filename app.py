@@ -3131,6 +3131,9 @@ class ChatRequest(BaseModel):
     temperature: Optional[float] = 0.7
     images: Optional[List[str]] = None
     node_id: Optional[str] = None
+    # DLQ-17: "auto" lets the router pick, among nodes that list the model, the one that can answer
+    # soonest. The chosen node_id stays the default and the fallback; "manual" never changes it.
+    node_policy: Literal["manual", "auto"] = "manual"
     project_id: Optional[str] = None
 
 # ============================================================
@@ -3259,12 +3262,6 @@ class RoutePreferences(BaseModel):
     max_cost: Optional[float] = None
     min_quality: Optional[float] = None
     require_vision: Optional[bool] = None
-
-class RouteDecisionRequest(BaseModel):
-    prompt: str
-    context: Optional[List[dict]] = None
-    user_preferences: Optional[RoutePreferences] = None
-    project_id: Optional[str] = None
 
 class RouteDecisionResponse(BaseModel):
     model_id: str
@@ -4930,27 +4927,6 @@ def _record_if_finished(run_id: str) -> None:
         record_error("tool_run_record", type(exc).__name__)
 
 
-@app.post("/route/decision", response_model=RouteDecisionResponse)
-def route_decision(req: RouteDecisionRequest, user_id: str = Depends(get_current_user)):
-    """Lightweight routing decision endpoint."""
-    prefs = req.user_preferences or RoutePreferences()
-    decision = choose_model_for_prompt(req.prompt, prefs, len(req.context or []))
-    return decision.model_dump()
-
-@app.post("/route/decision/cascade", response_model=List[RouteDecisionResponse])
-def route_decision_cascade(req: RouteDecisionRequest, user_id: str = Depends(get_current_user)):
-    """Return ranked primary + fallback routing decisions."""
-    prefs = req.user_preferences or RoutePreferences()
-    primary = choose_model_for_prompt(req.prompt, prefs, len(req.context or []))
-
-    fallback_prefs = RoutePreferences(
-        max_cost=(prefs.max_cost * 1.5) if prefs.max_cost else 0.02,
-        min_quality=max(0.7, (prefs.min_quality or 0.8) - 0.1),
-        require_vision=prefs.require_vision,
-    )
-    secondary = choose_model_for_prompt(req.prompt, fallback_prefs, len(req.context or []))
-    return [primary.model_dump(), secondary.model_dump()]
-
 @app.post("/feedback")
 def submit_feedback(entry: FeedbackEntry, _auth=Depends(require_api_key)):
     """Capture thumbs up/down feedback for adaptive routing."""
@@ -6010,6 +5986,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     if not req.node_id or not req.model:
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
+    if req.node_policy == "auto":
+        node = pick_auto_node_sync(node, req.model, estimate_tokens(req.prompt))
     require_model_available_sync(node, req.model)  # DLQ-06: rebuilds an inventory lost to a restart
     preferred_model = req.model
 
@@ -6352,6 +6330,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     if not req.node_id or not req.model:
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
+    if req.node_policy == "auto":
+        node = await pick_auto_node(node, req.model, estimate_tokens(req.prompt))
     await require_model_available(node, req.model)
     preferred_model = req.model
 
@@ -6435,6 +6415,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
             others_in_flight = NODE_ACTIVITY.start(node.url, prompt_key)
             try:
                 waiting = await waiting_status(node, preferred_model, messages_for_node, others_in_flight, prefix_cached)
+                if req.node_policy == "auto":
+                    waiting = {**waiting, "node_id": node.id}  # DLQ-17: say which node Auto picked
                 yield f"data: {json.dumps(waiting)}\n\n"
                 async with ollama_chat(
                     node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
@@ -6920,6 +6902,43 @@ HARNESS.event_sink = RUN_JOURNAL  # replaces the NoopEventSink the harness was b
 def run_history(_auth=Depends(require_api_key)):
     """Recent tool runs from the journal: ids, counts, timings and how each ended, never content."""
     return {"runs": recent_runs(RUN_JOURNAL), "write_failures": RUN_JOURNAL.failures}
+
+
+# DLQ-17: opt-in Auto node -----------------------------------------------------------------
+
+async def pick_auto_node(selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0) -> NodeConfig:
+    """Among nodes whose known inventory lists ``model_id``, the one likely to answer soonest.
+
+    Order: the model already in memory, then fewer of this router's requests in flight, then a
+    prompt within the node's profile limit (DL-ROUTE-02), then the selected node. Only nodes whose inventory is already known compete with the selected one,
+    so Auto never adds an inventory fetch, and the result still passes ``require_model_available``.
+    """
+    if not model_id:
+        return selected
+    candidates = [selected] + [
+        node for node in NODE_CONFIGS
+        if node.id != selected.id and model_id in (MODEL_INVENTORY.get(node.id) or ())
+    ]
+    if len(candidates) == 1:
+        return selected
+    loaded = await asyncio.gather(*(
+        ollama_loaded_models(node.url, timeout=NODE_PS_TIMEOUT) for node in candidates
+    ))
+
+    def rank(item):
+        position, node = item
+        resident = loaded[position] is not None and model_is_loaded(model_id, loaded[position])
+        over = prompt_size_check(NODE_PROFILES.get(node.id), model_id, prompt_tokens) is not None
+        return (not resident, NODE_ACTIVITY.in_flight(node.url), over, position)
+
+    return min(enumerate(candidates), key=rank)[1]
+
+
+def pick_auto_node_sync(selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0) -> NodeConfig:
+    """`pick_auto_node` for synchronous routes, which FastAPI runs in a worker thread."""
+    import anyio.from_thread
+
+    return anyio.from_thread.run(pick_auto_node, selected, model_id, prompt_tokens)
 
 
 # DLQ-19: edit and resend forks a new conversation at the edited user turn ------------------

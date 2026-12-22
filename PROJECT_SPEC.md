@@ -216,7 +216,7 @@ FastAPI router on 127.0.0.1
 There is no `/api` prefix.
 
 - Readiness and inventory: `/health`, `/nodes`, `/nodes/status`, `/nodes/{node_id}/models`
-- Chat and routing: `/chat`, `/chat/stream`, `/route/decision`, `/route/decision/cascade`
+- Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed)
 - Conversations and instructions: `/conversations/...`, `/instructions/global`
 - Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad
 - Local transcription: `/audio/transcribe`

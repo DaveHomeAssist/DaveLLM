@@ -974,19 +974,25 @@ def test_r6_a_live_approval_is_not_touched_by_reads(lifecycle):
     assert lifecycle.decide(run_id, pending).json()["status"] == "completed"
 
 
-def test_r6_an_approval_after_the_run_deadline_writes_nothing(lifecycle):
+def test_r6_time_spent_waiting_on_approval_does_not_use_the_run_deadline(lifecycle):
+    """DLQ-14: the wall budget stops while the approval waits, so a 1 s run survives a longer review.
+
+    The pending call's own 300 s expiry still bounds the wait (test_r6_an_expired_approval_writes_nothing),
+    and the write still happens exactly once, after the exact-call approval.
+    """
     run_id = lifecycle.start(APPEND_CALL, (None, "done"), total_wall_seconds=1.0)
     snapshot = lifecycle.settle(run_id)["snapshot"]
     assert snapshot["budget"]["total_wall_seconds"] == 1.0
     pending = snapshot["pending_call"]
     assert pending is not None
     _time.sleep(1.2)
+    assert lifecycle.fake.writes() == []
     response = lifecycle.decide(run_id, pending)
-    assert response.status_code in (200, 409)
-    _time.sleep(0.3)
-    assert lifecycle.fake.writes() == [], "no write may start once the run deadline has passed"
+    assert response.status_code == 200, response.text
     run = lifecycle.client.get(f"/tools/agent/runs/{run_id}", headers=LIFECYCLE_AUTH).json()
-    assert run["status"] == "run_expired"
+    assert run["status"] == "completed"
+    assert run["snapshot"]["paused_seconds"] >= 1.2
+    assert len(lifecycle.fake.writes()) == 1
 
 
 def test_r6_the_legacy_loop_cannot_pre_approve_a_notion_write(lifecycle):

@@ -631,6 +631,8 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 /* DLQ-22: Warm model button and residency line under the model picker. */
 .model-warm-row { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .model-warm-row .text-btn { padding: 2px 6px; font-size: 12px; }
+/* DLQ-17: opt-in Auto node. */
+.node-auto-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .model-load-state { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* DLQ-20: command palette. */

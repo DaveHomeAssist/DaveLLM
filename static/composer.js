@@ -184,6 +184,7 @@ async function sendPreparedMessage() {
                 temperature: 0.7,
                 model: modelSelect.value || undefined,
                 node_id: state.selectedNode || undefined,
+                node_policy: nodeAutoEnabled() ? "auto" : undefined,
                 project_id: convo.project_id ?? undefined,
                 images: state.pendingImages.map(i => i.image_url)
             })
@@ -532,6 +533,8 @@ const STREAM_STATUS_TEXT = {
 function streamStatusText(data) {
     let text = STREAM_STATUS_TEXT[data.status] || "";
     if (data.status !== "waiting") return text;
+    const picked = autoNodeNote(data.node_id);
+    if (picked) return `${picked} ${streamStatusText({ ...data, node_id: undefined })}`;
     if (data.model_loaded === false) text = "Loading the model into memory, then reading your message…";
     else if (data.model_loaded === true) text = "Reading your message…";
     if (Number.isInteger(data.others_in_flight) && data.others_in_flight > 0) {
@@ -544,6 +547,23 @@ function streamStatusText(data) {
             + `${size(data.prompt_token_limit)} in reasonable time, so the reply may take several minutes.`;
     }
     return text;
+}
+
+// DLQ-17: Auto node is an explicit opt-in kept in this browser; manual selection is the default.
+const NODE_AUTO_KEY = "dave_node_auto";
+
+function nodeAutoEnabled() {
+    try { return localStorage.getItem(NODE_AUTO_KEY) === "on"; } catch { return false; }
+}
+
+function setNodeAuto(enabled) {
+    try { localStorage.setItem(NODE_AUTO_KEY, enabled ? "on" : "off"); } catch { /* keep the default */ }
+}
+
+function autoNodeNote(nodeId) {
+    if (typeof nodeId !== "string" || !nodeId) return "";
+    const node = (state.nodes || []).find((item) => item.id === nodeId);
+    return `Auto picked ${node?.name || nodeId}.`;
 }
 
 // DL-ROUTE-05: size the draft before it is sent, with the same assembly the stream uses.
