@@ -5,10 +5,10 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "First agent queue (DLQ-01 to DLQ-23), plan phase 1 tasks DLQ-24 to DLQ-28 and the DLQ-49 fix on main; live session 1 (DLQ-29) run on Mickey at 6fe0d26 and the DLQ-49 fix shown live on Mickey at 055e775; last product change 2e741be (DLQ-49, the queued edit list); later commits change records and documentation only (2026-12-22)",
+  "head": "First agent queue (DLQ-01 to DLQ-23), plan phase 1 tasks DLQ-24 to DLQ-28 and DLQ-49, and plan phase 2 task DLQ-31 on main; live session 1 (DLQ-29) run on Mickey at 6fe0d26 and the DLQ-49 fix shown live on Mickey at 055e775; plan phase 2 started 2026-12-22 and has no live result yet; last product change eea0811 (DLQ-31, model capability marks); later commits change tests, records and documentation only (2026-12-22)",
   "lastActivity": "2026-12-22",
   "status": "amber",
-  "statusReason": "The first agent queue (DLQ-01 to DLQ-23) and six tasks of plan phase 1 (DLQ-24 to DLQ-28 and DLQ-49) are on main. DLQ-24, DLQ-25 and DLQ-49 changed the product and came with tests (last product change 2e741be); DLQ-26 and DLQ-28 changed documentation only; DLQ-27 (e6a2b12) stopped tracking three sample data files at the repository root, which remain in its history, and made Git ignore the runtime data. CHANGELOG.md drafts every user visible change since 2.1.0, and no version has been cut. Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41, 5540c1d, 619b855, 6fe0d26, 215eba5, d5c44be and 055e775; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself; for d5c44be, which carries 2e741be, the 3.14 job passed on a re-run after its first attempt timed out while installing the browser, before any fixture started. Dave approved D1, D2 and D3 on 2026-12-22, and live session 1 (DLQ-29) ran that day on the router Mac (Mickey) at 6fe0d26 with real nodes. The three defects of the earlier passes (an empty reply after an early Stop, a chat left untitled, a misleading tool call count) hold fixed there, and DLQ-03, 05, 06 and 11 were shown, along with DLQ-14 with approvals granted inside a scratch folder and Auto node across two GPU nodes. One new defect was found: the list of queued edits (DLQ-23) never appeared in a real run, because the app read a field the router leaves empty while a run waits for approval. DLQ-49 (2e741be) fixes it: the app reads the waiting calls from the pending call, a test takes that pause from the router, and the console browser fixture and a loopback run of the real router and page show the list. Dave approved D14 the same day; Mickey was updated to 055e775 and the fix was shown live there: with two file.edit calls in one model step, the first approval card listed the second edit under \"1 more edit next in this step\" with no controls in that list, each edit asked for its own approval, and both were written inside the scratch folder (evidence.liveRecheckDlq49_20261222). The restart for that update left the router down for about ten minutes: the Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher could not find them and exited on every launchd retry until Dave switched it back (L18). Seventeen of the 23 queue items have now been seen working on Mickey; DLQ-09, 10 and 13 still need a live result, and DLQ-04, 08 and 12 have nothing to show live. The plan phase 1 gate is not met: DLQ-13 has no live result, and it is Dave's own check at the Mac. Ten decisions (D4 to D13) wait on Dave, and plan phases 2 and 3 are defined and not started. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan.",
+  "statusReason": "The first agent queue (DLQ-01 to DLQ-23), six tasks of plan phase 1 (DLQ-24 to DLQ-28 and DLQ-49) and the first task of plan phase 2 (DLQ-31) are on main. DLQ-24, DLQ-25, DLQ-49 and DLQ-31 changed the product and came with tests (last product change eea0811); DLQ-26 and DLQ-28 changed documentation only; DLQ-27 (e6a2b12) stopped tracking three sample data files at the repository root, which remain in its history, and made Git ignore the runtime data. CHANGELOG.md drafts every user visible change since 2.1.0, and no version has been cut. Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41, 5540c1d, 619b855, 6fe0d26, 215eba5, d5c44be, 055e775 and 917dbbd; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself; for d5c44be, which carries 2e741be, the 3.14 job passed on a re-run after its first attempt timed out while installing the browser, before any fixture started. Dave approved D1, D2 and D3 on 2026-12-22, and live session 1 (DLQ-29) ran that day on the router Mac (Mickey) at 6fe0d26 with real nodes. The three defects of the earlier passes (an empty reply after an early Stop, a chat left untitled, a misleading tool call count) hold fixed there, and DLQ-03, 05, 06 and 11 were shown, along with DLQ-14 with approvals granted inside a scratch folder and Auto node across two GPU nodes. One new defect was found: the list of queued edits (DLQ-23) never appeared in a real run, because the app read a field the router leaves empty while a run waits for approval. DLQ-49 (2e741be) fixes it: the app reads the waiting calls from the pending call, a test takes that pause from the router, and the console browser fixture and a loopback run of the real router and page show the list. Dave approved D14 the same day; Mickey was updated to 055e775 and the fix was shown live there: with two file.edit calls in one model step, the first approval card listed the second edit under \"1 more edit next in this step\" with no controls in that list, each edit asked for its own approval, and both were written inside the scratch folder (evidence.liveRecheckDlq49_20261222). The restart for that update left the router down for about ten minutes: the Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher could not find them and exited on every launchd retry until Dave switched it back (L18). Seventeen of the 23 queue items have now been seen working on Mickey; DLQ-09, 10 and 13 still need a live result, and DLQ-04, 08 and 12 have nothing to show live. The plan phase 1 gate is not met: DLQ-13 has no live result, and it is Dave's own check at the Mac. Dave started plan phase 2 on 2026-12-22, four days ahead of its planned start, and chose option A for D5, D6 and D13. DLQ-31 (eea0811) is its first task on main: the model inventory publishes what Ollama reports for each model, and the picker, the Send to dialog and the Cluster view show it, with unknown kept apart from cannot. Repository tests, browser fixtures and a loopback run against a fake node cover it, and it has no live result: Mickey still runs 055e775. Seven decisions (D4 and D7 to D12) and the L18 question wait on Dave; plan phase 3 is defined and not started. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan.",
   "evidence": {
     "computerUsePr123Review20261222": {
       "checkedOn": "2026-12-22",
@@ -580,9 +580,27 @@
       "restart": "The one restart left the router down from about 19:05 to 19:15 UTC. The Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher's peer lookup failed and it exited with code 1 on every launchd retry, about every 10 seconds (L18). The service's error log named the reason; the app could not, because it was down. The router had answered its health check just before the restart. Nothing was changed to recover: Dave switched Tailscale back and the next retry started the router at 19:15:30 UTC.",
       "limits": "One run on one installed router with one model. Electron and notifications were not exercised.",
       "leftOnHost": "Mickey runs 055e775 with a clean checkout. The scratch file holds the two approved edits. One chat was added, which makes sixteen with the earlier passes (D11). App settings were put back as found. The model loaded for the recheck leaves memory when its 30 minute keep alive ends. No run was left waiting: the run journal held 14 ended runs and 0 write failures."
+    },
+    "planPhase2_20261222": {
+      "checkedOn": "2026-12-22",
+      "authority": "Dave started plan phase 2 on 2026-12-22 and chose option A for D5, D6 and D13 (decisionHistory).",
+      "scope": "Plan phase 2 tasks delivered to main, one commit series each, with the failing test written first.",
+      "tasks": [
+        {
+          "id": "DLQ-31",
+          "commits": [
+            "eea08118487e4011b54d2e05ffeeec1a63b8a57a",
+            "3739d34a1961eeddee69e1e7034dc4d846fc7b3b"
+          ],
+          "what": "GET /nodes/{node_id}/models publishes capabilities, thinking, context_length and quantization from Ollama's POST /api/show, each null when unknown; the model picker, the Send to dialog and the Cluster view show the marks from one helper.",
+          "verification": "Failing tests first: eight router tests failed on the missing fields, the app test file failed on the missing helper, and the console browser fixture failed against the unchanged page. The full check list ran once before delivery: in the Python suite 1,746 passed, 7 were skipped and 2 failed. One was the inventory contract test, whose expectation was then changed on purpose for the four new fields; the other is the live evaluation Git case that fails only in the delivery container and passes in CI. Three app tests failed on a harness that did not know the new helpers; the harness was fixed and all 133 app tests passed. The workspace, console, tool picker and project files browser fixtures passed on loopback routers. The second commit writes tests/fixtures/davellm/model_inventory.json from the real route; a router test holds the route to it and the app tests and the console browser fixture read their model entries from it. A loopback run of the real router and page against a fake node showed the marks in the picker, the Send to dialog and the Cluster view, with unknown for a model the node failed to describe. npm audit reported no finding at high or above and one moderate advisory for semver."
+        }
+      ],
+      "limits": "Repository tests, browser fixtures and loopback runs against a fake node. No plan phase 2 task has a live result yet: the router Mac runs 055e775."
     }
   },
   "shipped": [
+    "2026-12-22 DLQ-31 on main (eea0811): the model inventory publishes what Ollama reports for each model (its capability list, the thinking values it lists and their default, context size and quantization), each null when the router could not read it, so unknown is not shown as cannot. The model picker lists each model with vision, tools and thinking, chat only, or unknown; the Send to dialog and the Cluster view add the largest context and the quantization, built by one helper. Tests were written first. A second commit (3739d34) takes the app tests' model entries from a file that a router test holds the real route to. Repository tests, browser fixtures and a loopback run of the real router and page against a fake node; no live result yet.",
     "2026-12-22 DLQ-49 on main (2e741be): the approval card shows the file.edit calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read queued_calls, which is empty while a run waits for approval; it now reads the pending call's remaining_calls. One fixture holds that part of a paused run: a router test takes the pause from the real routes and compares it, and the unit test and the console browser fixture render the list from it. Each call still needs its own approval. Repository tests, the browser fixture and a loopback run; shown live on Mickey at 055e775 on 2026-12-22 (evidence.liveRecheckDlq49_20261222).",
     "2026-12-22 DLQ-27 on main (e6a2b12): the projects file and two personal sample files at the repository root are no longer tracked, Git ignores every runtime data file and the image store, docs/examples/dave_projects.example.json shows the projects file with made-up records, and tests/test_repository_hygiene.py fails when a runtime file is tracked or no longer ignored. The three files remain in the repository's history. Live session 1 (DLQ-29) ran the same day on Mickey at 6fe0d26; its record is evidence.liveSession1_20261222.",
     "2026-12-22 plan phase 1 records on main: DLQ-26 (619b855) refreshed this file, PROJECT_SPEC.md, README.md and one contract paragraph in CLAUDE.md; DLQ-28 added CHANGELOG.md, a draft of every user visible change since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit. No version is cut and VERSION still reads 2.1.0. Documentation only.",
@@ -601,12 +619,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Close plan phase 1: Dave's notification check (DLQ-13)",
-    "why": "Six phase 1 tasks are on main (DLQ-24 to DLQ-28 and DLQ-49) and live session 1 (DLQ-29) ran on 2026-12-22. The one defect it left, the queued edit list that never appeared, is fixed at 2e741be and was shown live on Mickey at 055e775 the same day. DLQ-13 notifications cannot be seen from a browser pane, so that check stays with Dave at the Mac. DLQ-30 (release) waits on D4.",
-    "doneWhen": "The plan phase 1 gate holds: 0 open defects from the live pass, a recorded live result for the six unshown items Mickey can show, this file's head naming current main, and CI green on Python 3.12, 3.13 and 3.14.",
-    "effort": "S",
-    "owner": "Dave (the notification check, D4)",
-    "blockedBy": "DLQ-13 needs Dave at the Mac. DLQ-30 needs D4. Plan phases 2 and 3 need Dave's go."
+    "title": "Plan phase 2: refuse tool runs on models that cannot call tools (DLQ-32), then DLQ-33 to DLQ-38 and DLQ-50",
+    "why": "Dave started plan phase 2 on 2026-12-22 and chose option A for D5, D6 and D13. DLQ-31 is on main (eea0811), so the router knows which models list tool support. DLQ-32 uses that to refuse a tool run on a model without it before any node call (L4, L13). The rest follow in order: DLQ-33 the Thinking control, DLQ-34 the early stream end, DLQ-35 the probe, DLQ-36 the interface fixes, DLQ-37 the unused controls, DLQ-38 the Auto node order, DLQ-50 the sidebar projects, then DLQ-39, the live pass on Mickey.",
+    "doneWhen": "The plan phase 2 gate holds: each listed model carries a capability list or an explicit unknown; a tool run on a model without tool support makes 0 node calls; the ten-request probe has a recorded baseline score; 0 unnamed dialogs; CI green on Python 3.12, 3.13 and 3.14.",
+    "effort": "L",
+    "owner": "Agent queue, at Dave's word of 2026-12-22. Dave for the notification check (DLQ-13) and D4",
+    "blockedBy": "Nothing for DLQ-32 to DLQ-38 and DLQ-50. DLQ-39 needs the router Mac free and the restart check first (L18). Still open from plan phase 1: Dave's notification check (DLQ-13), and D4 for DLQ-30."
   },
   "findings": [
     {
@@ -773,7 +791,7 @@
       "type": "bug",
       "sev": "P2",
       "title": "Unused controls: cost and quality inputs, Router Stats, hidden badge polling, download form",
-      "detail": "Rechecked 2026-12-22 at 7e47d41: still true. The Max cost and Min quality inputs only write browser storage now that /route/decision is gone (a119351); the Router Stats subheader is hidden; the monitor badge is still polled while hidden; and the Hugging Face form posts to /models/download, which writes into a relative models folder no Ollama node reads. Removal is DLQ-37 and waits on D5.",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: still true. The Max cost and Min quality inputs only write browser storage now that /route/decision is gone (a119351); the Router Stats subheader is hidden; the monitor badge is still polled while hidden; and the Hugging Face form posts to /models/download, which writes into a relative models folder no Ollama node reads. Removal is DLQ-37 in plan phase 2; Dave chose option A for D5 on 2026-12-22.",
       "files": [
         "static/index.html:111",
         "static/index.html:284",
@@ -794,7 +812,7 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; open, carried by DLQ-37 (D5)"
+      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; open, carried by DLQ-37 (D5 answered A on 2026-12-22)"
     },
     {
       "id": "DL-08",
@@ -1195,7 +1213,7 @@
       "type": "decision",
       "sev": "P2",
       "title": "Auto node chose a CPU node because the model was already in memory there",
-      "detail": "Live pass on Mickey, 2026-12-22: with Auto node on, a reply went to the CPU-only node at 5.1 tokens a second while two GPU nodes listed the same model, because pick_auto_node ranks a model already in memory first. The node profiles carry compute, and the launcher's local node has no profile (L6). Changing the order changes the DLQ-17 design Dave approved, so it waits on D6 (DLQ-38).",
+      "detail": "Live pass on Mickey, 2026-12-22: with Auto node on, a reply went to the CPU-only node at 5.1 tokens a second while two GPU nodes listed the same model, because pick_auto_node ranks a model already in memory first. The node profiles carry compute, and the launcher's local node has no profile (L6). Changing the order changes the DLQ-17 design Dave approved, so it waited on D6. Dave chose option A on 2026-12-22: a CPU profile loses to a GPU profile first (DLQ-38).",
       "files": [
         "app.py (pick_auto_node)",
         "davellm_node_profiles.py",
@@ -1204,8 +1222,8 @@
       "evidence": "observed",
       "history": [],
       "status": "open",
-      "evidenceNote": "Observed once on the installed router at ccd3ebd; working as designed, design question open (D6)",
-      "next": "DLQ-38 in plan phase 2, once Dave answers D6."
+      "evidenceNote": "Observed once on the installed router at ccd3ebd; working as designed, D6 answered A on 2026-12-22",
+      "next": "DLQ-38 in plan phase 2."
     },
     {
       "id": "L3",
@@ -1229,7 +1247,7 @@
       "type": "feature",
       "sev": "P1",
       "title": "Nothing shows which models can call tools",
-      "detail": "The router already asks each node what a model can do and keeps only vision; the picker shows only an eye mark. Both tool run routes accept any listed model, so a run on a model without tool support fails after the request is built. Run live on 2026-12-22: a tool run on llama3 on the CPU node ended as model error 0.2 seconds after it started, the model call having failed in about 0.1 second, and the app showed a generic message that does not say the model cannot use tools. The node's own answer was not read, so that llama3 lacks tool support there is likely and not confirmed. DLQ-31 shows the capabilities and DLQ-32 refuses such a run before any node call, both in plan phase 2.",
+      "detail": "The router already asks each node what a model can do and keeps only vision; the picker shows only an eye mark. Both tool run routes accept any listed model, so a run on a model without tool support fails after the request is built. Run live on 2026-12-22: a tool run on llama3 on the CPU node ended as model error 0.2 seconds after it started, the model call having failed in about 0.1 second, and the app showed a generic message that does not say the model cannot use tools. The node's own answer was not read, so that llama3 lacks tool support there is likely and not confirmed. DLQ-31 (eea0811) is on main: the inventory publishes each model's capability list and the picker, the Send to dialog and the Cluster view show it, so a model without tool support reads chat only. DLQ-32, next in plan phase 2, refuses such a run before any node call.",
       "files": [
         "app.py (apply_show_capabilities)",
         "static/runtime-picker.js",
@@ -1238,8 +1256,8 @@
       "evidence": "observed",
       "history": [],
       "status": "open",
-      "evidenceNote": "Gap seen in the live pass on 2026-12-22 and the failure run live the same day at 6fe0d26; carried by DLQ-31 and DLQ-32",
-      "next": "DLQ-31 and DLQ-32 in plan phase 2."
+      "evidenceNote": "Gap seen in the live pass on 2026-12-22 and the failure run live the same day at 6fe0d26; DLQ-31 delivered at eea0811 with repository tests, browser fixtures and a loopback run, no live result; the refusal is carried by DLQ-32",
+      "next": "DLQ-32 in plan phase 2."
     },
     {
       "id": "L5",
@@ -1442,24 +1460,25 @@
       "gate": "0 open defects from the live pass; a recorded live result for the six unshown items Mickey can show; this file's head names current main; CI green on Python 3.12, 3.13 and 3.14"
     },
     {
-      "name": "Plan phase 2: Capability aware chat and tool reliability (2026-12-26 to 12-30)",
-      "goal": "The app knows what each model can do, and tool use is measured. Defined, not started; needs Dave's go",
+      "name": "Plan phase 2: Capability aware chat and tool reliability (planned 2026-12-26 to 12-30, started 2026-12-22)",
+      "goal": "The app knows what each model can do, and tool use is measured. Started 2026-12-22 at Dave's word; DLQ-31 is on main and the other tasks follow in order",
       "items": [
-        "DLQ-31: show what each model can do (vision, tools, thinking, context size, quantization; DL-UI-04 default A)",
+        "DLQ-31 done (eea0811): the model picker, the Send to dialog and the Cluster view show what each model can do (vision, tools, thinking, context size, quantization), read from Ollama's model details; a model the node did not describe reads unknown (DL-UI-04 option A). No live result yet",
         "DLQ-32: refuse tool runs on models that cannot call tools, before any node call",
         "DLQ-33: a Thinking control that offers the values the model lists",
         "DLQ-34: mark a reply incomplete when the node ends it without its final line (default A)",
         "DLQ-35: commit the ten-request probe and improve path hints and the run context map (DL-TOOLUX-02 A)",
         "DLQ-36: the five first interface review fixes, a name for each dialog, trimmed new-project fields and a page title per view (DL-UI-06 default A; DL-08, DL-10)",
-        "DLQ-37 waits on D5: remove the unused controls (DL-07)",
-        "DLQ-38 waits on D6: stop Auto node from picking a CPU node over a GPU node",
-        "DLQ-39 waits on Dave's go: accept phase 2 live on Mickey"
+        "DLQ-37 (D5 answered A on 2026-12-22): remove the unused controls (DL-07)",
+        "DLQ-38 (D6 answered A on 2026-12-22): stop Auto node from picking a CPU node over a GPU node",
+        "DLQ-50 (D13 answered A on 2026-12-22): sidebar projects expand to show their conversations (DL-UI-05)",
+        "DLQ-39: accept phase 2 live on Mickey, with the probe baseline on that Mac's own model"
       ],
       "gate": "Each listed model carries a capability list or an explicit unknown; a tool run on a model without tool support makes 0 node calls; the ten-request probe has a recorded baseline score; 0 unnamed dialogs (5 on 2026-12-22); CI green"
     },
     {
       "name": "Plan phase 3: Hygiene, hardening and evaluation (2026-12-31 to 2027-01-04)",
-      "goal": "Lower the risk of silent breakage and clean the public repository. Defined, not started; needs Dave's go",
+      "goal": "Lower the risk of silent breakage and clean the public repository. Defined, not started. The tasks that wait on no decision (DLQ-40 to DLQ-44, then DLQ-48) follow plan phase 2; DLQ-45 to DLQ-47 wait on D7 to D9",
       "items": [
         "DLQ-40: pin dependencies and clear the test client deprecation warning (DL-13)",
         "DLQ-41: a content security policy on static responses and an explicit Electron sandbox",
@@ -1561,17 +1580,14 @@
   ],
   "decisionsForDave": [
     "D4 / DL-14 [Open, carried from 2026-10-02]: version, changelog and release policy. A cut the next release with a dated changelog and a tag after the plan phase 1 gate (recommended; 2.2.0 if the removed /route/decision routes count as internal, 3.0.0 if they count as public); B stay on 2.1.0 and keep the changelog as unreleased. The draft is CHANGELOG.md (DLQ-28), and it stays marked unreleased until a version is cut. No release is authorized here.",
-    "D5 / DL-14 [Open, carried from 2026-10-02]: unused controls and the design manifest. A ratify the implemented console and remove the cost and quality inputs, the hidden Router Stats, the hidden badge polling and the Hugging Face download form (recommended, DLQ-37); B keep them until their behavior is specified.",
-    "D6 [Open, 2026-12-22]: Auto node order (DLQ-38). A among nodes that list the model, a CPU profile loses to a GPU profile before memory, load and prompt size are compared, and the launcher gives its local node a GPU profile (recommended); B rank by the measured median speed for that model and node once each has 5 samples, with A as the fallback; C keep the DLQ-17 order.",
     "D7 [Open, 2026-12-22]: the legacy routes /tools/agent/run, /tools/agent/resume and /models/download, and the old node names left in the cluster scripts (DLQ-45). Recommended: retire them.",
     "D8 / DL-14 [Open, carried from 2026-10-02]: side branches. Seven remain on 2026-12-22, down from 38; one is the head of open pull request #123 and is not part of this. Recommended for the other six: tag each tip as archive/<name>, then delete the branch (DLQ-46). No branch is deleted without an answer. Branch protection stays a separate question: main is protected but lists no required status checks.",
     "D9 [Open, 2026-12-22]: first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3, DLQ-47). Recommended: yes, with a dry run first.",
     "D10 [Open, 2026-12-22]: bring the private project records up to date with main (the Notion part of DLQ-26). They are written and read back only after Dave says to use Notion.",
     "D11 [Open, 2026-12-22]: sixteen demo chats the live passes left on the router Mac, five from the first two passes, ten from live session 1 and one from the DLQ-49 recheck. Recommended: delete them.",
     "D12 / DL-LOG-01 [Open, 2026-10-16]: the old launcher log still holds message text written before DL-17 (#88) and sidebar search terms written before DL-18 (#91). A rotate it during the next live session (recommended; live session 1 and the DLQ-49 recheck left it alone); B keep it. Nothing is deleted without an answer.",
-    "D13 / DL-UI-05 [Open, 2026-10-07]: projects in the sidebar. A expandable projects containing their conversations (recommended, direct browsing); B project links opening Project Home (simpler navigation). It joins plan phase 2 if answered by 2026-12-27, otherwise the next window. Existing sidebar behavior is preserved until then.",
     "L18 [Open, 2026-12-22, no task in this plan]: what the router Mac does when its required Tailscale peers are missing at a service start. A keep the exit and retry behavior and add a check mode to the service script that an update runs before a restart (recommended: the smallest change, and the trust boundary stays as it is); B start with the nodes that answer when at least one does and show the missing ones, which needs a way to pick the others up later without a restart; C leave it as it is.",
-    "DL-UI-04 [Default A, 2026-12-22]: model capability marks for vision, tools, thinking, context size and quantization from Ollama model details (DLQ-31). The default applies unless Dave overrules; B is vision only, as today.",
+    "DL-UI-04 [A built 2026-12-22]: model capability marks for vision, tools, thinking, context size and quantization from Ollama model details (DLQ-31, eea0811). Dave can still choose B, vision only.",
     "DL-TOOLUX-02 [B built 2026-12-21, default A next]: option B shipped as the Read-only pack tool mode (DLQ-15, 93e419f). Option A, measure plain language tool runs with the ten-request probe and then improve path hints and the run context map, is DLQ-35 and applies unless Dave overrules. Option C, showing the pages web.read used under an answer, stays a proposal.",
     "DL-UI-06 [Default A, 2026-12-22]: the five first interface review fixes (DL-UI-REVIEW-01): label the re-apply action, make the sidebar dropdown a filter only, show tool mode on the Tools button, neutral age colours, one home each for routing, search and template (DLQ-36). The default applies unless Dave overrules.",
     "Early stream end [Default A, 2026-12-22]: a reply the node ends without its final line is saved as incomplete and offers Continue (DLQ-34). The default applies unless Dave overrules; B keeps today's behavior, where it is saved as complete.",
@@ -1584,6 +1600,12 @@
     "Notion setup [Open for future scope]: A continue the now-proven environment-only launcher path (recommended for now); B scope a Keychain-backed configuration feature for restart durability. Live acceptance is complete; no credential persistence or service restart is authorized by this evidence."
   ],
   "decisionHistory": [
+    {
+      "id": "D5, D6 and D13",
+      "status": "accepted",
+      "date": "2026-12-22",
+      "decision": "Dave started plan phase 2 on one card, four days ahead of its planned start, and with it chose the recommended option for its three open decisions. D5, option A: ratify the implemented console and remove the cost and quality inputs, the hidden Router Stats, the hidden badge polling and the Hugging Face download form (DLQ-37). D6, option A: among nodes that list the model, a CPU profile loses to a GPU profile before memory, load and prompt size are compared, and the launcher gives its local node a GPU profile (DLQ-38). D13, option A: sidebar projects expand to show their conversations (DLQ-50, a new task). The card kept the router Mac out of scope. A message from Dave minutes later said to do as much as possible and to use the computer; it is read as covering updates and live checks of this work on that Mac and the plan phase 3 tasks that wait on no decision. It names no other machine and no other open decision, so D4 and D7 to D12 stay with Dave."
+    },
     {
       "id": "D14",
       "status": "accepted and executed",
@@ -1834,7 +1856,8 @@
     }
   ],
   "context": [
-    "2026-12-22: the task queue (DLQ-01 to DLQ-49), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D14 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-28 and DLQ-49 are delivered and live session 1 (DLQ-29) ran on 2026-12-22. Dave authorized plan phase 1 that day and answered D1 to D3 and D14; D4 to D13 are open, and phases 2 and 3 need his go.",
+    "2026-12-22: the task queue (DLQ-01 to DLQ-50), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D14 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-28, DLQ-49 and DLQ-31 are delivered and live session 1 (DLQ-29) ran on 2026-12-22. Dave authorized plan phase 1 that day and answered D1 to D3 and D14. He started plan phase 2 the same day and answered D5, D6 and D13 with option A; D4 and D7 to D12 are open.",
+    "2026-12-22: after starting plan phase 2, Dave wrote to do as much as possible and to use the computer. That is read as: keep going without stopping for him, the router Mac may be updated and used for live checks of this work, and the plan phase 3 tasks that wait on no decision follow plan phase 2. It names no other machine and no open decision, so model loads on other nodes, deletions, a release, branch pruning and the private records stay with Dave. Each restart of the router still gets the L18 check first.",
     "2026-12-22: delivery and live acceptance are separate. No task in the plan changes a live node, ComfyUI, Notion, the launcher or a service; each live session is authorized by Dave on its own.",
     "2026-12-22: before an authorized restart of an installed router, check what its service script needs to start again (the required Tailscale peers listed and their Ollama answering) and that no reply or tool run is in progress. A healthy running router proves neither: it keeps the node list it built at its own start (L18, docs/OPERATIONS.md).",
     "2026-12-22: pull request #123 (opt-in Computer Use and Live desktop execution on Windows) was opened by another session against ccd3ebd. On 2026-12-22 it merged without conflicts (git merge-tree) with main at 5540c1d and later with e6a2b12. This projection does not review or schedule it.",
@@ -1869,6 +1892,10 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM"
     },
     {
+      "label": "Main CI at 917dbbd",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51148871072"
+    },
+    {
       "label": "Main CI at 055e775",
       "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51140097580"
     },
@@ -1895,6 +1922,10 @@
     {
       "label": "Main CI at 7e47d41",
       "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51005760945"
+    },
+    {
+      "label": "DLQ-31: model capability marks",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/eea08118487e4011b54d2e05ffeeec1a63b8a57a"
     },
     {
       "label": "DLQ-24: Stop before the first word and Ask again",
@@ -1941,10 +1972,11 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/bdbf91eb2dd405d28cdbd68ef7635bfdcc336642"
     }
   ],
-  "kickoffPrompt": "Continue the DaveLLM two week plan (2026-12-22 to 2027-01-04) from docs/NEXT_STEPS.json. Read CLAUDE.md, then AGENTS.md. Before each task, confirm main CI is green and recheck the lines the task cites. Plan phase 1 tasks DLQ-24 to DLQ-28 are on main and live session 1 (DLQ-29) ran on 2026-12-22. The DLQ-49 fix (the queued edit list, 2e741be) was shown live on Mickey at 055e775 that day. Open in phase 1: Dave's own notification check (DLQ-13) and DLQ-30, which waits on D4. Report at the phase gate. For a code change write the failing test first, run the full check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Do not start plan phases 2 or 3, act on decisions D4 to D13, update or restart an installed host, touch a live node, ComfyUI, Notion or the launcher, delete a branch, cut a release or merge pull request #123 without Dave's word. Before an authorized restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
-  "confidence": "High for what repository tests, browser fixtures and main CI cover at 055e775 (product source as of 2e741be). Medium for live behavior: 17 of the 23 queue items and the DLQ-24, DLQ-25 and DLQ-49 fixes were seen working, each once, on one installed router with real nodes (12 items at ccd3ebd, 4 at 6fe0d26 and the queued edit list at 055e775). That item, DLQ-23, first passed its fixture test and failed live because the fixture built the router's answer by hand; an item whose only evidence is such a fixture deserves less trust than its green test suggests. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate.",
+  "kickoffPrompt": "Continue the DaveLLM two week plan (2026-12-22 to 2027-01-04) from docs/NEXT_STEPS.json. Read CLAUDE.md, then AGENTS.md. Before each task, confirm main CI is green and recheck the lines the task cites. Plan phase 1 tasks DLQ-24 to DLQ-28 and DLQ-49 are on main; open there are Dave's own notification check (DLQ-13) and DLQ-30, which waits on D4. Dave started plan phase 2 on 2026-12-22 and chose option A for D5, D6 and D13. DLQ-31 is on main (eea0811). Next in order: DLQ-32, 33, 34, 35, 36, 37, 38 and 50, then DLQ-39, the live pass on Mickey. After that come the plan phase 3 tasks that wait on no decision (DLQ-40 to DLQ-44, then DLQ-48). Report at each phase gate. For a code change write the failing test first, take app test fixtures from the real routes, run the full check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Do not act on decisions D4 or D7 to D12, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, cut a release or merge pull request #123 without Dave's word. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
+  "confidence": "High for what repository tests, browser fixtures and main CI cover at 917dbbd (product source as of 2e741be). DLQ-31 (eea0811) was checked before delivery with repository tests, a fixture taken from the real inventory route, browser fixtures and a loopback run against a fake node; its main CI result is not in this record yet. Medium for live behavior: 17 of the 23 queue items and the DLQ-24, DLQ-25 and DLQ-49 fixes were seen working, each once, on one installed router with real nodes (12 items at ccd3ebd, 4 at 6fe0d26 and the queued edit list at 055e775). That item, DLQ-23, first passed its fixture test and failed live because the fixture built the router's answer by hand; an item whose only evidence is such a fixture deserves less trust than its green test suggests. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate.",
   "unknowns": [
     "2026-12-22: live behavior of DLQ-09 and DLQ-10 (they need ComfyUI on Walter) and of DLQ-13 notifications (they cannot be seen from a browser pane; Dave's own check at the Mac). Mickey runs 055e775.",
+    "2026-12-22: live behavior of the plan phase 2 work. DLQ-31 was checked against a fake node that answers in the shape the Ollama reference documents; what each installed model's own answer carries (thinking values, context size, quantization) is not known until the live pass (DLQ-39).",
     "2026-12-22: whether the router Mac has toolpack.json. tool-roots.json exists there since live session 1 and names one scratch folder (D2); 22 tools were registered at 6fe0d26 and at 055e775. The session was not allowed to read toolpack.json.",
     "2026-12-22: why a tool run that offered only file.edit ended as model error after one completed model call (L13). A call to a tool that was not offered is the likely cause and was not confirmed.",
     "2026-12-22: why walter's first reply after a model load took 158 seconds to its first token (L14). Not investigated.",

@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 173 first-parent commits on `main` after the baseline, through [`2e741be`](https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc) (2026-12-22). 122 of them are cited below. The other 51 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 178 first-parent commits on `main` after the baseline, through [`3739d34`](https://github.com/DaveHomeAssist/DaveLLM/commit/3739d34a1961eeddee69e1e7034dc4d846fc7b3b) (2026-12-22). 123 of them are cited below. The other 55 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-62 added, 24 changed, 36 fixed, 6 removed.
+63 added, 24 changed, 36 fixed, 6 removed.
 
 ### Added
 
@@ -66,6 +66,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Nodes and models
 
+- What each model can do, beside its name. The model picker lists vision, tools and thinking, chat only, or unknown for each model, and the Send to dialog and the Cluster view add the model's largest context and its quantization. `GET /nodes/{node_id}/models` returns `capabilities`, `thinking`, `context_length` and `quantization` as Ollama reports them, each `null` when the router could not read it. [`eea0811`][eea0811] DLQ-31 2026-12-22
 - On the Mac named Mickey, the launcher adds that Mac's own Ollama as the optional node `mickey` when it answers. An unavailable local Ollama is skipped and does not block startup. [`ccd3ebd`][ccd3ebd] 2026-12-22
 - The opt-in Auto node (`node_policy: "auto"`). The router may send a reply to another node that lists the selected model, and it does not change the model. Manual stays the default. [`a119351`][a119351] DLQ-17 2026-12-22
 - A 7 day scorecard for each model in the Cluster view (`GET /monitoring/models`). Streamed node failures now count toward model health. [`0afe488`][0afe488] DLQ-21 2026-12-22
@@ -321,6 +322,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [7e47d41]: https://github.com/DaveHomeAssist/DaveLLM/commit/7e47d41d43c0c88d6c6640c7f29e843684730177
 [e6a2b12]: https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949
 [2e741be]: https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc
+[eea0811]: https://github.com/DaveHomeAssist/DaveLLM/commit/eea08118487e4011b54d2e05ffeeec1a63b8a57a
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
