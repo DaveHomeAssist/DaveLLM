@@ -63,7 +63,7 @@ DaveLLM is a FastAPI router with an Electron and browser UI for authenticated ch
 
 ## Ollama integration
 
-`DAVE_NODES` is the only runtime node inventory override. Do not add real addresses or fabricate aliases in source. Model discovery uses `/api/tags`. A chat must name a node returned by `/nodes` and a model returned for that node. Automatic routing is advisory and may replace a manual model only when the suggestion exists in the currently loaded inventory. DLQ-17: the one exception is the explicit opt-in Auto node (`node_policy: "auto"` on `/chat` and `/chat/stream`, the Auto node checkbox, `dave_node_auto` in `localStorage`): `pick_auto_node` chooses among the selected node and nodes whose known inventory lists the selected model (model in memory, then fewer of this router's requests in flight, then the profile prompt limit, then the selection), never changes the model, never fetches an inventory, and the stream's `waiting` event and the saved reply's `origin` name the node used. Manual is the default; Regenerate and Continue never use Auto. The legacy `/route/decision` and `/route/decision/cascade` routes are removed; `choose_model_for_prompt`, `RoutePreferences` and `RouteDecisionResponse` stay only because deleting them would move the pinned handler lines.
+`DAVE_NODES` is the only runtime node inventory override. Do not add real addresses or fabricate aliases in source. Model discovery uses `/api/tags`. A chat must name a node returned by `/nodes` and a model returned for that node. The router sends the chat to that node with that model and never substitutes another model; nothing calls `choose_model_for_prompt` any more. DLQ-17: the one exception is the explicit opt-in Auto node (`node_policy: "auto"` on `/chat` and `/chat/stream`, the Auto node checkbox, `dave_node_auto` in `localStorage`): `pick_auto_node` chooses among the selected node and nodes whose known inventory lists the selected model (model in memory, then fewer of this router's requests in flight, then the profile prompt limit, then the selection), never changes the model, never fetches an inventory, and the stream's `waiting` event and the saved reply's `origin` name the node used. Manual is the default; Regenerate and Continue never use Auto. The legacy `/route/decision` and `/route/decision/cascade` routes are removed; `choose_model_for_prompt`, `RoutePreferences` and `RouteDecisionResponse` stay only because deleting them would move the pinned handler lines.
 
 Inference transport (DL-TRANSPORT-01a):
 
@@ -122,6 +122,11 @@ npm ci
 npm ls --depth=0
 npm audit --audit-level=high
 git diff --check
+# CI (.github/workflows/ci.yml) is the gate and runs more than this list. It also installs requirements-toolrunner.txt
+# (two toolpack runner tests skip without it), compiles scripts/check_notion_adapter.py, runs node --check on
+# static/console.js, static/on-call.js and static/wallboard.js, holds davellm_notion at 90 percent branch coverage,
+# runs scripts/qualify_daveharness.py and scripts/measure_daveharness.py, and on 3.14 also runs
+# tests/browser_wallboard.cjs and tests/browser_wallboard_service.cjs.
 ```
 
 ## Current limits and open decisions

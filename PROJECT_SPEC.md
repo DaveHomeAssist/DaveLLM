@@ -200,7 +200,7 @@ FastAPI router on 127.0.0.1
 
 | Component | Source | Responsibility |
 |---|---|---|
-| FastAPI router | `app.py` | Auth, routes, chat and tool-loop policy hooks (`num_ctx`, `keep_alive`), persistence integration, dictation, monitoring, routing advice, and tool registration. |
+| FastAPI router | `app.py` | Auth, routes, chat and tool-loop policy hooks (`num_ctx`, `keep_alive`), persistence integration, dictation, monitoring, the opt-in Auto node pick, and tool registration. |
 | Ollama chat transport | `davellm_ollama.py` | Native `/api/chat` payload, per-message images, NDJSON parsing, metrics, and the sync/stream executors behind `ollama_chat`. |
 | Project context store | `project_context.py` | Normalized project components, quotas, retrieval, BRAIN revisions, and exact request assembly. |
 | DaveHarness | `daveharness/` | Versioned public API, registry, schemas, validation, approvals, timing, error handling, and bounded model/tool loop. |
@@ -215,15 +215,16 @@ FastAPI router on 127.0.0.1
 
 There is no `/api` prefix.
 
-- Readiness and inventory: `/health`, `/nodes`, `/nodes/status`, `/nodes/{node_id}/models`
-- Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed)
-- Conversations and instructions: `/conversations/...`, `/instructions/global`
+- Readiness and inventory: `/health`, `/nodes`, `/nodes/status`, `/nodes/{node_id}/models`, `/nodes/{node_id}/models/warm`, `/nodes/{node_id}/loaded`
+- Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed), `/chat/redo` (Regenerate, Continue and Ask again), `/chat/size-check`, and the stateless `/eval/chat`
+- Conversations and instructions: `/conversations/...` (including `fork`, `images`, `memories` and `export`), `/instructions/global`
 - Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad
 - Local transcription: `/audio/transcribe`
-- Tools and agent loop: `/tools`, `/tools/execute`, `/tools/agent/run`, `/tools/agent/resume`
-- Operations: `/feedback`, `/analytics/costs`, `/monitoring/health`, `/search`
+- Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI
+- Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record), and the legacy `/tools/agent/run` and `/tools/agent/resume`
+- Operations: `/feedback`, `/analytics/costs`, `/monitoring/health`, `/monitoring/models`, `/monitoring/runs`, `/monitoring/on-call`, `/search`, and the legacy `/models/download`
 
-Routing-decision endpoints remain available for explicit advisory use. The normal chat send path does not call them and does not replace a manual model selection.
+There is no routing-decision endpoint. The normal chat send path uses the visible node and model selection. The only automatic choice is the opt-in Auto node, which may send a reply to another node that lists the selected model and never changes the model.
 
 ## 8. Data and persistence
 
@@ -364,21 +365,26 @@ A DaveLLM release is acceptable only when all applicable checks below pass:
 7. For cluster claims, live node status, live model inventory, a visible model response, and persistence reload are verified separately from router health.
 8. The exact commit is pushed, required GitHub Actions complete, and the Pages artifact is verified when documentation changes.
 
-Repository verification commands:
-
-```bash
-python -m py_compile app.py project_context.py davellm_ollama.py davellm_web.py scripts/project_context_cli.py tool_executor.py
-python -m compileall -q daveharness
-python -m pytest -q
-node --check static/app.js static/anticipation.js static/prompt-contract.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
-bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh
-npm ci
-npm ls --depth=0
-npm audit --audit-level=high
-git diff --check
-```
+Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and seven browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
 
 ## 14. Current implementation snapshot
+
+Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product change `7e47d41`). These are repository facts. Twelve of the 23 first-queue items were also seen working once on the installed router with real nodes on 2026-12-22; `docs/NEXT_STEPS.json` lists them under `evidence.liveAcceptance20261222`. DLQ-24 and DLQ-25 have no live result yet:
+
+- A notification appears for a pending approval, a finished tool run or a finished streamed reply only while the app is hidden or unfocused, with a Settings toggle that is on by default; it carries a fixed phrase and the chat title, never message text (DLQ-13).
+- A run's wall budget stops while an approval waits, so only the pending call's 300-second expiry ends a paused run (DLQ-14, run-state contract version 2).
+- The Read-only pack tool mode sends a fixed set of installed read tools that need no approval with every message (DLQ-15).
+- Tool-run events are appended, metadata only, to `run_journal.jsonl`. The Cluster view lists recent runs from `GET /monitoring/runs` and counts calls requested and calls run separately (DLQ-16, DLQ-25).
+- The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17).
+- `static/app.js` is split into classic scripts that share globals and load in a fixed order (DLQ-18).
+- Edit on a past user message forks the conversation up to that message and puts the message in the composer; the original conversation is never changed (DLQ-19).
+- Ctrl or Cmd K opens a command palette, and each view has a hash route that Back and Forward follow (DLQ-20).
+- Each plain-chat ending except a Stop adds one row without text to the model scorecard behind `GET /monitoring/models` (DLQ-21). The Warm model button loads a listed model with plain chat's settings (DLQ-22).
+- Several `file.edit` calls from one model step are listed together for review; each still pauses for its own exact-call approval (DLQ-23).
+- Saved replies carry their model and node (`origin`), and Regenerate and Continue reuse them while that node still lists the model.
+- A reply stopped before its first visible word leaves no empty bubble, and Ask again (`POST /chat/redo`, mode `answer`) replies to a last question that has no reply without saving it twice (DLQ-24).
+- A chat still called "New Conversation" is titled from its first user message wherever a chat path saves, so every ending leaves the same title a complete reply does (DLQ-25).
+- CI runs seven browser fixtures on Python 3.14: workspace, wallboard, wallboard service, console, tool picker, project files and the Electron navigation fixture.
 
 Updated 2026-12-20 from `main` (agent task queue waves 1 and 2, DLQ-01 to DLQ-12). These are repository facts; live nodes, models and installed hosts were not checked:
 
@@ -413,9 +419,10 @@ Updated 2026-09-23; the 2026-09-02 observations below remain historical:
 4. **Lifecycle API:** resolved. The router moved to a lifespan handler (`_router_lifespan` in `app.py`, TA-05).
 5. **Persistence evolution:** conversations and core project metadata remain JSON while normalized project context is SQLite; full migration is deferred.
 6. **Dictation quality:** the installed default `tiny.en` model is English-only and favors a small local footprint over maximum accuracy.
-7. **Tools UI:** the interface has a run ledger with exact-call approval cards (`approvalPreview`) for app tool runs. Notifications for approvals (DL-UI-02) and grouped review of several `file.edit` calls remain open decisions.
+7. **Tools UI:** the interface has a run ledger with exact-call approval cards (`approvalPreview`) for app tool runs. Background notifications (DLQ-13, option A of DL-UI-02) and a joint review list for queued `file.edit` calls (DLQ-23) are built; each call still needs its own approval, and neither has a live result on an installed host yet.
 8. **Approval persistence:** the default pending-call store is intentionally in-memory and single-process. Pending approvals do not survive an application restart and are not migrated into DaveLLM persistence.
 9. **Placeholder inventory:** source fallback nodes are deliberately non-working. Normal macOS operation depends on launcher-resolved Tailscale peers or an explicitly supplied `DAVE_NODES` value.
+10. **Open decisions and plan:** the dated list of decisions that wait on Dave, the findings and the current plan phases are in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json) (`decisionsForDave`, `findings`, `phases`). This section lists standing limits only.
 
 ## 16. Change control
 

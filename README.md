@@ -178,7 +178,7 @@ Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the l
 
 ## Data and tools
 
-`DAVE_DATA_DIR` relocates all eight persistence files and the project-upload directory. When unset, the current working directory remains the default.
+`DAVE_DATA_DIR` relocates every persistence file listed below and the project-upload directory. When unset, the current working directory remains the default.
 
 The Cluster view also reads the hourly on-call snapshot from `on_call_status.json` in `DAVE_DATA_DIR`. `scripts/record_monitor_status.py` is the only supported writer: it validates structured target records, writes atomically with owner-only permissions, and retains the latest 168 checks. The installed hourly automation calls it after every check; routine healthy results stay in Cluster, while incidents continue to notify the automation thread. See [DL-OPS-01](docs/briefs/DL-OPS-01-on-call-monitor.md).
 
@@ -190,6 +190,7 @@ The Cluster view also reads the hourly on-call snapshot from `on_call_status.jso
 - `feedback.db`
 - `performance.db`
 - `cost_log.jsonl`
+- `run_journal.jsonl` (and one rotated `run_journal.jsonl.1`)
 - `project_uploads/`
 
 Tools are disabled by default in the router; the macOS launcher turns them on. To enable them elsewhere, set `DAVE_ENABLE_TOOLS=true` and provide `DAVE_TOOL_ROOTS` as a JSON array of absolute paths. File read, write, and append operations share the same containment check. `shell.exec` remains disabled unless `DAVE_ENABLE_SHELL_TOOL=true` is also set. `DAVE_ENABLE_EXTENDED_TOOLS=true`, honored only when `DAVE_ENABLE_TOOLS=true`, adds the read-only `file.list`, `file.search`, `file.read_lines`, `md.outline`, `md.section`, `git.status`, `git.diff`, `git.log`, `git.show`, the run-scoped native tools `project.notepad.read`, `project.brain.read`, `project.artifacts`, `chat.search`, and `cluster.status`, and `file.edit`, which replaces exact text in an existing file only after you approve a before-and-after preview; the file tools hide protected paths such as `.env` files, keys, and SSH folders, and never follow symlinks out of a root. See [docs/DAVELLM_TOOLS.md](docs/DAVELLM_TOOLS.md) for their arguments and limits. `web.fetch` accepts only bounded public HTTP/HTTPS responses and validates DNS plus each redirect target.
@@ -256,38 +257,20 @@ Suggestion preferences use the versioned `davellm_anticipation_v1` local-storage
 
 ## Validation
 
-Install `requirements-dev.txt` in the project virtual environment before running these checks.
+Install `requirements-dev.txt` in the project virtual environment before running the checks. The maintained command list is in [CLAUDE.md](CLAUDE.md) under "Running and verification": module compilation, DaveHarness strict types, the full pytest suite, `node --check` and `node --test` for the runtime scripts, shell syntax, `npm ci`, `npm ls --depth=0`, `npm audit --audit-level=high` and `git diff --check`. This guide keeps no second copy of those lists.
 
 ```bash
 source venv/bin/activate
-python -m py_compile app.py
-python -m py_compile project_context.py scripts/project_context_cli.py
-python -m py_compile tool_executor.py
-python -m py_compile davellm_ollama.py
-python -m py_compile davellm_web.py
-python -m compileall -q daveharness
-python -m mypy daveharness
 python -m pytest -q
-node --check static/app.js
-node --check static/console.js
-node --check static/anticipation.js
-node --check static/prompt-contract.js
-node --check static/tool-routing.js
-node --check static/vendor/gsap/gsap.min.js
-node --check desktop/main.js
-node --check desktop/preload.js
-bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh
-npm ci
-npm ls --depth=0
-npm audit
-git diff --check
 ```
+
+`.github/workflows/ci.yml` is the gate. It runs the checks on Python 3.12, 3.13 and 3.14 for each push to `main` and each pull request, and adds the Notion adapter coverage gate, DaveHarness offline qualification and load, and seven browser fixtures on Python 3.14.
 
 Runtime UI files are under `static/`; only that directory is mounted at `/`, with `Cache-Control: no-cache` so browsers revalidate the bundle on every load. The separate `docs/` content is published through GitHub Pages and is not used by the desktop runtime.
 
 ## Dependency note
 
-`package.json` pins Electron `^44.0.0`, upgraded on 2026-08-26 to resolve the prior high-severity advisory set. Keep Electron on a supported major and rerun `npm audit` after dependency changes.
+`package.json` pins Electron `^44.9.1`, raised from `^44.0.0` on 2026-10-28 (PR #102) to clear the audit findings reproduced then. Keep Electron on a supported major and rerun `npm audit --audit-level=high`, the level CI gates on, after dependency changes.
 
 DaveHarness `1.0.0-rc.1` adds H8 offline qualification, bounded JSON admission, and Python 3.12–3.14 CI. See [H8 qualification](docs/DAVEHARNESS_H8_QUALIFICATION.md). This candidate does not establish live-model qualification or human acceptance. DaveLLM remains `2.1.0`.
 
@@ -295,9 +278,9 @@ An approval-required tool can declare an optional [approval preflight](docs/DAVE
 
 H9 action 55 adds the authorized live-evaluation runner `scripts/evaluate_live_daveharness.py`, which runs DaveLLM's Ollama adapter and file/system tools inside disposable roots and reports the action 56 thresholds per model. See [H9 live evaluation](docs/DAVEHARNESS_H9_LIVE_EVALUATION.md). No target model is qualified yet, and DaveHarness remains `1.0.0-rc.1`.
 
-### Optional console browser acceptance
+### Console browser acceptance
 
-`tests/browser_console.cjs` exercises seven viewport widths, themes, colored age groups, safe Markdown, runtime selection, cluster state, project creation, approval rejection, streaming, and credential cancellation. It needs Playwright and a local Chrome binary from the developer environment; neither is a runtime dependency. Run it only against a disposable router with `DAVE_API_KEY=console-fixture-key`, an empty node list, tools enabled, and a temporary `DAVE_DATA_DIR`. Set `CONSOLE_URL` (default `http://127.0.0.1:8769`) and optionally `CHROME_BIN` and `CONSOLE_SCREENSHOTS`, then run `node tests/browser_console.cjs`. Model and run responses are fixtures; project creation uses the disposable backend. These tests do not qualify live model inference or physical phone keyboard behavior.
+`tests/browser_console.cjs` exercises seven viewport widths, themes, colored age groups, safe Markdown, runtime selection, cluster state, project creation, approval rejection, streaming, and credential cancellation. It needs Playwright and a local Chrome binary from the developer environment; neither is a runtime dependency. CI runs it on Python 3.14 beside six other browser fixtures. To run it yourself, use only a disposable router with `DAVE_API_KEY=console-fixture-key`, an empty node list and a temporary `DAVE_DATA_DIR`, as the CI workflow does. Set `CONSOLE_URL` (default `http://127.0.0.1:8769`) and optionally `CHROME_BIN` and `CONSOLE_SCREENSHOTS`, then run `node tests/browser_console.cjs`. Model and run responses are fixtures; project creation uses the disposable backend. These tests do not qualify live model inference or physical phone keyboard behavior.
 
 ## Standalone monitor sample
 
