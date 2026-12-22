@@ -280,8 +280,7 @@ function renderProjectCards() {
         const open = uiElement("button", "primary", "Open project");
         open.addEventListener("click", async () => {
             selectedProjectId = project.project_id;
-            projectSelect.value = selectedProjectId;
-            await openProjectHomepage();
+            await openProjectHome(project.project_id);
         });
         card.append(uiElement("h3", "", project.name), uiElement("p", "", project.description || "Project instructions, files, artifacts, and BRAIN."), open);
         container.append(card);
@@ -319,12 +318,15 @@ async function applyChatProject() {
             if (!response.ok) throw new Error(await apiError(response));
             const result = await response.json();
             Object.assign(currentConversation(), { project_id: result.project_id, system_prompt: result.system_prompt });
+            selectedProjectId = next;
+            notepadLoadedProjectId = null;
+            closeProjectNotepad();
+            updateAnticipationPreferences();
+            renderConversationList();
+        } else {
+            // DLQ-36: with no chat open this is where the next chat's project is chosen.
+            await setWorkingProject(next);
         }
-        selectedProjectId = next;
-        projectSelect.value = next;
-        notepadLoadedProjectId = null;
-        closeProjectNotepad();
-        updateAnticipationPreferences();
         updateContextStrip();
         document.getElementById("projectPickerDialog").close();
     } catch (error) { status.textContent = `Project change failed: ${error.message}`; }

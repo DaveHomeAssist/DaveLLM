@@ -575,6 +575,8 @@ function updateContextStrip() {
     const nodeStatus = ["online", "offline"].includes(rawNodeStatus) ? rawNodeStatus : "unknown";
     const statusLabel = nodeStatus === "online" ? "Online" : (nodeStatus === "offline" ? "Offline" : "Unknown");
     if (contextProjectValue) contextProjectValue.textContent = project?.name || "None";
+    // DLQ-36: applying project instructions again needs an open chat that has a project.
+    if (resyncBtn) resyncBtn.disabled = !currentConversation()?.project_id;
     if (contextTemplateValue) contextTemplateValue.textContent = TEMPLATE_LABELS[templateSelect?.value] || "General";
     if (contextNodeValue) contextNodeValue.textContent = node?.name || "None";
     if (contextModelValue) contextModelValue.textContent = modelSelect?.value || "None";
@@ -693,11 +695,8 @@ async function undoLastPrediction() {
     state.lastPredictionUndo = null;
     undoPredictionBtn?.classList.add("hidden");
 
-    const previousProjectId = selectedProjectId;
     selectedProjectId = projects.some((item) => item.project_id === snapshot.projectId) ? snapshot.projectId : "";
-    if (projectSelect) projectSelect.value = selectedProjectId;
     localStorage.setItem("dave_project_id", selectedProjectId);
-    if (previousProjectId !== selectedProjectId) await loadConversationsFromBackend();
 
     if (snapshot.sessionId && state.conversations[snapshot.sessionId]) {
         if (state.sessionId !== snapshot.sessionId) await switchConversation(snapshot.sessionId);
@@ -1048,20 +1047,22 @@ async function loadProjects() {
         const data = await res.json();
         projects = data.projects || [];
         if (projectSelect) {
+            // DLQ-36: the menu is the chat list's filter. It marks the filtered project, never the
+            // project of the next chat, and it holds no action.
+            if (convoProjectFilter && !projects.some((item) => item.project_id === convoProjectFilter)) {
+                convoProjectFilter = "";
+                storeSetting(CONVO_PROJECT_FILTER_KEY, "");
+            }
             replaceSelectOptions(projectSelect, "All Projects");
             projects.forEach(p => {
                 const opt = document.createElement("option");
                 opt.value = p.project_id;
                 opt.textContent = p.name;
-                if (selectedProjectId && selectedProjectId === p.project_id) {
+                if (convoProjectFilter === p.project_id) {
                     opt.selected = true;
                 }
                 projectSelect.appendChild(opt);
             });
-            const newOpt = document.createElement("option");
-            newOpt.value = "__create__";
-            newOpt.textContent = "New project…";
-            projectSelect.appendChild(newOpt);
         }
     } catch (e) {
         console.error("Failed to load projects:", e);
@@ -1314,7 +1315,6 @@ async function loadConversationsFromBackend() {
         
         state.conversations = {};
         convos.forEach(c => {
-            if (selectedProjectId && c.project_id !== selectedProjectId) return;
             state.conversations[c.conversation_id] = {
                 title: c.title,
                 messages: [],  // messages loaded on-demand
@@ -1464,6 +1464,7 @@ async function exportConversation(cid, title) {
 // conversation IDs only, never message content.
 const CONVO_SORT_KEY = "dave_convo_sort";
 const CONVO_DENSITY_KEY = "dave_convo_density";
+const CONVO_PROJECT_FILTER_KEY = "dave_convo_project_filter";
 const UNREAD_CONVOS_KEY = "dave_unread_conversations";
 const CONVO_SORTS = {
     recent: { grouped: true },
@@ -1483,6 +1484,30 @@ function storeSetting(key, value) {
 
 let convoSort = CONVO_SORTS[readStoredSetting(CONVO_SORT_KEY, "recent")] ? readStoredSetting(CONVO_SORT_KEY, "recent") : "recent";
 let convoDensity = readStoredSetting(CONVO_DENSITY_KEY, "detailed") === "compact" ? "compact" : "detailed";
+// DLQ-36: the menu above the chat list narrows the list to one project and does nothing else.
+// The stored value is a project ID, or empty for every chat.
+let convoProjectFilter = readStoredSetting(CONVO_PROJECT_FILTER_KEY, "");
+
+function conversationsInFilter(conversations, projectId) {
+    const entries = Object.entries(conversations);
+    return projectId ? entries.filter(([, convo]) => convo.project_id === projectId) : entries;
+}
+
+function setConvoProjectFilter(projectId) {
+    convoProjectFilter = projects.some((item) => item.project_id === projectId) ? projectId : "";
+    storeSetting(CONVO_PROJECT_FILTER_KEY, convoProjectFilter);
+    if (projectSelect) projectSelect.value = convoProjectFilter;
+    renderConversationList();
+}
+
+// A chat that opens is in the list: a filter that would hide it is cleared. The caller renders.
+function revealConversation(cid) {
+    const convo = state.conversations[cid];
+    if (!convo || !convoProjectFilter || convo.project_id === convoProjectFilter) return;
+    convoProjectFilter = "";
+    storeSetting(CONVO_PROJECT_FILTER_KEY, "");
+    if (projectSelect) projectSelect.value = convoProjectFilter;
+}
 const unreadConversations = new Set((() => {
     try {
         const saved = JSON.parse(localStorage.getItem(UNREAD_CONVOS_KEY) || "[]");
@@ -1526,7 +1551,7 @@ function plainPreview(text) {
 }
 
 function getSortedConversations() {
-    const items = Object.entries(state.conversations);
+    const items = conversationsInFilter(state.conversations, convoProjectFilter);
     const byRecent = (a, b) => conversationTime(b[1]) - conversationTime(a[1]);
     const compare = {
         recent: byRecent,
@@ -1694,6 +1719,7 @@ async function switchConversation(cid) {
     if (sequence !== switchSequence) return;
 
     state.sessionId = cid;
+    revealConversation(cid);
     state.autoScroll = true;
     markConversationRead(cid);
     state.lastSessionId = cid;
@@ -1738,7 +1764,7 @@ async function deleteConversation(cid, element) {
             delete state.conversations[cid];
 
             if (state.sessionId === cid) {
-                const remaining = Object.keys(state.conversations);
+                const remaining = getSortedConversations().map(([id]) => id);
                 if (remaining.length > 0) {
                     await switchConversation(remaining[0]);
                 } else {
@@ -1800,6 +1826,7 @@ async function createConversationFromTemplate(name) {
             system_prompt: data.system_prompt || ""
         };
         state.sessionId = id;
+        revealConversation(id);
         state.lastSessionId = id;
         localStorage.setItem(LAST_SESSION_KEY, id);
         if (templateSelect) templateSelect.value = name;
@@ -1815,12 +1842,14 @@ async function createConversationFromTemplate(name) {
     }
 }
 
+// DLQ-36: applies the instructions of the open chat's own project again. It never moves the chat
+// to another project; Project, beside the message box, does that.
 async function resyncConversationInstructions() {
     if (!state.sessionId) return;
     const cid = state.sessionId;
-    const targetProject = selectedProjectId || (state.conversations[cid]?.project_id);
+    const targetProject = state.conversations[cid]?.project_id;
     if (!targetProject) {
-        notifyConsole("Select a project before resyncing instructions.");
+        notifyConsole("This chat has no project. Choose one with Project, beside the message box.");
         return;
     }
     try {
@@ -1837,10 +1866,11 @@ async function resyncConversationInstructions() {
             state.conversations[cid].project_id = data.project_id;
         }
         renderConversationList();
-        notifyConsole("Project instructions resynced for this conversation.");
+        updateContextStrip();
+        notifyConsole("Project instructions applied again to this chat.");
     } catch (e) {
         console.error("Failed to resync project instructions:", e);
-        notifyConsole("Failed to resync project instructions");
+        notifyConsole("Could not apply the project instructions again.");
     }
 }
 
@@ -2186,13 +2216,23 @@ async function refreshProjectHomepage(message = "") {
     populateProjectHomepage(await response.json());
 }
 
+// DLQ-36: which project the sidebar's Project Home button opens: the one the list is filtered to,
+// else the open chat's, else the one the next chat starts in.
+function projectHomeTarget() {
+    return convoProjectFilter || currentConversation()?.project_id || selectedProjectId || "";
+}
+
 async function openProjectHomepage() {
-    if (!selectedProjectId) {
-        notifyConsole("Select a project before opening its homepage.");
+    return openProjectHome(projectHomeTarget());
+}
+
+async function openProjectHome(projectId) {
+    if (!projectId) {
+        notifyConsole("Choose a project in the menu above the chat list first.");
         projectSelect?.focus();
         return;
     }
-    projectHomeProjectId = selectedProjectId;
+    projectHomeProjectId = projectId;
     projectHomeStatus.textContent = "Loading project context...";
     if (!projectHomeDialog.open) projectHomeDialog.showModal();
     try {
@@ -2543,9 +2583,69 @@ async function toggleActiveChatProject() {
     }
 }
 
+// DLQ-36: the project the next chat starts in. With no chat open it is also the project the
+// notepad and the Project chip show. Choosing one restores that project's last template, node and
+// model, with Undo, as the sidebar menu did before it became a filter.
+async function setWorkingProject(projectId) {
+    const snapshot = captureControlSnapshot();
+    clearUndoState();
+    await flushProjectNotepadSave();
+    selectedProjectId = projects.some((item) => item.project_id === projectId) ? projectId : "";
+    localStorage.setItem("dave_project_id", selectedProjectId);
+    if (!notepadPanel.hidden && !currentConversation()) {
+        notepadLoadedProjectId = null;
+        if (selectedProjectId) await loadProjectNotepad(selectedProjectId);
+        else closeProjectNotepad();
+    }
+    state.restoredSelection = false;
+    state.selectionFallback = false;
+    const storedDefault = selectedProjectId
+        ? anticipationRecord.preferences.projectDefaults[selectedProjectId]
+        : null;
+    if (storedDefault) {
+        const storedTemplate = TEMPLATES[storedDefault.template] ? storedDefault.template : "general";
+        let appliedStoredDefault = storedTemplate !== templateSelect.value;
+        templateSelect.value = storedTemplate;
+        if (
+            storedDefault.nodeId
+            && state.nodes.some((item) => item.id === storedDefault.nodeId)
+            && state.nodeStatus[storedDefault.nodeId]?.status === "online"
+        ) {
+            state.selectedNode = storedDefault.nodeId;
+            nodeSelect.value = storedDefault.nodeId;
+            await loadModelsFromNode(storedDefault.modelId);
+            appliedStoredDefault = true;
+        } else if (storedDefault.nodeId) {
+            state.selectionFallback = true;
+        }
+        if (appliedStoredDefault) {
+            state.restoredSelection = true;
+            exposeUndo(
+                snapshot,
+                state.selectionFallback
+                    ? "Stored selection unavailable; using safe fallback · Undo available"
+                    : "Using last selection · Undo available"
+            );
+        }
+    }
+    applyProjectSupportDefault();
+    updateAnticipationPreferences();
+    updateContextStrip();
+}
+
+// DLQ-36: "Open project" in the command palette. It lands on a new chat in that project with the
+// list showing that project's chats.
+async function openProjectWorkspace(projectId) {
+    await flushProjectNotepadSave();
+    state.sessionId = null;
+    await setWorkingProject(projectId);
+    setConvoProjectFilter(projectId);
+    renderMessages();
+    updateContextStrip();
+}
+
 async function startProjectChat() {
     selectedProjectId = projectHomeProjectId;
-    projectSelect.value = selectedProjectId;
     localStorage.setItem("dave_project_id", selectedProjectId);
     const conversationId = await createConversationFromTemplate(templateSelect?.value || "general");
     if (conversationId) {
@@ -2738,9 +2838,9 @@ async function loadProjectNotepad(projectId) {
 async function openProjectNotepad() {
     const projectId = activeNotepadProjectId();
     if (!projectId) {
-        notifyConsole("Select a project before opening the project notepad.");
-        setMobileTab("history");
-        projectSelect?.focus();
+        notifyConsole("Choose a project for this chat first, with Project beside the message box.");
+        setMobileTab("chat");
+        document.getElementById("contextProjectBtn")?.focus();
         return false;
     }
     if (document.getElementById("inspectorPanel").hidden || inspectorTab !== "notepad") showInspector("notepad", true, false);
@@ -3149,61 +3249,9 @@ if (templateSelect) {
 }
 
 if (projectSelect) {
-    projectSelect.addEventListener("change", async (e) => {
-        const snapshot = captureControlSnapshot();
-        clearUndoState();
-        await flushProjectNotepadSave();
-        const chosen = e.target.value;
-        if (chosen === "__create__") {
-            await createProjectFlow();
-            return;
-        }
-        selectedProjectId = chosen;
-        localStorage.setItem("dave_project_id", selectedProjectId);
-        if (!notepadPanel.hidden) {
-            notepadLoadedProjectId = null;
-            if (selectedProjectId) await loadProjectNotepad(selectedProjectId);
-            else closeProjectNotepad();
-        }
-        await loadConversationsFromBackend();
-        state.sessionId = null;
-        state.restoredSelection = false;
-        state.selectionFallback = false;
-        const storedDefault = selectedProjectId
-            ? anticipationRecord.preferences.projectDefaults[selectedProjectId]
-            : null;
-        if (storedDefault) {
-            const storedTemplate = TEMPLATES[storedDefault.template] ? storedDefault.template : "general";
-            let appliedStoredDefault = storedTemplate !== templateSelect.value;
-            templateSelect.value = storedTemplate;
-            if (
-                storedDefault.nodeId
-                && state.nodes.some((item) => item.id === storedDefault.nodeId)
-                && state.nodeStatus[storedDefault.nodeId]?.status === "online"
-            ) {
-                state.selectedNode = storedDefault.nodeId;
-                nodeSelect.value = storedDefault.nodeId;
-                await loadModelsFromNode(storedDefault.modelId);
-                appliedStoredDefault = true;
-            } else if (storedDefault.nodeId) {
-                state.selectionFallback = true;
-            }
-            if (appliedStoredDefault) {
-                state.restoredSelection = true;
-                exposeUndo(
-                    snapshot,
-                    state.selectionFallback
-                        ? "Stored selection unavailable; using safe fallback · Undo available"
-                        : "Using last selection · Undo available"
-                );
-            }
-        }
-        applyProjectSupportDefault();
-        updateAnticipationPreferences();
-        renderConversationList();
-        renderMessages();
-        updateContextStrip();
-    });
+    // DLQ-36: the menu above the chat list is a filter. It opens no chat, leaves the open one
+    // alone and does not choose the project of the next chat.
+    projectSelect.addEventListener("change", (event) => setConvoProjectFilter(event.target.value));
 }
 
 if (resyncBtn) {
@@ -3544,11 +3592,9 @@ async function init() {
     const preferredProjectId = anticipationRecord.preferences.lastProjectId || selectedProjectId;
     if (preferredProjectId && projects.some((item) => item.project_id === preferredProjectId)) {
         selectedProjectId = preferredProjectId;
-        projectSelect.value = preferredProjectId;
         restoredAnything = true;
     } else if (preferredProjectId) {
         selectedProjectId = "";
-        projectSelect.value = "";
         state.selectionFallback = true;
     }
 

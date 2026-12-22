@@ -54,8 +54,7 @@ function buildPaletteCommands() {
             label: `Open project ${project.name || project.project_id}`, keywords: "project home",
             run: () => {
                 setConsoleView("chat");
-                projectSelect.value = project.project_id;
-                projectSelect.dispatchEvent(new Event("change"));
+                openProjectWorkspace(project.project_id);
             },
         });
     }

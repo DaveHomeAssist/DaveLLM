@@ -101,7 +101,7 @@ jobs:
           node tests/browser_wallboard.cjs
           node tests/browser_wallboard_service.cjs
 
-      - name: Console, tool picker and project files fixtures
+      - name: Console, tool picker, project files and sidebar fixtures
         if: matrix.python == '3.14'
         timeout-minutes: 5
         run: |
@@ -118,6 +118,7 @@ jobs:
           CONSOLE_SCREENSHOTS="$RUNNER_TEMP/console-shots" node tests/browser_console.cjs
           node tests/browser_tool_picker.cjs
           PROJECT_FILES_SCREENSHOTS="$RUNNER_TEMP" node tests/browser_project_files.cjs
+          node tests/browser_sidebar.cjs
 
       - name: Console keyboard and landmark fixtures
         if: matrix.python == '3.14'
