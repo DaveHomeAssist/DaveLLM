@@ -1,0 +1,88 @@
+{
+  "node_id": "node-test",
+  "node_name": "Test Ollama",
+  "models": [
+    {
+      "id": "gpt-oss:20b",
+      "vision": false,
+      "capabilities_source": "ollama",
+      "capabilities": [
+        "completion",
+        "tools",
+        "thinking"
+      ],
+      "thinking": {
+        "values": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "medium"
+      },
+      "context_length": 131072,
+      "quantization": "Q4_K_M"
+    },
+    {
+      "id": "qwen3.5:4b",
+      "vision": true,
+      "capabilities_source": "ollama",
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ],
+      "thinking": {
+        "values": [
+          false,
+          true
+        ],
+        "default": true
+      },
+      "context_length": 262144,
+      "quantization": "Q4_K_M"
+    },
+    {
+      "id": "llama3:latest",
+      "vision": false,
+      "capabilities_source": "ollama",
+      "capabilities": [
+        "completion"
+      ],
+      "thinking": null,
+      "context_length": 8192,
+      "quantization": "Q4_0"
+    },
+    {
+      "id": "flaky:latest",
+      "vision": false,
+      "capabilities_source": "name",
+      "capabilities": null,
+      "thinking": null,
+      "context_length": null,
+      "quantization": null
+    },
+    {
+      "id": "old-node:latest",
+      "vision": false,
+      "capabilities_source": "name",
+      "capabilities": null,
+      "thinking": null,
+      "context_length": null,
+      "quantization": null
+    },
+    {
+      "id": "odd:latest",
+      "vision": false,
+      "capabilities_source": "ollama",
+      "capabilities": [
+        "completion",
+        "tools"
+      ],
+      "thinking": null,
+      "context_length": null,
+      "quantization": null
+    }
+  ],
+  "error": null
+}

@@ -24,19 +24,15 @@ const marks = (model) => plain(context.modelCapabilityMarks(context.normalizeMod
 const option = (model) => context.modelOptionLabel(context.normalizeModelMeta(model));
 // DLQ-31: what the router could not read is unknown, which every consumer can tell from "cannot".
 const UNKNOWN = { capabilities: null, thinking: null, contextLength: null, quantization: null };
-const GPT_OSS = {
-    id: "gpt-oss:20b", vision: false, capabilities_source: "ollama", capabilities: ["completion", "tools", "thinking"],
-    thinking: { values: ["low", "medium", "high"], default: "medium" }, context_length: 131072, quantization: "Q4_K_M",
+// The entries the router answers with, taken from its own route: tests/test_vision_capabilities.py holds
+// `GET /nodes/{node_id}/models` to this file, so these tests read what the router sends and not a copy typed here.
+const INVENTORY = JSON.parse(readFileSync(new URL("./fixtures/davellm/model_inventory.json", import.meta.url), "utf8")).models;
+const listed = (id) => {
+    const model = INVENTORY.find((entry) => entry.id === id);
+    assert.ok(model, `${id} is in the inventory fixture`);
+    return model;
 };
-const QWEN = {
-    id: "qwen3.5:4b", vision: true, capabilities_source: "ollama", capabilities: ["completion", "vision", "tools", "thinking"],
-    thinking: { values: [false, true], default: true }, context_length: 262144, quantization: "Q4_K_M",
-};
-const LLAMA = {
-    id: "llama3:latest", vision: false, capabilities_source: "ollama", capabilities: ["completion"],
-    thinking: null, context_length: 8192, quantization: "Q4_0",
-};
-const FAILED = { id: "flaky:latest", vision: false, capabilities_source: "name", capabilities: null, thinking: null, context_length: null, quantization: null };
+const [GPT_OSS, QWEN, LLAMA, FAILED] = ["gpt-oss:20b", "qwen3.5:4b", "llama3:latest", "flaky:latest"].map(listed);
 
 test("the router's Ollama capabilities win over the model name, both ways", () => {
     assert.deepEqual(meta({ id: "qwen3.5:4b", vision: true, capabilities_source: "ollama" }),

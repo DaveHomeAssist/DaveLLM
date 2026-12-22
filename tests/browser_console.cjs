@@ -16,8 +16,10 @@ const conversations = [0.1, 48, 96, 240].map((hours, i) => ({
 const nodes = [{ id: 'fixture', name: 'Fixture GPU', url: 'http://fixture.invalid:11434' }, { id: 'offline', name: 'Offline node', url: 'http://offline.invalid:11434' }];
 const model = 'gpt-oss:120b-long-model-name';
 // DLQ-31: what the router read from Ollama for the model, and the marks the picker and Cluster both show for it.
-const modelEntry = { id: model, vision: false, capabilities_source: 'ollama', capabilities: ['completion', 'tools', 'thinking'], thinking: { values: ['low', 'medium', 'high'], default: 'medium' }, context_length: 131072, quantization: 'MXFP4' };
-const modelMarks = 'tools · thinking · up to 128K context · MXFP4';
+// The details are an entry of the router's own answer (tests/test_vision_capabilities.py holds the route to that
+// file), under this fixture's model name.
+const modelEntry = { ...require('./fixtures/davellm/model_inventory.json').models.find((entry) => entry.id === 'gpt-oss:20b'), id: model };
+const modelMarks = 'tools · thinking · up to 128K context · Q4_K_M';
 let sent = null;
 let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
 let askedAgain = null;

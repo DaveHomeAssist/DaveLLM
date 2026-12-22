@@ -6,6 +6,7 @@ POST /api/show reports "capabilities"; the inventory now uses it first.
 """
 
 import json
+from pathlib import Path
 
 import httpx
 import respx
@@ -154,6 +155,21 @@ def test_the_inventory_lists_what_ollama_says_each_model_can_do(router_factory):
         "capabilities": ["completion"], "thinking": None,
         "context_length": 8192, "quantization": "Q4_0",
     }
+
+
+# The app tests read this file instead of a copy typed there, so the router and the app are held to one
+# answer: tests/test_model_capabilities_ui.mjs builds the marks from it and tests/browser_console.cjs
+# shows one of its entries. Change it only together with them.
+INVENTORY_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "model_inventory.json"
+
+
+def test_the_inventory_answer_the_app_tests_read_is_what_the_route_returns(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_detail_node(mock)
+        response = client.get("/nodes/node-test/models", headers=AUTH)
+    assert response.status_code == 200
+    assert response.json() == json.loads(INVENTORY_FIXTURE.read_text(encoding="utf-8"))
 
 
 def test_a_lookup_that_failed_reads_unknown_and_never_cannot(router_factory):
