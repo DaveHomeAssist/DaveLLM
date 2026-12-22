@@ -2513,11 +2513,19 @@ async def persistence_error_handler(_request: Request, _exc: PersistenceError) -
 # qwen3.5 or gemma3. The lookup is bounded: a few models at a time, a short
 # timeout each, at most SHOW_LOOKUP_LIMIT per inventory, and results cached
 # per node and model. A failed lookup keeps the name guess and says so.
+# DLQ-31: the same answer also carries the thinking values, the context size and the
+# quantization, and the inventory publishes them with the capabilities list. A model
+# whose lookup failed reads unknown (null), which is not the same as "cannot".
 SHOW_LOOKUP_LIMIT = 32
 SHOW_LOOKUP_CONCURRENCY = 4
 SHOW_LOOKUP_TIMEOUT = 3.0
 SHOW_CACHE_SECONDS = 600.0
 SHOW_CAPABILITIES_CACHE: Dict[tuple, tuple] = {}
+SHOW_LIST_LIMIT = 16
+SHOW_THINKING_VALUE_LIMIT = 8
+SHOW_TEXT_LIMIT = 32
+SHOW_CONTEXT_LIMIT = 10**9
+UNKNOWN_MODEL_DETAILS: Dict[str, Any] = {"thinking": None, "context_length": None, "quantization": None}
 
 
 def show_capabilities(body: object) -> Optional[List[str]]:
@@ -2528,40 +2536,93 @@ def show_capabilities(body: object) -> Optional[List[str]]:
     return [item.lower() for item in capabilities]
 
 
+def _show_text(value: object) -> Optional[str]:
+    """A short printable string a node sent, or None. Nodes are not trusted to send well formed details."""
+    if isinstance(value, str) and value == value.strip() and 0 < len(value) <= SHOW_TEXT_LIMIT and value.isprintable():
+        return value
+    return None
+
+
+def show_thinking(body: dict) -> Optional[dict]:
+    """The thinking control Ollama lists for a model: on and off switches, or named levels, never both.
+
+    The values travel back to Ollama unchanged as ``think``, so they are kept exactly as sent.
+    """
+    thinking = body.get("thinking")
+    values = thinking.get("values") if isinstance(thinking, dict) else None
+    if not isinstance(values, list) or not 0 < len(values) <= SHOW_THINKING_VALUE_LIMIT:
+        return None
+    switches = all(isinstance(value, bool) for value in values)
+    if not switches and not all(_show_text(value) is not None for value in values):
+        return None
+    default = thinking.get("default")
+    if not (isinstance(default, bool) if switches else _show_text(default) is not None):
+        default = None
+    return {"values": list(values), "default": default}
+
+
+def show_details(body: object) -> dict:
+    """What an /api/show body says beyond capabilities; each part is None when missing or malformed."""
+    details = dict(UNKNOWN_MODEL_DETAILS)
+    if not isinstance(body, dict):
+        return details
+    details["thinking"] = show_thinking(body)
+    info = body.get("model_info")
+    architecture = info.get("general.architecture") if isinstance(info, dict) else None
+    if isinstance(architecture, str):
+        context = info.get(f"{architecture}.context_length")
+        if isinstance(context, int) and not isinstance(context, bool) and 0 < context <= SHOW_CONTEXT_LIMIT:
+            details["context_length"] = context
+    described = body.get("details")
+    if isinstance(described, dict):
+        details["quantization"] = _show_text(described.get("quantization_level"))
+    return details
+
+
 async def apply_show_capabilities(node: "NodeConfig", models: List[dict]) -> None:
-    """Set each model's ``vision`` from /api/show and record where it came from.
+    """Set each model's ``vision`` and details from /api/show and record where they came from.
 
     ``capabilities_source`` is ``"ollama"`` when the node answered with a
     capabilities list, and ``"name"`` when it did not (lookup failed, timed
-    out, was over the limit, or the node predates capabilities).
+    out, was over the limit, or the node predates capabilities). In that case
+    ``capabilities`` and the details are null: unknown, not absent.
     """
     now = time.monotonic()
     gate = asyncio.Semaphore(SHOW_LOOKUP_CONCURRENCY)
+
+    def unknown(model: dict) -> None:
+        model["capabilities_source"] = "name"
+        model.update(capabilities=None, **UNKNOWN_MODEL_DETAILS)
 
     async def lookup(client: httpx.AsyncClient, model: dict) -> None:
         key = (node.url, model["id"])
         cached = SHOW_CAPABILITIES_CACHE.get(key)
         if cached is not None and now - cached[0] < SHOW_CACHE_SECONDS:
             capabilities = cached[1]
+            details = cached[2] if len(cached) > 2 else UNKNOWN_MODEL_DETAILS
         else:
-            capabilities = None
+            capabilities, details = None, UNKNOWN_MODEL_DETAILS
             try:
                 async with gate:
                     resp = await client.post(f"{node.url}/api/show", json={"model": model["id"]})
                 if resp.is_success:
-                    capabilities = show_capabilities(resp.json())
+                    body = resp.json()
+                    capabilities = show_capabilities(body)
+                    details = show_details(body)
             except Exception:
                 capabilities = None
             if capabilities is not None:
-                SHOW_CAPABILITIES_CACHE[key] = (now, capabilities)
+                SHOW_CAPABILITIES_CACHE[key] = (now, capabilities, details)
         if capabilities is None:
-            model["capabilities_source"] = "name"
+            unknown(model)
         else:
             model["vision"] = "vision" in capabilities
             model["capabilities_source"] = "ollama"
+            listed = [item for item in capabilities if _show_text(item) is not None][:SHOW_LIST_LIMIT]
+            model.update(capabilities=listed, **details)
 
     for model in models[SHOW_LOOKUP_LIMIT:]:
-        model["capabilities_source"] = "name"
+        unknown(model)
     async with httpx.AsyncClient(timeout=SHOW_LOOKUP_TIMEOUT) as client:
         await asyncio.gather(*(lookup(client, model) for model in models[:SHOW_LOOKUP_LIMIT]))
 

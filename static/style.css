@@ -310,6 +310,10 @@ button.message-action:hover { background: var(--surface-300); }
 .node-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .node-models > small { flex-basis: 100%; }
 .model-tag { border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; overflow-wrap: anywhere; }
+/* DLQ-31: what each model can do, beside its name in Cluster and under the model picker. */
+.model-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.model-marks, .model-capabilities { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.model-capabilities { margin: 4px 0 0; min-height: 16px; }
 .node-card details { margin: 18px 0; font-size: 12px; }
 .node-url { display: block; overflow-wrap: anywhere; margin-top: 8px; }
 .cluster-monitor { grid-column: 2; grid-row: 2 / span 5; display: flex; flex-direction: column; gap: 12px; }

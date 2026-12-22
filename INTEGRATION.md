@@ -54,12 +54,22 @@ Returns configured node objects with `id`, `name`, and `url`.
   "node_id": "<configured-node-id>",
   "node_name": "<configured-display-name>",
   "models": [
-    {"id": "<ollama-model-id>", "vision": false, "capabilities_source": "ollama"}
+    {
+      "id": "<ollama-model-id>",
+      "vision": false,
+      "capabilities_source": "ollama",
+      "capabilities": ["completion", "tools", "thinking"],
+      "thinking": {"values": ["low", "medium", "high"], "default": "medium"},
+      "context_length": 131072,
+      "quantization": "Q4_K_M"
+    }
   ]
 }
 ```
 
 The model IDs are taken from Ollama `/api/tags`; they are not synthesized by the router. `vision` comes from the `capabilities` list in Ollama `POST /api/show` (`capabilities_source: "ollama"`). When that lookup fails, times out, is over the per-inventory limit (32 models, 4 at a time, 3 s each, successful answers cached for 10 minutes), or the node returns no capabilities, `vision` is the router's name guess and `capabilities_source` is `"name"`. The web UI trusts an `"ollama"` answer both ways and applies its own name guess only to `"name"`.
+
+The same `/api/show` answer fills four more fields (DLQ-31). `capabilities` is Ollama's list in lower case, for example `completion`, `vision`, `tools` and `thinking`. `thinking` holds the values Ollama lists for the model's `think` setting, which are either on and off switches (`[false, true]`) or named levels, and the model's default, or `null` when Ollama lists none. `context_length` is the model's largest context from `model_info`, and `quantization` is `details.quantization_level`. Each of the four is `null` when the router could not read it, and all four are `null` whenever `capabilities_source` is `"name"`. `null` means unknown: a client must not read it as "this model cannot". A part the node sends in the wrong shape is dropped on its own. The web UI shows the same marks for a model in the model picker and in the Cluster view (`modelCapabilityMarks` in `static/app.js`).
 
 ### `POST /conversations/from_template`
 

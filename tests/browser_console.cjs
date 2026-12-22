@@ -15,6 +15,9 @@ const conversations = [0.1, 48, 96, 240].map((hours, i) => ({
 }));
 const nodes = [{ id: 'fixture', name: 'Fixture GPU', url: 'http://fixture.invalid:11434' }, { id: 'offline', name: 'Offline node', url: 'http://offline.invalid:11434' }];
 const model = 'gpt-oss:120b-long-model-name';
+// DLQ-31: what the router read from Ollama for the model, and the marks the picker and Cluster both show for it.
+const modelEntry = { id: model, vision: false, capabilities_source: 'ollama', capabilities: ['completion', 'tools', 'thinking'], thinking: { values: ['low', 'medium', 'high'], default: 'medium' }, context_length: 131072, quantization: 'MXFP4' };
+const modelMarks = 'tools · thinking · up to 128K context · MXFP4';
 let sent = null;
 let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
 let askedAgain = null;
@@ -46,7 +49,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
             if (path === '/nodes') return json(nodes);
             if (path === '/nodes/status') return json([{ node_id: 'fixture', status: 'online', latency: 9 }, { node_id: 'offline', status: 'offline', latency: null }]);
-            if (path === '/nodes/fixture/models') return json({ models: [{ id: model }], error: null });
+            if (path === '/nodes/fixture/models') return json({ models: [modelEntry], error: null });
             if (path === '/monitoring/on-call') return json({
                 version: 1, error: null,
                 current: {
@@ -160,6 +163,10 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.locator('#contextModelBtn').click();
         await page.locator('#runtimeDialog').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#modelSelect').inputValue(), model);
+        assert.equal(await page.locator('#modelSelect option:checked').innerText(), `${model} · tools, thinking`);
+        // The marks sit with the picker in the Send to dialog, where the model is chosen.
+        assert.equal(await page.locator('#runtimeDialog #modelCapabilities').innerText(), modelMarks);
+        assert.equal(await page.locator('#modelCapabilities').isVisible(), true);
         await page.getByRole('button', { name: 'Done', exact: true }).click();
         await page.locator('#themeToggle').click();
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
@@ -172,6 +179,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
         assert.equal(await page.locator('.node-card').count(), 2);
         assert.equal(await page.locator('.model-tag').innerText(), model);
+        assert.equal(await page.locator('.model-marks').innerText(), modelMarks);
         assert.equal(await page.locator('#onCallState').innerText(), 'HEALTHY');
         assert.equal(await page.locator('#onCallTargets .oncall-target').count(), 2);
         assert.equal(await page.locator('#onCallHistory .oncall-history-bar').count(), 1);

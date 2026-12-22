@@ -271,7 +271,8 @@
                 <select id="targetNodeSelect" class="node-select" aria-label="Runtime node"></select>
                 <button id="loadModelsBtn" class="icon-btn" title="Load models from selected node" aria-label="Load models from selected node"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#package"></use></svg></button>
             </div>
-            <select id="modelSelect" class="model-select" aria-label="Runtime model"></select>
+            <select id="modelSelect" class="model-select" aria-label="Runtime model" aria-describedby="modelCapabilities"></select>
+            <p id="modelCapabilities" class="model-capabilities"></p>
             <div class="model-warm-row">
                 <button id="warmModelBtn" class="text-btn" type="button" title="Load this model on its node now, so the first reply starts sooner">Warm model</button>
                 <span id="modelLoadState" class="model-load-state" aria-live="polite"></span>

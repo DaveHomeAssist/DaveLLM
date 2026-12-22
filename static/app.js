@@ -264,6 +264,7 @@ const modelSelect = document.getElementById("modelSelect");
 const loadModelsBtn = document.getElementById("loadModelsBtn");
 const warmModelBtn = document.getElementById("warmModelBtn");
 const modelLoadState = document.getElementById("modelLoadState");
+const modelCapabilities = document.getElementById("modelCapabilities");
 const imageInput = document.getElementById("imageInput");
 const imageStatus = document.getElementById("imageStatus");
 const generateImageBtn = document.getElementById("generateImageBtn");
@@ -774,6 +775,27 @@ function modelIdLooksVisionCapable(modelId) {
     return /vl[0-9]*(?![a-z0-9])/.test(lowerId);
 }
 
+// DLQ-31: what the router read from Ollama for one model, or null for each part it could not
+// read. Anything of the wrong kind is dropped here, so the picker, the Cluster view and the
+// Thinking control need no second check. A name guess never carries a capability list.
+function modelDetails(model) {
+    const known = Boolean(model) && typeof model === "object" && model.capabilities_source === "ollama";
+    const listed = known && Array.isArray(model.capabilities) && model.capabilities.every((item) => typeof item === "string");
+    const values = known && model.thinking && Array.isArray(model.thinking.values) && model.thinking.values.length
+        ? model.thinking.values : null;
+    const kind = !values ? null
+        : values.every((value) => typeof value === "boolean") ? "boolean"
+            : values.every((value) => typeof value === "string" && value) ? "string" : null;
+    return {
+        capabilities: listed ? model.capabilities.slice() : null,
+        thinking: kind
+            ? { values: values.slice(), default: typeof model.thinking.default === kind ? model.thinking.default : null }
+            : null,
+        contextLength: known && Number.isInteger(model.context_length) && model.context_length > 0 ? model.context_length : null,
+        quantization: known && typeof model.quantization === "string" && model.quantization ? model.quantization : null,
+    };
+}
+
 function normalizeModelMeta(model) {
     if (!model) return null;
 
@@ -784,7 +806,7 @@ function normalizeModelMeta(model) {
     // decides both ways: a vision model with a plain name is vision-capable, and a
     // text-only model whose alias looks like vision stays text-only.
     if (typeof model === "object" && model.capabilities_source === "ollama") {
-        return { id, vision: Boolean(model.vision), capabilitiesSource: "ollama" };
+        return { id, vision: Boolean(model.vision), capabilitiesSource: "ollama", ...modelDetails(model) };
     }
 
     let vision = modelIdLooksVisionCapable(id);
@@ -807,7 +829,45 @@ function normalizeModelMeta(model) {
         if (model.vision || model.supports_vision) vision = true;
     }
 
-    return { id, vision, capabilitiesSource: "name" };
+    return { id, vision, capabilitiesSource: "name", ...modelDetails(null) };
+}
+
+// A model's largest context as Ollama reports it, in the usual round names (131072 reads 128K).
+function contextSizeLabel(tokens) {
+    if (!Number.isInteger(tokens) || tokens <= 0) return "";
+    if (tokens >= 1048576) return `${Math.round(tokens / 104857.6) / 10}M`;
+    if (tokens >= 1024) return `${Math.round(tokens / 1024)}K`;
+    return String(tokens);
+}
+
+// The three abilities a person picks a model by, in one fixed order. null: the node did not say.
+function modelAbilityMarks(meta) {
+    if (!meta || !meta.capabilities) return null;
+    return ["vision", "tools", "thinking"].filter((ability) => meta.capabilities.includes(ability));
+}
+
+// DLQ-31: the marks the picker and the Cluster view both show for a model. A model the node
+// did not describe reads unknown, and a model known to have none of the three reads chat only.
+function modelCapabilityMarks(meta) {
+    if (!meta) return [];
+    const abilities = modelAbilityMarks(meta);
+    if (!abilities) {
+        const vision = meta.capabilitiesSource === "ollama" ? "vision" : "vision (guessed from the name)";
+        return [...(meta.vision ? [vision] : []), "tools and thinking unknown"];
+    }
+    const marks = abilities.length ? abilities : ["chat only"];
+    const context = contextSizeLabel(meta.contextLength);
+    if (context) marks.push(`up to ${context} context`);
+    if (meta.quantization) marks.push(meta.quantization);
+    return marks;
+}
+
+// One dropdown line: the last part of the model name and its abilities.
+function modelOptionLabel(meta) {
+    const name = meta.id.split("/").pop().slice(0, 40);
+    const abilities = modelAbilityMarks(meta);
+    if (!abilities) return `${name} · ${meta.vision ? "vision (guessed), " : ""}unknown`;
+    return `${name} · ${abilities.length ? abilities.join(", ") : "chat only"}`;
 }
 
 function getSelectedModelMeta() {
@@ -2878,6 +2938,7 @@ nodeSelect.addEventListener("change", (e) => {
 modelSelect.addEventListener("change", () => {
     clearUndoState();
     modelLoadState.textContent = "";
+    renderModelCapabilities();
     state.restoredSelection = false;
     state.selectionFallback = false;
     updateImageSupportNotice();

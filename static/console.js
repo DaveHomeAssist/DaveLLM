@@ -456,7 +456,12 @@ function renderConsoleNodes(nodes) {
         const models = uiElement("div", "node-models");
         if (inventory?.models) {
             models.append(uiElement("small", "", `${inventory.models.length} models`));
-            for (const model of inventory.models) models.append(uiElement("code", "model-tag", `${model.id}${model.vision ? " · vision" : ""}`));
+            // DLQ-31: the same marks the picker shows, beside each model.
+            for (const model of inventory.models) {
+                const row = uiElement("div", "model-row");
+                row.append(uiElement("code", "model-tag", model.id), uiElement("small", "model-marks", modelCapabilityMarks(model).join(" · ")));
+                models.append(row);
+            }
         } else models.append(uiElement("small", "", status.status !== "online" ? "Model inventory unavailable while offline." : inventory?.error ? "Model inventory unavailable. Refresh to retry." : "Open Cluster to check model inventory."));
         card.append(header, metrics, models, details, use);
         nodesContainer.append(card);
@@ -745,7 +750,7 @@ function initConsoleShell() {
     document.getElementById("inspectorClose").addEventListener("click", () => { showInspector(inspectorTab, false); document.getElementById("inspectorToggle").focus(); });
     document.querySelectorAll("[data-inspector]").forEach((button) => button.addEventListener("click", () => showInspector(button.dataset.inspector)));
     document.getElementById("inspectorNotepad").append(notepadPanel);
-    document.getElementById("runtimeSelectors").append(document.querySelector(".model-selector-row"), modelSelect);
+    document.getElementById("runtimeSelectors").append(document.querySelector(".model-selector-row"), modelSelect, modelCapabilities);
     document.getElementById("templateControls").append(document.querySelector(".template-row"));
     document.getElementById("suggestionSettings").append(resetSuggestionsBtn);
     const modes = uiElement("section", "starting-modes"); modes.id = "startingModes";

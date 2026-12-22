@@ -152,6 +152,11 @@ async function warmSelectedModel() {
     }
 }
 
+// DLQ-31: the selected model's marks, in words, under the picker.
+function renderModelCapabilities() {
+    modelCapabilities.textContent = modelCapabilityMarks(getSelectedModelMeta()).join(" · ");
+}
+
 async function loadModelsFromNode(preferredModelId = null) {
     if (!state.selectedNode || !state.nodes.some((node) => node.id === state.selectedNode)) {
         notifyConsole("Please select a node first");
@@ -199,8 +204,7 @@ async function loadModelsFromNode(preferredModelId = null) {
                 state.modelMeta[meta.id] = meta;
                 const opt = document.createElement("option");
                 opt.value = meta.id;
-                const label = meta.id.split("/").pop().slice(0, 40) + (meta.vision ? " 👁️" : "");
-                opt.textContent = label;
+                opt.textContent = modelOptionLabel(meta);
                 opt.dataset.vision = meta.vision ? "true" : "false";
                 modelSelect.appendChild(opt);
             });
@@ -215,6 +219,7 @@ async function loadModelsFromNode(preferredModelId = null) {
 
         console.log(`✅ Loaded ${normalizedModels.length} models from ${nodeId}`);
         modelSelect.disabled = false;
+        renderModelCapabilities();
         updateImageSupportNotice();
         updateContextStrip();
         renderPredictions();
@@ -225,6 +230,7 @@ async function loadModelsFromNode(preferredModelId = null) {
         state.modelMeta = {};
         replaceSelectOptions(modelSelect, "Error loading models");
         modelSelect.disabled = false;
+        renderModelCapabilities();
         updateContextStrip();
         renderPredictions();
         return null;
