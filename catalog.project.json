@@ -1,0 +1,352 @@
+{
+  "schemaVersion": "1.0",
+  "id": "davellm",
+  "name": "DaveLLM",
+  "tagline": "Electron desktop client and FastAPI router for chat across local Ollama nodes.",
+  "shortDescription": "DaveLLM is an Electron desktop client backed by a FastAPI router. The router discovers models from configured Ollama nodes, streams chat from Ollama's native chat API, and keeps conversations, projects, vector indexes, feedback, performance and cost data on the router host. It also runs bounded tool runs with exact-call approvals, project context (BRAIN) and local image generation through ComfyUI. The in-process daveharness package (1.0.0-rc.1) supplies the tool registry and bounded run loop.",
+  "targetAudience": "Dave, running local Ollama models across his own machines (the router Mac Mickey, walter, duncan and dominic).",
+  "status": "TBD",
+  "version": "2.1.0 (no version cut since 2.1.0; no tags or releases)",
+  "techStack": [
+    "Python 3",
+    "FastAPI",
+    "Uvicorn",
+    "Pydantic",
+    "httpx",
+    "Electron ^44.9.1",
+    "JavaScript (static runtime UI)",
+    "GSAP 3.15.0 (vendored)",
+    "Ollama native /api/chat",
+    "ComfyUI (SDXL Turbo, optional)",
+    "SearXNG (optional web search)",
+    "whisper.cpp (optional macOS dictation)",
+    "daveharness 1.0.0-rc.1 (in-process)"
+  ],
+  "platforms": [
+    "macOS (Electron app with Keychain-backed LaunchAgent launcher)",
+    "Windows (scripts/windows/launch-davellm.ps1)",
+    "Linux (browser mode via uvicorn)",
+    "Web browser (browser mode at http://127.0.0.1:8000)"
+  ],
+  "testedEnvironments": [
+    "GitHub Actions CI on ubuntu-latest with Python 3.12, 3.13 and 3.14 and Node 22; main at b15e1f1 passed all three jobs on 2026-12-22",
+    "Seven Playwright browser fixtures in CI on Python 3.14 (console fixture covers seven viewport widths)",
+    "Live session 1 (DLQ-29) on the router Mac Mickey at 6fe0d26 with real nodes, 2026-12-22",
+    "DLQ-49 queued-edit fix shown live on Mickey at 055e775, 2026-12-22"
+  ],
+  "pricing": {
+    "model": "TBD",
+    "price": "TBD",
+    "details": "TBD"
+  },
+  "license": "All rights reserved (Copyright (c) 2026 Dave Robertson; not licensed for reuse, modification or redistribution)",
+  "links": {
+    "repo": "https://github.com/DaveHomeAssist/DaveLLM",
+    "docs": "https://davehomeassist.github.io/DaveLLM/",
+    "download": "TBD",
+    "homepage": "https://davehomeassist.github.io/DaveLLM/",
+    "issues": "https://github.com/DaveHomeAssist/DaveLLM/issues"
+  },
+  "features": [
+    {
+      "benefit": "Chat across Ollama nodes",
+      "detail": "The router lists configured nodes and each node's models, and streams chat through Ollama's native /api/chat with its own num_ctx (DAVE_CHAT_NUM_CTX, default 16384) and keep_alive. The model picker shows what each model can do: vision, tools, thinking, context size and quantization."
+    },
+    {
+      "benefit": "Edit, regenerate and continue replies",
+      "detail": "Edit on a past user message forks the earlier turns into a new conversation. Regenerate and Continue replace the last reply only after the new one completes, and Ask again answers a saved question that has no reply. Partial replies are kept and marked incomplete."
+    },
+    {
+      "benefit": "Project context with BRAIN",
+      "detail": "Project Home owns four request-context parts: Project Instructions, File Context Uploads, Artifact History and BRAIN. BRAIN stores pinned facts, active work and compactable recent context with immutable revisions and recoverable deletes; project replies list the sources they used."
+    },
+    {
+      "benefit": "Tool runs with exact-call approval",
+      "detail": "Tools are off by default in the router. A pending mutating call is held with its canonical arguments, a digest, a single-use nonce and a 300-second expiry, and only that stored call runs after approval. file.edit shows a before-and-after preview, and queued edits are listed together for review."
+    },
+    {
+      "benefit": "Contained file, Git, web and Notion tools",
+      "detail": "Extended tools add bounded file reads, Markdown readers and read-only Git tools inside DAVE_TOOL_ROOTS, hiding protected paths such as .env files and keys. web.search uses a self-hosted SearXNG, web.read returns public pages as text, and Notion writes each need approval and report verified, failed or unknown."
+    },
+    {
+      "benefit": "Local image generation",
+      "detail": "Generate images through a loopback ComfyUI (SDXL Turbo): draft plus optional quality pass, gallery, remix, variations, image to image, inpaint, aspect and style presets, a one-worker queue, PNG export with or without metadata, and favorites."
+    },
+    {
+      "benefit": "Cluster view and run records",
+      "detail": "Cluster shows node status, router metrics, the hourly on-call snapshot, a 7-day scorecard per model and recent tool runs. The run journal (run_journal.jsonl) stores metadata only: ids, kinds, statuses, counts and timings. A Warm model button loads a model ahead of use."
+    },
+    {
+      "benefit": "Command palette and opt-in Auto node",
+      "detail": "Ctrl or Cmd K opens a palette for views, new chat, search, warm model, theme, nodes and projects, and views are addressable (#chat, #projects, #cluster, #settings). The opt-in Auto node sends each reply to whichever node listing the selected model can answer soonest; manual stays the default."
+    },
+    {
+      "benefit": "One-click macOS launcher",
+      "detail": "npm run install:macos creates the API key in Keychain and a per-user LaunchAgent that owns the backend, so closing the Electron UI does not stop it. The service resolves Tailscale peers dominic and walter at each start, adds duncan when online, and adds the local node mickey on the Mac named Mickey."
+    }
+  ],
+  "media": [
+    {
+      "type": "screenshot",
+      "src": "docs/design/current-ui/02-desktop-1440-dark-chat.png",
+      "caption": "Desktop chat at 1440 px, dark theme (docs/design/current-ui).",
+      "alt": "DaveLLM desktop chat, dark theme"
+    },
+    {
+      "type": "screenshot",
+      "src": "docs/design/current-ui/05-desktop-project-home.png",
+      "caption": "Project Home (docs/design/current-ui).",
+      "alt": "DaveLLM Project Home"
+    },
+    {
+      "type": "screenshot",
+      "src": "docs/design/current-ui/10-desktop-monitoring.png",
+      "caption": "Monitoring view (docs/design/current-ui).",
+      "alt": "DaveLLM monitoring view"
+    },
+    {
+      "type": "screenshot",
+      "src": "docs/design/current-ui/09-mobile-390-chat.png",
+      "caption": "Mobile chat at 390 px (docs/design/current-ui).",
+      "alt": "DaveLLM mobile chat"
+    }
+  ],
+  "systemRequirements": {
+    "minimum": {
+      "os": "macOS, Windows or Linux (README lists the venv Python paths for macOS, Linux and Windows)",
+      "cpu": "TBD",
+      "ram": "TBD",
+      "storage": "TBD",
+      "dependencies": "Python 3; Node.js and npm; one or more reachable Ollama nodes; DAVE_API_KEY set to a non-empty local secret"
+    },
+    "recommended": {
+      "os": "TBD",
+      "cpu": "TBD",
+      "ram": "TBD",
+      "storage": "TBD",
+      "dependencies": "Optional: ComfyUI with SDXL Turbo for image generation; SearXNG for web.search; Homebrew whisper-cpp for macOS dictation"
+    }
+  },
+  "quickStart": [
+    {
+      "title": "Install dependencies",
+      "detail": "From the README Setup section.",
+      "code": "python3 -m venv venv\nsource venv/bin/activate\npython -m pip install -r requirements.txt\nnpm ci",
+      "language": "bash"
+    },
+    {
+      "title": "Configure and start the desktop app",
+      "detail": "Values are placeholders; set a local secret and your Ollama nodes.",
+      "code": "export DAVE_API_KEY='<local-secret>'\nexport DAVE_NODES='[{\"id\":\"<node-id>\",\"name\":\"<display-name>\",\"url\":\"http://<ollama-host>:11434\"}]'\nnpm start",
+      "language": "bash"
+    },
+    {
+      "title": "Install the macOS launcher",
+      "detail": "Creates the Keychain-backed API key, ~/Applications/DaveLLM Launcher.app and the com.davellm.backend LaunchAgent.",
+      "code": "npm run install:macos",
+      "language": "bash"
+    },
+    {
+      "title": "Browser mode",
+      "detail": "Then open http://127.0.0.1:8000.",
+      "code": "source venv/bin/activate\nexport DAVE_API_KEY='<local-secret>'\nexport DAVE_NODES='[...]'\nuvicorn app:app --host 127.0.0.1 --port 8000",
+      "language": "bash"
+    },
+    {
+      "title": "Command line inference",
+      "detail": "Sends one stateless prompt through the running local router; use a node and model from your inventory.",
+      "code": "python3 scripts/davellm_ask.py --node walter --model llama3:latest --max-tokens 64 'Reply with exactly: DAVELLM_COMMAND_OK'",
+      "language": "bash"
+    },
+    {
+      "title": "Run the tests",
+      "detail": "Install requirements-dev.txt first.",
+      "code": "source venv/bin/activate\npython -m pytest -q",
+      "language": "bash"
+    }
+  ],
+  "roadmap": {
+    "now": [
+      {
+        "title": "DLQ-35: commit the ten-request plain-language tool probe and improve path hints and the run context map",
+        "status": "planned",
+        "note": "Named as the next step in docs/NEXT_STEPS.json (plan phase 2)."
+      },
+      {
+        "title": "DLQ-13: live check of background notifications on the Mac",
+        "status": "planned",
+        "note": "Open from plan phase 1; Dave's own check at the Mac."
+      },
+      {
+        "title": "DLQ-30: cut the next release (version, dated changelog, tag)",
+        "status": "blocked",
+        "note": "Waits on decision D4."
+      }
+    ],
+    "next": [
+      {
+        "title": "DLQ-36: interface fixes (name each dialog, trim new-project fields, page title per view, remeasure 390 px and 5120 px)",
+        "status": "planned",
+        "note": "Plan phase 2."
+      },
+      {
+        "title": "DLQ-37: remove unused controls",
+        "status": "planned",
+        "note": "Plan phase 2; D5 answered A on 2026-12-22."
+      },
+      {
+        "title": "DLQ-38: stop Auto node from picking a CPU node over a GPU node",
+        "status": "planned",
+        "note": "Plan phase 2; D6 answered A on 2026-12-22."
+      },
+      {
+        "title": "DLQ-50: sidebar projects expand to show their conversations",
+        "status": "planned",
+        "note": "Plan phase 2; D13 answered A on 2026-12-22."
+      },
+      {
+        "title": "DLQ-39: live acceptance of plan phase 2 on Mickey, with the probe baseline",
+        "status": "planned",
+        "note": "Needs the router Mac free and the restart check (L18) first."
+      }
+    ],
+    "later": [
+      {
+        "title": "Plan phase 3 (2026-12-31 to 2027-01-04): pin dependencies (DLQ-40), CSP and Electron sandbox (DLQ-41), four-run cap (DLQ-42), image settings (DLQ-43), tool-handler move brief (DLQ-44)",
+        "status": "planned",
+        "note": "Defined, not started."
+      },
+      {
+        "title": "DLQ-45 retire legacy routes, DLQ-46 prune side branches, DLQ-47 first Prompt Lab Library Test on Walter",
+        "status": "blocked",
+        "note": "Wait on decisions D7, D8 and D9."
+      },
+      {
+        "title": "H9 live qualification of a target model",
+        "status": "planned",
+        "note": "Parked for the 2026-12-22 to 2027-01-04 window; DaveHarness stays 1.0.0-rc.1."
+      },
+      {
+        "title": "Wallboard kiosk install on Dominic",
+        "status": "planned",
+        "note": "Source is on main and tested in CI; the install needs the hardware."
+      }
+    ]
+  },
+  "knownIssues": [
+    {
+      "summary": "With Auto node on, a reply can go to a CPU-only node while GPU nodes list the same model, because a model already in memory ranks first (L2).",
+      "workaround": "Use manual node selection, or turn Auto node off.",
+      "severity": "TBD"
+    },
+    {
+      "summary": "The macOS backend stays down while required Tailscale peers dominic or walter are missing; launchd retries and the reason goes only to the service error log (L18).",
+      "workaround": "Check Tailscale before restarting; docs/OPERATIONS.md describes the check.",
+      "severity": "TBD"
+    },
+    {
+      "summary": "A tool run that fails at the model can end as a model error with no cause shown (L13).",
+      "workaround": "TBD",
+      "severity": "TBD"
+    },
+    {
+      "summary": "Regenerate, Continue and Ask again never show the Thinking status while a thinking model reasons (L12).",
+      "workaround": "TBD",
+      "severity": "TBD"
+    },
+    {
+      "summary": "An approval expiry is applied only when the run is next read, decided, cancelled or recorded; the router has no timer (L15).",
+      "workaround": "TBD",
+      "severity": "TBD"
+    },
+    {
+      "summary": "The console notice stays until dismissed and covered the composer controls at about 375 px width (L16).",
+      "workaround": "Dismiss the notice.",
+      "severity": "TBD"
+    },
+    {
+      "summary": "A question the router refuses before streaming is marked unsent with no retry, and the composer is cleared (L17).",
+      "workaround": "Type the question again.",
+      "severity": "TBD"
+    },
+    {
+      "summary": "Five dialogs have no accessible name, and new-project description and instructions start with white space (DL-08).",
+      "workaround": "TBD",
+      "severity": "TBD"
+    },
+    {
+      "summary": "Unused controls remain: Max cost and Min quality inputs, hidden Router Stats, hidden badge polling, and a Hugging Face download form (DL-07).",
+      "workaround": "TBD",
+      "severity": "TBD"
+    },
+    {
+      "summary": "DaveHarness H9 live qualification is incomplete; no target model is qualified (DL-02).",
+      "workaround": "TBD",
+      "severity": "TBD"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "Unreleased since 2.1.0 (main b15e1f1)",
+      "date": "2026-12-22",
+      "added": [
+        "Thinking control under the model picker (DLQ-33, bae2e34)",
+        "Model capability labels: vision, tools, thinking, context size, quantization (DLQ-31, eea0811)",
+        "Ask again on a question with no reply (DLQ-24, 531fa44)",
+        "Optional local node mickey on the Mac named Mickey (ccd3ebd)",
+        "Opt-in Auto node (DLQ-17, a119351)",
+        "Metadata-only run journal and Cluster run list (DLQ-16, a445cf2)",
+        "Queued file.edit review (DLQ-23, bec0950)",
+        "Read-only pack tool mode (DLQ-15, 93e419f)",
+        "Background notifications (DLQ-13, d91a6bd)",
+        "Command palette and addressable views (DLQ-20, 6eae0cc)",
+        "Edit on a past user message (DLQ-19, 226879e)",
+        "7-day model scorecard (DLQ-21, 0afe488)",
+        "Warm model button (DLQ-22, 9412144)"
+      ],
+      "changed": [
+        "Tool runs on a model with no tools capability are refused with 0 node calls (DLQ-32, 23b1499)",
+        "Run wall budget pauses while an approval waits (DLQ-14, cb1c92a)",
+        "Three sample data files at the repository root are no longer tracked (DLQ-27, e6a2b12)"
+      ],
+      "fixed": [
+        "A reply the node ends early is kept marked incomplete, so Continue is offered (DLQ-34, 6b0e562)",
+        "Approval card shows the edits waiting behind the pending one (DLQ-49, 2e741be)",
+        "Chats are titled from the first user message on every ending (DLQ-25, 7e47d41)",
+        "A reply stopped before its first visible word leaves no empty bubble (DLQ-24, 531fa44)"
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "date": "2026-09-02",
+      "added": [
+        "VERSION introduced at 2.1.0 in commit 9023de4 (CHANGELOG.md baseline)"
+      ],
+      "changed": [
+        "TBD"
+      ],
+      "fixed": [
+        "TBD"
+      ]
+    }
+  ],
+  "support": {
+    "contact": "TBD",
+    "docsUrl": "https://davehomeassist.github.io/DaveLLM/",
+    "issuesUrl": "https://github.com/DaveHomeAssist/DaveLLM/issues"
+  },
+  "contributing": {
+    "summary": "TBD",
+    "url": "TBD"
+  },
+  "tags": [
+    "local LLM",
+    "Ollama",
+    "Electron",
+    "FastAPI",
+    "desktop",
+    "agent tools",
+    "image generation"
+  ],
+  "updatedAt": "2026-12-22"
+}
