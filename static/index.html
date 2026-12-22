@@ -538,9 +538,9 @@
     <ul id="commandPaletteList" role="listbox" aria-label="Commands"></ul>
     <p class="command-palette-hint">Enter runs · arrows move · Esc closes · Ctrl or Cmd K opens</p>
 </dialog>
-<dialog id="runtimeDialog" class="sheet"><div class="section-heading"><h2>Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
-<dialog id="projectPickerDialog" class="sheet"><div class="section-heading"><h2>Project for this chat</h2><button data-close-dialog="projectPickerDialog">Done</button></div><select id="chatProjectPicker" aria-label="Attach project to chat"></select><p>Changes the instructions and context for future messages only.</p><div id="chatProjectStatus" role="status"></div><button id="applyChatProject" class="primary">Apply project</button></dialog>
-<dialog id="templateDialog" class="sheet"><div class="section-heading"><h2>Starting mode</h2><button data-close-dialog="templateDialog">Done</button></div><div id="templateControls"></div></dialog>
+<dialog id="runtimeDialog" class="sheet" aria-labelledby="runtimeDialogHeading"><div class="section-heading"><h2 id="runtimeDialogHeading">Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
+<dialog id="projectPickerDialog" class="sheet" aria-labelledby="projectPickerHeading"><div class="section-heading"><h2 id="projectPickerHeading">Project for this chat</h2><button data-close-dialog="projectPickerDialog">Done</button></div><select id="chatProjectPicker" aria-label="Attach project to chat"></select><p>Changes the instructions and context for future messages only.</p><div id="chatProjectStatus" role="status"></div><button id="applyChatProject" class="primary">Apply project</button></dialog>
+<dialog id="templateDialog" class="sheet" aria-labelledby="templateDialogHeading"><div class="section-heading"><h2 id="templateDialogHeading">Starting mode</h2><button data-close-dialog="templateDialog">Done</button></div><div id="templateControls"></div></dialog>
 <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogHeading">
     <div class="section-heading"><h2 id="imageDialogHeading">Generate image</h2><button type="button" data-close-dialog="imageDialog">Done</button></div>
     <p class="image-note">Runs on the local image host, one job at a time. Saved images stay on that machine's disk; nothing is uploaded.</p>
@@ -674,9 +674,9 @@
     </div>
     </div>
 </dialog>
-<dialog id="credentialDialog" class="sheet">
+<dialog id="credentialDialog" class="sheet" aria-labelledby="credentialDialogHeading">
     <form method="dialog">
-    <h2>Connect to DaveLLM</h2>
+    <h2 id="credentialDialogHeading">Connect to DaveLLM</h2>
     <p>The API key is kept in this browser tab only. It is never saved in persistent browser storage.</p>
     <label for="credentialInput">API key</label>
     <input id="credentialInput" type="password" autocomplete="off" required>
@@ -686,16 +686,14 @@
     </div>
     </form>
     </dialog>
-<dialog id="newProjectDialog" class="sheet">
+<dialog id="newProjectDialog" class="sheet" aria-labelledby="newProjectDialogHeading">
     <form method="dialog">
-    <h2>New project</h2>
+    <h2 id="newProjectDialogHeading">New project</h2>
     <label>Name<input name="name" required maxlength="120">
     </label>
-    <label>Description<textarea name="description" rows="2">
-    </textarea>
+    <label>Description<textarea name="description" rows="2"></textarea>
     </label>
-    <label>Instructions<textarea name="instructions" rows="4">
-    </textarea>
+    <label>Instructions<textarea name="instructions" rows="4"></textarea>
     </label>
     <div class="dialog-actions">
     <button value="cancel" formnovalidate>Cancel</button>

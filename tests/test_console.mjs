@@ -131,3 +131,17 @@ test('unknown views fall back to the visible chat landmark', () => {
     assert.equal(document.activeElement.id, 'chatView');
     assert.equal(skip.attributes.href, '#chatView');
 });
+
+test('DLQ-36: the page title names the open view', () => {
+    const { shell, document } = navigationHarness();
+    shell.setConsoleView('chat');
+    assert.equal(document.title, 'Chat · DaveLLM');
+    for (const [view, name] of [['projects', 'Projects'], ['cluster', 'Cluster'], ['settings', 'Settings'], ['chat', 'Chat']]) {
+        shell.setConsoleView(view);
+        assert.equal(document.title, `${name} · DaveLLM`);
+    }
+    shell.setConsoleView('unknown');
+    assert.equal(document.title, 'Chat · DaveLLM');
+    shell.setConsoleView('cluster', { fromHistory: true });
+    assert.equal(document.title, 'Cluster · DaveLLM');
+});

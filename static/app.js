@@ -1068,16 +1068,19 @@ async function loadProjects() {
     }
 }
 
+// DLQ-36: what the New project form holds, without the white space around each value.
+function newProjectFields(fields) {
+    const text = (key) => String(fields.get(key) || "").trim();
+    return { name: text("name"), description: text("description"), instructions: text("instructions") };
+}
+
 async function createProjectFlow() {
     const dialog = document.getElementById("newProjectDialog");
     const form = dialog.querySelector("form");
     form.reset();
     if (await chooseDialog(dialog) !== "create") return;
-    const fields = new FormData(form);
-    const name = String(fields.get("name") || "").trim();
+    const { name, description, instructions: systemPrompt } = newProjectFields(new FormData(form));
     if (!name) return;
-    const systemPrompt = String(fields.get("instructions") || "");
-    const description = String(fields.get("description") || "");
     const preferredModel = modelSelect?.value || "";
     try {
         const res = await fetch(routerEndpoint("/projects"), {

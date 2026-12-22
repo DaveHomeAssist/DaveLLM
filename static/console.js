@@ -186,6 +186,8 @@ function setConsoleView(view, { fromHistory = false } = {}) {
     // DL-11: a view change the user made gets a history entry, so Back stays in the app.
     if (changed && !fromHistory && location.hash !== `#${consoleView}`) history.pushState({ view: consoleView }, "", `#${consoleView}`);
     document.body.dataset.view = consoleView;
+    // DLQ-36: the tab or window title says which view is open.
+    document.title = `${consoleView[0].toUpperCase()}${consoleView.slice(1)} · DaveLLM`;
     for (const name of ["chat", "projects", "cluster", "settings"]) {
         document.getElementById(`${name}View`).hidden = name !== consoleView;
     }
