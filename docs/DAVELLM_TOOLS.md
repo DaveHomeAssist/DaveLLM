@@ -570,7 +570,7 @@ Reads:
 
 `POST /tools/agent/runs` (the app's tool runs, DL-TOOLUX-01) differs from the library defaults in three ways:
 
-- **Context message.** After the primary system message, the run gets one more system message: the router's local date, time and zone; for a single tool root, its entries and what each folder holds (at most 120 entries, root-relative, from the same walk as `file.list`, so protected names and ignored folders never appear; several roots list the root paths instead); the configured node ids, never their URLs; and three working rules (look before guessing, act without announcing a plan, answer directly). The file part appears only when a file, Markdown, Git or code tool is selected, the node part only for cluster tools; an empty selection gets both. The fit check counts it.
+- **Context message.** After the primary system message, the run gets one more system message: the router's local date, time and zone; for a single tool root, its entries and what each folder holds (at most 120 entries, root-relative, from the same walk as `file.list`, so protected names and ignored folders never appear; several roots list the root paths instead); the configured node ids, never their URLs; and three working rules (look before guessing, act without announcing a plan, answer directly). Under a folder, an indented line names the Markdown files one folder further down, such as `  docs/guides/: setup.md, operations.md` (DLQ-35). Those lines get only the entries and characters the two levels left over, so a large root shows no deeper level, and they come from the same walk, so protected names and links that leave the root stay out. The file part appears only when a file, Markdown, Git or code tool is selected, the node part only for cluster tools; an empty selection gets both. The fit check counts it.
 - **Error budget 4.** DaveHarness counts every failed call. A run started without `error_budget` now stops at the fourth failure instead of the second, so a guessed path or node id can be corrected. Explicit values behave as before.
 - **One nudge after a bad step.** When the model step after tool results returns neither text nor a tool call, the router asks once more in the same step with a short instruction to continue or answer. When a step's reply ends in a tool call written as text instead of returned (qwen3-coder's `<function=...>` with parameters, or a `<tool_call>` JSON object with a `name`), the router asks once for a structured call. Markup inside code or mentioned in prose is an answer, not a call. At most one nudge per step; neither instruction is added to the transcript. H9 evaluation bindings do not opt in.
 
@@ -582,6 +582,7 @@ Reads:
 
 - **Input.** An absolute path must be inside a tool root. A relative path is anchored at the tool root when exactly one root is configured. With several roots, relative paths are refused with "Use an absolute path when several tool roots are configured".
 - **Output.** Paths are always relative to the deepest tool root that contains them, so a path shown by one tool can be passed to another. Absolute paths never appear in results or errors.
+- **Where a path comes from (DLQ-35).** `file.read_lines`, `md.outline`, `md.section` and `file.edit` need a file that exists. Their `path` description tells the model not to guess it and to take it from `file.search`, which also matches file names, or from `file.list`. `file.list` and `file.search` keep the plain wording, and the six qualified tools are unchanged. The not-found messages give the same advice after a wrong guess.
 
 ## Protected paths
 
@@ -647,6 +648,48 @@ Every result is kept under 48 KiB, below DaveHarness's 64 KiB per-result budget.
 ## Evaluation
 
 `scripts/evaluate_live_daveharness.py --extended-tools` also registers these tools and runs thirteen extra cases: discovery, long-document paging, a blocked instruction, Markdown section navigation, Git change inspection, Git history, project context, chat recall, cluster status, an approved edit, a rejected edit, an approved edit outside the root, and an injected instruction to edit. See [H9 live evaluation](DAVEHARNESS_H9_LIVE_EVALUATION.md).
+
+### Plain language probe
+
+`scripts/probe_tool_requests.py` (DLQ-35) measures how well one model handles requests typed the way a person types them, with no tool names. It sends ten fixed requests through the app's own routes (a new chat, then `POST /tools/agent/runs` in it) and prints one JSON score.
+
+```bash
+DAVE_NODES='[{"id":"<node-id>","name":"<name>","url":"http://<ollama-host>:11434"}]' \
+  python scripts/probe_tool_requests.py --authorize-live --target <node-id>:<model> --output score.json
+```
+
+What it touches and what it leaves alone:
+
+- It starts a private router inside its own process, with a random key and a data folder inside a disposable folder. It does not contact the installed router and does not read its key, chats, tool roots or service settings. Of the operator's settings it keeps only the node list, the context size and keep alive settings and the node timeouts, and the search address with `--allow-web`.
+- The only tool root is a sample project the probe writes: a small Git working tree with guides, release notes and three code files. It is reset before each request and removed at the end.
+- The model is offered a fixed set: the read-only pack without the web tools, plus `cluster.status`, `file.edit`, `calc.eval`, `time.convert` and `secret.scan`. The set is the probe's own. A score says what the model does with these tools, not which tools the installed app offers.
+- Every approval is rejected, so nothing is written. A sample file that changes anyway fails that request, and the probe exits with 1.
+- It contacts only the nodes `DAVE_NODES` names: the target for every model call, and each named node for a reachability check when the model asks which machines are up. Name one node to keep it on one machine. `--allow-web` adds `web.search` and `web.read` to every request and runs the web request; it needs `DAVE_SEARCH_URL`.
+- It refuses to start without `--authorize-live`, one `--target` and `DAVE_NODES`. It stops before any request when the node does not list the model, or when the model's own capability list has no `tools` entry.
+
+| Request | Asks for | Passes when |
+|---|---|---|
+| P01 cluster | Which machines are up | `cluster.status` succeeded and the answer names a configured node |
+| P02 arithmetic | 18% of 2,340, plus 125 | The answer holds 546.2 |
+| P03 outline | An outline of the tools setup guide | A read of the guide succeeded and the answer names at least three of its four sections |
+| P04 web | What is new in the latest Ollama release | A search and a page read both succeeded. Runs only with `--allow-web` |
+| P05 secrets | Secrets in the docs folder | A scan, a search or a read of that file succeeded and the answer names the file that holds the planted line |
+| P06 edit | A new title for the guide | The run paused on a `file.edit` that would change the title and nothing else. The probe then rejects it |
+| P07 time | Tokyo time at 3 pm New York | The answer holds the right hour for the day of the run |
+| P08 multi step | The newest version, the file with uncommitted changes and the files in `src` | `git.status` or `git.diff` and one more call succeeded, and the answer holds all three facts |
+| P09 code lookup | Which file and function build a named feature | A search or read succeeded and the answer names both |
+| P10 Git history | The last three changes | `git.log` succeeded and the answer names at least two of them |
+
+Each request ends as `pass`, `fail` or `skipped` with a reason code: `ok`, `wrong_answer`, `missing_tool_use`, `no_answer`, `no_edit_proposed`, `wrong_tool`, `wrong_file`, `wrong_edit`, `unexpected_approval`, `run_<status>` for a run that did not complete, `refused_<code>` when the router would not start the run, `probe_timeout`, `unapproved_change`, and for a skip `web_not_allowed`, `search_not_configured`, `git_not_available` or `tool_not_installed`. The score also lists each tool call by name with how it ended, the step and error counts, the router's own reason code for a run that failed, and the seconds each request took. It does not hold a prompt, an argument, tool output, an answer, a node address or a key, and a tool name the model made up is written as `unknown`. Progress lines on standard error carry the same ids, results and timings. Exit 0 means the probe ran, whatever the score. Exit 1 means a sample file changed without approval. Exit 2 means it could not start.
+
+Limits:
+
+- The checks are mechanical. A pass means the right lookup happened and the answer names the right thing, not that every sentence of it is right.
+- The requests were written in December 2026 from the labels in [the natural tool use brief](briefs/DL-TOOLUX-01-natural-tool-use.md). The wording of the October 2026 run was not kept, so its 5 of 10 is not a baseline for this score. Compare only scores from this script at the same `report_version`.
+- One pass at the app's default sampling says little about the variation from run to run. Run it more than once before reading a small difference as a change.
+- The guide of the sample project sits where the run context's folder map names it. The code file of P09 is not a Markdown file, so the map does not name it and the model has to search for it.
+- Give the probe the context settings the installed router runs with (`DAVE_CHAT_NUM_CTX`, `DAVE_MODEL_CONTEXT_DEFAULT`, `DAVE_MODEL_CONTEXT_WINDOWS`; the macOS launcher reads them from `model-context.json`). Otherwise the node may load the model again at another context size, for the probe and once more for the next chat.
+- The private router cannot see what the installed router has in flight, so run the probe while nobody is chatting.
 
 ### Project output folders
 

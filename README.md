@@ -112,6 +112,23 @@ The client never retries, downloads a model or starts a service. A client timeou
 does not cancel work already accepted by the router. First use can include a
 model load, so it can take longer than subsequent calls.
 
+## Plain language tool probe
+
+`scripts/probe_tool_requests.py` sends ten fixed requests, worded without tool names, to one
+model through the app's own tool run route and prints a JSON score with a pass, fail or skipped
+for each. It runs a private router inside its own process against a sample project in a
+disposable folder, rejects every approval, and leaves the installed router, its key and its
+chats alone. The score holds ids, results, reason codes, tool names and timings, and no
+prompt, answer or node address.
+
+```bash
+DAVE_NODES='[{"id":"<node-id>","name":"<name>","url":"http://<ollama-host>:11434"}]' \
+  python scripts/probe_tool_requests.py --authorize-live --target <node-id>:<model>
+```
+
+It needs `--authorize-live`, because it sends requests to a live model. The requests, the pass
+rules and the limits of the score are in [the tool catalog](docs/DAVELLM_TOOLS.md#plain-language-probe).
+
 ## Ollama contract
 
 The UI loads nodes from `GET /nodes`, then loads the selected node's inventory from `GET /nodes/{node_id}/models`. The router queries Ollama `GET /api/tags`. Requests are accepted only when `node_id` is configured and `model` appears in that node's inventory. Streaming chat, prompt sizing, and tool-run routes rebuild a missing process-local inventory from `/api/tags` on first use, so an independently restarted backend still serves an already-open UI; a failed refresh remains a fail-closed `409`. Plain chat (`POST /chat`, `POST /chat/stream`, and conversation-summary generation) uses Ollama's native `POST /api/chat` through the shared helper in `davellm_ollama.py`, which sends the router's own `num_ctx` (the model's window capped at `DAVE_CHAT_NUM_CTX`, default `16384`) and `keep_alive` (`DAVE_CHAT_KEEP_ALIVE`, default `30m`, for chats in a conversation), so a node's own default context no longer decides plain chat. The bounded tool loop (`POST /tools/agent/run` and the lifecycle run routes) also uses native `POST /api/chat` (DL-TRANSPORT-01b): it sends the tool schemas, the same `num_ctx` and `keep_alive`, and a byte-capped read; DaveHarness reads the native reply directly, and only the tool-call arguments and tool-result names it writes back are converted. Ollama's OpenAI-compatible endpoint ignores `num_ctx` and `keep_alive` (verified on Ollama 0.33.3). Sampling is unchanged: `/v1` sent `top_p` 1.0, so the native payload sends `top_p` 1.0 too instead of the model's Modelfile default. Request-field mapping is in [INTEGRATION.md](INTEGRATION.md).

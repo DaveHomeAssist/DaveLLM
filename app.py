@@ -1609,6 +1609,15 @@ EXTENDED_PATH_SCHEMA = {
     "maxLength": 4096,
     "description": "Relative to the tool root, or absolute inside it.",
 }
+# DLQ-35: a tool that needs a file that exists says where its path comes from, before the first
+# guess. The not-found messages in davellm_files.py give the same advice after one.
+EXISTING_FILE_PATH_SCHEMA = {
+    **EXTENDED_PATH_SCHEMA,
+    "description": (
+        "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from "
+        "file.search (which also matches file names) or file.list."
+    ),
+}
 
 
 GIT_REPOSITORY_SCHEMA = {
@@ -1700,7 +1709,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "start_line": _optional({
                         "type": "integer", "minimum": 1, "maximum": READ_MAX_START_LINE, "default": 1,
                     }),
@@ -1725,7 +1734,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "max_headings": _optional({
                         "type": "integer", "minimum": 1, "maximum": OUTLINE_MAX_HEADINGS,
                         "default": OUTLINE_DEFAULT_HEADINGS,
@@ -1748,7 +1757,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "heading": {
                         "type": "string", "minLength": 1, "maxLength": SECTION_MAX_HEADING_CHARS,
                         "description": "The heading text, without the leading # marks.",
@@ -1923,7 +1932,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "old_text": {
                         "type": "string", "minLength": 1, "maxLength": EDIT_MAX_TEXT_CHARS,
                         "description": "The exact text to replace, copied from the file.",

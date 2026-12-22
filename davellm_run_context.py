@@ -3,6 +3,10 @@
 The context names the date, the tool root's layout and the node ids so the model can look things
 up instead of guessing them. It never carries node URLs, file contents or protected names: the
 folder map comes from ``walk_tree``, which skips secrets, ignored folders and escaping symlinks.
+
+DLQ-35: the map also names the Markdown files one folder further down, because the guides a
+request asks for by title usually sit there. That level only takes the room the first two leave
+inside the same entry and size limits.
 """
 from __future__ import annotations
 
@@ -12,10 +16,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-from davellm_files import walk_tree
+from davellm_files import WalkEntry, walk_tree
 
 RUN_CONTEXT_MAX_ENTRIES = 120
 RUN_CONTEXT_MAX_MAP_CHARS = 3_000
+RUN_CONTEXT_DEEPER_SCAN_ENTRIES = 2_000  # entries the look one folder further down may visit in all
+MARKDOWN_SUFFIXES = (".md", ".markdown")
+MORE_ENTRIES = "(more entries not shown)"
 FILE_TOOL_PREFIXES = ("file.", "md.", "git.", "code.", "secret.", "agent.claim.")
 NODE_TOOL_PREFIXES = ("cluster.", "ollama.", "node.", "model.", "route.")
 WORKING_RULES = (
@@ -39,18 +46,59 @@ _XML_CALL = re.compile(r"<function=[A-Za-z0-9_.\-]+>(?:\s*<parameter=[A-Za-z0-9_
 _JSON_CALL = re.compile(r"<tool_call>\s*(\{[\s\S]*\})\s*(?:</tool_call>)?\s*")
 
 
+def _deeper_markdown(
+    root: Path, folders: Sequence[WalkEntry], entries_left: int, chars_left: int,
+) -> tuple[dict[str, str], bool]:
+    """One line per second-level folder that holds Markdown files, and whether any were left out.
+
+    ``folders`` are the second-level folder entries in map order. Names are added while the entry
+    and size limits of the map allow, and the scan itself stops at its own entry budget.
+    """
+    lines: dict[str, str] = {}
+    scan_left = RUN_CONTEXT_DEEPER_SCAN_ENTRIES
+    for folder in folders:
+        if scan_left <= 0:
+            return lines, True
+        try:
+            walk = walk_tree(folder.path, root, max_depth=1, max_entries=scan_left, include_dirs=False)
+        except (OSError, ValueError):  # removed or replaced while the map was built
+            continue
+        scan_left -= len(walk.entries)
+        names = [entry.display.rpartition("/")[2] for entry in walk.entries
+                 if entry.kind == "file" and entry.display.lower().endswith(MARKDOWN_SUFFIXES)]
+        line = ""
+        for name in names:
+            grown = f"{line}, {name}" if line else f"  {folder.display}/: {name}"
+            cost = len(grown) - len(line) + (0 if line else 1)  # a new line also costs its line break
+            if entries_left <= 0 or cost > chars_left:
+                if line:
+                    lines[folder.display] = line
+                return lines, True
+            line, entries_left, chars_left = grown, entries_left - 1, chars_left - cost
+        if line:
+            lines[folder.display] = line
+        if walk.truncated:
+            return lines, True
+    return lines, False
+
+
 def folder_map(root: Path) -> str:
-    """Top-level entries of ``root`` with the names inside each folder, root-relative and bounded."""
+    """Top-level entries of ``root`` with the names inside each folder, root-relative and bounded.
+
+    An indented line under a folder names the Markdown files one folder further down (DLQ-35).
+    """
     walk = walk_tree(root, root, max_depth=2, max_entries=RUN_CONTEXT_MAX_ENTRIES)
     children: dict[str, list[str]] = {}
+    second_level: dict[str, list[WalkEntry]] = {}
     for entry in walk.entries:
         if entry.depth == 2:
             parent, _, name = entry.display.rpartition("/")
             children.setdefault(parent, []).append(name + ("/" if entry.kind == "dir" else ""))
+            if entry.kind == "dir":
+                second_level.setdefault(parent, []).append(entry)
+    top = [entry for entry in walk.entries if entry.depth == 1]
     lines = []
-    for entry in walk.entries:
-        if entry.depth != 1:
-            continue
+    for entry in top:
         if entry.kind == "dir":
             inside = children.get(entry.display, [])
             lines.append(f"{entry.display}/" + (f" ({', '.join(inside)})" if inside else ""))
@@ -59,10 +107,21 @@ def folder_map(root: Path) -> str:
     text = "\n".join(lines)
     if len(text) > RUN_CONTEXT_MAX_MAP_CHARS:
         text = text[:RUN_CONTEXT_MAX_MAP_CHARS].rsplit("\n", 1)[0]
-        return text + "\n(more entries not shown)"
+        return text + "\n" + MORE_ENTRIES
     if walk.truncated:
-        text += "\n(more entries not shown)"
-    return text
+        return text + "\n" + MORE_ENTRIES
+    deeper, left_out = _deeper_markdown(
+        root, [folder for entry in top for folder in second_level.get(entry.display, [])],
+        RUN_CONTEXT_MAX_ENTRIES - len(walk.entries), RUN_CONTEXT_MAX_MAP_CHARS - len(text),
+    )
+    if deeper:
+        lines = []
+        for entry, line in zip(top, text.split("\n")):
+            lines.append(line)
+            lines.extend(deeper[folder.display] for folder in second_level.get(entry.display, [])
+                         if folder.display in deeper)
+        text = "\n".join(lines)
+    return text + "\n" + MORE_ENTRIES if left_out else text
 
 
 def _wants(selected: set[str], prefixes: Sequence[str]) -> bool:
@@ -82,7 +141,8 @@ def tool_run_context(
     ]
     if roots and _wants(selected, FILE_TOOL_PREFIXES):
         if len(roots) == 1:
-            parts.append("Files: give paths relative to the tool root. Its entries, with what each folder holds:\n"
+            parts.append("Files: give paths relative to the tool root. Its entries, with what each folder holds; "
+                         "an indented line names the Markdown files one folder further down:\n"
                          + (folder_map(roots[0]) or "(empty)"))
         else:
             parts.append("Files: several tool roots are configured, so give absolute paths inside one of: "

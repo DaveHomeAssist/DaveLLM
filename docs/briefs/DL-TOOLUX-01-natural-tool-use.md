@@ -82,3 +82,23 @@ expected bytes in the captured project directory afterward, even after changing 
 setting. Traversal, sibling-project absolute paths, escaping symlinks, revoked roots, missing
 assignments and ambiguous nonproject relative paths fail. Existing BRAIN approval behavior remains
 covered. No changes to approval permissions, automatic folder creation, shell execution or roots.
+
+## Probe script (2026-12-22)
+
+The wording of the ten requests of the October probe was not kept. The Problem table above holds
+eight short labels, not the requests themselves. The probe is now a script,
+`scripts/probe_tool_requests.py` (DLQ-35), with ten fixed requests: eight written from those
+labels and two new ones, a code lookup and a Git history question. It sends them through the tool
+run route on a private router against a sample project of its own and scores each mechanically.
+The requests, the pass rules and the limits are in
+[the tool catalog](../DAVELLM_TOOLS.md#plain-language-probe).
+
+Because the wording, the tool set and the scoring differ from October, the 5 of 10 above is not a
+baseline for the script's score, and "none regresses" in acceptance line 2 cannot be checked
+against October. A baseline is the first score from the script for a named node and model; later
+scores compare only with scores at the same `report_version`.
+
+The same change lets the folder map in the run context name the Markdown files one folder further
+down, and has the path descriptions of `file.read_lines`, `md.outline`, `md.section` and
+`file.edit` point to `file.search` and `file.list`. Both are aimed at the guessed path of P3 and
+the wrong file of P6.
