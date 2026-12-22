@@ -397,3 +397,15 @@ test("a stream request that fails releases the send lock and reports the error",
     await context.sendMessage();
     assert.equal(chatRequests.length, 2, "the user can send again after the failure");
 });
+
+test("DLQ-15: the read-only pack sends every installed read-only pack tool, and never a write or approval tool", () => {
+    const pack = Object.fromEntries(globalThis.DaveToolRouting.READ_ONLY_PACK.map((name) =>
+        [name, { permission: name.startsWith("web.") ? "public_network" : "read_files", approval_required: false }]));
+    const full = { ...pack, "file.edit": { permission: "write_files", approval_required: true }, "calc.eval": catalog["calc.eval"] };
+    assert.deepEqual(route("hello", { mode: "pack", catalog: full }), [...globalThis.DaveToolRouting.READ_ONLY_PACK]);
+    assert.deepEqual(route("hello", { mode: "pack" }), ["file.read_lines", "git.status", "git.log", "git.diff", "git.show", "web.read"]);
+    const tampered = { ...pack, "git.diff": { permission: "read_files", approval_required: true }, "web.search": { permission: "write_files", approval_required: false } };
+    assert.ok(!route("hello", { mode: "pack", catalog: tampered }).some((name) => ["git.diff", "web.search"].includes(name)));
+    assert.deepEqual(route("", { mode: "pack", catalog: full }), []);
+    assert.deepEqual(route("hello", { mode: "pack", catalog: full, attached: true }), []);
+});

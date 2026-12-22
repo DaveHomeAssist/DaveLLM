@@ -22,18 +22,26 @@ globalThis.DaveToolRouting = (() => {
         ["web.read", /\b(?:read|summarize|open|check)\b.{0,60}https?:\/\//],
     ];
 
+    // DLQ-15 (DL-TOOLUX-02 option B): the read-only pack sends these on every request, when installed.
+    const READ_ONLY_PACK = [
+        "file.list", "file.search", "file.read_lines", "md.outline", "md.section",
+        "git.status", "git.log", "git.diff", "git.show", "web.search", "web.read",
+    ];
+
     function choose({ mode, prompt, catalog, selected, attached }) {
         if (mode === "chat" || attached || !prompt.trim()) return [];
         if (mode === "custom") return [...selected].filter(name => Object.hasOwn(catalog, name)).sort();
-        const text = prompt.toLowerCase().replace(/\s+/g, " ");
-        if (mode !== "auto" || /\b(?:no tools?|without (?:using )?(?:any )?tools?|(?:do not|don't) (?:use|call) (?:any )?tools?|explain how|how (?:do|can) i|what does)\b/.test(text)) return [];
-        const candidates = new Set();
-        const eligible = name => {
+        const eligibleTool = name => {
             const meta = Object.hasOwn(catalog, name) && catalog[name];
             return meta && meta.approval_required === false &&
                 (["read", "read_files", "read_system"].includes(meta.permission) ||
                  (["web.search", "web.read"].includes(name) && meta.permission === "public_network"));
         };
+        if (mode === "pack") return READ_ONLY_PACK.filter(eligibleTool);
+        const text = prompt.toLowerCase().replace(/\s+/g, " ");
+        if (mode !== "auto" || /\b(?:no tools?|without (?:using )?(?:any )?tools?|(?:do not|don't) (?:use|call) (?:any )?tools?|explain how|how (?:do|can) i|what does)\b/.test(text)) return [];
+        const candidates = new Set();
+        const eligible = eligibleTool;
         // Named tools take precedence, including installed read-only expansion tools.
         for (const name of text.match(/\b[a-z]\w*(?:\.[a-z]\w*)+\b/g) || []) {
             if (eligible(name)) candidates.add(name);
@@ -45,5 +53,5 @@ globalThis.DaveToolRouting = (() => {
         if (candidates.has("file.read_lines") && !text.includes("file.read ")) candidates.delete("file.read");
         return [...candidates].slice(0, 4);
     }
-    return { choose };
+    return { choose, READ_ONLY_PACK };
 })();

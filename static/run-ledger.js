@@ -39,6 +39,7 @@ function previewTools() {
     let label = "";
     if (toolMode.value !== "chat" && draftHasAttachments()) label = "Attachments and Support use Chat only";
     else if (toolMode.value === "auto" && tools.length) label = "Auto · " + tools.join(" · ");
+    else if (toolMode.value === "pack") label = tools.length ? `Tools on · read-only pack · ${tools.length} tools` : "Read-only pack: none of its tools are installed";
     else if (toolMode.value === "custom" && !selectedToolNames.size) label = "Choose tools or send as chat";
     toolPreview.hidden = !label || toolMode.classList.contains("hidden");
     if (toolPreview.textContent !== label) toolPreview.textContent = label;
