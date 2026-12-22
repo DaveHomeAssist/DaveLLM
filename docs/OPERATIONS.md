@@ -84,6 +84,15 @@ The installer creates or preserves the `com.davellm.api-key` generic-password it
 
 Double-click **DaveLLM Launcher** for normal operation. Review `~/Library/Logs/DaveLLM/launcher.log` if startup fails. The launcher stops before starting a second backend when TCP port `8000` is already occupied.
 
+### Before restarting the backend service on macOS
+
+The backend service resolves its Tailscale peers each time it starts, so a restart needs what the first start needed. Before you restart it on purpose, for example after an update:
+
+1. Confirm Tailscale is connected to the tailnet that lists both required peers, `dominic` and `walter` (`tailscale status` lists them). A healthy `GET /health` does not show this, because a running backend keeps the node list it built when it started.
+2. Confirm no reply or tool run is in progress. A restart can cut a streaming reply short, and a tool run does not survive it, because run state is kept in memory only.
+
+If the service does not answer `GET /health` after a restart, read `~/Library/Logs/DaveLLM/backend.error.log`. The service script writes its reason there, for example `DaveLLM launcher: Tailscale peer not found: dominic`. launchd runs the script again about every 10 seconds, so the backend starts without another restart once the cause is gone. Until then the app is unavailable, including the local node on the Mac named `Mickey`.
+
 ### Install local dictation on macOS
 
 Run the dedicated runtime installer once:
