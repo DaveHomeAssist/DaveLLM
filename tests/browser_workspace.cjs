@@ -178,6 +178,8 @@ const server = http.createServer((request, response) => {
         await page.getByRole("option", { name: /calc.eval/ }).click();
         assert.equal(await page.locator("#promptInput").inputValue(), "");
         await page.locator("#promptInput").fill("Fixture tool selection only.");
+        // The app refuses a send until the node's model list has loaded; on a slow runner it can still be in flight here.
+        await page.waitForFunction(() => document.getElementById("modelSelect")?.value === "fixture-model");
         await page.locator("#sendBtn").click();
         await page.locator("#runLedgerStatus").filter({ hasText: "completed" }).waitFor();
         assert.deepEqual(submitted.selected_tools, ["calc.eval"]);
