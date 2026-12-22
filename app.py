@@ -2829,7 +2829,7 @@ def build_project_messages_for_node(
 from hmac import compare_digest  # below the tool handlers to preserve their qualified fingerprints
 from davellm_ollama import (  # native /api/chat transport, kept below the handlers (see tests/test_tool_catalog_provenance.py)
     OllamaResponseError, OllamaStreamError, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
-    ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
+    ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
 )
 from davellm_node_profiles import (
     NodeActivity, NodeProfile, estimate_prompt_tokens, parse_node_profiles, prompt_size_check,
@@ -6823,6 +6823,45 @@ class RevalidatedStaticFiles(StaticFiles):
         return response
 
 
+# DLQ-22: warm a model before the first message, and show which models a node holds ---------
+
+class ModelWarmRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=256)
+
+
+@app.get("/nodes/{node_id}/loaded")
+async def node_loaded_models(node_id: str, _auth=Depends(require_api_key)):
+    """Models the node holds in memory now (``/api/ps``); ``loaded`` is null when the node did not answer."""
+    node = get_node_by_id(node_id)
+    loaded = await ollama_loaded_models(node.url, timeout=NODE_PS_TIMEOUT)
+    return {"node_id": node.id, "loaded": sorted(loaded) if loaded is not None else None}
+
+
+@app.post("/nodes/{node_id}/models/warm")
+async def warm_node_model(node_id: str, req: ModelWarmRequest, _auth=Depends(require_api_key)):
+    """Load ``req.model`` on the node with plain chat's ``num_ctx`` and ``keep_alive`` (DLQ-22).
+
+    Matching options matter: a different Runner setting would make the first real message
+    reload the model. Node failures answer one fixed message; their text goes only to
+    ``recent_errors``.
+    """
+    node = get_node_by_id(node_id)
+    await require_model_available(node, req.model)
+    try:
+        await ollama_load_model(
+            node.url, req.model, options=chat_node_options(node, req.model),
+            keep_alive=CHAT_KEEP_ALIVE, timeout=node_complete_timeout(),
+        )
+    except Exception as exc:  # httpx errors and timeouts
+        record_error("model_warm", f"{node.id}/{req.model}: {type(exc).__name__}")
+        raise HTTPException(502, "The node could not load that model")
+    loaded = await ollama_loaded_models(node.url, timeout=NODE_PS_TIMEOUT)
+    return {
+        "node_id": node.id, "model": req.model, "warmed": True,
+        "loaded": model_is_loaded(req.model, loaded) if loaded is not None else None,
+    }
+
+
 # Serve only the explicit browser bundle. Source, Git metadata, and data stay private.
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/", RevalidatedStaticFiles(directory=STATIC_DIR, html=True), name="static")
@@ -6922,3 +6961,4 @@ async def background_summarizer():
             await summarize_stale_conversations()
         except Exception as e:
             record_error("summarizer", str(e))
+

@@ -52,7 +52,7 @@ import json
 import re
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import Any, AsyncIterator, Iterable, Literal, Mapping, Optional, Sequence, Union, overload
+from typing import Any, AsyncIterator, Dict, Iterable, Literal, Mapping, Optional, Sequence, Union, overload
 
 import httpx
 
@@ -486,6 +486,25 @@ async def ollama_loaded_models(node_url: str, *, timeout: float) -> Optional[fro
         item[key] for item in models if isinstance(item, dict)
         for key in ("name", "model") if isinstance(item.get(key), str)
     )
+
+
+async def ollama_load_model(
+    node_url: str, model: str, *, options: Optional[Mapping[str, Any]], keep_alive: Any, timeout: httpx.Timeout,
+) -> None:
+    """Ask the node to load ``model`` into memory without generating anything (DLQ-22).
+
+    Ollama loads a model when ``/api/chat`` names it with no messages. Callers pass the same
+    ``options`` and ``keep_alive`` plain chat sends, so the next real message finds the model
+    loaded with the same Runner settings instead of reloading it. Raises on any failure.
+    """
+    payload: Dict[str, Any] = {"model": model, "messages": [], "stream": False}
+    if options:
+        payload["options"] = dict(options)
+    if keep_alive is not None:
+        payload["keep_alive"] = keep_alive
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        response = await client.post(_endpoint(node_url), json=payload)
+    response.raise_for_status()
 
 
 def model_is_loaded(model_id: str, loaded: Iterable[str]) -> bool:

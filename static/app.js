@@ -262,6 +262,8 @@ let toolRunStreamAbort = null;
 const nodeSelect = document.getElementById("targetNodeSelect");
 const modelSelect = document.getElementById("modelSelect");
 const loadModelsBtn = document.getElementById("loadModelsBtn");
+const warmModelBtn = document.getElementById("warmModelBtn");
+const modelLoadState = document.getElementById("modelLoadState");
 const imageInput = document.getElementById("imageInput");
 const imageStatus = document.getElementById("imageStatus");
 const generateImageBtn = document.getElementById("generateImageBtn");
@@ -2961,6 +2963,48 @@ function renderNodeSelect(nodes) {
         state.selectedNode = nodes[0].id;
     }
     nodeSelect.value = state.selectedNode;
+}
+
+// DLQ-22: one line for the model's residency. `loaded` is true, false, or null when the node did not say.
+function modelLoadLabel(result) {
+    if (!result) return "";
+    if (result.error) return result.error;
+    if (result.loaded === true) return result.warmed ? "Loaded and ready" : "Already loaded";
+    if (result.loaded === false) return "Not loaded yet";
+    return result.warmed ? "Load requested" : "";
+}
+
+async function warmSelectedModel() {
+    const nodeId = state.selectedNode;
+    const model = modelSelect.value;
+    if (!nodeId || !state.modelMeta[model]) {
+        modelLoadState.textContent = "Choose a node and model first.";
+        return;
+    }
+    warmModelBtn.disabled = true;
+    modelLoadState.textContent = "Checking...";
+    const stale = () => state.selectedNode !== nodeId || modelSelect.value !== model;
+    try {
+        const ps = await fetch(routerEndpoint(`/nodes/${encodeURIComponent(nodeId)}/loaded`), { headers: authHeaders() });
+        const resident = ps.ok ? (await ps.json()).loaded : null;
+        const bare = (name) => (name.includes(":") ? name : `${name}:latest`);
+        if (Array.isArray(resident) && resident.map(bare).includes(bare(model))) {
+            if (!stale()) modelLoadState.textContent = modelLoadLabel({ loaded: true });
+            return;
+        }
+        if (!stale()) modelLoadState.textContent = "Loading the model...";
+        const res = await fetch(routerEndpoint(`/nodes/${encodeURIComponent(nodeId)}/models/warm`), {
+            method: "POST",
+            headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ model }),
+        });
+        const result = res.ok ? await res.json() : { error: httpErrorMessage(res.status, await res.text()) };
+        if (!stale()) modelLoadState.textContent = modelLoadLabel(result);
+    } catch {
+        if (!stale()) modelLoadState.textContent = "The router could not be reached.";
+    } finally {
+        warmModelBtn.disabled = false;
+    }
 }
 
 async function loadModelsFromNode(preferredModelId = null) {
@@ -5891,6 +5935,7 @@ imageUi.hardwareCancel?.addEventListener("click", () => {
 refreshNodesBtn.onclick = fetchNodes;
 newConvoBtn.onclick = createNewConversation;
 loadModelsBtn.onclick = () => loadModelsFromNode();
+warmModelBtn.onclick = () => warmSelectedModel();
 
 nodeSelect.addEventListener("change", (e) => {
     clearUndoState();
@@ -5907,6 +5952,7 @@ nodeSelect.addEventListener("change", (e) => {
 
 modelSelect.addEventListener("change", () => {
     clearUndoState();
+    modelLoadState.textContent = "";
     state.restoredSelection = false;
     state.selectionFallback = false;
     updateImageSupportNotice();
