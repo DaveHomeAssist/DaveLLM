@@ -170,6 +170,8 @@ When `DAVE_DATA_DIR` is unset, persistence defaults to the process working direc
 - `run_journal.jsonl` (plus one rotated `run_journal.jsonl.1`): metadata-only tool-run events, never prompts, arguments or results
 - `project_uploads/`
 
+None of these artifacts is tracked. `.gitignore` covers each of them and the image store (`images/` unless `DAVE_IMAGE_DIR` moves it), and `tests/test_repository_hygiene.py` fails when one is tracked or no longer ignored. [`examples/dave_projects.example.json`](examples/dave_projects.example.json) is a made-up example of the projects file.
+
 Stop DaveLLM before copying or relocating persistence artifacts. Do not infer, import, or overwrite legacy data locations.
 
 ## Shutdown

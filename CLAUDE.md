@@ -89,6 +89,8 @@ Every runtime persistence path is based on `BASE_DIR`, which is derived from `DA
 - `run_journal.jsonl` (and one rotated `run_journal.jsonl.1`)
 - `project_uploads/`
 
+None of these is tracked: `.gitignore` covers each one and the image store, and `tests/test_repository_hygiene.py` fails when one is tracked or no longer ignored (DLQ-27). `docs/examples/dave_projects.example.json` is the made-up example of the projects file; keep personal data out of the repository.
+
 Do not import, move, or infer legacy model or data locations.
 
 ## Running and verification
