@@ -45,7 +45,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
         const page = await context.newPage();
         page.on('pageerror', (error) => errors.push(error.message));
-        await page.route(`${base}/**`, async (route) => {
+        const serve = async (route) => {
             const url = new URL(route.request().url());
             const path = url.pathname;
             const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
@@ -90,7 +90,8 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             if (path.endsWith('/run_design/events')) return route.fulfill({ contentType: 'text/event-stream', body: '' });
             if (path.endsWith('/run_design/decisions')) { decided = route.request().postDataJSON(); runStatus = 'approval_rejected'; return json(run()); }
             return route.continue();
-        });
+        };
+        await page.route(`${base}/**`, serve);
         await page.goto(base, { waitUntil: 'networkidle' });
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
         assert.equal(await page.locator('.age-heading').count(), 4);
@@ -143,6 +144,25 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await page.locator('.message-assistant').count(), replies, 'Stop before any text leaves no empty reply');
         const askAgain = page.locator('.message-user .message-action', { hasText: 'Ask again' });
         assert.equal(await askAgain.count(), 1);
+        // DLQ-36: at phone width the four actions under that question wrap as whole buttons. No label
+        // breaks onto a second line.
+        await page.setViewportSize({ width: 390, height: 844 });
+        const questionActions = page.locator('.message-user').last().locator('.message-action');
+        assert.deepEqual((await questionActions.allInnerTexts()).map((text) => text.trim()), ['Copy', 'Add to notepad', 'Edit', 'Ask again']);
+        assert.deepEqual(await questionActions.evaluateAll((buttons) => buttons.filter((button) => {
+            const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+            for (let text = words.nextNode(); text; text = words.nextNode()) {
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                if (range.getClientRects().length > 1) return true;
+            }
+            return false;
+        }).map((button) => button.textContent.trim())), [], 'labels that break onto a second line');
+        const bubble = await page.locator('.message-user').last().boundingBox();
+        for (const box of await questionActions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()))) {
+            assert.ok(box.left >= bubble.x && box.right <= bubble.x + bubble.width + 0.5, 'an action leaves its message');
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
         assert.equal(await page.locator('.message-action', { hasText: 'Regenerate' }).count(), 0);
         await askAgain.click();
         await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
@@ -249,6 +269,111 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
         // Since 9020cc3 a tool run clears the composer on send (as browser_tool_picker.cjs pins);
         // recovery after a rejection is the run's "Edit request" action, not a kept draft.
+        // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide
+        // window too short for the side rail, in both themes.
+        for (const theme of ['light', 'dark']) {
+            if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#themeToggle').click();
+            for (const [width, height] of [[390, 844], [5120, 1440], [1440, 320]]) {
+                await page.setViewportSize({ width, height });
+                for (const view of ['chat', 'projects', 'cluster', 'settings']) {
+                    await page.evaluate((name) => setConsoleView(name), view);
+                    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+                    const root = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
+                    assert.ok(root[0] <= root[2] && root[1] <= root[3], `${theme} ${width}x${height} ${view}: the page overflows ${JSON.stringify(root)}`);
+                }
+            }
+        }
+        // DLQ-36: on a touch screen every control that shows is at least 44 px tall: in a chat with
+        // replies, in the chat list and in the Cluster view.
+        const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+        await touch.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const phone = await touch.newPage();
+        phone.on('pageerror', (error) => errors.push(error.message));
+        await phone.route(`${base}/**`, serve);
+        await phone.goto(base, { waitUntil: 'networkidle' });
+        assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
+        // DLQ-36: an empty chat on a small touch screen. No control sits under another one, the chips and
+        // the message box are whole inside the chat panel, and down to 360 px wide so are the starting
+        // mode cards. Jump to latest used to cover Send here, and the Node chip went under Instructions.
+        const frames = () => phone.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const emptyChat = () => phone.evaluate(() => {
+            const box = (el) => el.getBoundingClientRect();
+            const name = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : `.${el.className}`}`;
+            const panel = box(document.getElementById('chatPanel'));
+            const whole = (el) => box(el).top >= panel.top - 1 && box(el).bottom <= panel.bottom + 1;
+            const controls = Array.from(document.querySelectorAll('#chatPanel button, #chatPanel select, #chatPanel textarea'))
+                .filter((el) => box(el).width > 0 && box(el).height > 0 && getComputedStyle(el).visibility !== 'hidden');
+            const covered = controls.filter(whole).filter((el) => {
+                const hit = document.elementFromPoint(box(el).left + box(el).width / 2, box(el).top + box(el).height / 2);
+                return !(hit && (hit === el || el.contains(hit)));
+            }).map(name);
+            const touching = [];
+            controls.forEach((a, i) => controls.slice(i + 1).forEach((b) => {
+                const [p, q] = [box(a), box(b)];
+                if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) touching.push(`${name(a)} and ${name(b)}`);
+            }));
+            return {
+                empty: document.getElementById('chatPanel').classList.contains('is-empty'),
+                covered, touching, cut: controls.filter((el) => !whole(el)).map(name),
+                strip: whole(document.getElementById('contextStrip')), composer: whole(document.querySelector('.footer-inputs')),
+            };
+        });
+        for (const [width, height] of [[375, 667], [360, 640], [320, 568]]) {
+            await phone.setViewportSize({ width, height });
+            await frames();
+            // The greeting no longer fits and scrolls inside its own box: one touch of it is enough to show Jump to latest.
+            await phone.evaluate(() => document.getElementById('responseBox').dispatchEvent(new Event('scroll')));
+            const seen = await emptyChat();
+            assert.equal(seen.empty, true, `${width}x${height}: an empty chat`);
+            assert.deepEqual(seen.covered, [], `${width}x${height}: controls under another element`);
+            assert.deepEqual(seen.touching, [], `${width}x${height}: controls that overlap`);
+            assert.ok(seen.strip && seen.composer, `${width}x${height}: the chips and the message box are whole`);
+            // At 320 px wide only the starting mode cards may run past the panel, never a chip or the message box.
+            assert.deepEqual(seen.cut.filter((control) => width >= 360 || control !== 'button.mode-card'), [], `${width}x${height}: controls cut by the panel edge`);
+        }
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await frames();
+        const shortControls = () => phone.evaluate(() => Array.from(document.querySelectorAll('button, select, summary, input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea'))
+            .filter((control) => {
+                const box = control.getBoundingClientRect();
+                const inView = box.width > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+                return inView && getComputedStyle(control).visibility !== 'hidden' && box.height < 43.5;
+            })
+            .map((control) => `${control.tagName.toLowerCase()}${control.id ? `#${control.id}` : ''} "${(control.textContent || control.getAttribute('aria-label') || '').trim().slice(0, 24)}" ${Math.round(control.getBoundingClientRect().height)}px`));
+        await phone.evaluate(() => setMobileTab('history'));
+        assert.deepEqual(await shortControls(), [], 'the chat list on a touch screen');
+        await phone.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
+        await phone.locator('.message-assistant').first().waitFor();
+        await phone.evaluate(() => showHistory(false));
+        assert.ok(await phone.locator('.message-action').count() >= 2);
+        assert.deepEqual(await shortControls(), [], 'a chat with replies on a touch screen');
+        // DLQ-36: Jump to latest sits on the bottom edge of the message list, whatever the height of the
+        // chips and the message box below it. At a fixed distance from the panel edge it covered the Node chip.
+        await phone.setViewportSize({ width: 390, height: 600 });
+        await frames();
+        await phone.evaluate(() => { const list = document.getElementById('responseBox'); list.scrollTop = 0; list.dispatchEvent(new Event('scroll')); });
+        await phone.locator('#scrollBottomBtn.visible').waitFor();
+        const jump = await phone.evaluate(() => {
+            const box = (el) => el.getBoundingClientRect();
+            const [button, list] = [box(document.getElementById('scrollBottomBtn')), box(document.getElementById('responseBox'))];
+            const under = Array.from(document.querySelectorAll('.chat-footer button, .chat-footer select, .chat-footer textarea'))
+                .filter((el) => box(el).height > 0 && box(el).left < button.right && box(el).right > button.left && box(el).top < button.bottom && box(el).bottom > button.top)
+                .map((el) => el.id || el.textContent.trim());
+            return { under, inList: button.top >= list.top && button.bottom <= list.bottom + 1 && button.right <= list.right, height: Math.round(button.height) };
+        });
+        assert.deepEqual(jump.under, [], 'Jump to latest covers a control of the composer');
+        assert.equal(jump.inList, true, 'Jump to latest sits inside the message list');
+        assert.ok(jump.height >= 44, `Jump to latest is ${jump.height}px tall on a touch screen`);
+        await phone.locator('#scrollBottomBtn').click();
+        await phone.locator('#scrollBottomBtn.visible').waitFor({ state: 'detached' });
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await frames();
+        await phone.locator('[data-view="cluster"]').click();
+        await phone.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
+        assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
+        const phoneRoot = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
+        assert.ok(phoneRoot[0] <= phoneRoot[2] && phoneRoot[1] <= phoneRoot[3], `touch phone: the page overflows ${JSON.stringify(phoneRoot)}`);
+        await touch.close();
         assert.equal(errors.length, 0, errors.join('\n'));
         assert.equal(await page.evaluate(() => localStorage.getItem('dave_api_key')), null);
         // Credential entry also renders without a key, and cancellation never persists it.
@@ -259,6 +384,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, the Thinking choice on Send and Ask again, a title after a failed first reply, credential cancellation.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, credential cancellation.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

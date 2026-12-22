@@ -69,7 +69,7 @@ small { color: var(--muted); font-size: 12px; }
 .visually-hidden, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .skip-link { position: fixed; left: 90px; top: -80px; z-index: 100; padding: 8px; background: var(--panel); }
 .skip-link:focus { top: 8px; }
-.app-nav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; background: var(--panel); border-right: 1px solid var(--border); }
+.app-nav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; overflow-y: auto; }
 .app-nav button { width: 66px; min-height: 58px; padding: 7px 2px; flex-direction: column; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-color: transparent; color: var(--muted); }
 .app-nav button[aria-current="page"] { border-color: var(--accent); color: var(--accent); background: var(--surface-300); }
 .nav-brand { display: flex; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: 10px; margin-bottom: 8px; background: var(--surface-300); }
@@ -181,9 +181,9 @@ small { color: var(--muted); font-size: 12px; }
 .convo-writing { color: var(--accent); font-size: 11px; margin-left: 6px; white-space: nowrap; }
 .message-header { display: flex; align-items: center; color: var(--muted); font-size: 11px; margin-top: 10px; }
 .message-header > strong { display: none; }
-.message-actions { display: flex; align-items: center; gap: 4px; opacity: 1; }
+.message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; opacity: 1; }
 .message:hover .message-actions, .message:focus-within .message-actions { opacity: 1; }
-.message-action { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; min-height: 28px; padding: 3px 8px; }
+.message-action { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; min-height: 28px; padding: 3px 8px; white-space: nowrap; }
 button.message-action { color: var(--text); border-color: var(--border); }
 button.message-action:hover { background: var(--surface-300); }
 .message-action svg { width: 14px; height: 14px; }
@@ -249,16 +249,20 @@ button.message-action:hover { background: var(--surface-300); }
 .suggestion-chips, .suggestion-item { display: flex; gap: 4px; flex-wrap: wrap; }
 .suggestion-item { border: 1px solid var(--border); border-radius: 6px; gap: 0; }
 .suggestion-item button { border: 0; font-size: 11px; min-height: 28px; padding: 4px 7px; }
-.scroll-bottom-btn { display: none; position: absolute; right: 20px; bottom: 230px; }
+/* DLQ-36: sits on the bottom edge of the message list, whatever the height of the chips and the message box below it. */
+.scroll-bottom-btn { --jump-height: 34px; display: none; position: relative; z-index: 1; flex: none; align-self: flex-end; height: var(--jump-height); margin: calc(-8px - var(--jump-height)) 20px 8px 0; }
 .scroll-bottom-btn.visible { display: flex; }
 .empty-chat { text-align: center; padding: 24px 0 18px; }
 .empty-chat h3 { font-size: 26px; margin: 16px 0; }
 .empty-chat p { color: var(--muted); }
 .empty-logo { color: var(--muted); }
 .empty-logo svg { width: 32px; height: 32px; }
-.prompt.is-empty { justify-content: center; }
+/* DLQ-36: when an empty chat is taller than its panel the top stays whole (safe), so the chips and the message box are not pushed under the top bar. */
+.prompt.is-empty { justify-content: center; justify-content: safe center; }
 .is-empty .response { flex: 0 1 auto; padding-top: 12px; }
 .is-empty > .panel-header { position: absolute; top: 0; right: 0; }
+/* DLQ-36: an empty chat has no latest message to jump to, and the button used to cover Send on a small phone. */
+.is-empty .scroll-bottom-btn { display: none; }
 .approval-pending > .panel-header { display: none; }
 .is-empty .suggested-next { display: none; }
 .starting-modes { margin-top: 26px; }
@@ -491,11 +495,13 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .message { font-size: 15px; }
   .message-user { max-width: 90%; }
   .chat-footer { padding: 8px 12px; }
+  /* DLQ-36: the message box keeps its buttons on one row at phone width; the tool mode menu gives way first. */
+  .composer-left-actions { flex-wrap: nowrap; }
+  #toolMode { flex: 0 1 auto; min-width: 56px; }
   .context-strip { display: grid; grid-template-columns: auto auto; }
   #contextStatus { grid-column: 1 / -1; }
   #contextModelBtn { grid-column: 1 / -1; justify-content: flex-start; }
-  #contextNodeBtn { justify-content: flex-start; }
-  .context-item { font-size: 11px; padding: 4px 6px; }
+  .context-item { font-size: 11px; padding: 4px 6px; justify-content: flex-start; }
   .context-item strong { white-space: normal; }
   .suggested-next-header { display: none; }
   .suggestion-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
@@ -530,6 +536,11 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 @media (hover: none), (pointer: coarse) {
   button, input, select, .image-upload-btn { min-height: 44px; }
   button.icon-btn, button.action-icon { width: 44px; min-height: 44px; }
+  /* DLQ-36: these controls set a smaller height in a rule of their own, which outranks the first line, so each is named. */
+  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch { min-height: 44px; }
+  .message-feedback .action-icon { width: 44px; min-height: 44px; }
+  summary { min-height: 44px; align-content: center; }
+  .scroll-bottom-btn { --jump-height: 44px; }
   .message-actions { opacity: 1; }
   .convo-actions { position: static; visibility: visible; opacity: 1; background: none; justify-content: flex-end; }
   .convo-actions button { width: 44px; }
@@ -543,6 +554,8 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .project-home-dialog { width: min(1800px, 90vw); }
 }
 @media (max-height: 500px) {
+  /* DLQ-36: the side rail keeps its four views in a short window, without the mark and the initials. */
+  .nav-brand, .nav-avatar { display: none; }
   .chat-footer { padding: 4px 12px 8px; }
   .footer-inputs { padding: 5px; }
   #promptInput { min-height: 32px; max-height: 32px; }
