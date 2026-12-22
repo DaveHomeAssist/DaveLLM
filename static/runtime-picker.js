@@ -10,11 +10,11 @@ async function fetchNodes() {
         const res = await fetch(routerEndpoint("/nodes"), {
             headers: authHeaders()
         });
-        
+
         if (!res.ok) {
             throw new Error(`HTTP ${res.status}: ${res.statusText}`);
         }
-        
+
         const nodes = await res.json();
 
         state.nodes = nodes;
@@ -45,7 +45,7 @@ async function fetchNodes() {
 
 async function renderNodes(nodes) {
     nodesContainer.replaceChildren();
-    
+
     if (nodes.length === 0) {
         state.nodeStatus = {};
         const info = document.createElement("div");
@@ -54,7 +54,7 @@ async function renderNodes(nodes) {
         nodesContainer.appendChild(info);
         return;
     }
-    
+
     await fetchNodeStatus(nodes);
 }
 
@@ -64,15 +64,15 @@ async function fetchNodeStatus(nodes) {
             headers: authHeaders()
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        
+
         const statuses = await res.json();
-        
+
         const statusMap = {};
         statuses.forEach(s => {
             statusMap[s.node_id] = s;
         });
         state.nodeStatus = statusMap;
-        
+
         renderConsoleNodes(nodes);
         updateContextStrip();
 
@@ -266,11 +266,11 @@ async function showRelevantMemories(query) {
         memories.forEach((m) => {
             const item = document.createElement("div");
             item.className = "memory-item";
-            
+
             const role = m.role === "user" ? "You" : "Assistant";
             const preview = m.content.slice(0, 60) + (m.content.length > 60 ? "..." : "");
             const similarity = (m.similarity * 100).toFixed(0);
-            
+
             const roleLabel = document.createElement("strong");
             roleLabel.textContent = role;
             const match = document.createTextNode(` (${similarity}% retrieval similarity)`);

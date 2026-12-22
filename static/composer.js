@@ -134,7 +134,7 @@ async function sendPreparedMessage() {
     sessionStorage.removeItem(DRAFT_SESSION_KEY);
     state.lastPredictionUndo = null;
     undoPredictionBtn?.classList.add("hidden");
-    
+
     const now = Date.now();
 
     if (effectivePrompt) {
@@ -146,7 +146,7 @@ async function sendPreparedMessage() {
         state.stats.totalMessages += 1;
         state.stats.totalTokens += Math.max(1, effectivePrompt.length / 4);
     }
-    
+
     state.pendingImages.forEach(img => {
         convo.messages.push({
             role: "user",
@@ -158,7 +158,7 @@ async function sendPreparedMessage() {
 
     state.autoScroll = true;
     renderMessages();
-    
+
     if (effectivePrompt) showRelevantMemories(effectivePrompt);
 
     const streamingMsg = { role: "assistant", content: "", isStreaming: true, startedAt: Date.now() };
@@ -209,11 +209,11 @@ async function sendPreparedMessage() {
         const decoder = new TextDecoder();
         let buffer = "";
         let sawNotice = false;
-        
+
         streamLoop: while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            
+
             buffer += decoder.decode(value, { stream: true });
 
             let newlineIndex;
@@ -849,7 +849,7 @@ function renderMessages() {
             stats.textContent = formatReplyStats(m.stats);
             msgDiv.appendChild(stats);
         }
-        
+
         msgDiv.appendChild(header);
         responseBox.appendChild(msgDiv);
         if (m.role === "user") {
