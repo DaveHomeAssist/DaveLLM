@@ -78,9 +78,7 @@ small { color: var(--muted); font-size: 12px; }
 .topbar { grid-column: 2; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .brand { font-size: 16px; padding-right: 16px; border-right: 1px solid var(--border); white-space: nowrap; }
 #viewTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-#searchToggle { margin-left: auto; min-width: 130px; justify-content: flex-start; background: var(--surface-300); }
-#searchToggle kbd { margin-left: auto; font-size: 10px; }
-.topbar-runtime { font: 12px var(--font-mono); white-space: nowrap; gap: 7px; }
+.topbar-runtime { margin-left: auto; font: 12px var(--font-mono); white-space: nowrap; gap: 7px; }
 .topbar-state { text-transform: uppercase; color: var(--success); font: 700 11px system-ui; }
 .topbar-runtime:has(.status-offline) .topbar-state, .topbar-runtime:has(.status-unknown) .topbar-state { color: var(--muted); }
 .topbar-status-dot, .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
@@ -458,8 +456,6 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .layout.inspector-open .conversations { display: none; }
   .layout.inspector-open #historyResize { display: none; }
   .brand { display: none; }
-  #searchToggle { min-width: 36px; }
-  #searchToggle span, #searchToggle kbd { display: none; }
   .nodes { grid-template-columns: minmax(0, 1fr) 280px; padding: 0; }
   .node-list { grid-template-columns: minmax(0, 1fr); }
 }
@@ -485,7 +481,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .nav-brand, .nav-avatar { display: none; }
   .topbar { grid-column: 1; gap: 6px; padding: 0 8px; }
   #viewTitle { flex: 1; }
-  #searchToggle, .topbar-runtime, #credentialBtn { display: none; }
+  .topbar-runtime, #credentialBtn { display: none; }
   .topbar-actions { gap: 0; }
   .layout, .subject-view { grid-column: 1; padding: 0; gap: 0; }
   .prompt { border: 0; border-radius: 0; }

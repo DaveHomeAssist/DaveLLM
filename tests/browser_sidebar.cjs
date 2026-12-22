@@ -134,6 +134,21 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal((await appState()).filter, alpha.project_id, "a new chat inside the filter keeps the filter");
         assert.equal(await page.locator("#convoList .convo-item.active-convo").count(), 1);
 
+        // Search has one home, the box above the list. Enter runs it, and the palette's command lands in it.
+        assert.equal(await page.locator("#searchToggle").count(), 0, "the top bar holds no second search control");
+        const searchInput = page.locator("#globalSearchBox input");
+        await searchInput.fill(`no such words ${stamp}`);
+        await searchInput.press("Enter");
+        await page.locator("#searchResults").filter({ hasText: "No results" }).waitFor();
+        await page.locator("#historyToggle").click();
+        await page.locator("#historyPanel").waitFor({ state: "hidden" });
+        await page.keyboard.press("Control+K");
+        await page.locator("#commandPalette[open]").waitFor();
+        await page.locator("#commandPaletteInput").fill("Search conversations");
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.activeElement === document.querySelector("#globalSearchBox input"));
+        assert.equal(await page.locator("#historyPanel").isVisible(), true);
+
         // The row fits the sidebar and the page itself does not scroll, in both themes and at three widths.
         for (const theme of ["light", "dark"]) {
             await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
@@ -157,7 +172,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
             }
         }
         assert.deepEqual(errors, []);
-        console.log("PASS: sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, 6 theme and width checks");
+        console.log("PASS: sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, search by Enter and from the palette, 6 theme and width checks");
     } finally {
         await browser.close();
     }

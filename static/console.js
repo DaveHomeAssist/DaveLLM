@@ -785,7 +785,6 @@ function initConsoleShell() {
     shortWindow.addEventListener("change", fitContext);
     fitContext();
     document.getElementById("topbarRuntime").addEventListener("click", () => document.getElementById("runtimeDialog").showModal());
-    document.getElementById("searchToggle").addEventListener("click", () => { showHistory(true); renderSearchBox(); document.querySelector("#globalSearchBox input")?.focus(); });
     document.getElementById("inspectorInstructions").addEventListener("click", openInstructionsDialog);
     document.getElementById("inspectorPreview").addEventListener("click", previewInspector);
     document.getElementById("applyChatProject").addEventListener("click", applyChatProject);

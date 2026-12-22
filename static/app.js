@@ -3479,7 +3479,7 @@ function renderSearchBox() {
     results.style.maxHeight = "200px";
     results.style.overflowY = "auto";
     results.style.fontSize = "12px";
-    btn.onclick = async () => {
+    const runSearch = async () => {
         const q = input.value.trim();
         if (!q) return;
         results.textContent = "Searching...";
@@ -3522,6 +3522,13 @@ function renderSearchBox() {
             results.textContent = "Search failed";
         }
     };
+    btn.onclick = runSearch;
+    // DLQ-36: this box is the one place to search, so Enter runs it as the button does.
+    input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        runSearch();
+    });
     box.appendChild(input);
     box.appendChild(btn);
     // Insert after header if present
@@ -3533,6 +3540,13 @@ function renderSearchBox() {
         panel.insertBefore(results, panel.firstChild);
         panel.insertBefore(box, panel.firstChild);
     }
+}
+
+// DLQ-36: search has one home, the box above the chat list. The command palette lands here.
+function focusConversationSearch() {
+    showHistory(true);
+    renderSearchBox();
+    document.querySelector("#globalSearchBox input")?.focus();
 }
 
 async function pollMonitoringBadge() {

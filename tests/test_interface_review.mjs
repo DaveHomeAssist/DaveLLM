@@ -399,3 +399,97 @@ test("nothing but the filter writes to the sidebar menu", () => {
     assert.deepEqual([...new Set(writes)], ["projectSelect.value = convoProjectFilter;"]);
     assert.doesNotMatch(source, /__create__/);
 });
+
+// ---- One home for search: the box above the chat list ----
+
+const page = readFileSync(new URL("../static/index.html", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../static/style.css", import.meta.url), "utf8");
+
+// A stand-in element that records what the app builds and lets a test press keys and buttons.
+function fakeElement(tag) {
+    const listeners = {};
+    return {
+        tag, style: {}, attributes: {}, children: [], value: "", textContent: "",
+        setAttribute(name, value) { this.attributes[name] = value; },
+        appendChild(child) { this.children.push(child); return child; },
+        replaceChildren(...nodes) { this.children = nodes; this.textContent = ""; },
+        addEventListener(type, handler) { (listeners[type] ||= []).push(handler); },
+        press(key) { const event = { key, prevented: false, preventDefault() { this.prevented = true; } }; (listeners.keydown || []).forEach((handler) => handler(event)); return event; },
+        click() { return this.onclick?.(); },
+    };
+}
+
+function searchBoxHarness(answer = []) {
+    const built = [];
+    const requests = [];
+    const panel = { querySelector: () => null, firstChild: null, insertBefore: () => {} };
+    const context = run(["renderSearchBox"], {
+        document: {
+            querySelector: (selector) => (selector === ".panel.conversations" ? panel : null),
+            getElementById: () => null,
+            createElement: (tag) => { const element = fakeElement(tag); built.push(element); return element; },
+            createTextNode: (text) => ({ text }),
+        },
+        setLucideIcon: () => {}, routerEndpoint: (path) => path, authHeaders: (headers) => headers,
+        fetch: async (url, options) => { requests.push([url, options.method, options.body]); return { ok: true, json: async () => answer }; },
+        switchConversation: async () => {},
+    });
+    context.renderSearchBox();
+    return { requests, input: built.find((element) => element.tag === "input"), results: built.find((element) => element.id === "searchResults"),
+        button: built.find((element) => element.tag === "button") };
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("search has one home: the top bar holds no search control and no key hint for one", () => {
+    assert.doesNotMatch(page, /searchToggle/);
+    assert.doesNotMatch(page, /<kbd/);
+    assert.doesNotMatch(source, /searchToggle/);
+    assert.doesNotMatch(styles, /searchToggle/);
+});
+
+test("Enter in the search box runs the search, as its button does", async () => {
+    const byKey = searchBoxHarness();
+    byKey.input.value = "  relay timing  ";
+    assert.equal(byKey.input.press("a").prevented, false);
+    await settled();
+    assert.deepEqual(byKey.requests, [], "typing alone searches nothing");
+    assert.equal(byKey.input.press("Enter").prevented, true);
+    await settled();
+    assert.deepEqual(byKey.requests, [["/search", "POST", JSON.stringify({ query: "relay timing" })]]);
+    assert.equal(byKey.results.textContent, "No results");
+
+    const byButton = searchBoxHarness();
+    byButton.input.value = "relay timing";
+    await byButton.button.click();
+    assert.deepEqual(byButton.requests, byKey.requests);
+});
+
+test("Enter on an empty search box asks the router nothing", async () => {
+    const { input, requests } = searchBoxHarness();
+    input.value = "   ";
+    input.press("Enter");
+    await settled();
+    assert.deepEqual(requests, []);
+});
+
+test("searching from anywhere opens the chat list and puts the cursor in its search box", () => {
+    const reached = [];
+    const context = run(["focusConversationSearch"], {
+        showHistory: (show) => reached.push(["showHistory", show]),
+        renderSearchBox: () => reached.push("renderSearchBox"),
+        document: { querySelector: (selector) => ({ focus: () => reached.push(["focus", selector]) }) },
+    });
+    context.focusConversationSearch();
+    assert.deepEqual(reached, [["showHistory", true], "renderSearchBox", ["focus", "#globalSearchBox input"]]);
+});
+
+test("the palette's Search conversations command goes to that box", () => {
+    const reached = [];
+    const context = run(["buildPaletteCommands"], {
+        VIEW_NAMES: {}, state: { nodes: [], nodeStatus: {} }, projects: [],
+        focusConversationSearch: () => reached.push("search"),
+        document: { getElementById: (id) => { throw new Error(`the command looked up #${id}`); } },
+    });
+    Array.from(context.buildPaletteCommands()).find((command) => command.label === "Search conversations").run();
+    assert.deepEqual(reached, ["search"]);
+});
