@@ -181,8 +181,16 @@ const server = http.createServer((request, response) => {
         await page.locator("#promptInput").fill("Fixture tool selection only.");
         // The app refuses a send until the node's model list has loaded; on a slow runner it can still be in flight here.
         await page.waitForFunction(() => document.getElementById("modelSelect")?.value === "fixture-model");
+        // The ledger leaves the chat when a later render no longer has a live turn for it, which can
+        // happen before a visibility wait sees it, so watch the status element for "completed" instead.
+        await page.evaluate(() => {
+            const status = document.getElementById("runLedgerStatus");
+            window.__runCompleted = /completed/.test(status.textContent);
+            new MutationObserver(() => { if (/completed/.test(status.textContent)) window.__runCompleted = true; })
+                .observe(status, { childList: true, characterData: true, subtree: true });
+        });
         await page.locator("#sendBtn").click();
-        await page.locator("#runLedgerStatus").filter({ hasText: "completed" }).waitFor();
+        await page.waitForFunction(() => window.__runCompleted === true);
         assert.deepEqual(submitted.selected_tools, ["calc.eval"]);
         assert.equal(submitted.messages.at(-1).content, "Fixture tool selection only.");
         assert.equal(submitted.conversation_id, "conv_fixture");
