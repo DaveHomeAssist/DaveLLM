@@ -1606,14 +1606,14 @@ def preflight_notion_block_update(params: Dict, _context: object) -> Optional[st
 COMPUTER_USE_ENABLED = TOOLS_ENABLED and _env_flag("DAVE_ENABLE_COMPUTER_USE")
 from davellm_computer_use import (
     ACTION_TOOLS, ALL_COMPUTER_TOOLS, COMPUTER_TOOL_FAILURE, OBSERVE_TOOLS, STOPPED_MESSAGE,
-    ComputerUseError, StoppedError, classify_action, configure_runtime, encode_result as encode_computer_result,
+    WRONG_RUN, ComputerUseError, StoppedError, configure_runtime, encode_result as encode_computer_result,
     run_computer_tool,
 )
 from davellm_computer_loop import (
-    SESSIONS as COMPUTER_SESSIONS, SYSTEM_PROMPT as COMPUTER_SYSTEM_PROMPT, ComputerSession,
+    SESSIONS as COMPUTER_SESSIONS, ComputerSession, active_session, coordinate_space,
     drop_session, emit as emit_computer, finish_session, frame_png, frame_thumb, get_session,
     note_model_result, pause_session, prepare_messages, resume_session, selected_tools_for_mode,
-    should_auto_approve, stop_session, wait_if_paused,
+    should_auto_approve, stop_session, system_prompt as computer_system_prompt, wait_if_paused,
 )
 configure_runtime(COMPUTER_USE_ENABLED)
 
@@ -2135,8 +2135,11 @@ def notion_tool_definitions() -> List[ToolDefinition]:
 
 def _computer_handler(name: str):
     def handler(params: Dict) -> Any:
+        binding = HOST_RUN_CONTEXT.get()
+        if binding is None or not binding.computer_run:
+            return {"status": "error", "result": "", "error": WRONG_RUN}
         try:
-            return encode_computer_result(run_computer_tool(name, params or {}))
+            return encode_computer_result(run_computer_tool(name, params or {}, binding.run_id))
         except StoppedError:
             return {"status": "error", "result": "", "error": STOPPED_MESSAGE}
         except ComputerUseError as exc:
@@ -2151,10 +2154,10 @@ def _computer_handler(name: str):
 def computer_tool_definitions() -> List[ToolDefinition]:
     """Tools gated by DAVE_ENABLE_COMPUTER_USE. Observe tools need no approval; input tools always pause."""
     point = {
-        "x": {"type": "number", "description": "X in the latest scaled screenshot unless space says otherwise."},
-        "y": {"type": "number", "description": "Y in the latest scaled screenshot unless space says otherwise."},
-        "space": {"type": ["string", "null"], "enum": ["scaled", "normalized", "screen", None],
-                  "description": "scaled (default), normalized 0-1, or physical screen pixels."},
+        "x": {"type": "number", "description": "X in the latest screenshot, in the units the instructions give."},
+        "y": {"type": "number", "description": "Y in the latest screenshot, in the units the instructions give."},
+        "space": {"type": ["string", "null"], "enum": ["scaled", "normalized", "permille", "screen", None],
+                  "description": "Leave unset. Overrides the coordinate units for one call."},
         "intent": {"type": ["string", "null"],
                    "description": "routine, navigate, send, submit, delete, close, or admin."},
         "target": {"type": ["string", "null"], "description": "Visible name of the control or window."},
@@ -2162,7 +2165,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
     observe = [
         ToolDefinition(
             name="computer.screenshot",
-            description="Capture the selected monitor, scaled for vision. Returns size and DPI metadata, not pixels.",
+            description="Switch to a monitor. The next screenshot you receive shows it. Every step already starts with a fresh screenshot.",
             parameters={"type": "object", "properties": {
                 "monitor": {"type": ["integer", "null"], "minimum": 0, "maximum": 15},
             }, "additionalProperties": False},
@@ -2199,7 +2202,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
             description="Move the pointer to a mapped screen point.",
             parameters={"type": "object", "properties": point, "required": ["x", "y"], "additionalProperties": False},
             handler=_computer_handler("computer.move"),
-            permission="write", approval_required=True, cancellation="bounded",
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
         ),
         ToolDefinition(
             name="computer.click",
@@ -2210,7 +2213,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 "count": {"type": ["integer", "null"], "minimum": 1, "maximum": 3},
             }, "required": ["x", "y"], "additionalProperties": False},
             handler=_computer_handler("computer.click"),
-            permission="write", approval_required=True, cancellation="bounded",
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
         ),
         ToolDefinition(
             name="computer.drag",
@@ -2220,7 +2223,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 "x2": {"type": "number"}, "y2": {"type": "number"},
             }, "required": ["x", "y", "x2", "y2"], "additionalProperties": False},
             handler=_computer_handler("computer.drag"),
-            permission="write", approval_required=True, cancellation="bounded",
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
         ),
         ToolDefinition(
             name="computer.scroll",
@@ -2231,7 +2234,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 "dy": {"type": ["integer", "null"], "minimum": -20, "maximum": 20},
             }, "required": ["x", "y"], "additionalProperties": False},
             handler=_computer_handler("computer.scroll"),
-            permission="write", approval_required=True, cancellation="bounded",
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
         ),
         ToolDefinition(
             name="computer.type",
@@ -2242,17 +2245,17 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 "intent": point["intent"], "target": point["target"],
             }, "required": ["text"], "additionalProperties": False},
             handler=_computer_handler("computer.type"),
-            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=40,
         ),
         ToolDefinition(
             name="computer.key",
-            description="Press a key or hotkey combo such as ctrl+c. Enter, Alt+F4, Win+R, and Delete need approval.",
+            description="Press a key or hotkey combo such as ctrl+c. Everything except moving the caret, Tab, Escape, select all and find needs approval.",
             parameters={"type": "object", "properties": {
                 "keys": {"type": "string", "minLength": 1, "maxLength": 80},
                 "intent": point["intent"], "target": point["target"],
             }, "required": ["keys"], "additionalProperties": False},
             handler=_computer_handler("computer.key"),
-            permission="write", approval_required=True, cancellation="bounded",
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
         ),
         ToolDefinition(
             name="computer.focus",
@@ -2263,7 +2266,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 "intent": point["intent"], "target": point["target"],
             }, "additionalProperties": False},
             handler=_computer_handler("computer.focus"),
-            permission="write", approval_required=True, cancellation="bounded",
+            permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
         ),
     ]
     return observe + actions
@@ -2537,7 +2540,7 @@ async def invoke_harness_model(messages: List[Dict], schemas: List[Dict]) -> dic
         if session.stopped:
             raise RuntimeError(STOPPED_MESSAGE)
         await wait_if_paused(session)
-        messages = prepare_messages(messages, session)
+        messages = await prepare_messages(messages, session)
     result = await _invoke_harness_model_once(messages, schemas)
     if session is not None:
         note_model_result(session, result)
@@ -2559,6 +2562,8 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) 
     allowed = frozenset(binding.selected_tools)
     if allowed:
         schemas = [schema for schema in schemas if schema.get("function", {}).get("name") in allowed]
+    if not binding.computer_run:  # desktop tools belong to Live runs, which have the Stop button
+        schemas = [schema for schema in schemas if schema.get("function", {}).get("name") not in ALL_COMPUTER_TOOLS]
     schema_tokens = max(1, len(json.dumps(schemas, ensure_ascii=False, separators=(",", ":"))) // 3)
     input_tokens = schema_tokens + tool_run_message_tokens(messages)
     usage = {"estimated_input_tokens": input_tokens, "request_sent": False,
@@ -4506,7 +4511,9 @@ def list_available_tools(_auth=Depends(require_api_key)):
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
     return {
-        "tools": TOOL_REGISTRY.public_catalog(),
+        # Desktop tools are absent on purpose: they only work inside a Live run.
+        "tools": {name: item for name, item in TOOL_REGISTRY.public_catalog().items()
+                  if name not in ALL_COMPUTER_TOOLS},
         "instructions": (
             "The executor sends these JSON schemas to Ollama on every model step. "
             "Tools marked approval_required pause before execution unless approved "
@@ -4529,7 +4536,9 @@ def tool_schema_tokens(registry: ToolRegistry) -> int:
     JSON schemas tokenize densely, so this counts three characters per token rather
     than the four `estimate_tokens` uses for prose.
     """
-    text = json.dumps(registry.model_schemas(), ensure_ascii=False, separators=(",", ":"))
+    schemas = [schema for schema in registry.model_schemas()
+               if schema.get("function", {}).get("name") not in ALL_COMPUTER_TOOLS]  # never sent to these runs
+    text = json.dumps(schemas, ensure_ascii=False, separators=(",", ":"))
     return max(1, len(text) // 3)
 
 
@@ -4785,6 +4794,8 @@ async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_
     unknown_tools = sorted(set(req.selected_tools) - set(registered_tools))
     if unknown_tools:
         raise HTTPException(400, f"Unknown selected tool(s): {', '.join(unknown_tools)}")
+    if set(req.selected_tools) & set(ALL_COMPUTER_TOOLS):
+        raise HTTPException(400, "Desktop tools only work inside a Live run")
     selected_tools = tuple(dict.fromkeys(req.selected_tools))
     messages = req.messages
     project_id = req.project_id
@@ -7236,6 +7247,9 @@ def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_i
 
 # Computer Use live runs ----------------------------------------------------------------
 
+COMPUTER_BUSY = "Another Live run is using this desktop. Stop it before starting a new one."
+
+
 class ComputerRunRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
     node_id: str = Field(min_length=1, max_length=128)
@@ -7269,72 +7283,94 @@ async def _model_supports_vision(node: NodeConfig, model_id: str) -> bool:
 
 
 def _computer_response(session: ComputerSession) -> dict:
+    """The run for the page. The card repeats the ruling made when the call paused, because looking
+    again now could describe DaveLLM's own window, which is in front while the person reads it."""
+    from davellm_computer_use import RUNTIME, frame_point, map_point
     payload = session.snapshot()
     result = HARNESS.snapshot(session.run_id)
     payload["harness_status"] = result.status
     payload["reason_code"] = result.reason_code
     pending = result.snapshot.pending_call if result.snapshot is not None else None
-    if pending is not None:
-        arguments = pending.arguments
-        classification = classify_action(pending.tool_name, arguments)
-        payload["pending"] = {
-            "call_id": pending.call_id,
-            "tool_name": pending.tool_name,
-            "arguments": arguments,
-            "digest": pending.digest,
-            "definition_fingerprint": pending.definition_fingerprint,
-            "permission": pending.permission,
-            "nonce": pending.nonce,
-            "expires_at": pending.expires_at,
-            "preview": classification["preview"],
-            "consequential": classification["consequential"],
-        }
-        if session.paused and not session.stopped:
-            payload["status"] = "paused"
-        else:
-            payload["status"] = "waiting_approval"
-    elif result.status in TERMINAL_RUN_STATUSES and not session.stopped:
-        payload["status"] = "completed" if result.status == "completed" else session.ui_status()
-        if result.status == "cancelled":
-            payload["status"] = "stopped"
+    ruled = session.classified is not None and pending is not None and session.classified[0] == pending.call_id
+    if not ruled or session.stopped or should_auto_approve(session, pending.tool_name, session.classified[1]):
+        if payload["status"] == "waiting_approval":
+            payload["status"] = "running"  # no ruling yet, or it runs by itself: nothing waits for the person
+        return payload
+    arguments = pending.arguments
+    classification = session.classified[1]
+    # Where this call would land on the screenshot the person is looking at.
+    points = []
+    frame = RUNTIME.frame if RUNTIME.owner == session.run_id else None
+    for x, y in (("x", "y"), ("x2", "y2")):
+        if frame is not None and arguments.get(x) is not None and arguments.get(y) is not None:
+            spot = map_point(float(arguments[x]), float(arguments[y]), frame,
+                             arguments.get("space") or RUNTIME.default_space)
+            points.append(dict(zip(("frame_x", "frame_y"), frame_point(*spot, frame))))
+    payload["pending"] = {
+        "call_id": pending.call_id,
+        "tool_name": pending.tool_name,
+        "arguments": arguments,
+        "digest": pending.digest,
+        "definition_fingerprint": pending.definition_fingerprint,
+        "permission": pending.permission,
+        "nonce": pending.nonce,
+        "expires_at": pending.expires_at,
+        "preview": classification["preview"],
+        "consequential": classification["consequential"],
+        "points": points,
+        "window": str(RUNTIME.expected_window.get("title") or ""),
+    }
+    payload["status"] = "paused" if session.paused else "waiting_approval"
     return payload
 
 
+def _computer_decision(run_id: str, pending, decision: str) -> ApprovalDecision:
+    return ApprovalDecision(
+        run_id=run_id, call_id=pending.call_id, digest=pending.digest,
+        definition_fingerprint=pending.definition_fingerprint,
+        permission=pending.permission, nonce=pending.nonce,
+        decision_id=f"decision_{uuid.uuid4().hex}", decision=decision,
+        issued_at=datetime.now(timezone.utc).isoformat(), expires_at=pending.expires_at,
+    )
+
+
+async def _decide_computer(binding: HostRunBinding, decision: ApprovalDecision):
+    token = HOST_RUN_CONTEXT.set(binding)
+    try:
+        return await HARNESS.decide(decision)
+    finally:
+        HOST_RUN_CONTEXT.reset(token)
+
+
 async def _supervise_computer_run(run_id: str, binding: HostRunBinding) -> None:
+    from davellm_computer_use import RUNTIME
     session = get_session(run_id)
     if session is None:
         return
     try:
-        while True:
-            if session.stopped:
-                break
-            result = HARNESS.snapshot(run_id)
+        while not session.stopped:
+            result = await _expire_lapsed_approval(run_id, HARNESS.snapshot(run_id), binding)
             session.status = result.status
             pending = result.snapshot.pending_call if result.snapshot is not None else None
             if result.status == "approval_required" and pending is not None:
                 arguments = pending.arguments if isinstance(pending.arguments, dict) else {}
-                classification = classify_action(pending.tool_name, arguments)
-                emit_computer(
-                    session, "approval",
-                    tool=pending.tool_name, preview=classification["preview"],
-                    consequential=classification["consequential"],
-                )
-                if should_auto_approve(session, pending.tool_name, arguments):
-                    now = datetime.now(timezone.utc).isoformat()
-                    decision = ApprovalDecision(
-                        run_id=run_id, call_id=pending.call_id, digest=pending.digest,
-                        definition_fingerprint=pending.definition_fingerprint,
-                        permission=pending.permission, nonce=pending.nonce,
-                        decision_id=f"decision_{uuid.uuid4().hex}", decision="approve",
-                        issued_at=now, expires_at=pending.expires_at,
-                    )
-                    token = HOST_RUN_CONTEXT.set(binding)
-                    try:
-                        await HARNESS.decide(decision)
-                    finally:
-                        HOST_RUN_CONTEXT.reset(token)
+                fresh = session.classified is None or session.classified[0] != pending.call_id
+                if fresh:
+                    session.classified = (pending.call_id, await asyncio.to_thread(
+                        RUNTIME.classify, pending.tool_name, arguments))
+                classification = session.classified[1]
+                if should_auto_approve(session, pending.tool_name, classification):
+                    RUNTIME.arm_auto(pending.tool_name, arguments)
                     emit_computer(session, "approved", tool=pending.tool_name, auto=True)
+                    await _decide_computer(binding, _computer_decision(run_id, pending, "approve"))
                     continue
+                if fresh and not session.stopped:  # once per call: a waiting run adds no events
+                    emit_computer(
+                        session, "approval", tool=pending.tool_name,
+                        preview=classification["preview"], consequential=classification["consequential"],
+                    )
+                await asyncio.sleep(0.25)
+                continue
             if result.status in TERMINAL_RUN_STATUSES:
                 summary = ""
                 if result.snapshot is not None:
@@ -7345,9 +7381,32 @@ async def _supervise_computer_run(run_id: str, binding: HostRunBinding) -> None:
                 finish_session(session, result.status, summary)
                 break
             await asyncio.sleep(0.05)
-    except Exception:
+    except Exception as exc:
+        record_error("computer_use", type(exc).__name__)
         session.error = "Computer Use run failed"
+        if RUNTIME.owner == run_id:
+            RUNTIME.stop()
         finish_session(session, "error", session.error)
+
+
+COMPUTER_KEY_TASKS: set = set()
+STOP_KEY_POLL_SECONDS = 0.1
+STOP_KEY_HOLD_SECONDS = 0.8
+
+
+async def _watch_stop_key(session: ComputerSession) -> None:
+    """Stop the run when Escape is held on this computer's keyboard, whatever app is in front."""
+    from davellm_computer_use import RUNTIME
+    held = 0.0
+    while active_session() is session:
+        try:
+            held = held + STOP_KEY_POLL_SECONDS if RUNTIME.driver.stop_key_down() else 0.0
+        except Exception:
+            return
+        if held >= STOP_KEY_HOLD_SECONDS:
+            await _stop_computer_session(session)
+            return
+        await asyncio.sleep(STOP_KEY_POLL_SECONDS)
 
 
 @app.get("/computer/status")
@@ -7370,25 +7429,23 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
         raise HTTPException(403, "Computer Use is off. Set DAVE_ENABLE_TOOLS=true and DAVE_ENABLE_COMPUTER_USE=true.")
     from davellm_computer_use import RUNTIME
     capability = RUNTIME.capability()
-    if req.mode != "observe" and not capability.get("available"):
+    usable = capability.get("available") or (req.mode == "observe" and capability.get("observe_available"))
+    if not usable:
         raise HTTPException(409, capability.get("reason") or "Desktop control is not available on this host")
-    if req.mode == "observe" and not capability.get("available") and capability.get("driver") != "mock":
-        # Observe still needs a capture backend. Mock counts as available.
-        if not capability.get("available"):
-            raise HTTPException(409, capability.get("reason") or "Desktop control is not available on this host")
+    if req.monitor is not None and req.monitor not in {item["id"] for item in capability.get("monitors", [])}:
+        raise HTTPException(409, "That monitor is not available")
+    if active_session() is not None:
+        raise HTTPException(409, COMPUTER_BUSY)
     if len(HOST_RUN_TASKS) >= MAX_ACTIVE_HARNESS_RUNS:
         raise HTTPException(429, "Too many active tool runs")
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
     if not await _model_supports_vision(node, req.model):
         raise HTTPException(409, "Select a vision-capable model before starting Computer Use.")
-    RUNTIME.reset_gate()
-    RUNTIME.monitor_id = req.monitor
-    RUNTIME.history.clear()
-    RUNTIME.last_action = None
+    space = coordinate_space(req.model)
     selected = selected_tools_for_mode(req.mode)
     messages = [
-        {"role": "system", "content": COMPUTER_SYSTEM_PROMPT},
+        {"role": "system", "content": computer_system_prompt(space, RUNTIME.driver.name)},
         {"role": "user", "content": req.prompt},
     ]
     run_id = f"run_{uuid.uuid4().hex}"
@@ -7408,6 +7465,12 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    # Checked again with nothing awaited before the desktop changes hands, so two starts cannot both pass.
+    if active_session() is not None:
+        raise HTTPException(409, COMPUTER_BUSY)
+    for earlier in COMPUTER_SESSIONS.values():
+        earlier.desktop()  # keep its last picture and history before the desktop is cleared
+    RUNTIME.begin(run_id, req.monitor, space)
     session = ComputerSession(
         run_id=run_id, user_id=user_id, mode=req.mode, prompt=req.prompt,
         node_id=req.node_id, model=req.model, started_at=time.time(),
@@ -7421,8 +7484,36 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
     watcher = asyncio.create_task(_supervise_computer_run(run_id, binding))
     HOST_RUN_TASKS.add(watcher)
     watcher.add_done_callback(HOST_RUN_TASKS.discard)
+    stop_key = asyncio.create_task(_watch_stop_key(session))
+    COMPUTER_KEY_TASKS.add(stop_key)
+    stop_key.add_done_callback(COMPUTER_KEY_TASKS.discard)
     await asyncio.sleep(0)
     return _computer_response(session)
+
+
+@app.get("/computer/active")
+def get_active_computer_run(user_id: str = Depends(get_current_user)):
+    """The run using this desktop, so a page that was reloaded can show it and stop it again."""
+    session = active_session(user_id)
+    return {"run": _computer_response(session) if session is not None else None}
+
+
+@app.post("/computer/stop")
+async def stop_active_computer_run(user_id: str = Depends(get_current_user)):
+    """Stop whatever run is using this desktop. Needs no run id, so a shortcut can call it."""
+    from davellm_computer_use import RUNTIME
+    RUNTIME.stop()  # first, before anything that could wait or fail
+    session = active_session(user_id)
+    return {"run": await _stop_computer_session(session) if session is not None else None}
+
+
+@app.post("/computer/permissions")
+def ask_computer_permissions(_auth=Depends(require_api_key)):
+    """Have the operating system show its own permission prompts. It grants nothing by itself."""
+    if not COMPUTER_USE_ENABLED:
+        raise HTTPException(403, "Computer Use is off")
+    from davellm_computer_use import RUNTIME
+    return {"capability": RUNTIME.driver.request_permissions()}
 
 
 @app.get("/computer/runs/{run_id}")
@@ -7434,8 +7525,8 @@ def get_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
 
 @app.get("/computer/runs/{run_id}/frame")
 def get_computer_frame(run_id: str, thumb: bool = False, user_id: str = Depends(get_current_user)):
-    _computer_session_or_404(run_id, user_id)
-    png = frame_thumb() if thumb else frame_png()
+    session = _computer_session_or_404(run_id, user_id)
+    png = frame_thumb(session) if thumb else frame_png(session)
     if not png:
         raise HTTPException(404, "No screenshot has been captured yet")
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
@@ -7469,7 +7560,7 @@ async def get_computer_events(
                 try:
                     event = await asyncio.wait_for(queue.get(), 0.5)
                 except asyncio.TimeoutError:
-                    if session.ui_status() in {"completed", "stopped"} and session.events and session.events[-1].kind in {"terminal", "stopped"}:
+                    if session.ui_status() in {"completed", "stopped", "failed"} and session.events and session.events[-1].kind in {"terminal", "stopped"}:
                         return
                     continue
                 if event.sequence <= cursor:
@@ -7486,7 +7577,7 @@ async def get_computer_events(
 
 
 @app.post("/computer/runs/{run_id}/pause")
-def pause_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
+async def pause_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
     session = _computer_session_or_404(run_id, user_id)
     if session.stopped:
         raise HTTPException(409, "Computer Use run already stopped")
@@ -7495,7 +7586,7 @@ def pause_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
 
 
 @app.post("/computer/runs/{run_id}/resume")
-def resume_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
+async def resume_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
     session = _computer_session_or_404(run_id, user_id)
     if session.stopped:
         raise HTTPException(409, "Computer Use run already stopped")
@@ -7503,39 +7594,29 @@ def resume_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
     return _computer_response(session)
 
 
+async def _stop_computer_session(session: ComputerSession) -> dict:
+    """Latch the input gate, then end the run. A run whose approval already lapsed just ends."""
+    stop_session(session)
+    run_id = session.run_id
+    binding = HOST_RUN_BINDINGS.get(run_id)
+    for _ in range(40):
+        result = HARNESS.snapshot(run_id)
+        if result.status in TERMINAL_RUN_STATUSES or binding is None:
+            break
+        if result.status == "approval_required":
+            result = await _expire_lapsed_approval(run_id, result, binding)
+            pending = result.snapshot.pending_call if result.snapshot is not None else None
+            if pending is not None:
+                await _decide_computer(binding, _computer_decision(run_id, pending, "reject"))
+        elif result.status == "running":
+            await HARNESS.cancel(run_id)
+        await asyncio.sleep(0.02)
+    return _computer_response(session)
+
+
 @app.post("/computer/runs/{run_id}/stop")
 async def stop_computer_run(run_id: str, user_id: str = Depends(get_current_user)):
-    session = _computer_session_or_404(run_id, user_id)
-    stop_session(session)
-    result, binding = _lifecycle_run(run_id, user_id)
-    pending = result.snapshot.pending_call if result.snapshot is not None else None
-    if result.status == "approval_required" and pending is not None:
-        now = datetime.now(timezone.utc).isoformat()
-        decision = ApprovalDecision(
-            run_id=run_id, call_id=pending.call_id, digest=pending.digest,
-            definition_fingerprint=pending.definition_fingerprint,
-            permission=pending.permission, nonce=pending.nonce,
-            decision_id=f"decision_{uuid.uuid4().hex}", decision="reject",
-            issued_at=now, expires_at=pending.expires_at,
-        )
-        token = HOST_RUN_CONTEXT.set(binding)
-        try:
-            result = await HARNESS.decide(decision)
-        finally:
-            HOST_RUN_CONTEXT.reset(token)
-    if result.status == "running":
-        await HARNESS.cancel(run_id)
-    elif result.status not in TERMINAL_RUN_STATUSES:
-        # After a reject the run may resume briefly; cancel as soon as it is running.
-        for _ in range(20):
-            current = HARNESS.snapshot(run_id)
-            if current.status == "running":
-                await HARNESS.cancel(run_id)
-                break
-            if current.status in TERMINAL_RUN_STATUSES:
-                break
-            await asyncio.sleep(0.02)
-    return _computer_response(session)
+    return await _stop_computer_session(_computer_session_or_404(run_id, user_id))
 
 
 @app.post("/computer/runs/{run_id}/decisions")
@@ -7544,7 +7625,10 @@ async def decide_computer_run(run_id: str, req: LifecycleDecisionRequest, user_i
     if session.stopped:
         raise HTTPException(409, "Computer Use run already stopped")
     result, binding = _lifecycle_run(run_id, user_id)
+    result = await _expire_lapsed_approval(run_id, result, binding)
     pending = result.snapshot.pending_call if result.snapshot else None
+    if result.status == "run_expired":
+        raise HTTPException(409, "That approval timed out and the run has ended")
     if result.status != "approval_required" or pending is None:
         raise HTTPException(409, "Run has no pending approval")
     if (
@@ -7553,20 +7637,8 @@ async def decide_computer_run(run_id: str, req: LifecycleDecisionRequest, user_i
         or req.permission != pending.permission or req.nonce != pending.nonce
     ):
         raise HTTPException(409, "Pending call changed")
-    now = datetime.now(timezone.utc).isoformat()
-    decision = ApprovalDecision(
-        run_id=run_id, call_id=req.call_id, digest=req.digest,
-        definition_fingerprint=req.definition_fingerprint,
-        permission=req.permission, nonce=req.nonce,
-        decision_id=f"decision_{uuid.uuid4().hex}", decision=req.decision,
-        issued_at=now, expires_at=pending.expires_at,
-    )
-    token = HOST_RUN_CONTEXT.set(binding)
-    try:
-        await HARNESS.decide(decision)
-    finally:
-        HOST_RUN_CONTEXT.reset(token)
     emit_computer(session, "decision", decision=req.decision, tool=pending.tool_name)
+    await _decide_computer(binding, _computer_decision(run_id, pending, req.decision))
     return _computer_response(session)
 
 # Serve only the explicit browser bundle. Source, Git metadata, and data stay private.

@@ -14,4 +14,7 @@ test("Computer Use UI uses DOM text only and exposes stop, pause, and approval",
     assert.match(html, /Emergency Stop/);
     assert.match(source, /Select a vision-capable model before starting Computer Use/);
     assert.match(source, /computer\/runs/);
+    // Stop must not depend on this page remembering a run.
+    assert.match(source, /computer\/stop/);
+    assert.match(source, /computer\/active/);
 });

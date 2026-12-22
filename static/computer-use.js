@@ -8,7 +8,9 @@ const LIVE_STATUS_LABELS = {
     waiting_approval: "Waiting Approval",
     stopped: "Stopped",
     completed: "Completed",
+    failed: "Failed",
 };
+const LIVE_DONE = ["completed", "stopped", "failed"];
 
 let liveRunId = null;
 let liveAbort = null;
@@ -16,6 +18,8 @@ let liveCursor = 0;
 let livePending = null;
 let liveFrameUrl = null;
 let liveBusy = false;
+let liveFrameStamp = null;
+let liveTimelineKey = "";
 
 function liveEl(id) {
     return document.getElementById(id);
@@ -52,11 +56,15 @@ function renderLivePreflight(status) {
         return;
     }
     const capability = status.capability || {};
+    renderLiveMonitors(capability.monitors || []);
+    const permission = liveEl("livePermissions");
+    if (permission) permission.hidden = !Object.values(capability.permissions || {}).includes(false);
+    const observeOnly = !capability.available && capability.observe_available;
     const modelId = typeof modelSelect !== "undefined" ? modelSelect.value : "";
     const vision = Boolean(state.modelMeta?.[modelId]?.vision);
     if (!capability.available) {
         box.dataset.ready = "false";
-        box.textContent = capability.reason || "Desktop control is not available on this host.";
+        box.textContent = `${observeOnly ? "Observe only works now. " : ""}${capability.reason || "Desktop control is not available on this host."}`;
         return;
     }
     if (!modelId) {
@@ -74,11 +82,45 @@ function renderLivePreflight(status) {
     box.textContent = `Ready · ${capability.driver} driver · ${monitors} monitor${monitors === 1 ? "" : "s"} · DPI aware ${capability.dpi_aware ? "yes" : "no"} · ${modelId}`;
 }
 
+function renderLiveMonitors(monitors) {
+    const select = liveEl("liveMonitor");
+    if (!select) return;
+    const chosen = select.value;
+    select.replaceChildren(...[{ id: "", name: "Main monitor" }, ...monitors].map((monitor) => {
+        const option = document.createElement("option");
+        option.value = String(monitor.id);
+        option.textContent = monitor.width ? `${monitor.name} (${monitor.width}×${monitor.height})` : monitor.name;
+        return option;
+    }));
+    select.value = [...select.options].some((option) => option.value === chosen) ? chosen : "";
+    select.closest("label").hidden = monitors.length < 2;
+}
+
+// A reloaded page has forgotten its run. The router has not, so pick it up again.
+async function reattachLiveRun() {
+    if (liveRunId) return refreshLiveRun();
+    const { run } = await computerRequest("/computer/active");
+    if (!run || liveRunId) return null;
+    liveRunId = run.run_id;
+    const shown = await refreshLiveRun();
+    watchLiveRun(liveRunId);
+    return shown;
+}
+
+async function askComputerPermissions() {
+    try {
+        await computerRequest("/computer/permissions", { method: "POST", body: "{}" });
+        await refreshComputerUse();
+    } catch (error) {
+        liveEl("livePreflight").textContent = error.message;
+    }
+}
+
 async function refreshComputerUse() {
     try {
         const status = await computerRequest("/computer/status");
         renderLivePreflight(status);
-        if (liveRunId) await refreshLiveRun();
+        if (status.enabled) await reattachLiveRun();
     } catch (error) {
         const box = liveEl("livePreflight");
         if (box) {
@@ -88,32 +130,42 @@ async function refreshComputerUse() {
     }
 }
 
-function placeReticle(overlay, frame) {
-    const img = liveEl("liveFrame");
-    const reticle = liveEl("liveReticle");
-    const badge = liveEl("liveActionBadge");
-    if (!img || img.hidden || !overlay || overlay.frame_x == null || !frame) {
-        if (reticle) reticle.hidden = true;
-        if (badge) badge.hidden = true;
-        return;
+// While a call waits, the markers show where that call would land, never where the last one did.
+function liveMarkers(run) {
+    if (run.pending) {
+        const labels = run.pending.points?.length > 1 ? ["Waiting: drag from here", "to here"] : ["Waiting for you"];
+        return (run.pending.points || []).map((point, index) => ({ ...point, waiting: true, label: labels[index] }));
     }
-    const scaleX = img.clientWidth / Math.max(1, frame.scaled_width);
-    const scaleY = img.clientHeight / Math.max(1, frame.scaled_height);
-    const left = overlay.frame_x * scaleX;
-    const top = overlay.frame_y * scaleY;
-    reticle.hidden = false;
-    reticle.style.left = `${left}px`;
-    reticle.style.top = `${top}px`;
-    badge.hidden = false;
-    badge.style.left = `${left}px`;
-    badge.style.top = `${top}px`;
-    badge.textContent = overlay.preview || overlay.action || "Action";
+    const last = run.overlay;
+    return last && last.frame_x != null ? [{ ...last, waiting: false, label: last.result || last.action || "Action" }] : [];
+}
+
+function placeMarkers(run) {
+    const img = liveEl("liveFrame");
+    const markers = img && !img.hidden && run.frame ? liveMarkers(run) : [];
+    [["liveReticle", "liveActionBadge"], ["liveReticleEnd", "liveActionBadgeEnd"]].forEach(([reticleId, badgeId], index) => {
+        const marker = markers[index];
+        const reticle = liveEl(reticleId);
+        const badge = liveEl(badgeId);
+        if (!reticle || !badge) return;
+        reticle.hidden = badge.hidden = !marker;
+        if (!marker) return;
+        const left = `${marker.frame_x * img.clientWidth / Math.max(1, run.frame.scaled_width)}px`;
+        const top = `${marker.frame_y * img.clientHeight / Math.max(1, run.frame.scaled_height)}px`;
+        for (const node of [reticle, badge]) {
+            node.style.left = left;
+            node.style.top = top;
+            node.dataset.waiting = String(marker.waiting);
+        }
+        badge.textContent = marker.label;
+    });
 }
 
 async function loadLiveFrame(runId, frame) {
     const img = liveEl("liveFrame");
     const empty = liveEl("liveViewportEmpty");
-    if (!img) return;
+    const stamp = `${runId}:${frame.captured_at}`;
+    if (!img || stamp === liveFrameStamp) return;
     const response = await fetch(routerEndpoint(`/computer/runs/${runId}/frame?thumb=false`), {
         headers: authHeaders(),
     });
@@ -121,8 +173,10 @@ async function loadLiveFrame(runId, frame) {
     const blob = await response.blob();
     if (liveFrameUrl) URL.revokeObjectURL(liveFrameUrl);
     liveFrameUrl = URL.createObjectURL(blob);
+    liveFrameStamp = stamp;
     img.src = liveFrameUrl;
     img.hidden = false;
+    await img.decode().catch(() => {});  // markers need the picture's size
     if (empty) empty.hidden = true;
     const meta = liveEl("liveFrameMeta");
     if (meta && frame) {
@@ -132,7 +186,9 @@ async function loadLiveFrame(runId, frame) {
 
 function renderLiveTimeline(history) {
     const list = liveEl("liveTimeline");
-    if (!list) return;
+    const key = `${liveRunId}:${(history || []).length}`;
+    if (!list || key === liveTimelineKey) return;  // keep opened step details open
+    liveTimelineKey = key;
     list.replaceChildren(...(history || []).map((item, index) => {
         const row = document.createElement("li");
         const title = document.createElement("strong");
@@ -157,7 +213,8 @@ function renderLiveApproval(pending) {
     if (!box) return;
     box.hidden = !pending;
     const preview = liveEl("liveApprovalPreview");
-    if (preview) preview.textContent = pending ? (pending.preview || pending.tool_name) : "";
+    if (preview) preview.textContent = pending
+        ? `${pending.preview || pending.tool_name}${pending.window ? `. Window: ${pending.window}` : ""}` : "";
 }
 
 async function refreshLiveRun() {
@@ -172,19 +229,19 @@ async function refreshLiveRun() {
     renderLiveApproval(run.pending);
     if (run.frame) {
         await loadLiveFrame(liveRunId, run.frame);
-        placeReticle(run.overlay, run.frame);
+        placeMarkers(run);
     }
     const summary = liveEl("liveSummary");
     if (summary) {
-        const done = ["completed", "stopped"].includes(run.status);
+        const done = LIVE_DONE.includes(run.status);
         summary.hidden = !done;
         if (done) {
             summary.replaceChildren();
             const heading = document.createElement("h3");
-            heading.textContent = run.status === "completed" ? "What it did" : "Stopped";
+            heading.textContent = { completed: "What it did", failed: "The run ended early" }[run.status] || "Stopped";
             const text = document.createElement("p");
             const steps = (run.history || []).map((item) => item.preview || item.action).join(" · ");
-            text.textContent = run.summary || steps || "No desktop actions ran.";
+            text.textContent = [run.error, run.summary || steps || "No desktop actions ran."].filter(Boolean).join(" ");
             summary.append(heading, text);
         }
     }
@@ -223,7 +280,7 @@ async function watchLiveRun(runId) {
                 }
             }
             const run = await refreshLiveRun();
-            if (!run || ["completed", "stopped"].includes(run.status)) return;
+            if (!run || LIVE_DONE.includes(run.status)) return;
         }
     } catch (error) {
         if (error.name === "AbortError") return;
@@ -252,6 +309,7 @@ async function startLiveRun() {
                 node_id: state.selectedNode,
                 model: modelSelect.value,
                 mode: liveEl("liveMode").value,
+                monitor: liveEl("liveMonitor")?.value ? Number(liveEl("liveMonitor").value) : null,
             }),
         });
         liveRunId = run.run_id;
@@ -273,6 +331,18 @@ async function liveControl(path) {
         await refreshLiveRun();
     } catch (error) {
         liveEl("livePreflight").textContent = error.message;
+    }
+}
+
+// Never needs a run id: this must work even when the page has lost track of the run.
+async function stopLive() {
+    try {
+        const { run } = await computerRequest("/computer/stop", { method: "POST", body: "{}" });
+        if (run && !liveRunId) liveRunId = run.run_id;
+        if (liveRunId) await refreshLiveRun();
+        else setLiveStatus("stopped");
+    } catch (error) {
+        liveEl("livePreflight").textContent = `Stop did not reach DaveLLM: ${error.message}. Hold Escape on that computer to stop it.`;
     }
 }
 
@@ -300,7 +370,9 @@ function initComputerUse() {
     liveEl("liveStart")?.addEventListener("click", startLiveRun);
     liveEl("livePause")?.addEventListener("click", () => liveControl("pause"));
     liveEl("liveResume")?.addEventListener("click", () => liveControl("resume"));
-    liveEl("liveStop")?.addEventListener("click", () => liveControl("stop"));
+    liveEl("liveStop")?.addEventListener("click", stopLive);
+    liveEl("livePermissions")?.addEventListener("click", askComputerPermissions);
+    window.addEventListener("resize", () => { if (liveRunId && document.body.dataset.view === "live") refreshLiveRun().catch(() => {}); });
     liveEl("liveApprove")?.addEventListener("click", () => decideLive("approve"));
     liveEl("liveReject")?.addEventListener("click", () => decideLive("reject"));
 }

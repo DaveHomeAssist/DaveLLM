@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import struct
 import sys
 import threading
@@ -48,27 +49,30 @@ HIGH_RISK_INTENTS = frozenset({
     "send", "submit", "delete", "close", "admin", "checkout", "post", "confirm",
 })
 ROUTINE_INTENTS = frozenset({"routine", "navigate", "read", "focus", ""})
-# Combos that send, close, delete, or open a system runner. Compared after normalize_combo.
-CONSEQUENTIAL_COMBOS = frozenset({
-    ("enter",),
-    ("return",),
-    ("ctrl", "enter"),
-    ("ctrl", "return"),
-    ("alt", "f4"),
-    ("win", "r"),
-    ("meta", "r"),
-    ("shift", "delete"),
-    ("shift", "del"),
-    ("delete",),
-    ("del",),
-    ("ctrl", "w"),
-    ("ctrl", "shift", "esc"),
-    ("ctrl", "alt", "delete"),
-    ("ctrl", "alt", "del"),
-    ("win", "x"),
-    ("meta", "x"),
-    ("alt", "space"),
-})
+RISKY_WORDS = re.compile(
+    r"\b(send|submit|delete|remove|trash|discard|close|quit|post|publish|share|buy|pay|purchase|order|"
+    r"checkout|confirm|accept|agree|allow|install|uninstall|format|erase|reset|sign|transfer|approve)\b", re.I)
+# The only hotkeys that run without approval. Every other combination asks, so a combination nobody
+# thought of asks too. Compared as sets after normalize_combo, so the order of modifiers is free.
+SAFE_COMBOS = frozenset(frozenset(combo) for combo in (
+    ("tab",), ("shift", "tab"), ("escape",),
+    ("left",), ("right",), ("up",), ("down",), ("home",), ("end",), ("pageup",), ("pagedown",),
+    ("shift", "left"), ("shift", "right"), ("shift", "up"), ("shift", "down"),
+    ("ctrl", "a"), ("ctrl", "f"), ("win", "a"), ("win", "f"),
+))
+# Kinds of control the operating system itself reports under the pointer. A click on one of these
+# places a caret or opens a list. Buttons, links and anything unknown ask first.
+SAFE_CLICK_ROLES = frozenset({"text", "menu", "disclosure", "scrollbar"})
+SETTLE_SECONDS = 0.15
+CHANGED_PATCH_HALF = 24
+CHANGED_PATCH_FRACTION = 0.25
+SCREEN_CHANGED = ("The screen changed at that spot after the screenshot, so nothing was done. "
+                  "Read the new screenshot and decide again.")
+WINDOW_CHANGED = ("The window that was in front is no longer available, so nothing was done. "
+                  "Read the new screenshot and decide again.")
+WRONG_RUN = "Desktop tools only work inside a Live run"
+AUTO_WITHDRAWN = "The control at that spot is no longer one that runs without approval, so nothing was done."
+COORDINATE_SPACES = ("scaled", "normalized", "permille", "screen")
 KEY_ALIASES = {
     "control": "ctrl",
     "ctl": "ctrl",
@@ -80,7 +84,14 @@ KEY_ALIASES = {
     "return": "enter",
     "esc": "escape",
     "del": "delete",
+    "opt": "alt",
+    "meta": "win",
+    "page_up": "pageup", "page up": "pageup", "pgup": "pageup",
+    "page_down": "pagedown", "page down": "pagedown", "pgdn": "pagedown",
+    "arrowleft": "left", "arrowright": "right", "arrowup": "up", "arrowdown": "down",
+    " ": "space",
 }
+MODIFIERS = frozenset({"ctrl", "shift", "alt", "win"})
 
 
 class ComputerUseError(Exception):
@@ -137,6 +148,7 @@ class Frame:
             "dpi": self.monitor.dpi,
             "scale": self.monitor.scale,
             "primary": self.monitor.primary,
+            "captured_at": self.captured_at,
         }
 
 
@@ -251,6 +263,9 @@ def map_point(
     if space == "normalized":
         px = monitor.origin_x + float(x) * max(0, frame.physical_width - 1)
         py = monitor.origin_y + float(y) * max(0, frame.physical_height - 1)
+    elif space == "permille":
+        px = monitor.origin_x + float(x) / 1000 * max(0, frame.physical_width - 1)
+        py = monitor.origin_y + float(y) / 1000 * max(0, frame.physical_height - 1)
     elif space == "screen":
         px = float(x)
         py = float(y)
@@ -276,37 +291,92 @@ def frame_point(screen_x: int, screen_y: int, frame: Frame) -> tuple[int, int]:
 
 def normalize_combo(keys: str | Sequence[str]) -> tuple[str, ...]:
     if isinstance(keys, str):
-        parts = [part for part in keys.replace("-", "+").split("+") if part.strip()]
+        text = keys.strip() or keys
+        if text in {"+", "-", " "}:
+            parts = [text]
+        elif text.endswith("++"):
+            parts = [*text[:-2].split("+"), "+"]
+        elif "+" in text:
+            parts = text.split("+")
+        elif "-" in text and KEY_ALIASES.get(text.split("-")[0].strip().lower(), text.split("-")[0].strip().lower()) in MODIFIERS:
+            head, _, tail = text.rpartition("-")
+            parts = [*head.rstrip("-").split("-"), tail or "-"]
+        else:
+            parts = [text]
     else:
         parts = [str(part) for part in keys]
     normalized = []
     for part in parts:
-        token = KEY_ALIASES.get(part.strip().lower(), part.strip().lower())
+        token = part.strip().lower() or (" " if part else "")
+        token = KEY_ALIASES.get(token, token)
         if token:
             normalized.append(token)
     return tuple(normalized)
 
 
-def classify_action(name: str, arguments: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Return whether an action is consequential and a plain preview sentence."""
+def combo_label(combo: Sequence[str], meta: str = "win") -> str:
+    return "+".join(meta if part == "win" else part for part in combo)
+
+
+def typed_units(text: str) -> list[str]:
+    """Split text into characters and the named keys Enter and Tab; refuse other control characters."""
+    units: list[str] = []
+    for character in text.replace("\r\n", "\n").replace("\r", "\n"):
+        if character == "\n":
+            units.append("enter")
+        elif character == "\t":
+            units.append("tab")
+        elif ord(character) < 32 or 127 <= ord(character) < 160 or 0xD800 <= ord(character) <= 0xDFFF:
+            raise ComputerUseError("Typed text holds a control character")
+        else:
+            units.append(character)
+    return units
+
+
+def classify_action(
+    name: str, arguments: Mapping[str, Any] | None, element: Mapping[str, Any] | None = None,
+    meta: str = "win",
+) -> dict[str, Any]:
+    """Say whether an action must be approved, and describe it in one line.
+
+    `element` is what the operating system reports at the click point, or as focused for typing.
+    The model's own `intent` and `target` can only add a reason to ask; they never remove one.
+    """
     args = dict(arguments or {})
     intent = str(args.get("intent") or "routine").strip().lower()
     target = str(args.get("target") or "").strip()
-    consequential = intent in HIGH_RISK_INTENTS
+    role = str((element or {}).get("role") or "")
+    label = str((element or {}).get("label") or "").strip()
+    combo = normalize_combo(args.get("keys") or args.get("key") or "") if name == "computer.key" else ()
     reasons: list[str] = []
-    if consequential:
-        reasons.append(f"intent {intent}")
-    if name == "computer.key":
-        combo = normalize_combo(args.get("keys") or args.get("key") or "")
-        if combo in CONSEQUENTIAL_COMBOS:
-            consequential = True
-            reasons.append("hotkey " + "+".join(combo))
-    if name == "computer.type" and args.get("submit") is True:
-        consequential = True
-        reasons.append("submit after typing")
+    if intent not in ROUTINE_INTENTS:
+        reasons.append(f"intent {intent[:40]}")
+    if name in ACTION_TOOLS and (RISKY_WORDS.search(target) or RISKY_WORDS.search(label)):
+        reasons.append("the target sounds consequential")
+    if name == "computer.key" and frozenset(combo) not in SAFE_COMBOS:
+        reasons.append("hotkey " + combo_label(combo, meta))
+    if name == "computer.type":
+        text = str(args.get("text") or "")
+        if args.get("submit") is True:
+            reasons.append("submit after typing")
+        if any(ord(character) < 32 for character in text):
+            reasons.append("the text presses Enter or Tab")
+        if role != "text":
+            reasons.append("no text field is confirmed as focused")
+    if name == "computer.click":
+        if str(args.get("button") or "left") != "left":
+            reasons.append("right click")
+        if role not in SAFE_CLICK_ROLES:
+            reasons.append(f"it is a {role}" if role else "the control at this spot is not confirmed as safe")
+    if name == "computer.drag":
+        reasons.append("drag")
+    if name not in ALL_COMPUTER_TOOLS:
+        reasons.append("unknown action")
     preview_bits = [name]
+    if role or label:
+        preview_bits.append("on " + " ".join(bit for bit in (role, repr(label[:80]) if label else "") if bit))
     if target:
-        preview_bits.append(f"on {target}")
+        preview_bits.append(f"(the model calls it {target[:80]!r})")
     if name in {"computer.click", "computer.move", "computer.scroll"} and "x" in args and "y" in args:
         preview_bits.append(f"at ({args.get('x')}, {args.get('y')})")
     if name == "computer.drag":
@@ -315,15 +385,15 @@ def classify_action(name: str, arguments: Mapping[str, Any] | None) -> dict[str,
         )
     if name == "computer.type":
         text = str(args.get("text") or "")
-        shown = text if len(text) <= 80 else text[:77] + "..."
-        preview_bits.append(f"text {shown!r}")
+        preview_bits.append(f"text {text!r}" + (" then Enter" if args.get("submit") is True else ""))
     if name == "computer.key":
-        preview_bits.append("keys " + "+".join(normalize_combo(args.get("keys") or args.get("key") or "")))
+        preview_bits.append("keys " + combo_label(combo, meta))
     if name == "computer.focus":
         preview_bits.append(f"window {args.get('title') or args.get('id') or ''}".strip())
     preview = " ".join(bit for bit in preview_bits if bit)
+    consequential = bool(reasons)
     if consequential:
-        preview = "Approval required: " + preview + (f" ({', '.join(reasons)})" if reasons else "")
+        preview = "Approval required: " + preview + f" ({', '.join(reasons)})"
     return {
         "consequential": consequential,
         "intent": intent or "routine",
@@ -338,6 +408,24 @@ def encode_result(payload: Mapping[str, Any]) -> str:
 
 class ComputerDriver:
     name = "base"
+    meta_key = "win"  # what the operator's keyboard calls the key named "win" here
+    settle_seconds = SETTLE_SECONDS
+
+    def element_at(self, x: int, y: int) -> dict[str, Any] | None:
+        """The control the operating system reports at a point: {"role", "label"}, or None if unknown."""
+        return None
+
+    def focused_element(self) -> dict[str, Any] | None:
+        """The control that would receive typing, in the same shape, or None if unknown."""
+        return None
+
+    def stop_key_down(self) -> bool:
+        """Whether Escape is held on this computer's keyboard. Holding it stops a run from any app."""
+        return False
+
+    def request_permissions(self) -> dict[str, Any]:
+        """Ask the operating system to show its permission prompts, where it has any."""
+        return self.capability()
 
     def capability(self) -> dict[str, Any]:
         raise NotImplementedError
@@ -448,6 +536,7 @@ class MockDriver(ComputerDriver):
     """Headless desktop used by tests and CI. Records every committed action."""
 
     name = "mock"
+    settle_seconds = 0.0
 
     def __init__(
         self,
@@ -473,6 +562,10 @@ class MockDriver(ComputerDriver):
             {"id": "1", "title": "DaveLLM Mock Window", "active": True},
             {"id": "2", "title": "Notes", "active": False},
         ]
+        self.element: dict[str, Any] | None = None
+        self.focus_element: dict[str, Any] | None = None
+        self.color = (12, 18, 28)
+        self.stop_key = False
         self.hold: threading.Event | None = None
         self.entered: threading.Event | None = None
         self._lock = threading.Lock()
@@ -486,6 +579,15 @@ class MockDriver(ComputerDriver):
             "dpi_aware": True,
             "monitors": [monitor.__dict__ for monitor in self._monitors],
         }
+
+    def element_at(self, x: int, y: int) -> dict[str, Any] | None:
+        return self.element
+
+    def stop_key_down(self) -> bool:
+        return self.stop_key
+
+    def focused_element(self) -> dict[str, Any] | None:
+        return self.focus_element
 
     def monitors(self) -> list[MonitorInfo]:
         return list(self._monitors)
@@ -502,7 +604,7 @@ class MockDriver(ComputerDriver):
         monitor = self._monitor(monitor_id)
         local = (self.cursor[0] - monitor.origin_x, self.cursor[1] - monitor.origin_y)
         mark = local if 0 <= local[0] < monitor.width and 0 <= local[1] < monitor.height else None
-        rgb = _solid_rgb(monitor.width, monitor.height, (12, 18, 28), mark)
+        rgb = _solid_rgb(monitor.width, monitor.height, self.color, mark)
         scaled, sw, sh = scale_rgb(rgb, monitor.width, monitor.height)
         return Frame(
             monitor=monitor,
@@ -543,9 +645,9 @@ class MockDriver(ComputerDriver):
         self.cursor = (x, y)
 
     def type_text(self, text: str, gate: ActionGate, token: int) -> None:
-        for character in text:
-            self._commit(gate, token, {"action": "type", "text": character})
-            self.typed += character
+        for unit in typed_units(text):
+            self._commit(gate, token, {"action": "type", "text": unit})
+            self.typed += {"enter": "\n", "tab": "\t"}.get(unit, unit)
 
     def key(self, combo: tuple[str, ...], gate: ActionGate, token: int) -> None:
         self._commit(gate, token, {"action": "key", "keys": list(combo)})
@@ -611,9 +713,43 @@ class WindowsDriver(ComputerDriver):
         self._ctypes = ctypes
         self._wintypes = wintypes
         self.dpi_aware = _enable_windows_dpi_awareness()
-        self.user32 = ctypes.windll.user32
-        self.gdi32 = ctypes.windll.gdi32
         self._define_structs()
+        # Own library handles: signatures set here never change what other code in the process sees.
+        self.user32 = ctypes.WinDLL("user32")
+        self.gdi32 = ctypes.WinDLL("gdi32")
+        self._declare_signatures()
+
+    def _declare_signatures(self) -> None:
+        """Handles are pointers. Without these, 64-bit Windows passes them as 32-bit integers."""
+        c, handle = self._ctypes, self._ctypes.c_void_p
+        for library, name, result, arguments in (
+            (self.user32, "GetDC", handle, [handle]),
+            (self.user32, "ReleaseDC", c.c_int, [handle, handle]),
+            (self.user32, "GetForegroundWindow", handle, []),
+            (self.user32, "SetForegroundWindow", c.c_int, [handle]),
+            (self.user32, "BringWindowToTop", c.c_int, [handle]),
+            (self.user32, "ShowWindow", c.c_int, [handle, c.c_int]),
+            (self.user32, "IsWindow", c.c_int, [handle]),
+            (self.user32, "IsIconic", c.c_int, [handle]),
+            (self.user32, "IsWindowVisible", c.c_int, [handle]),
+            (self.user32, "GetWindowTextLengthW", c.c_int, [handle]),
+            (self.user32, "GetWindowTextW", c.c_int, [handle, c.c_wchar_p, c.c_int]),
+            (self.user32, "GetMonitorInfoW", c.c_int, [handle, handle]),
+            (self.user32, "GetWindowThreadProcessId", c.c_uint, [handle, handle]),
+            (self.user32, "GetKeyboardLayout", handle, [c.c_uint]),
+            (self.user32, "VkKeyScanExW", c.c_short, [c.c_wchar, handle]),
+            (self.user32, "GetAsyncKeyState", c.c_short, [c.c_int]),
+            (self.user32, "SendInput", c.c_uint, [c.c_uint, handle, c.c_int]),
+            (self.gdi32, "CreateCompatibleDC", handle, [handle]),
+            (self.gdi32, "CreateCompatibleBitmap", handle, [handle, c.c_int, c.c_int]),
+            (self.gdi32, "SelectObject", handle, [handle, handle]),
+            (self.gdi32, "DeleteObject", c.c_int, [handle]),
+            (self.gdi32, "DeleteDC", c.c_int, [handle]),
+            (self.gdi32, "BitBlt", c.c_int, [handle, c.c_int, c.c_int, c.c_int, c.c_int, handle, c.c_int, c.c_int, c.c_uint]),
+            (self.gdi32, "GetDIBits", c.c_int, [handle, handle, c.c_uint, c.c_uint, handle, handle, c.c_uint]),
+        ):
+            function = getattr(library, name)
+            function.restype, function.argtypes = result, arguments
 
     def _define_structs(self) -> None:
         ctypes = self._ctypes
@@ -704,7 +840,7 @@ class WindowsDriver(ComputerDriver):
             try:
                 dpi_x = ctypes.c_uint()
                 dpi_y = ctypes.c_uint()
-                ctypes.windll.shcore.GetDpiForMonitor(handle, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y))
+                ctypes.windll.shcore.GetDpiForMonitor(ctypes.c_void_p(handle), 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y))
                 dpi = int(dpi_x.value or 96)
             except Exception:
                 dpi = int(self.user32.GetDpiForSystem()) if hasattr(self.user32, "GetDpiForSystem") else 96
@@ -784,6 +920,9 @@ class WindowsDriver(ComputerDriver):
             rgb=scaled,
         )
 
+    def stop_key_down(self) -> bool:
+        return bool(self.user32.GetAsyncKeyState(0x1B) & 0x8000)
+
     def _virtual_screen(self) -> tuple[int, int, int, int]:
         return (
             int(self.user32.GetSystemMetrics(76)),
@@ -806,6 +945,11 @@ class WindowsDriver(ComputerDriver):
         if sent != len(inputs):
             raise ComputerUseError("Desktop input was not delivered")
 
+    def _release(self, inputs: list[Any]) -> None:
+        """Let go of held keys or buttons. Never gated: a stop must not leave Ctrl or a button down."""
+        array = (self.INPUT * len(inputs))(*inputs)
+        self.user32.SendInput(len(inputs), array, self._ctypes.sizeof(self.INPUT))
+
     def _mouse(self, x: int, y: int, flags: int, data: int = 0) -> Any:
         nx, ny = self._absolute(x, y)
         item = self.INPUT()
@@ -827,19 +971,23 @@ class WindowsDriver(ComputerDriver):
         self._send([self._mouse(x, y, 0)], gate, token)
         for _ in range(max(1, count)):
             gate.check(token)
-            self._send([self._mouse(x, y, down_up[0])], gate, token)
-            gate.check(token)
-            self._send([self._mouse(x, y, down_up[1])], gate, token)
+            try:
+                self._send([self._mouse(x, y, down_up[0])], gate, token)
+            finally:
+                self._release([self._mouse(x, y, down_up[1])])
 
     def drag(self, x: int, y: int, x2: int, y2: int, gate: ActionGate, token: int) -> None:
-        self._send([self._mouse(x, y, 0), self._mouse(x, y, 0x0002)], gate, token)
+        self._send([self._mouse(x, y, 0)], gate, token)
+        at = (x, y)
         steps = 8
-        for index in range(1, steps + 1):
-            gate.check(token)
-            ix = int(round(x + (x2 - x) * index / steps))
-            iy = int(round(y + (y2 - y) * index / steps))
-            self._send([self._mouse(ix, iy, 0)], gate, token)
-        self._send([self._mouse(x2, y2, 0x0004)], gate, token)
+        try:
+            self._send([self._mouse(x, y, 0x0002)], gate, token)
+            for index in range(1, steps + 1):
+                gate.wait(0.01, token)
+                at = (int(round(x + (x2 - x) * index / steps)), int(round(y + (y2 - y) * index / steps)))
+                self._send([self._mouse(*at, 0)], gate, token)
+        finally:
+            self._release([self._mouse(*at, 0x0004)])
 
     def scroll(self, x: int, y: int, dx: int, dy: int, gate: ActionGate, token: int) -> None:
         self._send([self._mouse(x, y, 0)], gate, token)
@@ -859,7 +1007,7 @@ class WindowsDriver(ComputerDriver):
         }
         if name in table:
             return table[name]
-        if len(name) == 1:
+        if len(name) == 1 and (name.isascii() and name.isalnum()):
             return ord(name.upper())
         if name.startswith("f") and name[1:].isdigit():
             number = int(name[1:])
@@ -871,30 +1019,55 @@ class WindowsDriver(ComputerDriver):
         item = self.INPUT()
         item.type = 1
         item.union.ki.wVk = vk
-        item.union.ki.dwFlags = 0x0002 if up else 0
+        # Arrows, Home/End, Page Up/Down, Delete and the Windows keys are "extended" keys.
+        extended = 0x0001 if vk in {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C} else 0
+        item.union.ki.dwFlags = extended | (0x0002 if up else 0)
         return item
 
+    def _combo_vks(self, combo: tuple[str, ...]) -> list[int]:
+        """Virtual keys for a combination. Punctuation follows the active layout, never its ASCII code."""
+        vks: list[int] = []
+        for name in combo:
+            if len(name) == 1 and not (name.isascii() and name.isalnum()):
+                thread = self.user32.GetWindowThreadProcessId(self.user32.GetForegroundWindow(), None)
+                found = int(self.user32.VkKeyScanExW(name, self.user32.GetKeyboardLayout(thread)))
+                if found == -1 or (found >> 8) & 0x06:
+                    raise ComputerUseError("Key is not supported")
+                if (found >> 8) & 0x01 and 0x10 not in vks:
+                    vks.append(0x10)
+                vks.append(found & 0xFF)
+            else:
+                vks.append(self._vk(name))
+        return vks
+
     def type_text(self, text: str, gate: ActionGate, token: int) -> None:
-        for character in text:
+        for unit in typed_units(text):
             gate.check(token)
-            item_down = self.INPUT()
-            item_down.type = 1
-            item_down.union.ki.wScan = ord(character)
-            item_down.union.ki.dwFlags = 0x0004  # UNICODE
-            item_up = self.INPUT()
-            item_up.type = 1
-            item_up.union.ki.wScan = ord(character)
-            item_up.union.ki.dwFlags = 0x0004 | 0x0002
-            self._send([item_down, item_up], gate, token)
+            if unit in {"enter", "tab"}:
+                self.key((unit,), gate, token)
+                continue
+            events = []
+            data = unit.encode("utf-16-le")
+            for start in range(0, len(data), 2):  # emoji are two units
+                for up in (0, 0x0002):
+                    item = self.INPUT()
+                    item.type = 1
+                    item.union.ki.wScan = int.from_bytes(data[start:start + 2], "little")
+                    item.union.ki.dwFlags = 0x0004 | up  # UNICODE
+                    events.append(item)
+            self._send(events, gate, token)
 
     def key(self, combo: tuple[str, ...], gate: ActionGate, token: int) -> None:
-        vks = [self._vk(name) for name in combo]
-        for vk in vks:
-            gate.check(token)
-            self._send([self._key_event(vk, False)], gate, token)
-        for vk in reversed(vks):
-            gate.check(token)
-            self._send([self._key_event(vk, True)], gate, token)
+        vks = self._combo_vks(combo)
+        pressed: list[int] = []
+        try:
+            for vk in vks:
+                gate.check(token)
+                pressed.append(vk)
+                self._send([self._key_event(vk, False)], gate, token)
+        finally:
+            if pressed:
+                self._release([self._key_event(vk, True) for vk in reversed(pressed)])
 
     def windows(self) -> list[dict[str, Any]]:
         ctypes = self._ctypes
@@ -943,10 +1116,24 @@ class WindowsDriver(ComputerDriver):
                     break
         if not target:
             raise ComputerUseError("Window was not found")
-        self.user32.ShowWindow(target, 9)
+        if not self.user32.IsWindow(target):
+            raise ComputerUseError("Window was not found")
+        if self.user32.IsIconic(target):
+            self.user32.ShowWindow(target, 9)
+        # Windows refuses a background process that takes the foreground unless it owns the last input.
+        self._release([self._key_event(0x12, False), self._key_event(0x12, True)])
+        self.user32.BringWindowToTop(target)
         self.user32.SetForegroundWindow(target)
-        gate.check(token)
+        gate.wait(0.1, token)
         return self.active_window()
+
+
+def _mac_driver() -> ComputerDriver:
+    try:
+        from davellm_computer_mac import MacDriver
+        return MacDriver()
+    except Exception:
+        return UnavailableDriver("macOS desktop control could not start")
 
 
 def select_driver(choice: str | None = None) -> ComputerDriver:
@@ -962,14 +1149,18 @@ def select_driver(choice: str | None = None) -> ComputerDriver:
             return WindowsDriver()
         except Exception:
             return UnavailableDriver("Windows desktop control could not start")
+    if selected == "mac":
+        if sys.platform != "darwin":
+            return UnavailableDriver("macOS desktop control is only available on a Mac")
+        return _mac_driver()
     if sys.platform == "win32":
         try:
             return WindowsDriver()
         except Exception:
             return UnavailableDriver("Windows desktop control could not start")
     if sys.platform == "darwin":
-        return UnavailableDriver("Computer Use desktop control is available on Windows. This Mac can open Live and read capability, but it cannot move the mouse or type.")
-    return UnavailableDriver("Computer Use desktop control is available on Windows. This host reports capability and does not crash.")
+        return _mac_driver()
+    return UnavailableDriver("Computer Use works on Windows and macOS. This computer cannot be controlled.")
 
 
 class ComputerRuntime:
@@ -982,7 +1173,86 @@ class ComputerRuntime:
         self.monitor_id: int | None = None
         self.last_action: ActionRecord | None = None
         self.history: list[ActionRecord] = []
+        self.owner: str | None = None
+        self.default_space = "scaled"
+        self.expected_window: dict[str, Any] = {}
+        self._auto: tuple[str, str] | None = None
         self._lock = threading.Lock()
+        self._action_lock = threading.Lock()
+
+    def begin(self, run_id: str, monitor_id: int | None, default_space: str = "scaled") -> None:
+        """Hand the desktop to one run and clear what the last run left behind."""
+        with self._lock:
+            self.owner = run_id
+            self.monitor_id = monitor_id
+            self.default_space = default_space
+            self.frame = None
+            self.last_action = None
+            self.history = []
+            self.expected_window = {}
+            self._auto = None
+        self.gate.reset()
+
+    def observe(self) -> Frame:
+        """The screenshot the model reasons over. Later points in this step map onto this frame."""
+        frame = self.capture()
+        self.note_window()
+        return frame
+
+    def note_window(self) -> None:
+        try:
+            self.expected_window = dict(self.driver.active_window())
+        except Exception:
+            self.expected_window = {}
+
+    def element_for(self, name: str, args: Mapping[str, Any]) -> dict[str, Any] | None:
+        """What the operating system says this action would touch. None means unknown, so ask."""
+        try:
+            if name == "computer.click" and self.frame is not None:
+                return self.driver.element_at(*map_point(
+                    float(args["x"]), float(args["y"]), self.frame, args.get("space") or self.default_space))
+            if name == "computer.type":
+                return self.driver.focused_element()
+        except Exception:
+            return None
+        return None
+
+    def classify(self, name: str, args: Mapping[str, Any]) -> dict[str, Any]:
+        return classify_action(name, args, self.element_for(name, args), self.driver.meta_key)
+
+    def arm_auto(self, name: str, args: Mapping[str, Any]) -> None:
+        """Mark the next matching call as approved by rule, so the rule is checked again as it runs."""
+        self._auto = (name, encode_result(dict(args)))
+
+    def take_auto(self, name: str, args: Mapping[str, Any]) -> bool:
+        armed, self._auto = self._auto, None
+        return armed == (name, encode_result(dict(args)))
+
+    def restore_window(self, token: int) -> None:
+        """Bring back the window the model was looking at.
+
+        Pressing Approve in DaveLLM puts DaveLLM in front, so without this the approved keystrokes
+        would land in DaveLLM instead of the window the person approved them for.
+        """
+        wanted = str(self.expected_window.get("id") or "")
+        if not wanted or str(self.driver.active_window().get("id") or "") == wanted:
+            return
+        try:
+            self.driver.focus(None, wanted, self.gate, token)
+        except StoppedError:
+            raise
+        except ComputerUseError as exc:
+            raise ComputerUseError(WINDOW_CHANGED) from exc
+        self.gate.wait(self.driver.settle_seconds, token)
+        if str(self.driver.active_window().get("id") or "") != wanted:
+            raise ComputerUseError(WINDOW_CHANGED)
+
+    def require_unchanged(self, x: int, y: int) -> None:
+        """Refuse when the pixels around the point differ from the screenshot the point came from."""
+        seen = self.require_frame()
+        now = self.driver.capture(seen.monitor.id)
+        if patch_changed(seen, now, x, y):
+            raise ComputerUseError(SCREEN_CHANGED)
 
     def reset_gate(self) -> None:
         self.gate.reset()
@@ -1016,6 +1286,21 @@ class ComputerRuntime:
                 self.history = self.history[-200:]
 
 
+def patch_changed(seen: Frame, now: Frame, x: int, y: int) -> bool:
+    if (seen.scaled_width, seen.scaled_height) != (now.scaled_width, now.scaled_height) or seen.monitor != now.monitor:
+        return True
+    if not seen.rgb or not now.rgb:
+        return False
+    fx, fy = frame_point(x, y, seen)
+    half = CHANGED_PATCH_HALF
+    rows = slice(max(0, fy - half), fy + half + 1)
+    columns = slice(max(0, fx - half), fx + half + 1)
+    shape = (seen.scaled_height, seen.scaled_width, 3)
+    before = np.frombuffer(seen.rgb, dtype=np.uint8).reshape(shape)[rows, columns].astype(np.int16)
+    after = np.frombuffer(now.rgb, dtype=np.uint8).reshape(shape)[rows, columns].astype(np.int16)
+    return float((np.abs(before - after).max(axis=2) > 40).mean()) > CHANGED_PATCH_FRACTION
+
+
 RUNTIME = ComputerRuntime(UnavailableDriver("Computer Use is off"))
 
 
@@ -1026,23 +1311,17 @@ def configure_runtime(enabled: bool, driver_name: str | None = None) -> Computer
     return RUNTIME
 
 
-def _space(params: Mapping[str, Any]) -> str:
-    value = params.get("space")
-    return str(value) if value else "scaled"
-
-
-def _intent_fields(params: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "intent": params.get("intent") or "routine",
-        "target": params.get("target") or "",
-    }
-
-
-def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
+def run_computer_tool(name: str, params: Mapping[str, Any], run_id: str | None = None) -> dict[str, Any]:
+    """Run one desktop tool. `run_id` must be the run that owns the desktop, once one does."""
     runtime = RUNTIME
+    if runtime.owner is not None and run_id != runtime.owner:
+        raise ComputerUseError(WRONG_RUN)
+    with runtime._action_lock:
+        return _run_computer_tool(runtime, name, dict(params))
+
+
+def _run_computer_tool(runtime: ComputerRuntime, name: str, args: dict[str, Any]) -> dict[str, Any]:
     token = runtime.gate.token()
-    args = dict(params)
-    classification = classify_action(name, args)
     window = ""
     try:
         window = str(runtime.driver.active_window().get("title") or "")
@@ -1050,7 +1329,14 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         window = ""
 
     if name == "computer.screenshot":
-        frame = runtime.capture(args.get("monitor"))
+        # The next screenshot the model sees comes from this monitor. The frame that points in this
+        # step map onto stays the one the model has already seen.
+        monitor = args.get("monitor")
+        if monitor is not None:
+            frame = runtime.driver.capture(monitor)
+            runtime.monitor_id = monitor
+        else:
+            frame = runtime.require_frame()
         payload = {"ok": True, **frame.metadata(), "window": window}
         runtime.record(ActionRecord(name, args, window=window, result="captured", preview="Captured the screen"))
         return payload
@@ -1070,12 +1356,24 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         runtime.record(ActionRecord(name, args, window=window, result=f"waited {seconds}s", preview=f"Waited {seconds} seconds"))
         return {"ok": True, "waited": seconds}
 
+    auto = runtime.take_auto(name, args)
     frame = runtime.require_frame()
+    space = args.get("space") or runtime.default_space
+    if name != "computer.focus":
+        runtime.restore_window(token)
     screen_x = screen_y = screen_x2 = screen_y2 = None
     if "x" in args and "y" in args and args.get("x") is not None and args.get("y") is not None:
-        screen_x, screen_y = map_point(float(args["x"]), float(args["y"]), frame, _space(args))
+        screen_x, screen_y = map_point(float(args["x"]), float(args["y"]), frame, space)
     if name == "computer.drag":
-        screen_x2, screen_y2 = map_point(float(args["x2"]), float(args["y2"]), frame, _space(args))
+        screen_x2, screen_y2 = map_point(float(args["x2"]), float(args["y2"]), frame, space)
+
+    classification = runtime.classify(name, args)
+    if auto and classification["consequential"]:
+        raise ComputerUseError(AUTO_WITHDRAWN)
+    if name in {"computer.click", "computer.drag"}:
+        runtime.require_unchanged(screen_x, screen_y)
+        if name == "computer.drag":
+            runtime.require_unchanged(screen_x2, screen_y2)
 
     if name == "computer.move":
         runtime.driver.move(screen_x, screen_y, runtime.gate, token)
@@ -1105,7 +1403,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         if not combo:
             raise ComputerUseError("Key combo is empty")
         runtime.driver.key(combo, runtime.gate, token)
-        result = "pressed " + "+".join(combo)
+        result = "pressed " + combo_label(combo, runtime.driver.meta_key)
     elif name == "computer.focus":
         focused = runtime.driver.focus(args.get("title"), args.get("id"), runtime.gate, token)
         window = str(focused.get("title") or window)
@@ -1113,12 +1411,13 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
     else:
         raise ComputerUseError("Unknown Computer Use tool")
 
-    runtime.gate.check(token)
     record = ActionRecord(
         name, args, screen_x, screen_y, screen_x2, screen_y2, window, result,
         classification["consequential"], classification["preview"],
     )
-    runtime.record(record)
+    runtime.record(record)  # recorded before the stop check: it already happened
+    runtime.gate.wait(runtime.driver.settle_seconds, token)
+    runtime.note_window()
     payload = {
         "ok": True,
         "action": name,

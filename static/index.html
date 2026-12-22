@@ -510,11 +510,12 @@
     <div class="section-heading live-heading">
         <div>
             <h2 id="liveHeading">Live Computer Use</h2>
-            <p>Tell DaveLLM what to do on this PC. Routine steps can run in Live Auto. Sending, submitting, deleting, and risky hotkeys wait for your approval.</p>
+            <p>Tell DaveLLM what to do on the computer that runs it. Live Auto moves, scrolls and types into confirmed text fields by itself. Every other click and hotkey waits for you. To stop from any app, hold Escape for one second on that computer.</p>
         </div>
         <span id="liveStatusPill" class="live-pill" data-status="idle">Idle</span>
     </div>
     <div id="livePreflight" class="live-preflight" role="status">Checking Computer Use capability…</div>
+    <button type="button" id="livePermissions" hidden>Ask macOS for permission</button>
     <div class="live-layout">
         <section class="live-stage card" aria-labelledby="liveViewportHeading">
             <div class="live-stage-bar">
@@ -525,6 +526,8 @@
                 <img id="liveFrame" alt="Latest Computer Use screenshot" hidden>
                 <div id="liveReticle" class="live-reticle" hidden></div>
                 <div id="liveActionBadge" class="live-badge" hidden></div>
+                <div id="liveReticleEnd" class="live-reticle" hidden></div>
+                <div id="liveActionBadgeEnd" class="live-badge" hidden></div>
                 <p id="liveViewportEmpty" class="live-empty">The latest captured frame appears here, with a reticle on the last click, drag, or type target.</p>
             </div>
             <div class="live-controls">
@@ -534,6 +537,9 @@
                         <option value="step" selected>Step approve</option>
                         <option value="live">Live Auto</option>
                     </select>
+                </label>
+                <label hidden>Monitor
+                    <select id="liveMonitor" aria-label="Monitor to use"><option value="">Main monitor</option></select>
                 </label>
                 <label class="live-prompt-label">Task
                     <textarea id="livePrompt" rows="2" maxlength="8000" placeholder="Open Notepad and type the shopping list. Do not send anything."></textarea>

@@ -22,7 +22,7 @@ The separately enabled [Tools100 expansion](TOOLS100.md) implements all 100 appr
 | `DAVE_TOOLPACK_CONFIG` | `{}` | Bounded nonsecret operator JSON for named targets, source owners, runner capabilities and allowlists; `enabled_tools` limits which expansion tools register. See [Tools100 configuration](TOOLS100.md#configuration). |
 | `DAVE_ENABLE_TOOL_INFERENCE` | `false` | Separate opt-in for exact-approved secondary model calls; at most three per lifecycle run. Does not authorize H9. |
 | `DAVE_ENABLE_TOOL_JOBS` | `false` | Separate opt-in for fixed operator-configured SSH jobs. No agents or caller commands. |
-| `DAVE_ENABLE_COMPUTER_USE` | `false` | Adds Computer Use observe and desktop-input tools. Honored only when `DAVE_ENABLE_TOOLS` is also on. See [COMPUTER_USE.md](COMPUTER_USE.md). |
+| `DAVE_ENABLE_COMPUTER_USE` | `false` | Adds Computer Use observe and desktop-input tools for Live runs only; `/tools` and ordinary runs do not offer them. Honored only when `DAVE_ENABLE_TOOLS` is also on. See [COMPUTER_USE.md](COMPUTER_USE.md). |
 
 ```bash
 export DAVE_ENABLE_TOOLS=true

@@ -650,7 +650,7 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .live-pill { border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .live-pill[data-status="running"] { color: var(--accent); border-color: var(--accent); }
 .live-pill[data-status="paused"], .live-pill[data-status="waiting_approval"] { color: var(--warning); border-color: var(--warning); }
-.live-pill[data-status="stopped"] { color: var(--danger); border-color: var(--danger); }
+.live-pill[data-status="stopped"], .live-pill[data-status="failed"] { color: var(--danger); border-color: var(--danger); }
 .live-pill[data-status="completed"] { color: var(--success); border-color: var(--success); }
 .live-preflight { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; color: var(--muted); font-size: 13px; }
 .live-preflight[data-ready="true"] { color: var(--success); }
@@ -667,6 +667,10 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .live-reticle::before { left: 9px; top: -6px; width: 2px; height: 30px; }
 .live-reticle::after { top: 9px; left: -6px; height: 2px; width: 30px; }
 .live-badge { position: absolute; transform: translate(12px, -120%); background: var(--panel); border: 1px solid var(--accent); color: var(--text); border-radius: 8px; padding: 2px 8px; font-size: 11px; pointer-events: none; max-width: 70%; }
+.live-reticle[data-waiting="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px #000, 0 0 14px var(--danger); }
+.live-reticle[data-waiting="true"]::before, .live-reticle[data-waiting="true"]::after { background: var(--danger); }
+.live-badge[data-waiting="true"] { border-color: var(--danger); }
+.live-controls label[hidden] { display: none; }
 .live-controls { display: grid; gap: 8px; margin-top: 10px; }
 .live-controls label, .live-prompt-label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .live-controls textarea, .live-controls select { width: 100%; }

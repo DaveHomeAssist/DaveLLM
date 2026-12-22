@@ -30,8 +30,32 @@ const api = {
     },
 };
 
+// A run the router already holds, waiting on a click at (640, 360) after an earlier action at (10, 10).
+const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGMQkdMAIgACVQC1QSC/MwAAAABJRU5ErkJggg==", "base64");
+const posts = [];
+let run = null;
+const waiting = {
+    run_id: "run_fixture", mode: "step", status: "waiting_approval", step: 2, elapsed_s: 3, thought: "", summary: "", error: "",
+    frame: { scaled_width: 1280, scaled_height: 640, physical_width: 1280, physical_height: 640, dpi: 96, scale: 1, captured_at: 1 },
+    overlay: { action: "computer.move", result: "moved to 10,10", frame_x: 10, frame_y: 10 },
+    history: [{ action: "computer.move", preview: "computer.move", result: "moved to 10,10", window: "Notes", screen_x: 10, screen_y: 10 }],
+    pending: { call_id: "c", tool_name: "computer.click", preview: "Approval required: computer.click", window: "Notes", points: [{ frame_x: 640, frame_y: 320 }] },
+};
+
 const server = http.createServer((request, response) => {
     const pathname = new URL(request.url, "http://fixture.invalid").pathname;
+    if (pathname.startsWith("/computer/") && pathname !== "/computer/status") {
+        if (request.method === "POST") {
+            posts.push(pathname);
+            if (run) run = { ...run, status: "stopped", pending: undefined };
+        }
+        if (pathname.endsWith("/frame")) { response.setHeader("Content-Type", "image/png"); response.end(picture); return; }
+        if (pathname.endsWith("/events")) { response.setHeader("Content-Type", "text/event-stream"); response.write(": open\n\n"); return; }
+        response.setHeader("Content-Type", "application/json");
+        const live = run && run.status !== "stopped" ? run : null;
+        response.end(JSON.stringify(pathname === "/computer/active" ? { run: live } : pathname === "/computer/stop" ? { run } : run));
+        return;
+    }
     if (Object.hasOwn(api, pathname)) {
         response.setHeader("Content-Type", "application/json");
         response.end(JSON.stringify(api[pathname]));
@@ -61,6 +85,24 @@ const server = http.createServer((request, response) => {
         await page.locator("#livePreflight").waitFor();
         const preflight = await page.locator("#livePreflight").innerText();
         assert.match(preflight, /Ready|vision-capable|Computer Use/);
+
+        // A reloaded page finds the run again, marks the waiting click, and can stop it.
+        run = waiting;
+        await page.reload();
+        await page.locator("#liveApproval").waitFor({ state: "visible" });
+        await page.locator('#liveReticle[data-waiting="true"]').waitFor({ state: "visible" });
+        const [mark, shown] = await page.evaluate(() => {
+            const image = document.getElementById("liveFrame");
+            return [parseFloat(document.getElementById("liveReticle").style.left), image.clientWidth];
+        });
+        assert.ok(shown > 100 && Math.abs(mark - shown / 2) < 1, `The marker is at ${mark} of ${shown}, not on the waiting click`);
+        assert.match(await page.locator("#liveApprovalPreview").innerText(), /Window: Notes/);
+        if (process.env.LIVE_SCREENSHOT) await page.screenshot({ path: process.env.LIVE_SCREENSHOT });
+        await page.locator("#liveStop").click();
+        await page.locator('#liveStatusPill[data-status="stopped"]').waitFor();
+        assert.deepEqual(posts, ["/computer/stop"]);
+        assert.equal(await page.locator("#liveApproval").isVisible(), false);
+
         await page.setViewportSize({ width: 320, height: 256 });
         const overflow = await page.evaluate(() => ({
             width: document.documentElement.scrollWidth,

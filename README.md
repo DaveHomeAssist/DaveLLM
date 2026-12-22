@@ -12,7 +12,7 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 | [CLAUDE.md](CLAUDE.md) | Maintainer architecture, trust boundaries, and repository constraints. |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Placeholder-only launch, health, inventory, persistence, and troubleshooting runbook. |
 | [docs/DAVELLM_TOOLS.md](docs/DAVELLM_TOOLS.md) | Tool settings, the qualified tools, and the extended tools' arguments, limits, path rules, and approved edits. |
-| [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md) | Opt-in Computer Use, Live modes, approval gates, Stop, and Windows setup. |
+| [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md) | Opt-in Computer Use, Live modes, approval gates, Stop, and Windows and macOS setup. |
 | [docs/TOOLS100.md](docs/TOOLS100.md) | Opt-in 100-tool expansion, named configuration, runner contract, approvals and acceptance boundaries. |
 | [docs/DAVELLM_GIT_SECURITY_REVIEW.md](docs/DAVELLM_GIT_SECURITY_REVIEW.md) | Independent security review of the read-only Git tools, its findings, and their fixes. |
 | [docs/DAVEHARNESS_CAPABILITIES.md](docs/DAVEHARNESS_CAPABILITIES.md) | Generated capabilities manifest: every tool, flag, run budget, host limit, `/tools` route, and tool-module constant, with a JSON twin for tooling. |
@@ -169,7 +169,7 @@ Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the l
 
 ## Computer Use
 
-Computer Use is off by default. On a Windows PC, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a vision model such as `qwen2.5vl` or `llava`. Tell DaveLLM the routine steps to carry out. Live Auto runs ordinary clicks, typing, and navigation, and pauses for approval before sending, submitting, deleting, or risky hotkeys. Emergency Stop halts the loop and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
+Computer Use is off by default and works on Windows and macOS. Set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a vision model. macOS also needs Screen Recording and Accessibility permission. Live Auto runs only actions the operating system confirms as safe, and every other click, hotkey or typing waits for approval. Emergency Stop, or holding Escape for one second in any app, blocks further input. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
 
 ### When no models load
 
