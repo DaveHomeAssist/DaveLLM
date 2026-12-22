@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 182 first-parent commits on `main` after the baseline, through [`bae2e34`](https://github.com/DaveHomeAssist/DaveLLM/commit/bae2e3445a76e8721fa8075ae71f0c3548dd5746) (2026-12-22). 125 of them are cited below. The other 57 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 184 first-parent commits on `main` after the baseline, through [`6b0e562`](https://github.com/DaveHomeAssist/DaveLLM/commit/6b0e5622903c2930a7dab15a581d0ceaf992e7b4) (2026-12-22). 126 of them are cited below. The other 58 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-64 added, 26 changed, 36 fixed, 6 removed.
+64 added, 26 changed, 37 fixed, 6 removed.
 
 ### Added
 
@@ -145,6 +145,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A reply the node cuts off by closing the stream without its final line is kept marked incomplete with the reason, so Continue is offered. Until now it was saved as a complete reply. With no visible text nothing is saved, a Regenerate or Continue that ends that way keeps the earlier reply, and the model scorecard counts it as its own kind of failure. [`6b0e562`][6b0e562] DLQ-34 2026-12-22
 - A chat still called New Conversation is titled from its first user message wherever a chat path saves, so an error, a Stop, a redo or a recorded tool run leaves the same title a complete reply does. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
 - A reply stopped before its first visible word leaves no empty bubble. [`531fa44`][531fa44] DLQ-24 2026-12-22
 - Regenerated and continued replies count in the model scorecard. [`726278f`][726278f] 2026-12-22
@@ -328,6 +329,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [eea0811]: https://github.com/DaveHomeAssist/DaveLLM/commit/eea08118487e4011b54d2e05ffeeec1a63b8a57a
 [23b1499]: https://github.com/DaveHomeAssist/DaveLLM/commit/23b1499834e224ff9ecdb436f67449535b2f6054
 [bae2e34]: https://github.com/DaveHomeAssist/DaveLLM/commit/bae2e3445a76e8721fa8075ae71f0c3548dd5746
+[6b0e562]: https://github.com/DaveHomeAssist/DaveLLM/commit/6b0e5622903c2930a7dab15a581d0ceaf992e7b4
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
