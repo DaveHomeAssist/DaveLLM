@@ -78,12 +78,12 @@
                 <button id="resyncProject" class="text-btn" title="Apply the instructions of this chat's project to this chat again" disabled>Re-apply instructions</button>
             </div>
             <div class="template-row">
-                <select id="templateSelect" aria-label="Conversation template">
+                <select id="templateSelect" aria-label="Starting mode">
                     <option value="general">General</option>
                     <option value="code_review">Code Review</option>
                     <option value="brainstorm">Brainstorm</option>
                 </select>
-                <button id="createFromTemplate" class="icon-btn" title="Start from template" aria-label="Start from selected template"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#plus"></use></svg></button>
+                <button id="createFromTemplate" class="icon-btn" title="Start a chat in this mode" aria-label="Start a chat in this mode"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#plus"></use></svg></button>
             </div>
             <div class="convo-toolbar">
                 <select id="convoSort" aria-label="Sort conversations">
@@ -169,7 +169,7 @@
                 <div id="contextStrip" class="context-strip" aria-label="Current conversation context">
                     <span id="contextStatus" class="context-status" role="status">Manual selection</span>
                     <button id="contextProjectBtn" type="button" class="context-item" data-context-target="projectSelect"><span>Project</span><strong id="contextProjectValue">None</strong></button>
-                    <button id="contextTemplateBtn" type="button" class="context-item" data-context-target="templateSelect"><span>Template</span><strong id="contextTemplateValue">General</strong></button>
+                    <button id="contextTemplateBtn" type="button" class="context-item" data-context-target="templateSelect"><span>Mode</span><strong id="contextTemplateValue">General</strong></button>
                     <button id="contextNodeBtn" type="button" class="context-item" data-context-target="targetNodeSelect"><span>Node</span><span id="contextNodeDot" class="status-dot status-unknown" aria-hidden="true" hidden></span><strong id="contextNodeValue">None</strong><small id="contextNodeState" class="context-state" hidden></small></button>
                     <button id="contextModelBtn" type="button" class="context-item" data-context-target="modelSelect"><span>Model</span><strong id="contextModelValue">None</strong><small id="contextModelMarker" class="context-marker hidden">Last used</small><small id="contextThinkingMarker" class="context-marker hidden"></small></button>
                     <span id="promptSizeHint" class="prompt-size-hint hidden"></span>

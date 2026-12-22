@@ -238,6 +238,8 @@ button.message-action:hover { background: var(--surface-300); }
 .context-item strong { overflow-wrap: anywhere; font-weight: 500; }
 .context-status { font-size: 10px; color: var(--muted); width: 100%; }
 .context-marker { color: var(--muted); font-size: 10px; }
+/* DLQ-36: the cards of an empty chat set the starting mode. This chip takes their place only in a short window, which hides them. */
+#contextTemplateBtn { display: none; }
 .context-state { text-transform: uppercase; color: var(--muted); font: 700 10px system-ui; letter-spacing: .03em; }
 .context-item:has(.status-online) .context-state { color: var(--success); }
 .prompt-size-hint { font-size: 11px; color: var(--muted); font-family: var(--font-mono); padding: 3px 4px; min-width: 0; overflow-wrap: anywhere; grid-column: 1 / -1; }
@@ -495,7 +497,6 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   #contextNodeBtn { justify-content: flex-start; }
   .context-item { font-size: 11px; padding: 4px 6px; }
   .context-item strong { white-space: normal; }
-  #contextTemplateBtn { display: none; }
   .suggested-next-header { display: none; }
   .suggestion-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   .suggestion-item { flex: none; }

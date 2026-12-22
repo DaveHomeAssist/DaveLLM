@@ -566,3 +566,47 @@ test("an empty chat with no node or model says what to choose", () => {
         assert.equal(detail.hidden, false);
     }
 });
+
+// ---- One home for the starting mode: the cards of an empty chat ----
+
+// The style rules of the sheet as [media query or "", selector, declarations].
+function styleRules(css) {
+    const rules = [];
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    let media = "";
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < text.length; index += 1) {
+        if (text[index] === "{") {
+            const prelude = text.slice(start, index).trim();
+            if (depth === 0 && prelude.startsWith("@media")) media = prelude;
+            else if (!prelude.startsWith("@")) rules.push([depth === 0 ? "" : media, prelude, text.slice(index + 1, text.indexOf("}", index)).trim()]);
+            depth += 1;
+            start = index + 1;
+        } else if (text[index] === "}") {
+            depth -= 1;
+            if (depth === 0) media = "";
+            start = index + 1;
+        }
+    }
+    return rules;
+}
+
+test("the starting mode chip shows only where the cards cannot: in a short window", () => {
+    const chipRules = styleRules(styles).filter(([, selector]) => selector.split(",").some((part) => part.trim() === "#contextTemplateBtn"));
+    assert.deepEqual(chipRules, [
+        ["", "#contextTemplateBtn", "display: none;"],
+        ["@media (max-height: 500px)", "#contextTemplateBtn", "display: inline-flex;"],
+    ]);
+    const cardsHidden = styleRules(styles).filter(([, selector, body]) => selector.split(",").some((part) => part.trim() === ".starting-modes") && /display:\s*none/.test(body));
+    assert.deepEqual(cardsHidden.map(([media]) => media), ["@media (max-height: 500px)"]);
+});
+
+test("the chip, its sheet and the cards all call it a starting mode", () => {
+    assert.match(page, /<button id="contextTemplateBtn"[^>]*><span>Mode<\/span><strong id="contextTemplateValue">/);
+    assert.match(page, /<select id="templateSelect" aria-label="Starting mode">/);
+    assert.match(page, /<h2 id="templateDialogHeading">Starting mode<\/h2>/);
+    assert.match(page, /<button id="createFromTemplate"[^>]*title="Start a chat in this mode" aria-label="Start a chat in this mode">/);
+    assert.match(source, /"Choose a starting mode"/);
+    assert.doesNotMatch(page, />Template</);
+});
