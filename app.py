@@ -6898,6 +6898,56 @@ def model_scorecard(_auth=Depends(require_api_key)):
     return {"days": SCORECARD_DAYS, "models": scorecard(PERFORMANCE_DB, days=SCORECARD_DAYS)}
 
 
+# DLQ-19: edit and resend forks a new conversation at the edited user turn ------------------
+
+import copy  # below the pinned handlers
+
+
+class ConversationForkRequest(BaseModel):
+    message_index: int = Field(ge=0)
+
+
+FORK_DROPPED_KEYS = ("summary", "last_summary_at", "last_context_budget", "tool_activity", "context_events")
+
+
+@app.post("/conversations/{conversation_id}/fork")
+def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_id: str = Depends(get_current_user)):
+    """Copy the turns before user turn ``message_index`` into a new conversation and return that turn's text.
+
+    The original conversation is never changed. The fork keeps the original's project, instructions
+    and system prompt, drops state that described the original (summary, tool activity, context
+    budget), and records where it came from. The client puts ``draft`` in the composer to edit and send.
+    """
+    assert_convo_owner(conversation_id, user_id)
+    original = CONVERSATIONS[conversation_id]
+    messages = original.get("messages", [])
+    if req.message_index >= len(messages):
+        raise HTTPException(400, "That message is not in this conversation")
+    edited = messages[req.message_index]
+    if edited.get("role") != "user" or edited.get("type") == IMAGE_REF_TYPE:
+        raise HTTPException(400, "Only your own messages can be edited")
+    fork = {key: copy.deepcopy(value) for key, value in original.items() if key not in FORK_DROPPED_KEYS}
+    now = datetime.now().isoformat()
+    fork.update(
+        title=f"{original.get('title') or DEFAULT_CONVO_TITLE} (edited)",
+        messages=copy.deepcopy(messages[:req.message_index]),
+        created_at=now, updated_at=now,
+        forked_from={"conversation_id": conversation_id, "message_index": req.message_index},
+    )
+    cid = f"convo_{uuid.uuid4().hex}"
+    CONVERSATIONS[cid] = fork
+    try:
+        save_conversations(CONVERSATIONS)
+    except PersistenceError:
+        CONVERSATIONS.pop(cid, None)
+        raise HTTPException(500, PERSISTENCE_FAILED)
+    return {
+        "conversation_id": cid, "title": fork["title"], "messages": fork["messages"],
+        "project_id": fork.get("project_id"), "system_prompt": fork.get("system_prompt"),
+        "draft": str(edited.get("content") or ""),
+    }
+
+
 # Serve only the explicit browser bundle. Source, Git metadata, and data stay private.
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/", RevalidatedStaticFiles(directory=STATIC_DIR, html=True), name="static")
@@ -6997,4 +7047,3 @@ async def background_summarizer():
             await summarize_stale_conversations()
         except Exception as e:
             record_error("summarizer", str(e))
-

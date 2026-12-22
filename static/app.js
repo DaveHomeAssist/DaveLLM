@@ -3460,6 +3460,41 @@ function redoActions(messages, index, streaming) {
     return m.incomplete ? ["regenerate", "continue"] : ["regenerate"];
 }
 
+// DLQ-19: any of your own past messages can be edited; images and messages still being written cannot.
+function canEditMessage(m, streaming) {
+    return !streaming && Boolean(m) && m.role === "user" && m.type !== "image_ref" && !m.isStreaming
+        && typeof m.content === "string" && m.content.trim() !== "";
+}
+
+// DLQ-19: Edit forks a copy of the chat up to that message, opens it, and puts the message in the
+// composer to change and send. The original chat is never changed.
+async function editAndResend(index) {
+    const cid = state.sessionId;
+    if (!cid || state.streaming || state.preparingMessage) return;
+    try {
+        const res = await fetch(routerEndpoint(`/conversations/${encodeURIComponent(cid)}/fork`), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ message_index: index }),
+        });
+        if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));
+        const data = await res.json();
+        const now = new Date().toISOString();
+        state.conversations[data.conversation_id] = {
+            title: data.title, messages: data.messages || [], created_at: now, updated_at: now,
+            project_id: data.project_id || null, system_prompt: data.system_prompt || "",
+        };
+        await switchConversation(data.conversation_id);
+        promptInput.value = data.draft || "";
+        resizeComposer();
+        persistSessionDraft();
+        promptInput.focus();
+        notifyConsole("Editing in a copy of this chat. The original is unchanged.");
+    } catch (err) {
+        notifyConsole(`Edit failed: ${err.message}`);
+    }
+}
+
 // DLQ-07: stream a new version of the last reply from /chat/redo. The saved reply stays until the
 // router replaces it, so the draft is shown below it and the router's copy is reloaded at the end.
 async function redoReply(mode) {
@@ -3883,6 +3918,17 @@ function renderMessages() {
             noteButton.setAttribute("aria-label", `Append selected text from ${m.role} message to project notepad`);
             noteButton.addEventListener("click", () => appendSelectionToNotepad(msgDiv));
             messageActions.appendChild(noteButton);
+        }
+
+        if (canEditMessage(m, state.streaming)) {
+            const edit = document.createElement("button");
+            edit.type = "button";
+            edit.className = "message-action";
+            setLucideIcon(edit, "pencil");
+            edit.append(uiElement("span", "message-action-label", "Edit"));
+            edit.setAttribute("aria-label", "Edit this message and send it again in a copy of this chat");
+            edit.addEventListener("click", () => editAndResend(index));
+            messageActions.appendChild(edit);
         }
 
         for (const mode of redoActions(convo.messages, index, state.streaming)) {
