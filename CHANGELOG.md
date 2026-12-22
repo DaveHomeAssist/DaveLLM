@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 170 first-parent commits on `main` after the baseline, through [`e6a2b12`](https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949) (2026-12-22). 121 of them are cited below. The other 49 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 173 first-parent commits on `main` after the baseline, through [`2e741be`](https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc) (2026-12-22). 122 of them are cited below. The other 51 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-62 added, 24 changed, 35 fixed, 6 removed.
+62 added, 24 changed, 36 fixed, 6 removed.
 
 ### Added
 
@@ -159,6 +159,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- The approval card shows the `file.edit` calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read `queued_calls`, which is empty while a run waits for approval; the waiting calls are on the pending call. [`2e741be`][2e741be] DLQ-49 2026-12-22
 - The Cluster run list counts calls requested and calls run separately, so a rejected call no longer reads as 0 tool calls. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
 - A run whose approval lapsed ends as expired. [`40af59d`][40af59d] DLQ-03 2026-12-20
 - Bounded Git pipe capture and timeouts work on Windows. [`103b723`][103b723] 2026-12-20
@@ -319,6 +320,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [531fa44]: https://github.com/DaveHomeAssist/DaveLLM/commit/531fa449f0be5e3a99d26e0dd123018610ae6dd5
 [7e47d41]: https://github.com/DaveHomeAssist/DaveLLM/commit/7e47d41d43c0c88d6c6640c7f29e843684730177
 [e6a2b12]: https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949
+[2e741be]: https://github.com/DaveHomeAssist/DaveLLM/commit/2e741be013625c20da75e27b1b1db2f5e6bc01bc
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
