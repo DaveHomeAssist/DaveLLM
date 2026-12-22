@@ -154,6 +154,7 @@ async function warmSelectedModel() {
 
 // DLQ-31: the selected model's marks, in words, under the picker.
 function renderModelCapabilities() {
+    renderSelectedTools();  // DLQ-32: the tool modes follow what the selected model can do
     modelCapabilities.textContent = modelCapabilityMarks(getSelectedModelMeta()).join(" · ");
 }
 

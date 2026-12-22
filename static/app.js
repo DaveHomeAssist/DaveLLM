@@ -870,6 +870,12 @@ function modelOptionLabel(meta) {
     return `${name} · ${abilities.length ? abilities.join(", ") : "chat only"}`;
 }
 
+// DLQ-32: true only when Ollama's own list for the model is known and has no tools entry.
+// A model the node did not describe is unknown, which is not "cannot".
+function modelLacksTools(meta) {
+    return Array.isArray(meta?.capabilities) && !meta.capabilities.includes("tools");
+}
+
 function getSelectedModelMeta() {
     const id = modelSelect.value;
     return state.modelMeta[id] || null;

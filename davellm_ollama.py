@@ -88,6 +88,34 @@ class OllamaStreamError(OllamaChatError):
     """An in-band ``{"error": "..."}`` NDJSON line (stream mode)."""
 
 
+class OllamaToolsUnsupported(httpx.HTTPStatusError):
+    """HTTP 400 from a node that refused a tool request because the model does not support tools.
+
+    A subclass of the error ``ollama_chat_bounded`` already raises for a non-2xx answer, so a
+    handler that does not know it changes nothing. Its message is fixed; the node's own text,
+    which names a registry path, is not carried.
+    """
+
+
+# DLQ-32: how much of a refused tool request's body is read to learn why it was refused.
+TOOLS_REFUSAL_BODY_LIMIT = 4096
+
+
+def refused_for_missing_tool_support(body: bytes) -> bool:
+    """Whether a node's HTTP 400 body says the model does not support tools.
+
+    Ollama 0.20 answers ``{"error": "<registry path of the model> does not support tools"}``.
+    That wording is observed, not a documented contract, so any other body stays a plain HTTP
+    error and reads as before.
+    """
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return False
+    error = data.get("error") if isinstance(data, dict) else None
+    return isinstance(error, str) and "does not support tools" in error.lower()
+
+
 @dataclass(frozen=True)
 class OllamaMetrics:
     """Timing and token counts from the ``done`` line; durations in nanoseconds.
@@ -270,7 +298,9 @@ async def ollama_chat_bounded(
 
     Returns the native response object unchanged (DaveHarness reads its top-level
     ``message``). Raises ``httpx.HTTPStatusError`` on non-2xx and ``ValueError``
-    when the body exceeds ``max_bytes`` or is not JSON.
+    when the body exceeds ``max_bytes`` or is not JSON. DLQ-32: when the request
+    carried tools and the node answers 400 because the model does not support
+    them, the error is the ``OllamaToolsUnsupported`` subclass.
     """
     payload = build_ollama_chat_payload(
         model, native_tool_messages(messages), stream=False, num_predict=num_predict,
@@ -280,6 +310,15 @@ async def ollama_chat_bounded(
         async with client.stream(
             "POST", _endpoint(node_url), json=payload, headers={"Accept-Encoding": "identity"},
         ) as response:
+            if response.status_code == 400 and tools:
+                refusal = bytearray()
+                async for chunk in response.aiter_raw(chunk_size=TOOLS_REFUSAL_BODY_LIMIT):
+                    refusal.extend(chunk)
+                    if len(refusal) > TOOLS_REFUSAL_BODY_LIMIT:
+                        break
+                if len(refusal) <= TOOLS_REFUSAL_BODY_LIMIT and refused_for_missing_tool_support(bytes(refusal)):
+                    raise OllamaToolsUnsupported(
+                        "The model does not support tools", request=response.request, response=response)
             response.raise_for_status()
             body = bytearray()
             async for chunk in response.aiter_raw(chunk_size=65_536):

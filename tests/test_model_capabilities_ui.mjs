@@ -16,8 +16,8 @@ function extract(name) {
 
 const context = vm.createContext({});
 vm.runInContext(["modelIdLooksVisionCapable", "modelDetails", "normalizeModelMeta", "contextSizeLabel",
-    "modelAbilityMarks", "modelCapabilityMarks", "modelOptionLabel"].map(extract).join("\n")
-    + "\nObject.assign(globalThis, { normalizeModelMeta, contextSizeLabel, modelCapabilityMarks, modelOptionLabel });", context);
+    "modelAbilityMarks", "modelCapabilityMarks", "modelOptionLabel", "modelLacksTools"].map(extract).join("\n")
+    + "\nObject.assign(globalThis, { normalizeModelMeta, contextSizeLabel, modelCapabilityMarks, modelOptionLabel, modelLacksTools });", context);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const meta = (model) => plain(context.normalizeModelMeta(model));
 const marks = (model) => plain(context.modelCapabilityMarks(context.normalizeModelMeta(model)));
@@ -75,6 +75,18 @@ test("a model the node did not describe reads unknown, never chat only", () => {
     assert.deepEqual(marks(FAILED), ["tools and thinking unknown"]);
     assert.deepEqual(marks("llava-vision:7b"), ["vision (guessed from the name)", "tools and thinking unknown"]);
     assert.deepEqual(marks(null), []);
+});
+
+test("DLQ-32: only a model Ollama described without tools reads as unable to call them", () => {
+    const lacks = (model) => context.modelLacksTools(context.normalizeModelMeta(model));
+    assert.equal(lacks(LLAMA), true);
+    assert.equal(lacks(GPT_OSS), false);
+    assert.equal(lacks(QWEN), false);
+    // Unknown is not "cannot": a failed lookup, a name guess and no selection all stay able.
+    assert.equal(lacks(FAILED), false);
+    assert.equal(lacks("llava-vision:7b"), false);
+    assert.equal(context.modelLacksTools(null), false);
+    assert.equal(context.modelLacksTools(undefined), false);
 });
 
 test("context sizes read as the usual round names", () => {

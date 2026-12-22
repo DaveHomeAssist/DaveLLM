@@ -2417,6 +2417,9 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) 
     except asyncio.CancelledError:
         usage["status"] = "cancelled"
         raise
+    except OllamaToolsUnsupported:
+        usage["status"] = "tools_unsupported"  # DLQ-32: `_lifecycle_response` turns it into the fixed message
+        raise
     except Exception:
         usage["status"] = "error"
         raise
@@ -2912,7 +2915,7 @@ def build_project_messages_for_node(
 
 from hmac import compare_digest  # below the tool handlers to preserve their qualified fingerprints
 from davellm_ollama import (  # native /api/chat transport, kept below the handlers (see tests/test_tool_catalog_provenance.py)
-    OllamaResponseError, OllamaStreamError, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
+    OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
     ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
 )
 from davellm_node_profiles import (
@@ -4485,6 +4488,31 @@ def require_model_available_sync(node: NodeConfig, model_id: str) -> None:
     anyio.from_thread.run(require_model_available, node, model_id)
 
 
+# DLQ-32: Ollama checks a request that carries tools against the model's capability list and
+# answers HTTP 400 when it has no "tools" entry. The router holds the same list (DLQ-31), so both
+# tool run routes refuse first. One fixed message: it names no model, node or registry path.
+MODEL_WITHOUT_TOOLS = (
+    "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat."
+)
+
+
+def model_lacks_tools(node: NodeConfig, model_id: str) -> bool:
+    """Whether Ollama's own capability list for this model is known and has no tools entry.
+
+    It reads what the last inventory lookup kept, as `chat_thinking` does, and never asks the
+    node. A model whose lookup failed, or that sits past the lookup limit, is unknown: that is
+    not "cannot", so it runs as before and the node decides.
+    """
+    cached = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
+    return cached is not None and "tools" not in cached[1]
+
+
+def require_tool_capable_model(node: NodeConfig, model_id: str) -> None:
+    """Refuse a tool run on a model that cannot call tools, before any node call."""
+    if model_lacks_tools(node, model_id):
+        raise HTTPException(422, MODEL_WITHOUT_TOOLS)
+
+
 @app.post("/tools/agent/run")
 async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key)):
     """Run the bounded Ollama executor loop and return its complete transcript."""
@@ -4492,6 +4520,7 @@ async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key
         raise HTTPException(403, "Tools are disabled")
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
+    require_tool_capable_model(node, req.model)
     fit_error = tool_run_fit_error(req.model, req.messages, tool_schema_tokens(TOOL_REGISTRY), req.max_tokens)
     if fit_error:
         raise HTTPException(413, fit_error)
@@ -4503,14 +4532,23 @@ async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key
             f"Cannot approve unregistered tool(s): {', '.join(unknown_approvals)}",
         )
 
+    model_requests = 0
+    node_refused_tools = False
+
     async def invoke_model(messages: List[Dict], schemas: List[Dict]):
+        nonlocal model_requests, node_refused_tools
+        model_requests += 1
         with NODE_ACTIVITY.track(node.url):  # DL-ROUTE-04
-            return await ollama_chat_bounded(
-                node.url, req.model, messages, tools=schemas, timeout=node_complete_timeout(),
-                max_bytes=MAX_HARNESS_MODEL_RESPONSE_BYTES, num_predict=req.max_tokens,
-                temperature=chat_temperature(req.temperature),
-                options={"num_ctx": chat_num_ctx(req.model)}, keep_alive=CHAT_KEEP_ALIVE,
-            )
+            try:
+                return await ollama_chat_bounded(
+                    node.url, req.model, messages, tools=schemas, timeout=node_complete_timeout(),
+                    max_bytes=MAX_HARNESS_MODEL_RESPONSE_BYTES, num_predict=req.max_tokens,
+                    temperature=chat_temperature(req.temperature),
+                    options={"num_ctx": chat_num_ctx(req.model)}, keep_alive=CHAT_KEEP_ALIVE,
+                )
+            except OllamaToolsUnsupported:
+                node_refused_tools = model_requests == 1  # a later refusal ends the run with its transcript
+                raise
 
     outcome = await run_executor_loop(
         req.messages,
@@ -4522,6 +4560,9 @@ async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key
         model_timeout_seconds=NODE_TOTAL_TIMEOUT,
         pending_store=PENDING_CALL_STORE,
     )
+    if node_refused_tools:
+        # DLQ-32: the node refused the first request, so no tool ran. Same answer as the check above.
+        raise HTTPException(422, MODEL_WITHOUT_TOOLS)
     return outcome.to_dict()
 
 
@@ -4624,6 +4665,12 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     }
 
 
+def _refused_for_tools(result, binding: HostRunBinding) -> bool:
+    """DLQ-32: the model's capabilities were unknown, the run went to the node, and the node refused."""
+    return bool(result.status in TERMINAL_RUN_STATUSES and binding.model_usage
+                and binding.model_usage[-1]["status"] == "tools_unsupported")
+
+
 def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
     snapshot = result.snapshot.to_dict() if result.snapshot else None
     explanation = _lifecycle_terminal_explanation(snapshot)
@@ -4634,6 +4681,11 @@ def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
             "message": "The run stopped before a model request exceeded its estimated input-token limit. "
                        "This is a harness report, not a model-generated answer.",
             "tool_errors": [],
+        }
+    elif _refused_for_tools(result, binding):
+        explanation = {
+            "source": "harness", "reason_code": "model_without_tools",
+            "message": MODEL_WITHOUT_TOOLS, "tool_errors": [],
         }
     return {
         "run_id": run_id,
@@ -4674,6 +4726,7 @@ async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_
         raise HTTPException(503, "Tool run ledger is at capacity")
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
+    require_tool_capable_model(node, req.model)
     registered_tools = HARNESS_REGISTRY.public_catalog()
     unknown_tools = sorted(set(req.selected_tools) - set(registered_tools))
     if unknown_tools:
@@ -4978,10 +5031,11 @@ def _record_run(run_id: str, result, binding) -> dict:
     # Index by the user turn, including when two prompts are identical.
     # Keep display metadata out of model history and commit it with the answer.
     updated = dict(conversation, messages=messages + added, updated_at=datetime.now().isoformat())
-    updated["tool_activity"] = {
-        **conversation.get("tool_activity", {}),
-        str(len(messages)): saved_tool_activity(snapshot, result.status),
-    }
+    activity = saved_tool_activity(snapshot, result.status)
+    if _refused_for_tools(result, binding):
+        # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
+        activity.update(reason_code="model_without_tools", message=MODEL_WITHOUT_TOOLS)
+    updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
     title_from_first_message(updated)
     save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
     conversation.update(updated)

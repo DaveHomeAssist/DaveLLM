@@ -15,6 +15,7 @@ from davellm_ollama import (
     OllamaChatStream,
     OllamaResponseError,
     OllamaStreamError,
+    OllamaToolsUnsupported,
     build_ollama_chat_payload,
     model_is_loaded,
     native_tool_messages,
@@ -414,6 +415,59 @@ async def test_bounded_chat_sends_native_tools_payload_and_caps_the_body():
         route.mock(return_value=httpx.Response(500, text="boom"))
         with pytest.raises(httpx.HTTPStatusError):
             await ollama_chat_bounded(NODE_URL, "m", [], tools=None, timeout=5, max_bytes=1000)
+
+
+# DLQ-32: a refusal for missing tool support is told apart from every other node error -----------
+
+TOOL_SCHEMA = {"type": "function", "function": {"name": "web.search", "parameters": {"type": "object"}}}
+
+
+async def bounded_with_tools(tools=(TOOL_SCHEMA,)):
+    return await ollama_chat_bounded(
+        NODE_URL, "m", [{"role": "user", "content": "q"}], tools=list(tools) if tools else None, timeout=5, max_bytes=10_000)
+
+
+@pytest.mark.asyncio
+async def test_bounded_chat_names_a_refusal_for_missing_tool_support():
+    with respx.mock(assert_all_called=True) as mock:
+        route = mock.post(f"{NODE_URL}/api/chat")
+        for error in ("registry.ollama.ai/library/llama3:latest does not support tools",
+                      "hf.co/org/model:Q4 Does Not Support Tools"):
+            route.mock(return_value=httpx.Response(400, json={"error": error}))
+            with pytest.raises(OllamaToolsUnsupported) as refused:
+                await bounded_with_tools()
+            # Still the documented error for a non-2xx answer, so existing handlers keep working.
+            assert isinstance(refused.value, httpx.HTTPStatusError)
+            assert refused.value.response.status_code == 400
+            # The node's own text names a registry path and stays out of the message.
+            assert "registry" not in str(refused.value) and "hf.co" not in str(refused.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [
+    httpx.Response(400, json={"error": "invalid options: num_ctx"}),
+    httpx.Response(400, text="llama3 does not support tools"),               # not the JSON error shape
+    httpx.Response(400, json={"error": ["does not support tools"]}),         # error is not text
+    httpx.Response(400, json=["does not support tools"]),                    # body is not an object
+    httpx.Response(500, json={"error": "llama3 does not support tools"}),     # only a 400 is a refusal
+    httpx.Response(400, content=b'{"error": "' + b"x" * 8192 + b' does not support tools"}'),  # past the cap
+])
+async def test_bounded_chat_keeps_every_other_error_plain(answer):
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{NODE_URL}/api/chat").mock(return_value=answer)
+        with pytest.raises(httpx.HTTPStatusError) as failed:
+            await bounded_with_tools()
+        assert not isinstance(failed.value, OllamaToolsUnsupported)
+
+
+@pytest.mark.asyncio
+async def test_bounded_chat_without_tools_never_reads_a_refusal():
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{NODE_URL}/api/chat").mock(return_value=httpx.Response(
+            400, json={"error": "llama3 does not support tools"}))
+        with pytest.raises(httpx.HTTPStatusError) as failed:
+            await bounded_with_tools(tools=None)
+        assert not isinstance(failed.value, OllamaToolsUnsupported)
 
 
 # DL-ROUTE-03: residency is a best-effort hint --------------------------------------------------

@@ -5,6 +5,8 @@ import vm from "node:vm";
 import "../static/tool-routing.js";
 import { appSource } from "./app_source.mjs";
 
+// What the routes return for a run the node refused for missing tool support (held by tests/test_tool_capable_models.py).
+const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8"));
 const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
     "git.diff", "git.show", "git.status", "system.info", "dmx.patch_check"].map(name =>
     [name, { permission: "read_files", approval_required: false }]));
@@ -139,7 +141,7 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
         querySelector: () => null,
         cloneNode: () => ({ removeAttribute(name) { assert.equal(name, "id"); } }),
     };
-    const context = load(["addRunRecovery", "savedActivity", "archiveToolActivity"], {
+    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
         inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
         runLedgerReason: { textContent: "Stopped" },
         document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
@@ -158,6 +160,33 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
     assert.equal(restored.open, true);
     assert.equal(restored.children.at(-1).textContent, "Edit request");
     assert.match(restored.children[1].children[0].textContent, /file.write · not run/);
+});
+
+test("DLQ-32: a run the node refused for missing tool support keeps its cause when archived and after a reload", () => {
+    const inlineRuns = new Map();
+    const sourceList = { querySelector: () => null, cloneNode: () => ({ removeAttribute() {} }) };
+    const cause = REFUSED.saved_activity.message;
+    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
+        inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
+        runLedgerReason: { textContent: cause },  // what the run card shows for this run
+        document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
+    });
+    context.archiveToolActivity({ run_id: "run_1", snapshot: { transcript: [] }, ...REFUSED.run },
+        { conversationId: "a", index: 0, prompt: "list the files" });
+    const archived = inlineRuns.get('["a",0]').details;
+    const reloaded = context.savedActivity(REFUSED.saved_activity, "list the files");
+    for (const view of [archived, reloaded]) {
+        const lines = view.children.map((child) => child.textContent);
+        assert.equal(view.open, true);
+        assert.equal(lines[0], "Tool activity · model error");
+        // The cause stands in for the general model error advice, once.
+        assert.equal(lines.filter((line) => line === cause).length, 1);
+        assert.ok(!lines.includes("The model could not finish. Check the selected node and model."));
+        assert.equal(lines.at(-1), "Edit request");
+    }
+    // Any other model error keeps the general advice.
+    const plain = context.savedActivity({ status: "model_error", calls: [] }, "list the files");
+    assert.equal(plain.children.at(-2).textContent, "The model could not finish. Check the selected node and model.");
 });
 
 test("a finished run's card closes and clears; a live run's card stays", () => {
@@ -422,6 +451,18 @@ test("DLQ-15: the read-only pack sends every installed read-only pack tool, and 
     assert.ok(!route("hello", { mode: "pack", catalog: tampered }).some((name) => ["git.diff", "web.search"].includes(name)));
     assert.deepEqual(route("", { mode: "pack", catalog: full }), []);
     assert.deepEqual(route("hello", { mode: "pack", catalog: full, attached: true }), []);
+});
+
+test("DLQ-32: a model that cannot call tools gets no tools in any mode, so the draft goes as plain chat", () => {
+    const pack = Object.fromEntries(globalThis.DaveToolRouting.READ_ONLY_PACK.map((name) =>
+        [name, { permission: name.startsWith("web.") ? "public_network" : "read_files", approval_required: false }]));
+    assert.deepEqual(route("Calculate 7 * 6", { toolless: true }), []);
+    assert.deepEqual(route("hello", { mode: "pack", catalog: pack, toolless: true }), []);
+    assert.deepEqual(route("git.log", { mode: "custom", selected: ["file.write"], toolless: true }), []);
+    // A model that lists tools, or one the node did not describe, routes as before.
+    assert.deepEqual(route("Calculate 7 * 6", { toolless: false }), ["calc.eval"]);
+    assert.deepEqual(route("Calculate 7 * 6"), ["calc.eval"]);
+    assert.equal(route("hello", { mode: "pack", catalog: pack, toolless: false }).length, Object.keys(pack).length);
 });
 
 test("the chat is drawn once more after a reply ends, so Edit and Regenerate appear", async () => {
