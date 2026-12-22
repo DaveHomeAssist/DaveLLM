@@ -150,6 +150,20 @@ def test_completed_run_records_question_and_answer_once(router_factory):
     assert client.post("/tools/agent/runs/run_missing/record", headers=AUTH).status_code == 404
 
 
+def test_a_recorded_run_titles_its_chat_from_the_first_message(router_factory):
+    """DLQ-25: the run's own question on a first exchange, else the question the chat already holds."""
+    router, client, _ = router_factory(tools=True)
+    fresh, older = conversation(client), conversation(client)
+    router.CONVERSATIONS[older]["messages"] = [{"role": "user", "content": "Which tools are on?"}]
+    with respx.mock(assert_all_called=True) as mock:
+        inventory(client, mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=reply("Done."))
+        for conversation_id in (fresh, older):
+            settled(client, new_run(client, conversation_id=conversation_id).json()["run_id"])
+    assert router.load_conversations()[fresh]["title"] == "Say done"
+    assert router.load_conversations()[older]["title"] == "Which tools are on?"
+
+
 def test_activity_roundtrip_clear_and_retry(router_factory, monkeypatch):
     router, client, _ = router_factory(tools=True)
     cid = conversation(client)

@@ -2472,6 +2472,7 @@ def keep_incomplete_reply(conversation: dict, partial: str, error: str, origin: 
     messages = conversation.setdefault("messages", [])
     messages.append({"role": "assistant", "content": partial, "incomplete": True, "error": error, **({"origin": origin} if origin else {})})
     conversation["updated_at"] = datetime.now().isoformat()
+    title_from_first_message(conversation)
     try:
         save_conversations(CONVERSATIONS)
     except PersistenceError:
@@ -2578,6 +2579,28 @@ def new_conversation_record(user_id: str, project_id: Optional[str]) -> dict:
         "session_override": "",
         "instruction_mode": "layered",
     }
+
+
+def title_from_first_message(conversation: dict) -> bool:
+    """Title a chat still called "New Conversation" from its first message that has text (DLQ-25).
+
+    Every chat path calls this where it saves, so a first message leaves the same title whether
+    its reply completed, failed, was stopped, was only a tool call, or came from a redo or a tool
+    run. A title the chat already has, from a rename or a template, is never changed. An image
+    sent without text has nothing to make a title from, so the next message with text is used.
+    Returns whether it set a title, for a caller that must undo it when the save fails.
+    """
+    if conversation.get("title") != DEFAULT_CONVO_TITLE:
+        return False
+    for message in conversation.get("messages") or []:
+        content = message.get("content")
+        if message.get("role") != "user" or message.get("type") == IMAGE_REF_TYPE or not isinstance(content, str):
+            continue
+        text = content.strip()
+        if text and text != "[image]":
+            conversation["title"] = text[:30] + ("..." if len(text) > 30 else "")
+            return True
+    return False
 
 
 def get_history(conversation_id: str, user_id: str = "default", project_id: Optional[str] = None) -> List[dict]:
@@ -4879,7 +4902,6 @@ def _record_run(run_id: str, result, binding) -> dict:
     assert_convo_owner(binding.conversation_id, binding.user_id)
     conversation = CONVERSATIONS[binding.conversation_id]
     messages = conversation.setdefault("messages", [])
-    first_exchange = not any(item.get("role") in {"user", "assistant"} for item in messages)
     added = []
     question = binding.user_prompt.strip()
     if question:
@@ -4899,8 +4921,7 @@ def _record_run(run_id: str, result, binding) -> dict:
         **conversation.get("tool_activity", {}),
         str(len(messages)): saved_tool_activity(snapshot, result.status),
     }
-    if first_exchange and conversation.get("title") == DEFAULT_CONVO_TITLE:
-        updated["title"] = question[:30] + ("..." if len(question) > 30 else "")
+    title_from_first_message(updated)
     save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
     conversation.update(updated)
     RECORDED_TOOL_RUNS[run_id] = {
@@ -5993,10 +6014,6 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
-    is_first_exchange = not any(
-        message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
-        for message in raw_history
-    )
     user_msg_idx = len(raw_history)
     raw_history.append({"role": "user", "content": user_text if user_text else "[image]"})
     history = prepare_history_for_prompt(raw_history)
@@ -6072,12 +6089,14 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
                        latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
     if output_error is not None:
         conversation["updated_at"] = datetime.now().isoformat()
+        title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
         raise HTTPException(422, output_error)
     notice = tool_call_only_notice(result.content, result.tool_calls)
     if notice is not None:
-        # Keep the user turn durable without an assistant message, cost, embedding, or title.
+        # Keep the user turn durable, with its title, without an assistant message, cost or embedding.
         conversation["updated_at"] = datetime.now().isoformat()
+        title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
         return JSONResponse({
             "response": notice["notice"],
@@ -6133,9 +6152,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Update metadata and title
     convo = CONVERSATIONS[req.conversation_id]
     convo["updated_at"] = datetime.now().isoformat()
-    title_text = user_text.strip()
-    if title_text and is_first_exchange and convo.get("title") == DEFAULT_CONVO_TITLE:
-        convo["title"] = title_text[:30] + ("..." if len(title_text) > 30 else "")
+    title_from_first_message(convo)
     capture_project_artifact(
         project_id,
         req.conversation_id,
@@ -6337,10 +6354,6 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
-    is_first_exchange = not any(
-        message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
-        for message in raw_history
-    )
     user_msg_idx = len(raw_history)
     user_turn = {"role": "user", "content": user_text if user_text else "[image]"}
     raw_history.append(user_turn)
@@ -6397,13 +6410,17 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         reply_kept = False
 
         # DLQ-01: the user turn is on disk before the node sees it, so no ending can lose it.
+        # DLQ-25: its title is saved with it, so no ending can leave the chat untitled.
         conversation["updated_at"] = datetime.now().isoformat()
+        titled = title_from_first_message(conversation)
         try:
             save_conversations(CONVERSATIONS)
         except PersistenceError:
             record_error("stream_user_turn", PERSISTENCE_FAILED)
             if raw_history and raw_history[-1] is user_turn:
                 raw_history.pop()
+            if titled:  # the message was not kept, so neither is the title made from it
+                conversation["title"] = DEFAULT_CONVO_TITLE
             yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
             yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
             return
@@ -6525,9 +6542,6 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
                     convo = CONVERSATIONS[req.conversation_id]
                     convo["updated_at"] = datetime.now().isoformat()
-                    title_text = user_text.strip()
-                    if title_text and is_first_exchange and convo.get("title") == DEFAULT_CONVO_TITLE:
-                        convo["title"] = title_text[:30] + ("..." if len(title_text) > 30 else "")
                     capture_project_artifact(
                         project_id,
                         req.conversation_id,
@@ -6796,6 +6810,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                     reply_idx = target_idx
                     raw_history[target_idx] = reply
                 conversation["updated_at"] = datetime.now().isoformat()
+                title_from_first_message(conversation)
                 try:
                     save_conversations(CONVERSATIONS)
                 except PersistenceError:

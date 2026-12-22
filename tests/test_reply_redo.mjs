@@ -115,6 +115,9 @@ function redoContext(messages, respond, overrides = {}) {
     const requests = [];
     const notices = [];
     const reloaded = [];
+    const listTitles = [];  // the chat's title each time the sidebar is drawn
+    const headerTitles = [];  // and each time the bar above the chat is
+    const warnings = [];
     const state = {
         streaming: false, preparingMessage: false, sessionId: "c1", abortController: null,
         conversations: { c1: { title: "Chat", messages } },
@@ -129,21 +132,25 @@ function redoContext(messages, respond, overrides = {}) {
         normalizeModelMeta: (model) => model,
         notifyConsole: (message) => notices.push(message),
         setStreamingUi: () => {}, renderMessages: () => {}, renderLiveMessage: () => {},
+        renderConversationList: () => { listTitles.push(state.conversations.c1.title); },
+        updateContextStrip: () => { headerTitles.push(state.conversations.c1.title); },
+        console: { warn: (...args) => warnings.push(args.map(String).join(" ")) },
         streamStatusText: (data) => data.status,
         loadConversationHistory: async (cid) => { reloaded.push(cid); },
         fetch: async (url, init = {}) => {
             if (init.signal?.aborted) throw stopError();  // as fetch does for a signal already aborted
             requests.push({ url, body: init.body ? JSON.parse(init.body) : null });
             if (url.endsWith("/chat/redo")) return respond(init);
+            if (url.endsWith("/conversations/c1") && ctx.titleReply) return ctx.titleReply();
             throw new Error(`unexpected request ${url}`);
         },
         AbortController, TextDecoder, TextEncoder,
         ...overrides,
     };
     vm.createContext(ctx);
-    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions"];
+    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle"];
     vm.runInContext(`${labels}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
-    return { ctx, state, requests, notices, reloaded, messages: () => state.conversations.c1.messages };
+    return { ctx, state, requests, notices, reloaded, listTitles, headerTitles, warnings, messages: () => state.conversations.c1.messages };
 }
 
 async function until(check) {
@@ -238,4 +245,30 @@ test("Regenerate that does not finish still keeps the reply and says so", async 
     const { ctx, messages } = redoContext([asked, reply], () => ({ ok: false, status: 503, text: async () => "busy" }));
     await ctx.redoReply("regenerate");
     assert.deepEqual(messages().map((m) => ({ ...m })), [asked, reply, { role: "system", content: "Regenerate did not finish: busy" }]);
+});
+
+// DLQ-25: a redo that saves a reply also titles a chat the router had left as "New Conversation".
+test("a redo draws the sidebar again, with the title its reload brought", async () => {
+    const stopped = { role: "assistant", content: "Fresnel, ", incomplete: true, error: STREAM_STOPPED };
+    const { ctx, state, listTitles, requests } = redoContext([asked, stopped],
+        () => streamOf(sse({ token: "PAR.", done: false }, { token: "", done: true, message_count: 2 })));
+    state.conversations.c1.title = "New Conversation";
+    ctx.loadConversationHistory = async (cid) => { state.conversations[cid].title = "Name three lights"; };
+    await ctx.redoReply("continue");
+    assert.equal(listTitles.at(-1), "Name three lights");
+    assert.deepEqual(requests.map((r) => r.url), ["http://router.test/chat/redo"], "the reload already brought the title");
+});
+
+test("Ask again that keeps only part of a reply asks the router for the chat's title", async () => {
+    const { ctx, state, listTitles, headerTitles, warnings, reloaded, messages } = redoContext([asked], () => streamOf(
+        sse({ token: "Half an", done: false }, { error: "Node timed out", done: true }, { token: "", done: true, message_count: 2 }),
+    ), { titleReply: async () => ({ ok: true, json: async () => ({ title: "Name three lights" }) }) });
+    state.conversations.c1.title = "New Conversation";
+    await ctx.redoReply("answer");
+    await until(() => headerTitles.at(-1) === "Name three lights");
+    assert.equal(state.conversations.c1.title, "Name three lights");
+    assert.equal(listTitles.at(-1), "Name three lights");
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(reloaded, [], "the partial reply and its error stay as this window shows them");
+    assert.equal(messages().at(-1).content, "Half an");
 });

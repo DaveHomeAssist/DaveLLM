@@ -18,6 +18,7 @@ const model = 'gpt-oss:120b-long-model-name';
 let sent = null;
 let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
 let askedAgain = null;
+let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
 let decided = null;
 let toolRunBody = null;
 let runStatus = 'approval_required';
@@ -57,9 +58,13 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             if (path === '/conversations') return json(conversations);
             if (/^\/conversations\/design_\d$/.test(path)) return json(conversations.find((c) => path.endsWith(c.conversation_id)));
             if (path.endsWith('/memories')) return json({ memories: [] });
+            if (titleStep && path === '/conversations/from_template') return json({ conversation_id: 'conv_title', template: 'general', project_id: null, system_prompt: '', session_override: '' });
+            // The router's copy after the failed reply: the saved message and the title made from it.
+            if (path === '/conversations/conv_title') return json({ conversation_id: 'conv_title', title: 'Name three lights', project_id: null, tool_activity: {}, messages: [{ role: 'user', content: 'Name three lights' }] });
             if (path === '/chat/stream') {
                 sent = route.request().postDataJSON();
                 if (holdReply) return;  // never answered: the page waits until the reader presses Stop
+                if (titleStep) return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":1}\n\n' });
                 return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
             }
             if (path === '/chat/redo') {
@@ -120,6 +125,22 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(askedAgain, { conversation_id: 'design_0', mode: 'answer', node_id: 'fixture', model });
         assert.equal(await page.locator('.message-user').filter({ hasText: 'Stop before the first word.' }).count(), 1);
         assert.equal(await page.locator('.message-action', { hasText: 'Ask again' }).count(), 0);
+        // DLQ-25: a first message whose reply fails still titles its chat in the sidebar. Only the
+        // title is fetched, so the error line this window shows stays on screen.
+        titleStep = true;
+        await page.locator('#newConvoBtn').click();
+        await page.locator('.active-convo .convo-title').filter({ hasText: 'New Conversation' }).waitFor();
+        await page.locator('#promptInput').fill('Name three lights');
+        await page.locator('#sendBtn').click();
+        await page.locator('.message-error').filter({ hasText: 'Node timed out' }).waitFor();
+        await page.locator('.active-convo .convo-title').filter({ hasText: 'Name three lights' }).waitFor();
+        assert.equal(await page.locator('#viewTitle').innerText(), 'Name three lights');
+        assert.equal(sent.conversation_id, 'conv_title');
+        assert.equal(await page.locator('.convo-title').filter({ hasText: 'New Conversation' }).count(), 0);
+        assert.equal(await page.locator('.message-error').filter({ hasText: 'Node timed out' }).count(), 1);
+        titleStep = false;
+        await page.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
+        await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
         for (const width of [390, 820, 1024, 1280, 1440, 1920, 5120]) {
             await page.setViewportSize({ width, height: width === 5120 ? 1440 : 900 });
             await page.waitForTimeout(100);
@@ -198,6 +219,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, streaming, Stop before the first word and Ask again, credential cancellation.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, streaming, Stop before the first word and Ask again, a title after a failed first reply, credential cancellation.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

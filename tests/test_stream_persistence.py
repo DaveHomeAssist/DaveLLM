@@ -1,4 +1,8 @@
-"""DLQ-01: what a streamed reply showed is what the conversation keeps, however the stream ends."""
+"""DLQ-01: what a streamed reply showed is what the conversation keeps, however the stream ends.
+
+DLQ-25: a chat takes its title from its first message when that message is saved, so every ending
+of the reply leaves the same title a complete reply does.
+"""
 
 import asyncio
 import json
@@ -7,8 +11,8 @@ import httpx
 import pytest
 import respx
 
-from conftest import TEST_NODE_URL
-from test_api_contracts import AUTH, MODEL_ID, chat_body, mock_inventory
+from conftest import TEST_NODE_URL, ollama_chat_json, ollama_chat_ndjson
+from test_api_contracts import AUTH, MODEL_ID, TOOL_CALL, chat_body, mock_inventory
 
 
 def line(content, done=False):
@@ -117,6 +121,8 @@ def test_a_failed_save_of_the_user_turn_asks_no_node(router_factory, monkeypatch
     sent = events(response.text)
     assert [e for e in sent if "error" in e] == [{"error": "Changes could not be saved to disk", "done": True}]
     assert router.CONVERSATIONS["nodisk"]["messages"] == []
+    # DLQ-25: the message was not kept, so neither is a title made from it.
+    assert router.CONVERSATIONS["nodisk"]["title"] == router.DEFAULT_CONVO_TITLE
 
 
 @pytest.mark.asyncio
@@ -161,3 +167,127 @@ async def test_stop_before_any_text_saves_only_the_user_turn(router_factory):
 
     assert saved(router, "early-stop") == [{"role": "user", "content": "hello"}]
     assert MODEL_ID  # same inventory as the contract tests
+
+
+# DLQ-25: a chat is titled when its first message is saved -------------------------------------
+
+def title(router, conversation_id):
+    return json.loads(router.DATA_FILE.read_text())[conversation_id]["title"]
+
+
+def test_a_first_message_is_titled_on_disk_before_the_node_is_asked(router_factory):
+    router, client, _ = router_factory()
+    seen_on_disk = []
+
+    def node(request):
+        seen_on_disk.append(title(router, "first"))
+        return httpx.Response(200, content=line("Hi", done=True), headers={"content-type": "application/x-ndjson"})
+
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        client.post("/chat/stream", headers=AUTH, json=chat_body("first", prompt="  Name three lights  "))
+
+    assert seen_on_disk == ["Name three lights"]
+    assert title(router, "first") == "Name three lights"
+
+
+@pytest.mark.parametrize("node", [
+    lambda: {"return_value": broken_reply(httpx.ReadError("reset by peer"), line("Half "))},
+    lambda: {"side_effect": httpx.ConnectError("refused")},
+    lambda: {"return_value": ollama_chat_ndjson({"error": "model runner stopped"})},
+    lambda: {"return_value": ollama_chat_ndjson(
+        {"message": {"role": "assistant", "content": "", "tool_calls": [TOOL_CALL]}, "done": False},
+        {"message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop"},
+    )},
+], ids=["error after some text", "error before any text", "error from the model", "tool call only"])
+def test_a_first_message_keeps_its_title_however_the_reply_ends(router_factory, node):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(**node())
+        response = client.post("/chat/stream", headers=AUTH, json=chat_body("ended", prompt="Name three lights"))
+
+    assert response.status_code == 200
+    assert saved(router, "ended")[0] == {"role": "user", "content": "Name three lights"}
+    assert title(router, "ended") == "Name three lights"
+
+
+@pytest.mark.asyncio
+async def test_a_first_message_stopped_before_any_text_keeps_its_title(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=False) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=broken_reply(asyncio.CancelledError()))
+        request = router.ChatRequest(**chat_body("early-stop", prompt="Name three lights"))
+        response = await router.chat_stream(request, None, "default")
+        body = response.body_iterator
+        await body.__anext__()  # the waiting status
+        await body.aclose()
+
+    assert saved(router, "early-stop") == [{"role": "user", "content": "Name three lights"}]
+    assert title(router, "early-stop") == "Name three lights"
+
+
+def test_a_long_first_message_is_cut_to_thirty_characters(router_factory):
+    router, client, _ = router_factory()
+    prompt = "Which fixtures light a cyclorama evenly from the floor?"
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=httpx.ConnectError("refused"))
+        client.post("/chat/stream", headers=AUTH, json=chat_body("long", prompt=prompt))
+
+    assert title(router, "long") == "Which fixtures light a cyclora..."
+
+
+def test_the_next_message_titles_a_chat_that_was_left_untitled(router_factory):
+    """A chat saved before this rule, or one whose first message was only an image, has no title yet."""
+    router, client, _ = router_factory()
+    router.CONVERSATIONS["older"] = {
+        **router.new_conversation_record("default", None),
+        "messages": [
+            {"role": "user", "content": "[image]"},
+            {"role": "assistant", "content": "A fresnel.", "incomplete": True, "error": router.STREAM_STOPPED},
+            {"role": "user", "content": "What is its beam angle?"},
+        ],
+    }
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=httpx.ConnectError("refused"))
+        client.post("/chat/stream", headers=AUTH, json=chat_body("older", prompt="And its weight?"))
+
+    assert title(router, "older") == "What is its beam angle?"
+
+
+def test_a_chat_that_has_a_title_keeps_it(router_factory):
+    router, client, _ = router_factory()
+    router.CONVERSATIONS["named"] = {**router.new_conversation_record("default", None), "title": "Lighting plot"}
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ollama_chat_ndjson(
+            {"message": {"role": "assistant", "content": "Hi"}, "done": True, "done_reason": "stop"},
+        ))
+        client.post("/chat/stream", headers=AUTH, json=chat_body("named", prompt="Name three lights"))
+
+    assert title(router, "named") == "Lighting plot"
+
+
+# /chat saves the first message only once the node has answered; those endings title it too.
+
+def test_chat_titles_a_first_message_whose_reply_was_cut_off_empty(router_factory):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ollama_chat_json("", done_reason="length"))
+        response = client.post("/chat", headers=AUTH, json=chat_body("cut", prompt="Name three lights"))
+
+    assert response.status_code == 422
+    assert saved(router, "cut") == [{"role": "user", "content": "Name three lights"}]
+    assert title(router, "cut") == "Name three lights"

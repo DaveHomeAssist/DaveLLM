@@ -4,6 +4,8 @@ Both keep the earlier reply until the new one completes, so any failure or Stop 
 
 DLQ-24: Ask again (mode ``answer``) replies to a question that was left without a reply. It never
 saves a second copy of the question, and it ends the way a first send does.
+
+DLQ-25: a redo that saves a reply also titles a chat that was left as "New Conversation".
 """
 
 import asyncio
@@ -293,3 +295,42 @@ async def test_stopping_ask_again_before_any_text_saves_no_reply(router_factory)
         await _stop_ask_again(router, cid, after_tokens=0)
     assert saved(router, cid) == [ASKED]
     assert router.NODE_ACTIVITY.in_flight(TEST_NODE_URL) == 0
+
+
+# DLQ-25: a redo titles a chat that was left untitled -----------------------------------------
+
+def title(router, cid):
+    return json.loads(router.DATA_FILE.read_text())[cid]["title"]
+
+
+@pytest.mark.parametrize("mode, history", [
+    ("continue", [ASKED, {"role": "assistant", "content": "Fresnel, ", "incomplete": True, "error": "Stopped before the reply finished"}]),
+    ("regenerate", [ASKED, {"role": "assistant", "content": "Old answer"}]),
+    ("answer", [ASKED]),
+])
+def test_a_redo_titles_a_chat_that_was_left_untitled(router_factory, mode, history):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, history)
+    assert title(router, cid) == router.DEFAULT_CONVO_TITLE
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, mode, ndjson(line("PAR, ellipsoidal."), line("", done=True)))
+    assert response.status_code == 200, response.text
+    assert title(router, cid) == "Name three lights"
+
+
+def test_ask_again_that_fails_part_way_titles_the_chat_it_saved_to(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "answer", broken_reply(httpx.ReadError("reset by peer"), line("Half ")))
+    assert saved(router, cid)[-1]["incomplete"] is True
+    assert title(router, cid) == "Name three lights"
+
+
+def test_a_redo_leaves_a_renamed_chat_its_title(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED, {"role": "assistant", "content": "Old answer"}])
+    client.post(f"/conversations/{cid}/rename", headers=AUTH, json={"title": "Lighting plot"})
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "regenerate", ndjson(line("New answer"), line("", done=True)))
+    assert title(router, cid) == "Lighting plot"

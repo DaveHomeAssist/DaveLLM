@@ -309,6 +309,28 @@ async function sendPreparedMessage() {
         renderConversationList();
         renderPredictions();
         schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history
+        if (accepted) refreshConversationTitle(cid);  // the router saved the message, and its title
+    }
+}
+
+// DLQ-25: the router titles a chat when it saves the first message, whatever happens to the reply.
+// Only a complete reply reloads the history, so the other endings ask for the title alone: a
+// reload would drop what only this window holds (a notice, an error line, a reply's stats).
+// Never awaited by a send, so a slow router cannot hold the composer; a title it cannot fetch
+// arrives with the next history load.
+async function refreshConversationTitle(cid) {
+    if (state.conversations[cid]?.title !== "New Conversation") return;
+    try {
+        const res = await fetch(routerEndpoint(`/conversations/${cid}`), { headers: authHeaders() });
+        if (!res.ok) return;
+        const { title } = await res.json();
+        const convo = state.conversations[cid];
+        if (!convo || !title || title === convo.title) return;
+        convo.title = title;
+        renderConversationList();
+        updateContextStrip();  // the bar above the chat shows the open chat's title too
+    } catch (err) {
+        console.warn("Could not refresh the chat title:", err);
     }
 }
 
@@ -480,6 +502,10 @@ async function redoReply(mode) {
         convo.messages.push({ role: "system", content: `${REDO_LABELS[mode]} did not finish: ${failure || "no reply"}` });
     }
     renderMessages();
+    // DLQ-25: a reply the router saved can title a chat left untitled. A reload brought the title
+    // with it; a partial reply kept without a reload needs it fetched.
+    renderConversationList();
+    refreshConversationTitle(cid);
 }
 
 // DLQ-05: a refused send shows a plain sentence, never a raw JSON body.
