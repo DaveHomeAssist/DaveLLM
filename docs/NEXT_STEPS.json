@@ -5,10 +5,10 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "First agent queue (DLQ-01 to DLQ-23) and plan phase 1 tasks DLQ-24 to DLQ-26 on main; last product change 7e47d41, last test change 5540c1d, later commits change documentation only (2026-12-22)",
+  "head": "First agent queue (DLQ-01 to DLQ-23) and plan phase 1 tasks DLQ-24 to DLQ-26 and DLQ-28 on main; last product change 7e47d41, last test change 5540c1d, later commits change documentation only (2026-12-22)",
   "lastActivity": "2026-12-22",
   "status": "amber",
-  "statusReason": "The first agent queue (DLQ-01 to DLQ-23) and the first two tasks of the two week plan (DLQ-24, DLQ-25) are on main with tests (last product change 7e47d41). Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41 and for 5540c1d; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself. Two live passes on the router Mac (Mickey) with real nodes on 2026-12-22, at 61becdd and ccd3ebd, showed 12 of the 23 queue items working and found three defects: an empty reply after an early Stop, a chat left untitled and a misleading tool call count. All three are fixed in source with tests. Mickey still runs ccd3ebd, so the fixes have repository, browser fixture and loopback evidence only. Nine queue items still need a live result. Thirteen decisions (D1 to D13) wait on Dave, and plan phases 2 and 3 are defined and not started. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan.",
+  "statusReason": "The first agent queue (DLQ-01 to DLQ-23) and the four tasks of plan phase 1 that need no decision (DLQ-24, 25, 26 and 28) are on main. DLQ-24 and DLQ-25 changed the product and came with tests (last product change 7e47d41); DLQ-26 and DLQ-28 changed documentation only. CHANGELOG.md drafts every user visible change since 2.1.0, and no version has been cut. Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41 and for 5540c1d; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself. Main CI also passed on all three versions for the documentation commit 619b855. Two live passes on the router Mac (Mickey) with real nodes on 2026-12-22, at 61becdd and ccd3ebd, showed 12 of the 23 queue items working and found three defects: an empty reply after an early Stop, a chat left untitled and a misleading tool call count. All three are fixed in source with tests. Mickey still runs ccd3ebd, so the fixes have repository, browser fixture and loopback evidence only. Nine queue items still need a live result. Thirteen decisions (D1 to D13) wait on Dave, and plan phases 2 and 3 are defined and not started. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan.",
   "evidence": {
     "toolsSourceReconciliation20261018": {
       "checkedOn": "2026-10-18",
@@ -272,7 +272,7 @@
       "sourceRevision": "bdbf91eb2dd405d28cdbd68ef7635bfdcc336642",
       "scope": "The preflight validation object below remains historical; newer adapter/security evidence is separately dated."
     },
-    "scope": "December 22 refresh (DLQ-26): head, status, next step, phases and decisions describe main at 5540c1d, which differs from the last product change 7e47d41 in one test file. Findings DL-03, 04, 06, 07, 08, 09, 11, 13, 14, 17 and 18 were rechecked against that source and against GitHub. DL-10 needs a measured pass and was not rechecked. Dated entries below keep their original scope; the October 28 refresh is kept as scopedRefresh20261028.",
+    "scope": "December 22 refresh (DLQ-26): head, status, next step, phases and decisions describe main at 5540c1d, which differs from the last product change 7e47d41 in one test file. Findings DL-03, 04, 06, 07, 08, 09, 11, 13, 14, 17 and 18 were rechecked against that source and against GitHub. DL-10 needs a measured pass and was not rechecked. DLQ-28 then added CHANGELOG.md and updated the fields here that name it. Dated entries below keep their original scope; the October 28 refresh is kept as scopedRefresh20261028.",
     "securityRepair": {
       "checkedOn": "2026-10-05",
       "baselineRevision": "d1914c4f9f8a5a34e5b3f1810e0f7830a79680f2",
@@ -519,8 +519,8 @@
     "agentQueue20261222": {
       "checkedOn": "2026-12-22",
       "sourceRevision": "7e47d41d43c0c88d6c6640c7f29e843684730177",
-      "scope": "DLQ-01 to DLQ-25 delivered to main between 2026-12-20 and 2026-12-22, one commit series each, with the failing test written first.",
-      "verification": "Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41 and for 5540c1d; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself.",
+      "scope": "DLQ-01 to DLQ-25 delivered to main between 2026-12-20 and 2026-12-22, one commit series each, with the failing test written first. DLQ-26 (619b855) and DLQ-28 changed documentation only.",
+      "verification": "Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41 and for 5540c1d; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself. Main CI also passed on all three versions for the documentation commit 619b855.",
       "limits": "Repository tests, browser fixtures and loopback runs against a fake node. An item has live evidence only where liveAcceptance20261222 names it."
     },
     "liveAcceptance20261222": {
@@ -535,6 +535,7 @@
     }
   },
   "shipped": [
+    "2026-12-22 plan phase 1 records on main: DLQ-26 (619b855) refreshed this file, PROJECT_SPEC.md, README.md and one contract paragraph in CLAUDE.md; DLQ-28 added CHANGELOG.md, a draft of every user visible change since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit. No version is cut and VERSION still reads 2.1.0. Documentation only.",
     "2026-12-22 plan phase 1 on main: DLQ-24 (531fa44) a reply stopped before its first visible word leaves no empty bubble and Ask again answers a question that has no reply; DLQ-25 (7e47d41) a chat is titled when its first message is saved, on every ending, and the Cluster run list counts requested and run tool calls. Repository tests, browser fixtures and a loopback run; not on Mickey yet.",
     "2026-12-21 and 12-22 queue wave 3 and the gated items on main: DLQ-13 background notifications (d91a6bd), DLQ-14 approval wait outside the run budget (cb1c92a), DLQ-15 Read-only pack tool mode (93e419f), DLQ-16 metadata-only run journal (a445cf2), DLQ-17 opt-in Auto node and removal of /route/decision (a119351), DLQ-18 app.js split into classic scripts (c436509), DLQ-19 edit and resend (226879e), DLQ-20 command palette and addressable views (6eae0cc), DLQ-21 model scorecard (0afe488), DLQ-22 Warm model (9412144), DLQ-23 queued file.edit review (bec0950); redo reuses the reply's own model and node (61becdd); the macOS launcher adds the router Mac's own Ollama as an optional node (ccd3ebd).",
     "2026-12-22 live pass on Mickey with real nodes at ccd3ebd: 12 of the 23 queue items shown working (DLQ-01, 02, 07, 14 to 22). See evidence.liveAcceptance20261222.",
@@ -550,11 +551,11 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Finish plan phase 1: changelog draft, then live acceptance on Mickey",
-    "why": "DLQ-24 (Stop before the first word, Ask again) and DLQ-25 (chat titles, requested tool call count) are on main at 7e47d41, and DLQ-26 is this refresh. DLQ-28 (a changelog draft for everything since 2.1.0) needs nothing from Dave. The rest of phase 1 waits on him: DLQ-27 on D1, DLQ-29 (live acceptance on Mickey of the six unshown queue items it can show and of the DLQ-24 and DLQ-25 fixes) on D2 and D3, and DLQ-30 (release) on D4.",
+    "title": "Finish plan phase 1: Dave's answers to D1 to D4, then live acceptance on Mickey",
+    "why": "The four phase 1 tasks that need no decision are on main: DLQ-24 (531fa44, Stop before the first word and Ask again), DLQ-25 (7e47d41, chat titles and the requested tool call count), DLQ-26 (619b855, the roadmap refresh) and DLQ-28 (CHANGELOG.md, a draft of every user visible change since 2.1.0 with no version cut). The rest of phase 1 waits on Dave: DLQ-27 on D1, DLQ-29 (live acceptance on Mickey of the six unshown queue items it can show and of the DLQ-24 and DLQ-25 fixes) on D2 and D3, and DLQ-30 (release) on D4.",
     "doneWhen": "The plan phase 1 gate holds: 0 open defects from the live pass, a recorded live result for the six unshown items Mickey can show, this file's head naming current main, and CI green on Python 3.12, 3.13 and 3.14.",
     "effort": "S",
-    "owner": "Agent (DLQ-28), Dave (D1 to D4 and the live session), agent (execution once answered)",
+    "owner": "Dave (D1 to D4 and the live session), agent (execution once answered)",
     "blockedBy": "Dave's answers to D1, D2, D3 and D4. Updating Mickey to current main and any live session are separate, authorized steps."
   },
   "findings": [
@@ -899,13 +900,14 @@
       "id": "DL-14",
       "type": "docs",
       "sev": "P3",
-      "title": "Docs and release drift: no tags or changelog, side branches, design manifest",
-      "detail": "Rechecked 2026-12-22 at 7e47d41: partly fixed. Done: the compile and unit test lists in CLAUDE.md match CI (a test enforces the compile list), and a note under them now names the CI-only gates. Its node --check line still lacks three files CI checks (static/console.js, static/on-call.js, static/wallboard.js); the note names them, and the line itself is left alone while open pull request #123 edits it. Open: the repository has 0 tags and 0 releases and no changelog file (DLQ-28 drafts one, DLQ-30 and D4 cut a release); 7 side branches remain, down from 38, one of them the head of pull request #123 (DLQ-46, D8); the design manifest still predates the console redesign of PR #45 and is not marked as built (D5).",
+      "title": "Docs and release drift: no tags or releases, side branches, design manifest",
+      "detail": "Rechecked 2026-12-22 at 7e47d41: partly fixed. Done: the compile and unit test lists in CLAUDE.md match CI (a test enforces the compile list), and a note under them now names the CI-only gates. Its node --check line still lacks three files CI checks (static/console.js, static/on-call.js, static/wallboard.js); the note names them, and the line itself is left alone while open pull request #123 edits it. CHANGELOG.md, added by DLQ-28 on 2026-12-22, drafts every user visible change since 2.1.0 and says that no version has been cut. Open: the repository has 0 tags and 0 releases (DLQ-30 and D4 cut one); 7 side branches remain, down from 38, one of them the head of pull request #123 (DLQ-46, D8); the design manifest still predates the console redesign of PR #45 and is not marked as built (D5).",
       "files": [
         "docs/design/DESIGN_OVERHAUL_MANIFEST.md",
         "CLAUDE.md",
         "docs/design/CONSOLE_IMPLEMENTATION.md",
-        "VERSION"
+        "VERSION",
+        "CHANGELOG.md"
       ],
       "evidence": "code-read",
       "phase": 1,
@@ -918,7 +920,7 @@
         }
       ],
       "status": "open",
-      "evidenceNote": "Rechecked against main 7e47d41 and GitHub on 2026-12-22; open, carried by DLQ-28, DLQ-30 and DLQ-46"
+      "evidenceNote": "Rechecked against main 7e47d41 and GitHub on 2026-12-22; open, carried by DLQ-30 and DLQ-46; the changelog part is done (DLQ-28)"
     },
     {
       "id": "DL-15",
@@ -1251,9 +1253,9 @@
       "items": [
         "DLQ-24 done (531fa44): a reply stopped before its first visible word leaves no empty bubble, and Ask again answers a question that has no reply",
         "DLQ-25 done (7e47d41): a chat is titled when its first message is saved, on every ending; the run list counts requested and run tool calls",
-        "DLQ-26 done (this refresh): roadmap files brought to main; the private project records wait on D10",
+        "DLQ-26 done (619b855): roadmap files brought to main; the private project records wait on D10",
         "DLQ-27 waits on D1: sample data files at the repository root",
-        "DLQ-28 ready: a changelog draft for every user visible change since 2.1.0, with no version cut",
+        "DLQ-28 done: CHANGELOG.md drafts every user visible change since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit; no version is cut and VERSION still reads 2.1.0",
         "DLQ-29 waits on D2 and D3: live acceptance on Mickey of the six unshown queue items it can show and of the DLQ-24 and DLQ-25 fixes",
         "DLQ-30 waits on D4: cut the next release (version, dated changelog, tag)"
       ],
@@ -1340,7 +1342,7 @@
       "goal": "Superseded by plan phase 1. Docs truth was DLQ-12 (2026-12-20) and DLQ-26 (2026-12-22); the release decision is D4 with DLQ-28 and DLQ-30; branch cleanup is D8 with DLQ-46; DL-03 is parked with H9",
       "items": [
         "DL-03 open: the H9 case row still says the operator approves; parked with H9",
-        "DL-14 partly done: the CLAUDE.md compile and unit test lists match CI and a note names the rest; the design manifest is not marked as built (D5); no tags or changelog (DLQ-28, DLQ-30)",
+        "DL-14 partly done: the CLAUDE.md compile and unit test lists match CI and a note names the rest; the design manifest is not marked as built (D5); a changelog draft exists (DLQ-28) and there are no tags or releases yet (DLQ-30)",
         "Version, changelog, tags and old branches: D4 and D8"
       ],
       "gate": "pytest -q tests/test_documentation_contracts.py tests/test_capabilities_manifest.py; git diff --check"
@@ -1381,7 +1383,7 @@
     "D1 [Open, 2026-12-22]: sample data files at the repository root (DLQ-27). The options are in the project workspace queue. Nothing is removed without Dave's answer.",
     "D2 [Open, 2026-12-22]: a scratch tool folder on the router Mac, so approvals can be granted inside it and nowhere else (DLQ-29). Recommended: yes.",
     "D3 [Open, 2026-12-22]: go for live session 1 on the router Mac, about 30 minutes, with one small model loaded on two GPU nodes for the Auto node check (DLQ-29). Recommended: yes.",
-    "D4 / DL-14 [Open, carried from 2026-10-02]: version, changelog and release policy. A cut the next release with a dated changelog and a tag after the plan phase 1 gate (recommended; 2.2.0 if the removed /route/decision routes count as internal, 3.0.0 if they count as public); B stay on 2.1.0 and keep the changelog as unreleased. DLQ-28 drafts the changelog either way. No release is authorized here.",
+    "D4 / DL-14 [Open, carried from 2026-10-02]: version, changelog and release policy. A cut the next release with a dated changelog and a tag after the plan phase 1 gate (recommended; 2.2.0 if the removed /route/decision routes count as internal, 3.0.0 if they count as public); B stay on 2.1.0 and keep the changelog as unreleased. The draft is CHANGELOG.md (DLQ-28), and it stays marked unreleased until a version is cut. No release is authorized here.",
     "D5 / DL-14 [Open, carried from 2026-10-02]: unused controls and the design manifest. A ratify the implemented console and remove the cost and quality inputs, the hidden Router Stats, the hidden badge polling and the Hugging Face download form (recommended, DLQ-37); B keep them until their behavior is specified.",
     "D6 [Open, 2026-12-22]: Auto node order (DLQ-38). A among nodes that list the model, a CPU profile loses to a GPU profile before memory, load and prompt size are compared, and the launcher gives its local node a GPU profile (recommended); B rank by the measured median speed for that model and node once each has 5 samples, with A as the fallback; C keep the DLQ-17 order.",
     "D7 [Open, 2026-12-22]: the legacy routes /tools/agent/run, /tools/agent/resume and /models/download, and the old node names left in the cluster scripts (DLQ-45). Recommended: retire them.",
@@ -1607,10 +1609,14 @@
     {
       "path": "PROJECT_SPEC.md",
       "why": "Section 14 holds the dated implementation snapshot"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "why": "Draft of every user visible change since 2.1.0, unreleased (DLQ-28)"
     }
   ],
   "context": [
-    "2026-12-22: the task queue (DLQ-01 to DLQ-48), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D13 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-25 are delivered. Dave authorized plan phase 1 on 2026-12-22; phases 2 and 3 need his go.",
+    "2026-12-22: the task queue (DLQ-01 to DLQ-48), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D13 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-26 and DLQ-28 are delivered. Dave authorized plan phase 1 on 2026-12-22; phases 2 and 3 need his go.",
     "2026-12-22: delivery and live acceptance are separate. No task in the plan changes a live node, ComfyUI, Notion, the launcher or a service; each live session is authorized by Dave on its own.",
     "2026-12-22: pull request #123 (opt-in Computer Use and Live desktop execution on Windows) was opened by another session against ccd3ebd. On 2026-12-22 it merged with main at 5540c1d without conflicts (git merge-tree). This projection does not review or schedule it.",
     "2026-12-22: findings L1 to L9 carry the labels of the live pass table in the project workspace. The owning records have not given them DL numbers yet (decision D10).",
@@ -1644,6 +1650,10 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM"
     },
     {
+      "label": "Main CI at 619b855",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51013820631"
+    },
+    {
       "label": "Main CI at 5540c1d",
       "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51010052709"
     },
@@ -1658,6 +1668,14 @@
     {
       "label": "DLQ-25: chat titles and requested tool calls",
       "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/7e47d41d43c0c88d6c6640c7f29e843684730177"
+    },
+    {
+      "label": "DLQ-26: roadmap files",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/619b855f5595090fd9c86c545fd96141aeebc74a"
+    },
+    {
+      "label": "DLQ-28: changelog draft (unreleased)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md"
     },
     {
       "label": "Open pull request #123 (another session)",
@@ -1680,7 +1698,7 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/bdbf91eb2dd405d28cdbd68ef7635bfdcc336642"
     }
   ],
-  "kickoffPrompt": "Continue the DaveLLM two week plan (2026-12-22 to 2027-01-04) from docs/NEXT_STEPS.json. Read CLAUDE.md, then AGENTS.md. Before each task, confirm main CI is green and recheck the lines the task cites. Plan phase 1 is authorized for the tasks that need no decision (DLQ-24, 25, 26, 28): do whichever of those nextStep still names, then stop at the phase gate and report. For a code change write the failing test first, run the full check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Do not start plan phases 2 or 3, act on decisions D1 to D13, update or restart an installed host, touch a live node, ComfyUI, Notion or the launcher, delete a branch, cut a release or merge pull request #123 without Dave's word. Do not create subagents.",
+  "kickoffPrompt": "Continue the DaveLLM two week plan (2026-12-22 to 2027-01-04) from docs/NEXT_STEPS.json. Read CLAUDE.md, then AGENTS.md. Before each task, confirm main CI is green and recheck the lines the task cites. The four plan phase 1 tasks that need no decision (DLQ-24, 25, 26, 28) are on main. The rest of phase 1 (DLQ-27, 29, 30) waits on Dave's answers to D1 to D4: do one of them only when Dave has answered its decision, then report at the phase gate. For a code change write the failing test first, run the full check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Do not start plan phases 2 or 3, act on decisions D1 to D13, update or restart an installed host, touch a live node, ComfyUI, Notion or the launcher, delete a branch, cut a release or merge pull request #123 without Dave's word. Do not create subagents.",
   "confidence": "High for what repository tests, browser fixtures and main CI cover at 5540c1d (product source as of 7e47d41). Medium for live behavior: 12 of the 23 queue items were seen working once, on one installed router with real nodes at ccd3ebd, and the DLQ-24 and DLQ-25 fixes have no live result. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate.",
   "unknowns": [
     "2026-12-22: live behavior of the DLQ-24 and DLQ-25 fixes and of the nine queue items not yet shown live (DLQ-03, 04, 05, 06, 09, 10, 11, 13, 23). Mickey runs ccd3ebd.",

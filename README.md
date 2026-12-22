@@ -20,6 +20,7 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 | [dave-llm-feature-analysis-2026-03-25.md](dave-llm-feature-analysis-2026-03-25.md) | Dated feature-status analysis with explicit verification boundaries. |
 | [docs/EXECUTABLE_PROMPT_SERIES.md](docs/EXECUTABLE_PROMPT_SERIES.md) | P0 through P8 decision, plan, implementation, and review contracts. |
 | [Public landing page](https://davehomeassist.github.io/DaveLLM/) | Published product overview and quickstart; not the desktop runtime static root. |
+| [CHANGELOG.md](CHANGELOG.md) | Draft of the user visible changes since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit. No version has been cut. |
 
 ## Requirements
 
