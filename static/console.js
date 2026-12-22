@@ -346,7 +346,7 @@ async function refreshCluster() {
         } catch (_) { consoleModelInventory.set(node.id, { error: true }); }
     }));
     if (state.nodes.length) renderConsoleNodes(state.nodes);
-    const results = await Promise.allSettled(["/monitoring/health", "/analytics/costs", "/monitoring/on-call", "/monitoring/models"].map(async (path) => {
+    const results = await Promise.allSettled(["/monitoring/health", "/analytics/costs", "/monitoring/on-call", "/monitoring/models", "/monitoring/runs"].map(async (path) => {
         const response = await fetch(routerEndpoint(path), { headers: authHeaders(), signal: AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
@@ -387,6 +387,12 @@ async function refreshCluster() {
         for (const item of results[3].value.models || []) row(scoreBox, String(item.model), scorecardLine(item));
         if (!scoreBox.childElementCount) scoreBox.textContent = "No replies recorded in the last 7 days.";
     } else scoreBox.textContent = `Unavailable: ${results[3].reason.message}`;
+    const runBox = document.getElementById("clusterRuns");
+    runBox.replaceChildren();
+    if (results[4].status === "fulfilled") {
+        for (const item of (results[4].value.runs || []).slice(0, 10)) row(runBox, runJournalLabel(item), runJournalLine(item));
+        if (!runBox.childElementCount) runBox.textContent = "No tool runs recorded yet.";
+    } else runBox.textContent = `Unavailable: ${results[4].reason.message}`;
     const online = Object.values(state.nodeStatus).filter((node) => node.status === "online").length;
     checked.textContent = `${online} of ${state.nodes.length} nodes online · checked ${new Date().toLocaleTimeString()}${results.some((r) => r.status === "rejected") ? " · some metrics unavailable" : ""}`;
 }
@@ -398,6 +404,22 @@ function scorecardLine(row) {
     const speed = Number.isFinite(row.gen_tps) ? `${row.gen_tps.toFixed(1)} tok/s` : "speed n/a";
     const replies = `${row.replies} ${row.replies === 1 ? "reply" : "replies"}`;
     return `${replies} · ${percent} · ${ttft} · ${speed}`;
+}
+
+// DLQ-16: one line per journaled run. The journal holds ids, counts and outcomes, never content.
+function runJournalLabel(run) {
+    const when = new Date(String(run.updated_at || ""));
+    return Number.isNaN(when.getTime()) ? "Time unavailable" : when.toLocaleString();
+}
+
+function runJournalLine(run) {
+    const status = String(run.status || "ended").replaceAll("_", " ");
+    const calls = Number(run.tool_calls) || 0;
+    const approvals = Number(run.approvals) || 0;
+    const parts = [status, `${calls} tool call${calls === 1 ? "" : "s"}`];
+    if (approvals) parts.push(`${approvals} approval${approvals === 1 ? "" : "s"}`);
+    if (run.reason_code && run.reason_code !== run.status) parts.push(String(run.reason_code).replaceAll("_", " "));
+    return parts.join(" · ");
 }
 
 function renderOnCallStatus(result) {

@@ -25,6 +25,7 @@ const api = new Map([
     ["/monitoring/on-call", { version: 1, current: null, history: [], error: "No hourly status has been recorded yet." }],
     ["/analytics/costs", { total_cost: 0, by_model: {} }],
     ["/monitoring/models", { days: 7, models: [] }],
+    ["/monitoring/runs", { runs: [], write_failures: 0 }],
 ]);
 const blocked = [];
 const unexpected = [];

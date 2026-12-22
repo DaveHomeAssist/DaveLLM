@@ -239,6 +239,7 @@ All runtime paths resolve beneath `DAVE_DATA_DIR`; when unset, they resolve bene
 | `feedback.db` | Model feedback records. |
 | `performance.db` | Cost, token, latency, and model performance records. |
 | `cost_log.jsonl` | Append-only cost events. |
+| `run_journal.jsonl` | Metadata-only tool-run events (DLQ-16), rotated once at 2 MiB; history only, never used to resume a run. |
 | `project_uploads/` | Project-owned uploaded file bodies. |
 
 The browser may persist only the versioned, allowlisted suggestion preferences in `localStorage`. The API key, unsent composer, mobile tab, and other session state must remain session-only. Prompt/response content, attachment names or bodies, node URLs, credentials, and system prompts are forbidden from the suggestion record.

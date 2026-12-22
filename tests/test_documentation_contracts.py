@@ -126,6 +126,7 @@ def test_documentation_map_and_operations_runbook_preserve_boundaries():
         "feedback.db",
         "performance.db",
         "cost_log.jsonl",
+        "run_journal.jsonl",
         "project_uploads/",
     ):
         assert persisted_path in operations

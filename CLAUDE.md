@@ -58,7 +58,7 @@ DaveLLM is a FastAPI router with an Electron and browser UI for authenticated ch
 - Existing-chat project changes must use the explicit attachment endpoint and apply only to future messages.
 - DaveLLM and DaveHarness are separate product concepts with one dependency direction: DaveLLM consumes DaveHarness through the in-process `daveharness` package. DaveHarness owns generic registry, validation, permission, approval, budget, terminal-state, and transcript contracts; it must not directly own DaveLLM HTTP, Ollama inventory, persistence, project context, UI, environment, or product-specific tool implementations. Preserve `tool_executor.py` only as the legacy compatibility import.
 - Do not create a DaveHarness network service or separate repository without a second production consumer, independent deployment cadence, incompatible dependency requirement, or required remote execution boundary.
-- Keep the default pending-call store in-process. Do not move approval state into DaveLLM persistence or claim process-restart durability without a separately approved lifecycle design.
+- Keep the default pending-call store in-process. Do not move approval state into DaveLLM persistence or claim process-restart durability without a separately approved lifecycle design. DLQ-16: `davellm_run_journal.RunJournal` is the harness event sink (set on `HARNESS.event_sink` below the pinned handlers). It appends DaveHarness `RunEvent`s, which carry ids, kinds, statuses, reason codes, counts and timings and never arguments, results, message text or nonces, to `run_journal.jsonl` (mode 0600, `O_NOFOLLOW`, rotated once at 2 MiB to `.1`), never raises into a run, and is history only: nothing reads it to restore or resume a run. `GET /monitoring/runs` summarizes recent runs for the Cluster card.
 - Root `VERSION` is the DaveLLM release-version authority. FastAPI metadata, startup output, `GET /health`, `package.json`, and root lockfile metadata must match it.
 
 ## Ollama integration
@@ -86,6 +86,7 @@ Every runtime persistence path is based on `BASE_DIR`, which is derived from `DA
 - `feedback.db`
 - `performance.db`
 - `cost_log.jsonl`
+- `run_journal.jsonl` (and one rotated `run_journal.jsonl.1`)
 - `project_uploads/`
 
 Do not import, move, or infer legacy model or data locations.
@@ -108,12 +109,12 @@ The CI workflow runs checks on Python 3.12, 3.13 and 3.14 for pushes to main and
 Scale checks to the affected behavior under workspace DONE-1. For instruction-only changes, verify the edited claims, links and commands. Run the relevant checks below for isolated implementation changes. Run the full suite for cross-cutting runtime, routing, persistence, tool or release changes and satisfy applicable CI gates. Record the checks actually run.
 
 ```bash
-python -m py_compile app.py project_context.py davellm_shell.py davellm_files.py davellm_contained_io.py davellm_markdown.py davellm_git.py davellm_native_tools.py davellm_edit.py davellm_ollama.py davellm_comfy.py davellm_image_store.py davellm_image_policy.py davellm_image_export.py davellm_image_jobs.py davellm_image_presets.py davellm_web.py davellm_public_http.py davellm_node_profiles.py davellm_scorecard.py davellm_run_context.py davellm_notion.py davellm_toolpack.py davellm_toolpack_catalog.py davellm_toolpack_cluster.py davellm_toolpack_http.py davellm_toolpack_jobs.py davellm_toolpack_local.py davellm_toolpack_notion.py davellm_toolpack_runner.py scripts/tool_job_runner.py scripts/project_context_cli.py tool_executor.py
+python -m py_compile app.py project_context.py davellm_shell.py davellm_files.py davellm_contained_io.py davellm_markdown.py davellm_git.py davellm_native_tools.py davellm_edit.py davellm_ollama.py davellm_comfy.py davellm_image_store.py davellm_image_policy.py davellm_image_export.py davellm_image_jobs.py davellm_image_presets.py davellm_web.py davellm_public_http.py davellm_node_profiles.py davellm_scorecard.py davellm_run_journal.py davellm_run_context.py davellm_notion.py davellm_toolpack.py davellm_toolpack_catalog.py davellm_toolpack_cluster.py davellm_toolpack_http.py davellm_toolpack_jobs.py davellm_toolpack_local.py davellm_toolpack_notion.py davellm_toolpack_runner.py scripts/tool_job_runner.py scripts/project_context_cli.py tool_executor.py
 python -m compileall -q daveharness
 python -m mypy daveharness
 python -m pytest -q
 node --check static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
-node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_desktop_lifecycle.mjs tests/test_monitor_ui.mjs tests/test_notepad_loads.mjs tests/test_model_capabilities_ui.mjs tests/test_model_inventory_loads.mjs tests/test_incomplete_replies.mjs tests/test_image_tools.mjs tests/test_reply_sources.mjs tests/test_reply_redo.mjs tests/test_model_warm.mjs tests/test_model_scorecard.mjs tests/test_edit_resend.mjs tests/test_command_palette.mjs tests/test_notifications.mjs
+node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_desktop_lifecycle.mjs tests/test_monitor_ui.mjs tests/test_notepad_loads.mjs tests/test_model_capabilities_ui.mjs tests/test_model_inventory_loads.mjs tests/test_incomplete_replies.mjs tests/test_image_tools.mjs tests/test_reply_sources.mjs tests/test_reply_redo.mjs tests/test_model_warm.mjs tests/test_model_scorecard.mjs tests/test_edit_resend.mjs tests/test_command_palette.mjs tests/test_notifications.mjs tests/test_run_journal.mjs
 # Browser fixtures (CI runs them on 3.14 against loopback routers; see .github/workflows/ci.yml for the env):
 # node tests/browser_navigation.cjs, browser_workspace.cjs, browser_console.cjs, browser_tool_picker.cjs, browser_project_files.cjs
 bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh

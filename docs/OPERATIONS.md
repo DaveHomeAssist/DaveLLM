@@ -167,6 +167,7 @@ When `DAVE_DATA_DIR` is unset, persistence defaults to the process working direc
 - `feedback.db`
 - `performance.db`
 - `cost_log.jsonl`
+- `run_journal.jsonl` (plus one rotated `run_journal.jsonl.1`): metadata-only tool-run events, never prompts, arguments or results
 - `project_uploads/`
 
 Stop DaveLLM before copying or relocating persistence artifacts. Do not infer, import, or overwrite legacy data locations.

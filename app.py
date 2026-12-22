@@ -6908,6 +6908,20 @@ def model_scorecard(_auth=Depends(require_api_key)):
     return {"days": SCORECARD_DAYS, "models": scorecard(PERFORMANCE_DB, days=SCORECARD_DAYS)}
 
 
+# DLQ-16: metadata-only run journal ----------------------------------------------------------
+
+from davellm_run_journal import JOURNAL_NAME, RunJournal, recent_runs  # below the pinned handlers
+
+RUN_JOURNAL = RunJournal(BASE_DIR / JOURNAL_NAME)
+HARNESS.event_sink = RUN_JOURNAL  # replaces the NoopEventSink the harness was built with
+
+
+@app.get("/monitoring/runs")
+def run_history(_auth=Depends(require_api_key)):
+    """Recent tool runs from the journal: ids, counts, timings and how each ended, never content."""
+    return {"runs": recent_runs(RUN_JOURNAL), "write_failures": RUN_JOURNAL.failures}
+
+
 # DLQ-19: edit and resend forks a new conversation at the edited user turn ------------------
 
 import copy  # below the pinned handlers
