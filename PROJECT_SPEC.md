@@ -207,7 +207,7 @@ FastAPI router on 127.0.0.1
 | Legacy executor import | `tool_executor.py` | Compatibility re-export only; contains no executor implementation. |
 | Runtime client | `static/` | Chat and project UI served by FastAPI. |
 | Desktop shell | `desktop/` | Backend lifecycle, exact-origin API-key injection, and isolated preload bridge. |
-| macOS launcher | `scripts/macos/` | Keychain, Tailscale node discovery, data-root selection, optional Duncan check, and application launch. |
+| macOS launcher | `scripts/macos/` | Keychain, Tailscale node discovery, data-root selection, optional Duncan check, optional local Mickey check, and application launch. |
 | Operations CLI | `scripts/project_context_cli.py` | Authenticated BRAIN inspection, pinning, compaction, revisions, and restore. |
 | Public documentation | `docs/` | GitHub Pages artifact only; never the runtime static root. |
 
@@ -341,7 +341,7 @@ npm run install:macos
 npm run install:whisper:macos   # optional local dictation runtime
 ```
 
-The launcher is installed at `~/Applications/DaveLLM Launcher.app`, persists data under `~/Library/Application Support/DaveLLM`, and logs startup failures to `~/Library/Logs/DaveLLM/launcher.log`. Dominic and Walter are required launcher peers. Duncan is included only when online and its Ollama inventory responds within four seconds; Duncan unavailability must not block startup.
+The launcher is installed at `~/Applications/DaveLLM Launcher.app`, persists data under `~/Library/Application Support/DaveLLM`, and logs startup failures to `~/Library/Logs/DaveLLM/launcher.log`. Dominic and Walter are required launcher peers. Duncan is included only when online and its Ollama inventory responds within four seconds; Duncan unavailability must not block startup. On the Mac whose local host name is `Mickey`, its own Ollama is included as the loopback node `mickey` under the same four second check, and its unavailability must not block startup either.
 
 The optional dictation installer adds `whisper-cpp` and a checksum-verified English `tiny.en` model outside the repository. ffmpeg is also required at runtime.
 

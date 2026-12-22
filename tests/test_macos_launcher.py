@@ -126,7 +126,7 @@ def test_macos_launcher_uses_keychain_and_live_tailscale_inventory():
     ):
         assert required in launcher
 
-    assert not re.search(r"http://(?:\d{1,3}\.){3}\d{1,3}:11434", launcher)
+    assert not re.search(r"http://(?!127\.0\.0\.1:11434\b)(?:\d{1,3}\.){3}\d{1,3}:11434", launcher)
     assert "localStorage" not in launcher
     assert "sessionStorage" not in launcher
 
@@ -148,6 +148,58 @@ def test_macos_launcher_adds_only_a_healthy_optional_duncan_node():
         assert required in launcher
 
     assert "resolve_node_ip duncan" not in launcher
+
+
+@pytest.mark.parametrize(("hostname", "local_healthy", "duncan_ip", "expected"), [
+    ("Mickey", True, "192.0.2.3", ["dominic", "walter", "duncan", "mickey"]),
+    ("Mickey", False, "192.0.2.3", ["dominic", "walter", "duncan"]),
+    ("Mickey", True, "", ["dominic", "walter", "mickey"]),
+    ("MacBook-Air", True, "192.0.2.3", ["dominic", "walter", "duncan"]),
+])
+def test_macos_launcher_adds_mickey_only_when_local_ollama_is_healthy(
+    tmp_path: Path, hostname: str, local_healthy: bool, duncan_ip: str,
+    expected: list[str],
+):
+    jq = shutil.which("jq")
+    if jq is None:
+        pytest.skip("launcher validation requires jq")
+    probe_log = tmp_path / "loopback-probe"
+    section = LAUNCHER.read_text().split('dominic_ip="$(resolve_node_ip dominic)"', 1)[1]
+    section = 'dominic_ip="$(resolve_node_ip dominic)"' + section.split("# Optional web search:", 1)[0]
+    section = section.replace("/usr/sbin/scutil", "mock_scutil").replace("/usr/bin/curl", "mock_curl")
+    script = r'''set -euo pipefail
+print() { shift 2; printf '%s\n' "$*" >&2; }
+resolve_node_ip() {
+    case "$1" in
+        dominic) printf '%s\n' 192.0.2.1 ;;
+        walter) printf '%s\n' 192.0.2.2 ;;
+    esac
+}
+resolve_optional_node_ip() { printf '%s\n' "$DUNCAN_IP"; }
+ollama_is_healthy() { return 0; }
+mock_scutil() { printf '%s\n' "$TEST_HOSTNAME"; }
+mock_curl() {
+    printf '%s\n' "$@" > "$PROBE_LOG"
+    [[ "$LOCAL_HEALTHY" == 1 ]]
+}
+''' + section + '\nprintf "%s\n" "$nodes_json"\n'
+    result = subprocess.run(
+        ["bash", "-c", script], capture_output=True, text=True, check=True, timeout=5,
+        env={**os.environ, "JQ_BIN": jq, "DUNCAN_IP": duncan_ip, "TEST_HOSTNAME": hostname,
+             "LOCAL_HEALTHY": str(int(local_healthy)), "PROBE_LOG": str(probe_log)},
+    )
+    nodes = json.loads(result.stdout)
+    assert [node["id"] for node in nodes] == expected
+    if "mickey" in expected:
+        assert nodes[-1] == {"id": "mickey", "name": "Mickey", "url": "http://127.0.0.1:11434"}
+    if hostname == "Mickey":
+        assert probe_log.read_text().splitlines() == [
+            "--noproxy", "*", "--fail", "--silent", "--max-time", "4",
+            "http://127.0.0.1:11434/api/tags",
+        ]
+    else:
+        assert not probe_log.exists()
+    assert ("optional node unavailable: mickey" in result.stderr) == (not local_healthy)
 
 
 def test_macos_launcher_enables_tools_but_not_shell_or_roots():
