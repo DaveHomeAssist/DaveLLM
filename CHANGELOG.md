@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 168 first-parent commits on `main` after the baseline, through [`619b855`](https://github.com/DaveHomeAssist/DaveLLM/commit/619b855f5595090fd9c86c545fd96141aeebc74a) (2026-12-22). 120 of them are cited below. The other 48 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 170 first-parent commits on `main` after the baseline, through [`e6a2b12`](https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949) (2026-12-22). 121 of them are cited below. The other 49 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-62 added, 23 changed, 35 fixed, 5 removed.
+62 added, 24 changed, 35 fixed, 6 removed.
 
 ### Added
 
@@ -131,6 +131,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- Git ignores every runtime data file and the image store, and a test fails when one of them is tracked or no longer ignored. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - Sidebar search sends its terms in a POST body (`POST /search`) instead of the URL. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
 - Memory lookup sends its query in a POST body (`POST /conversations/{conversation_id}/memories`) instead of the URL. [`ce663a9`][ce663a9] [#88][pr88] 2026-10-15
 - The API key is compared in constant time. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
@@ -190,6 +191,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ### Removed
 
+- The tracked projects file `dave_projects.json` and two personal sample files at the repository root. [docs/examples/dave_projects.example.json](docs/examples/dave_projects.example.json) shows the shape of the projects file with made-up records. A router that uses a fresh clone as its data folder, the default when `DAVE_DATA_DIR` is unset, now starts with no projects. The three files stay in the history of the repository. In a checkout that is also the data folder, a pull removes an unchanged `dave_projects.json` and stops on a changed one: move the file aside, pull, and put it back. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - `POST /route/decision` and `POST /route/decision/cascade`. The app did not call them. [`a119351`][a119351] DLQ-17 2026-12-22
 - `GET /search`. Search terms no longer travel in a URL; use `POST /search`. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
 - `GET /conversations/{conversation_id}/memories`. Use `POST /conversations/{conversation_id}/memories`. [`ce663a9`][ce663a9] [#88][pr88] 2026-10-15
@@ -316,6 +318,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [ccd3ebd]: https://github.com/DaveHomeAssist/DaveLLM/commit/ccd3ebd33fef499c22f2e64a0ef8b8688a0e8d4e
 [531fa44]: https://github.com/DaveHomeAssist/DaveLLM/commit/531fa449f0be5e3a99d26e0dd123018610ae6dd5
 [7e47d41]: https://github.com/DaveHomeAssist/DaveLLM/commit/7e47d41d43c0c88d6c6640c7f29e843684730177
+[e6a2b12]: https://github.com/DaveHomeAssist/DaveLLM/commit/e6a2b1296c47fcd172cc13b242d894dbf4fed949
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
