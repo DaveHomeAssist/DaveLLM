@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 184 first-parent commits on `main` after the baseline, through [`6b0e562`](https://github.com/DaveHomeAssist/DaveLLM/commit/6b0e5622903c2930a7dab15a581d0ceaf992e7b4) (2026-12-22). 126 of them are cited below. The other 58 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 187 first-parent commits on `main` after the baseline, through [`1e51cdf`](https://github.com/DaveHomeAssist/DaveLLM/commit/1e51cdfc3b2857f1364bd135dcca12f8b783a0be) (2026-12-22). 127 of them are cited below. The other 60 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-64 added, 26 changed, 37 fixed, 6 removed.
+65 added, 27 changed, 37 fixed, 6 removed.
 
 ### Added
 
@@ -36,6 +36,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and approvals
 
+- A plain language tool probe, `scripts/probe_tool_requests.py`. It sends ten fixed requests, worded without tool names, to one named model through the tool run route, on a private router against a sample project in a disposable folder. It rejects every approval and prints a JSON score with a pass, fail or skipped for each request and no message text. It runs only with `--authorize-live`. No model has been scored with it yet, and the October 2026 result of 5 of 10 used wording that was not kept, so it is not a baseline for the score. [`1e51cdf`][1e51cdf] DLQ-35 2026-12-22
 - A run journal that holds metadata only (`run_journal.jsonl`: ids, kinds, statuses, counts and timings) and a Recent tool runs list in the Cluster view (`GET /monitoring/runs`). [`a445cf2`][a445cf2] DLQ-16 2026-12-22
 - Queued `file.edit` calls from one model step are listed together under the pending one for review. Each call still needs its own approval. [`bec0950`][bec0950] DLQ-23 2026-12-22
 - The Read-only pack tool mode: up to eleven installed read tools that need no approval travel with each message, under a visible Tools on label. [`93e419f`][93e419f] DLQ-15 2026-12-22
@@ -114,6 +115,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- The folder map a tool run starts with also names the Markdown files one folder further down, inside its existing size limits, and `file.read_lines`, `md.outline`, `md.section` and `file.edit` tell the model to take a path from `file.search` or `file.list` instead of guessing it. [`1e51cdf`][1e51cdf] DLQ-35 2026-12-22
 - A tool run on a model that cannot use tools is refused before any node call. When Ollama's capability list for the model is known and has no `tools` entry, both run routes answer 422 with one fixed message, and the app turns the tool modes off for that model and sends the draft as plain chat. When the list is unknown and the node refuses the run, the chat and the saved summary read the same message in place of the general model error advice. [`23b1499`][23b1499] DLQ-32 2026-12-22
 - A run's wall budget stops while an approval waits. Only the pending call's 300 second expiry ends a paused run. [`cb1c92a`][cb1c92a] DLQ-14 2026-12-22
 - The router records a finished tool run in its conversation itself. `/record` becomes a retry and a readback. [`66a12dc`][66a12dc] DLQ-02 2026-12-20
@@ -330,6 +332,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [23b1499]: https://github.com/DaveHomeAssist/DaveLLM/commit/23b1499834e224ff9ecdb436f67449535b2f6054
 [bae2e34]: https://github.com/DaveHomeAssist/DaveLLM/commit/bae2e3445a76e8721fa8075ae71f0c3548dd5746
 [6b0e562]: https://github.com/DaveHomeAssist/DaveLLM/commit/6b0e5622903c2930a7dab15a581d0ceaf992e7b4
+[1e51cdf]: https://github.com/DaveHomeAssist/DaveLLM/commit/1e51cdfc3b2857f1364bd135dcca12f8b783a0be
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
