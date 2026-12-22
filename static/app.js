@@ -3363,6 +3363,7 @@ async function init() {
     console.log("🚀 Initializing DaveLLM UI...");
     initTheme();
     initConsoleShell();
+    initNotifications();
     renderMessages();
     initVisualViewport();
     anticipationRecord = readAnticipationRecord();

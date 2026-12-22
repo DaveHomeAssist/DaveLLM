@@ -18,7 +18,7 @@ function desktop(hasLock, env = {}) {
   const BrowserWindow = { getAllWindows: () => windows };
   vm.runInNewContext(source, {
     require(name) {
-      if (name === "electron") return { app, BrowserWindow };
+      if (name === "electron") return { app, BrowserWindow, ipcMain: { on() {} } };
       if (name === "child_process") return { spawn() { calls.spawned += 1; } };
       if (name === "path") return path;
       if (name === "http") return {};

@@ -23,6 +23,7 @@ function ledgerHarness() {
     const context = {
         activeToolRunId: "run_t20", toolRunState: { events: [] },
         TERMINAL_TOOL_RUNS: new Set(["completed", "error_budget"]),
+        toolRunConversations: new Map(), notifyInBackground: () => {}, state: { sessionId: null },  // DLQ-13
         document: { createElement: () => new Element() },
         ...Object.fromEntries(["runLedger", "runLedgerStatus", "runLedgerReason", "runLedgerEvents",
             "runLedgerTranscript", "runLedgerApproval", "runLedgerStop"].map((key) => [key, new Element()])),
@@ -81,6 +82,7 @@ test("a late frame from a prior run cannot advance the new run cursor", async ()
         authHeaders: (headers) => headers,
         refreshToolRun: async (runId) => ({ status: runId === "run_new" ? "completed" : "running" }),
         TERMINAL_TOOL_RUNS: new Set(["completed"]),
+        toolRunConversations: new Map(), notifyInBackground: () => {}, state: { sessionId: null },  // DLQ-13
         AbortController,
         TextDecoder,
         setTimeout,

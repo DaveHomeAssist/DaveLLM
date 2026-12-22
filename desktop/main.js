@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, session, shell } = require("electron");
 const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -166,6 +166,15 @@ if (!app.requestSingleInstanceLock()) {
     } else if (backendReady) {
       createWindow();
     }
+  });
+
+  // DLQ-13: a notification click asks to bring the sending window forward; it carries no data.
+  ipcMain.on("dave:focus-window", (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
   });
 
   app.whenReady().then(() => {

@@ -505,6 +505,12 @@
     <button id="settingsCredential">Set session API key</button>
     </article>
     <article class="card">
+    <h3>Notifications</h3>
+    <p>Only while DaveLLM is in the background. They show the chat title, never message text.</p>
+    <label class="settings-toggle"><input id="notifyBackground" type="checkbox" checked> Notify me when a tool needs approval, or a reply or tool run finishes</label>
+    <p id="notifyStatus" class="settings-note" role="status"></p>
+    </article>
+    <article class="card">
     <h3>Suggestions</h3>
     <p>Suggestions never send a message automatically.</p>
     <div id="suggestionSettings">
@@ -697,6 +703,7 @@
     <script src="run-ledger.js"></script>
     <script src="image-dialog.js"></script>
     <script src="command-palette.js"></script>
+    <script src="notifications.js"></script>
 </body>
 
 </html>

@@ -279,6 +279,7 @@ async function sendPreparedMessage() {
                     }
                     if (!readerCanSee(cid)) markConversationUnread(cid);
                     renderMessages();
+                    notifyInBackground("reply", cid, `reply:${cid}:${streamingMsg.startedAt || Date.now()}`);
                     break streamLoop;
                 }
             }

@@ -322,6 +322,11 @@ function renderToolRun(run) {
     setToolRunClosable(TERMINAL_TOOL_RUNS.has(run.status));
     const snapshot = run.snapshot || {};
     runLedgerStatus.textContent = run.status.replaceAll("_", " ");
+    // DLQ-13: one background notification per pending approval and per finished run.
+    const runConversation = toolRunConversations.get(run.run_id) || state.sessionId;
+    const pendingCall = run.snapshot?.pending_call;
+    if (run.status === "approval_required" && pendingCall) notifyInBackground("approval", runConversation, `approval:${run.run_id}:${pendingCall.call_id}`);
+    else if (TERMINAL_TOOL_RUNS.has(run.status)) notifyInBackground("run", runConversation, `run:${run.run_id}`);
     runLedgerReason.textContent = TERMINAL_TOOL_RUNS.has(run.status)
         ? `Finished: ${run.reason_code.replaceAll("_", " ")}`
         : "";
