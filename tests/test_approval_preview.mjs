@@ -173,3 +173,36 @@ test("the server's whole-block context renders as text, and a refusal warns befo
     ]);
     assert.equal(notionContextPreview(null), null);
 });
+
+function loadQueued() {
+    const source = appSource();
+    const start = source.indexOf("function queuedEdits(snapshot) {");
+    const end = source.indexOf("\nfunction renderToolRun(run)", start);
+    assert.ok(start >= 0 && end > start);
+    const context = { document: { createElement: (tag) => new FakeElement(tag) } };
+    vm.createContext(context);
+    vm.runInContext(`${source.slice(start, end)}\nglobalThis.queuedEdits = queuedEdits; globalThis.queuedEditsView = queuedEditsView;`, context);
+    return context;
+}
+
+test("DLQ-23: file.edit calls queued behind the pending one are listed for review, with no decision buttons", () => {
+    const { queuedEdits, queuedEditsView } = loadQueued();
+    const hostile = "<img src=x onerror=alert(1)>";
+    const snapshot = { queued_calls: [
+        { call_id: "c2", name: "file.edit", arguments: { path: "a.md", old_text: hostile, new_text: "b", expected_count: 1 } },
+        { call_id: "c3", name: "file.read", arguments: { path: "a.md" } },
+        { call_id: "c4", name: "file.edit", arguments: { path: "b.md", old_text: "x", new_text: "y", expected_count: 1 } },
+        null, { call_id: "c5", name: "file.edit", arguments: "not an object" },
+    ] };
+    const upcoming = queuedEdits(snapshot);
+    assert.deepEqual(JSON.parse(JSON.stringify(upcoming)).map((call) => call.call_id), ["c2", "c4"]);
+    assert.deepEqual([...queuedEdits({})], []);
+    assert.deepEqual([...queuedEdits(null)], []);
+    const view = queuedEditsView(upcoming);
+    assert.equal(view.tagName, "DETAILS");
+    assert.equal(view.children[0].textContent, "2 more edits next in this step");
+    assert.match(view.children[1].textContent, /Each one still asks for its own approval/);
+    const flat = JSON.stringify(view);
+    assert.doesNotMatch(flat, /BUTTON/);
+    assert.ok(flat.includes(JSON.stringify(hostile).slice(1, -1)), "hostile text is carried as text");
+});

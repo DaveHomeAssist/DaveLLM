@@ -115,6 +115,39 @@ function setToolPickerOpen(open, filter = "") {
 
 // A readable before/after view of a pending file.edit or Notion write, so an approval
 // covers the exact change. Text nodes only: the model supplies every string shown here.
+// DLQ-23: the file.edit calls queued behind the pending one in this model step. They are shown
+// for review only; each still pauses for its own exact-call approval when its turn comes.
+function queuedEdits(snapshot) {
+    const queued = Array.isArray(snapshot?.queued_calls) ? snapshot.queued_calls : [];
+    return queued.filter((call) => call && call.name === "file.edit" && call.arguments && typeof call.arguments === "object")
+        .map((call) => ({ call_id: String(call.call_id || ""), tool_name: "file.edit", arguments: call.arguments }));
+}
+
+function queuedEditsView(upcoming) {
+    const section = document.createElement("details");
+    section.className = "queued-edits";
+    section.open = true;
+    const title = document.createElement("summary");
+    title.textContent = `${upcoming.length} more ${upcoming.length === 1 ? "edit" : "edits"} next in this step`;
+    const note = document.createElement("p");
+    note.className = "edit-preview-note";
+    note.textContent = "Shown so you can review them together. Each one still asks for its own approval when it comes up.";
+    const list = document.createElement("ol");
+    for (const call of upcoming) {
+        const item = document.createElement("li");
+        const view = approvalPreview(call);
+        if (view) item.append(view);
+        else {
+            const raw = document.createElement("pre");
+            raw.textContent = JSON.stringify(call.arguments, null, 2);
+            item.append(raw);
+        }
+        list.append(item);
+    }
+    section.append(title, note, list);
+    return section;
+}
+
 function approvalPreview(pending) {
     const args = pending.arguments || {};
     if (["file.write", "file.append"].includes(pending.tool_name)
@@ -434,6 +467,8 @@ function renderToolRun(run) {
         } else {
             runLedgerApproval.append(heading, summary, argumentsBlock, actions);
         }
+        const upcoming = queuedEdits(snapshot);
+        if (upcoming.length) runLedgerApproval.append(queuedEditsView(upcoming));
         heading.focus();
     }
     if (typeof updateApprovalPresentation === "function") updateApprovalPresentation(run);
