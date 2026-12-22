@@ -6589,12 +6589,15 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     return StreamingResponse(stream_generator(), media_type="text/event-stream")
 
 # ============================================================
-# DLQ-07: REGENERATE AND CONTINUE
+# DLQ-07: REGENERATE AND CONTINUE. DLQ-24: ASK AGAIN
 # ============================================================
 REDO_NOTHING = "There is no reply to redo"
 REDO_NOT_INCOMPLETE = "Only an incomplete reply can be continued"
 REDO_CHANGED = "The conversation changed during the reply; nothing was replaced"
 REDO_EMPTY = "The model returned no text; the earlier reply was kept"
+ANSWER_NOTHING = "There is no unanswered message to ask again"
+ANSWER_CHANGED = "The conversation changed during the reply; nothing was saved"
+ANSWER_EMPTY = "The model returned no text; no reply was saved"
 
 
 # Keys on saved messages that are for the reader only and never reach a model.
@@ -6612,7 +6615,7 @@ def saved_reply(content: str, sources: Optional[list], model: str, node_id: str)
 
 class ChatRedoRequest(BaseModel):
     conversation_id: str
-    mode: Literal["regenerate", "continue"]
+    mode: Literal["regenerate", "continue", "answer"]
     node_id: str
     model: str
     max_tokens: Optional[int] = Field(default=2048, ge=1)
@@ -6620,17 +6623,36 @@ class ChatRedoRequest(BaseModel):
     think: Optional[bool] = None
 
 
+def last_chat_turn(messages: List[dict]) -> Optional[int]:
+    """The index of the last user or assistant turn, or None. Image records are not turns."""
+    for index in range(len(messages) - 1, -1, -1):
+        if messages[index].get("role") in {"user", "assistant"} and messages[index].get("type") != IMAGE_REF_TYPE:
+            return index
+    return None
+
+
 def redo_target(messages: List[dict], mode: str) -> int:
-    """The index of the reply to replace: the last chat turn, which must be an assistant reply."""
-    turns = [
-        index for index, message in enumerate(messages)
-        if message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
-    ]
-    if not turns or messages[turns[-1]].get("role") != "assistant":
+    """The index of the last chat turn, which must suit the mode.
+
+    ``answer`` needs a question with no reply after it. The other modes need the reply to replace.
+    """
+    last = last_chat_turn(messages)
+    role = None if last is None else messages[last].get("role")
+    if mode == "answer":
+        if role != "user":
+            raise HTTPException(409, ANSWER_NOTHING)
+        return last
+    if role != "assistant":
         raise HTTPException(409, REDO_NOTHING)
-    if mode == "continue" and not messages[turns[-1]].get("incomplete"):
+    if mode == "continue" and not messages[last].get("incomplete"):
         raise HTTPException(409, REDO_NOT_INCOMPLETE)
-    return turns[-1]
+    return last
+
+
+def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
+    """Whether `question` is still the conversation's last chat turn, so a reply to it can be saved."""
+    messages = conversation.get("messages") or []
+    return last_chat_turn(messages) == index and messages[index] is question
 
 
 @app.post("/chat/redo")
@@ -6639,6 +6661,12 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
 
     ``regenerate`` asks again without the last reply; ``continue`` sends an incomplete reply as the
     assistant prefix and joins what follows to it. Errors, Stop and empty replies change nothing.
+
+    DLQ-24: ``answer`` replies to a last question that has no reply (the reader stopped it, or the
+    node failed, before any text). The question is already saved, so none is added. It ends the way
+    `chat_stream` does: a complete reply is appended, text shown before an error or a Stop is kept
+    marked incomplete, and no text saves nothing. A reply is saved only while that question is
+    still the last chat turn, so one question never gets two.
     """
     if request:
         check_rate_limit(request.client.host)
@@ -6647,19 +6675,23 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
     raw_history = conversation.setdefault("messages", [])
     target_idx = redo_target(raw_history, req.mode)
     target = raw_history[target_idx]
+    answering = req.mode == "answer"
     project_id = conversation.get("project_id")
     project_cfg = get_project(project_id, user_id) if project_id else {}
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
     preferred_model = req.model
+    origin = {"model": preferred_model, "node_id": node.id}
 
+    # What the model is sent ends with the question: the target itself, or the one before the reply.
+    asked = raw_history[:target_idx + 1] if answering else raw_history[:target_idx]
     user_text = next(
-        (m.get("content") for m in reversed(raw_history[:target_idx])
+        (m.get("content") for m in reversed(asked)
          if m.get("role") == "user" and isinstance(m.get("content"), str)),
         "",
     )
     prefix = str(target.get("content") or "") if req.mode == "continue" else ""
-    history = prepare_history_for_prompt(raw_history[:target_idx])
+    history = prepare_history_for_prompt(asked)
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
     try:
         messages_for_node, context_budget = chat_messages_for_node(
@@ -6724,7 +6756,10 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             record_error("stream_transport", type(e).__name__)
             failure, failure_kind = STREAM_CONNECTION_LOST, "connection_lost"
         except (asyncio.CancelledError, GeneratorExit):
-            raise  # Stop: the earlier reply stays as it was.
+            # Stop: a redo leaves the earlier reply as it was; a first answer keeps the text shown.
+            if answering and still_unanswered(conversation, target_idx, target):
+                keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, origin)
+            raise
         except Exception as e:
             record_error("stream_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
             failure, failure_kind = STREAM_UNEXPECTED, "unexpected"
@@ -6740,29 +6775,47 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             failure = empty_output_limit_error(full_response, tool_calls, done_reason)
         notice = None if failure else tool_call_only_notice(full_response, tool_calls)
         if failure is None and notice is None and not full_response.strip():
-            failure = REDO_EMPTY
+            failure = ANSWER_EMPTY if answering else REDO_EMPTY
         if failure is None and notice is None:
-            if target_idx >= len(raw_history) or raw_history[target_idx] is not target:
-                failure = REDO_CHANGED
+            if answering:
+                changed = not still_unanswered(conversation, target_idx, target)
+            else:
+                changed = target_idx >= len(raw_history) or raw_history[target_idx] is not target
+            if changed:
+                failure = ANSWER_CHANGED if answering else REDO_CHANGED
             else:
                 content = prefix + re.sub(
                     r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+", "[image]", full_response,
                 )
                 sources = reply_sources(context_budget)
-                raw_history[target_idx] = saved_reply(content, sources, preferred_model, node.id)
+                reply = saved_reply(content, sources, preferred_model, node.id)
+                if answering:  # a first answer goes at the end, after its question
+                    reply_idx = len(conversation["messages"])
+                    conversation["messages"].append(reply)
+                else:  # a redo takes the earlier reply's place
+                    reply_idx = target_idx
+                    raw_history[target_idx] = reply
                 conversation["updated_at"] = datetime.now().isoformat()
                 try:
                     save_conversations(CONVERSATIONS)
                 except PersistenceError:
-                    raw_history[target_idx] = target
+                    if answering:
+                        conversation["messages"].pop()
+                    else:
+                        raw_history[target_idx] = target
                     failure = PERSISTENCE_FAILED
                 else:
-                    store_message_embedding(req.conversation_id, target_idx, "assistant", content)
-                    capture_project_artifact(project_id, req.conversation_id, target_idx, content)
+                    if answering and user_text:
+                        store_message_embedding(req.conversation_id, target_idx, "user", user_text)
+                    store_message_embedding(req.conversation_id, reply_idx, "assistant", content)
+                    capture_project_artifact(project_id, req.conversation_id, reply_idx, content)
                     if sources:
                         yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
                     if stats:
                         yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
+        elif answering and failure is not None and still_unanswered(conversation, target_idx, target):
+            # As in chat_stream: text shown before the error is kept, marked incomplete.
+            failure = keep_incomplete_reply(conversation, full_response, failure, origin)
         if notice is not None:
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:

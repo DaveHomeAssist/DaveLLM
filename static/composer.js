@@ -137,12 +137,9 @@ async function sendPreparedMessage() {
 
     const now = Date.now();
 
-    if (effectivePrompt) {
-        convo.messages.push({
-            role: "user",
-            content: effectivePrompt,
-            timestamp: now
-        });
+    const question = effectivePrompt ? { role: "user", content: effectivePrompt, timestamp: now } : null;
+    if (question) {
+        convo.messages.push(question);
         state.stats.totalMessages += 1;
         state.stats.totalTokens += Math.max(1, effectivePrompt.length / 4);
     }
@@ -171,6 +168,7 @@ async function sendPreparedMessage() {
     renderConversationList();
     renderMessages();
     const workingTimer = setInterval(() => renderLiveMessage(streamingMsg, false), 1000);
+    let accepted = false;  // the router took the question: its reply stream started
 
     try {
         const res = await fetch(routerEndpoint("/chat/stream"), {
@@ -205,6 +203,7 @@ async function sendPreparedMessage() {
         if (!res.ok) {
             throw new Error(httpErrorMessage(res.status, await res.text()));
         }
+        accepted = true;
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -288,10 +287,13 @@ async function sendPreparedMessage() {
     } catch (err) {
         if (err.name === "AbortError") {
             console.log("🛑 Streaming stopped by user");
-            endReplyStopped(streamingMsg);
+            // DLQ-24: with no visible text there is no reply to keep, and the router saved none.
+            if (!endReplyStopped(streamingMsg)) convo.messages = convo.messages.filter((m) => m !== streamingMsg);
         } else {
             console.error("Chat error:", err);
             endReplyWithError(streamingMsg, err.message);
+            // A message the router refused or never received is not in its copy of the chat.
+            if (!accepted && question) question.unsent = true;
         }
         streamingMsg.isStreaming = false;
         renderMessages();
@@ -310,15 +312,29 @@ async function sendPreparedMessage() {
     }
 }
 
-// DLQ-07: which redo actions the message at `index` offers. Only the last chat turn, when it is a
-// finished reply, can be regenerated; Continue also needs it to be incomplete.
-function redoActions(messages, index, streaming) {
+const REDO_LABELS = { regenerate: "Regenerate", continue: "Continue", answer: "Ask again" };
+const REDO_HINTS = {
+    regenerate: "Regenerate this reply with the selected node and model",
+    continue: "Continue this incomplete reply",
+    answer: "Ask this message again with the selected node and model",
+};
+
+// DLQ-07: which redo actions the message at `index` offers. Only the last chat turn has any. A
+// finished reply can be regenerated; Continue also needs it to be incomplete.
+// DLQ-24: a question left without a reply can be asked again. It must be plain text, because
+// attached images are not kept to send again; one the router holds, so not a message it refused
+// (`unsent`); and not a tool run's question (`toolTurn`), which recovers through that run's actions.
+function redoActions(messages, index, streaming, toolTurn = false) {
     if (streaming) return [];
     const isTurn = (m) => (m.role === "user" || m.role === "assistant") && m.type !== "image_ref";
     let last = -1;
     messages.forEach((m, i) => { if (isTurn(m)) last = i; });
     const m = messages[index];
-    if (index !== last || !m || m.role !== "assistant" || m.isStreaming) return [];
+    if (index !== last || !m || m.isStreaming) return [];
+    if (m.role === "user") {
+        const plainText = !m.type && typeof m.content === "string" && m.content.trim() !== "";
+        return plainText && !m.unsent && !toolTurn ? ["answer"] : [];
+    }
     return m.incomplete ? ["regenerate", "continue"] : ["regenerate"];
 }
 
@@ -383,11 +399,16 @@ async function redoTarget(previous) {
 
 // DLQ-07: stream a new version of the last reply from /chat/redo. The saved reply stays until the
 // router replaces it, so the draft is shown below it and the router's copy is reloaded at the end.
+// DLQ-24: Ask again (`answer`) streams the first reply to a question that has none.
 async function redoReply(mode) {
     const cid = state.sessionId;
     const convo = currentConversation();
-    if (!convo || state.streaming) return;
-    const previous = convo.messages.filter(m => m.role === "assistant" && m.type !== "image_ref").pop();
+    if (!convo || state.streaming || state.preparingMessage) return;
+    // A redo is a reply like any other, so it waits for a live tool run as Send does.
+    if (approvalBusy) { notifyConsole("Finish or stop the active tool run first."); return; }
+    // Ask again has no earlier reply to take its model from: it uses the selection, as Send does.
+    const previous = mode === "answer" ? null
+        : convo.messages.filter(m => m.role === "assistant" && m.type !== "image_ref").pop();
     const draft = {
         role: "assistant", isStreaming: true, startedAt: Date.now(),
         content: mode === "continue" ? String(previous?.content || "") : "",
@@ -401,8 +422,10 @@ async function redoReply(mode) {
     renderMessages();
     let failure = null;
     let replaced = false;
+    let stopped = false;
     try {
         const target = await redoTarget(previous);
+        if (!target.node_id || !target.model) throw new Error("Select a node and one of that node's loaded models first.");
         if (!target.original && previous?.origin) notifyConsole(`${previous.origin.model} is no longer listed, so this uses the selected model.`);
         const res = await fetch(routerEndpoint("/chat/redo"), {
             method: "POST",
@@ -436,7 +459,8 @@ async function redoReply(mode) {
             }
         }
     } catch (err) {
-        failure = err.name === "AbortError" ? "Stopped. The earlier reply was kept." : err.message;
+        stopped = err.name === "AbortError";
+        failure = stopped ? "Stopped. The earlier reply was kept." : err.message;
     } finally {
         state.streaming = false;
         state.streamingConversationId = null;
@@ -445,11 +469,15 @@ async function redoReply(mode) {
     }
     if (replaced) {
         await loadConversationHistory(cid);
+    } else if (mode === "answer") {
+        // A first reply ends the way a sent message's does, which is also how the router saves it:
+        // text shown before a Stop or an error stays, marked incomplete, and with none no reply is left.
+        draft.isStreaming = false;
+        if (!stopped) endReplyWithError(draft, failure || "no reply");
+        else if (!endReplyStopped(draft)) convo.messages = convo.messages.filter((m) => m !== draft);
     } else {
-        const index = convo.messages.indexOf(draft);
-        if (index >= 0) convo.messages.splice(index, 1);
-        const verb = mode === "continue" ? "Continue" : "Regenerate";
-        convo.messages.push({ role: "system", content: `${verb} did not finish: ${failure || "no reply"}` });
+        convo.messages = convo.messages.filter((m) => m !== draft);
+        convo.messages.push({ role: "system", content: `${REDO_LABELS[mode]} did not finish: ${failure || "no reply"}` });
     }
     renderMessages();
 }
@@ -486,14 +514,25 @@ function endReplyWithError(msg, errorText) {
 }
 
 // DLQ-01: Stop keeps the text shown so far, marked the way the router saves it, so a reload
-// shows the same reply.
+// shows the same reply. DLQ-24: it returns false when there is no visible text, so no reply to keep.
 const STREAM_STOPPED = "Stopped before the reply finished";
 function endReplyStopped(msg) {
     msg.role = "assistant";
-    if (String(msg.content || "").trim()) {
-        msg.incomplete = true;
-        msg.error = STREAM_STOPPED;
-    }
+    if (!String(msg.content || "").trim()) return false;
+    msg.incomplete = true;
+    msg.error = STREAM_STOPPED;
+    return true;
+}
+
+// The tool activity shown under the question at `index` when it started a tool run: the live run,
+// one that has just finished, or the saved summary. Null for a plain chat question.
+function toolRunView(convo, index, m) {
+    if (liveTurn?.conversationId === state.sessionId && liveTurn.index === index
+        && liveTurn.prompt === m.content) return runLedger;
+    // A finished run stays visible even when the router saved no activity for it.
+    const turn = inlineRuns.get(JSON.stringify([state.sessionId, index]));
+    if (turn && turn.prompt === m.content) return turn.details;
+    return convo.toolActivity?.[index] ? savedActivity(convo.toolActivity[index], m.content) : null;
 }
 
 function incompleteNotice(m) {
@@ -838,13 +877,13 @@ function renderMessages() {
             messageActions.appendChild(edit);
         }
 
-        for (const mode of redoActions(convo.messages, index, state.streaming)) {
+        const runView = m.role === "user" ? toolRunView(convo, index, m) : null;
+        for (const mode of redoActions(convo.messages, index, state.streaming, Boolean(runView))) {
             const redo = document.createElement("button");
             redo.type = "button";
             redo.className = "message-action";
-            redo.textContent = mode === "continue" ? "Continue" : "Regenerate";
-            redo.setAttribute("aria-label", mode === "continue"
-                ? "Continue this incomplete reply" : "Regenerate this reply with the selected node and model");
+            redo.textContent = REDO_LABELS[mode];
+            redo.setAttribute("aria-label", REDO_HINTS[mode]);
             redo.addEventListener("click", () => redoReply(mode));
             messageActions.appendChild(redo);
         }
@@ -902,14 +941,7 @@ function renderMessages() {
 
         msgDiv.appendChild(header);
         responseBox.appendChild(msgDiv);
-        if (m.role === "user") {
-            const turn = inlineRuns.get(JSON.stringify([state.sessionId, index]));
-            if (liveTurn?.conversationId === state.sessionId && liveTurn.index === index
-                && liveTurn.prompt === m.content) responseBox.appendChild(runLedger);
-            // A finished run stays visible even when the router saved no activity for it.
-            else if (turn && turn.prompt === m.content) responseBox.appendChild(turn.details);
-            else if (convo.toolActivity?.[index]) responseBox.appendChild(savedActivity(convo.toolActivity[index], m.content));
-        }
+        if (runView) responseBox.appendChild(runView);
     });
 
     // Rebuilding the list must not move a reader who has scrolled up.

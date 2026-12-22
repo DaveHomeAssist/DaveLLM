@@ -77,6 +77,14 @@ test("Stop keeps the partial reply marked the way the router saves it", () => {
     assert.equal(empty.incomplete, undefined);
 });
 
+test("DLQ-24: Stop tells its caller whether there is a reply to keep", () => {
+    // The router saves no reply for a Stop before any visible text, so the app keeps none either.
+    const { endReplyStopped } = harness();
+    assert.equal(endReplyStopped({ role: "assistant", content: "Half an", isStreaming: true }), true);
+    assert.equal(endReplyStopped({ role: "assistant", content: "", isStreaming: true }), false);
+    assert.equal(endReplyStopped({ role: "assistant", content: " \n", isStreaming: true }), false);
+});
+
 test("the renderer and the router use the same stopped text", () => {
     const router = readFileSync(new URL("../app.py", import.meta.url), "utf8");
     const text = source.match(/const STREAM_STOPPED = "([^"]+)"/)[1];

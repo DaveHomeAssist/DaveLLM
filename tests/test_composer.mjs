@@ -312,7 +312,7 @@ function sendContext({ createConversation, streamFetch }) {
             if (url.endsWith("/analytics/costs")) return { ok: true, json: async () => ({ total_cost: 0 }) };
             if (url.endsWith("/chat/stream")) {
                 chatRequests.push(JSON.parse(init.body));
-                return streamFetch();
+                return streamFetch(init);
             }
             throw new Error(`unexpected request ${url}`);
         },
@@ -324,8 +324,9 @@ function sendContext({ createConversation, streamFetch }) {
         streamStatusText: () => "", nodeAutoEnabled: () => false, confirm: () => true,
         setInterval: () => 0, clearInterval: () => {}, AbortController, TextDecoder, TextEncoder,
         console: { log: () => {}, warn: () => {}, error: () => {} },
+        STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "endReplyWithError"], context);
+    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped"], context);
     return { context, notices, chatRequests, state, promptInput, renders };
 }
 
@@ -420,4 +421,90 @@ test("the chat is drawn once more after a reply ends, so Edit and Regenerate app
     await context.sendMessage();
     assert.equal(state.streaming, false);
     assert.equal(renders.at(-1), false, "the final render sees the reply as finished");
+});
+
+// DLQ-24. Found live on 2026-12-22: Stop while the model was still thinking left an empty reply
+// bubble, and Regenerate on it could only fail because the router had saved no reply.
+function thinkingUntilStopped(init) {
+    const chunks = [new TextEncoder().encode('data: {"status":"thinking","done":false}\n')];
+    const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+    return {
+        ok: true,
+        body: { getReader: () => ({ read: () => {
+            if (chunks.length) return Promise.resolve({ done: false, value: chunks.shift() });
+            if (init.signal.aborted) return Promise.reject(stopped());
+            return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(stopped())));
+        } }) },
+    };
+}
+
+test("Stop before the first visible word leaves the question and no empty reply", async () => {
+    const { context, state, renders } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: thinkingUntilStopped,
+    });
+    context.streamStatusText = (data) => data.status;
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.statusText !== "thinking"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    assert.equal(state.conversations.c1.messages.at(-1).statusText, "thinking", "the reply bubble is waiting on the model");
+    state.abortController.abort();  // the Stop button
+    await sending;
+
+    assert.deepEqual(state.conversations.c1.messages.map((m) => [m.role, m.content]), [["user", "Hello there"]]);
+    assert.equal(state.streaming, false);
+    assert.equal(renders.at(-1), false, "the chat is drawn again once the reply has ended");
+});
+
+test("a message the router refuses or never receives is marked unsent; an accepted one is not", async () => {
+    const newChat = async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; };
+    const question = (state) => state.conversations.c1.messages.find((m) => m.role === "user");
+
+    const refused = sendContext({
+        createConversation: newChat,
+        streamFetch: async () => ({ ok: false, status: 409, text: async () => '{"detail":"Model inventory for node \'n\' could not be refreshed"}' }),
+    });
+    refused.context.httpErrorMessage = (status, body) => JSON.parse(body).detail;
+    await refused.context.sendMessage();
+    assert.equal(question(refused.state).unsent, true);
+    assert.equal(refused.state.conversations.c1.messages.at(-1).role, "error");
+
+    const unreachable = sendContext({ createConversation: newChat, streamFetch: async () => { throw new Error("Failed to fetch"); } });
+    await unreachable.context.sendMessage();
+    assert.equal(question(unreachable.state).unsent, true);
+
+    // Once the reply stream has started the router holds the question, however the reply ends.
+    const failedLater = sendContext({
+        createConversation: newChat,
+        streamFetch: async () => {
+            const chunks = [new TextEncoder().encode('data: {"error":"Node timed out","done":true}\n')];
+            return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }) }) } };
+        },
+    });
+    await failedLater.context.sendMessage();
+    assert.equal(question(failedLater.state).unsent, undefined);
+    assert.equal(failedLater.state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+test("Stop after some text still keeps it, marked stopped", async () => {
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: (init) => {
+            const chunks = [new TextEncoder().encode('data: {"token":"Half an","done":false}\n')];
+            const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+            return { ok: true, body: { getReader: () => ({ read: () => (chunks.length
+                ? Promise.resolve({ done: false, value: chunks.shift() })
+                : new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(stopped())))) }) } };
+        },
+    });
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.content !== "Half an"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    state.abortController.abort();
+    await sending;
+    const reply = state.conversations.c1.messages.at(-1);
+    assert.deepEqual([reply.role, reply.content, reply.incomplete, reply.error],
+        ["assistant", "Half an", true, "Stopped before the reply finished"]);
 });
