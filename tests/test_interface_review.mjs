@@ -493,3 +493,76 @@ test("the palette's Search conversations command goes to that box", () => {
     Array.from(context.buildPaletteCommands()).find((command) => command.label === "Search conversations").run();
     assert.deepEqual(reached, ["search"]);
 });
+
+// ---- One home for routing: the Node and Model chips beside the message box ----
+
+// A stand-in for an element whose text, class and hidden flag the app sets.
+const shown = () => ({ textContent: "", className: "", hidden: false, classList: { toggle() {} } });
+
+function contextStripHarness({ node = null, status = undefined, model = "" } = {}) {
+    const parts = { contextNodeValue: shown(), contextNodeDot: shown(), contextNodeState: shown(), contextModelValue: shown() };
+    const context = run(["updateContextStrip"], {
+        ...parts,
+        updateConsoleContext: () => {}, schedulePromptSizeCheck: () => {}, promptSizeContextKey: "",
+        state: { sessionId: null, selectedNode: node?.id || "", nodes: node ? [node] : [], nodeStatus: node && status ? { [node.id]: { status } } : {},
+            restoredSelection: false, selectionFallback: false, lastPredictionUndo: null },
+        modelSelect: { value: model }, templateSelect: { value: "general" }, TEMPLATE_LABELS: { general: "General" },
+        currentConversation: () => null, projects: [], selectedProjectId: "",
+        contextProjectValue: shown(), resyncBtn: shown(), contextTemplateValue: shown(), contextModelMarker: shown(),
+        contextThinkingMarker: shown(), contextStatus: shown(),
+        thinkingMark: () => "", thinkField: () => undefined, getSelectedModelMeta: () => null,
+    });
+    context.updateContextStrip();
+    return parts;
+}
+
+test("routing has one home: the page holds no second node and model display in the top bar", () => {
+    for (const text of [page, source, styles]) assert.doesNotMatch(text, /topbarRuntime|topbarStatus|topbarNodeValue|topbarModelValue|topbar-runtime|topbar-state/);
+    const chip = page.slice(page.indexOf('<button id="contextNodeBtn"'), page.indexOf('<button id="contextModelBtn"'));
+    assert.match(chip, /id="contextNodeDot" class="status-dot status-unknown" aria-hidden="true" hidden/);
+    assert.match(chip, /id="contextNodeState" class="context-state" hidden/);
+});
+
+test("the Node chip says whether the chosen node is online, offline or unknown, in words", () => {
+    const walter = { id: "walter", name: "Walter" };
+    for (const [status, word] of [["online", "Online"], ["offline", "Offline"], ["degraded", "Unknown"], [undefined, "Unknown"]]) {
+        const { contextNodeValue, contextNodeDot, contextNodeState } = contextStripHarness({ node: walter, status, model: "qwen" });
+        assert.equal(contextNodeValue.textContent, "Walter");
+        assert.equal(contextNodeDot.className, `status-dot status-${word.toLowerCase()}`);
+        assert.equal(contextNodeState.textContent, word);
+        assert.deepEqual([contextNodeDot.hidden, contextNodeState.hidden], [false, false]);
+    }
+});
+
+test("with no node chosen the Node chip shows no status", () => {
+    const { contextNodeValue, contextNodeDot, contextNodeState, contextModelValue } = contextStripHarness();
+    assert.deepEqual([contextNodeValue.textContent, contextModelValue.textContent], ["None", "None"]);
+    assert.deepEqual([contextNodeDot.hidden, contextNodeState.hidden], [true, true]);
+});
+
+function emptyChatHarness({ node = null, model = "" } = {}) {
+    const detail = shown();
+    const elements = { viewTitle: shown(), chatPanel: shown(), startingModes: shown(), emptyRuntime: detail };
+    const context = run(["updateConsoleContext"], {
+        document: { getElementById: (id) => elements[id] || null, querySelectorAll: () => [] },
+        consoleView: "chat", currentConversation: () => null, conversationHasMessages: () => false,
+        templateSelect: { value: "general" }, modelSelect: { value: model },
+        state: { nodes: node ? [node] : [], selectedNode: node?.id || "" }, projects: [{ project_id: "p1", name: "Alpha" }], selectedProjectId: "p1",
+    });
+    context.updateConsoleContext();
+    return detail;
+}
+
+test("an empty chat does not repeat the node, the model or the project the chips already show", () => {
+    const detail = emptyChatHarness({ node: { id: "walter", name: "Walter" }, model: "qwen" });
+    assert.equal(detail.textContent, "");
+    assert.equal(detail.hidden, true);
+});
+
+test("an empty chat with no node or model says what to choose", () => {
+    for (const setup of [{}, { node: { id: "walter", name: "Walter" } }]) {
+        const detail = emptyChatHarness(setup);
+        assert.equal(detail.textContent, "Choose a node and model to start a conversation.");
+        assert.equal(detail.hidden, false);
+    }
+});

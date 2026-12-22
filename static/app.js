@@ -310,10 +310,8 @@ const contextNodeValue = document.getElementById("contextNodeValue");
 const contextModelValue = document.getElementById("contextModelValue");
 const contextModelMarker = document.getElementById("contextModelMarker");
 const contextThinkingMarker = document.getElementById("contextThinkingMarker");
-const topbarStatusDot = document.getElementById("topbarStatusDot");
-const topbarNodeValue = document.getElementById("topbarNodeValue");
-const topbarStatusValue = document.getElementById("topbarStatusValue");
-const topbarModelValue = document.getElementById("topbarModelValue");
+const contextNodeDot = document.getElementById("contextNodeDot");
+const contextNodeState = document.getElementById("contextNodeState");
 const undoPredictionBtn = document.getElementById("undoPredictionBtn");
 const attachToolsToggle = document.getElementById("attachToolsToggle");
 const attachmentTools = document.getElementById("attachmentTools");
@@ -580,11 +578,15 @@ function updateContextStrip() {
     if (contextTemplateValue) contextTemplateValue.textContent = TEMPLATE_LABELS[templateSelect?.value] || "General";
     if (contextNodeValue) contextNodeValue.textContent = node?.name || "None";
     if (contextModelValue) contextModelValue.textContent = modelSelect?.value || "None";
-    if (topbarNodeValue) topbarNodeValue.textContent = node?.name || "No node";
-    if (topbarStatusValue) topbarStatusValue.textContent = statusLabel;
-    if (topbarModelValue) topbarModelValue.textContent = modelSelect?.value || "No model";
-    if (topbarStatusDot) {
-        topbarStatusDot.className = `topbar-status-dot status-${nodeStatus}`;
+    // DLQ-36: the Node and Model chips are the one place that shows where a message goes, so the
+    // node's state is on the Node chip, as a dot and as a word.
+    if (contextNodeDot) {
+        contextNodeDot.className = `status-dot status-${nodeStatus}`;
+        contextNodeDot.hidden = !node;
+    }
+    if (contextNodeState) {
+        contextNodeState.textContent = statusLabel;
+        contextNodeState.hidden = !node;
     }
     if (contextModelMarker) {
         contextModelMarker.classList.toggle("hidden", !state.restoredSelection || state.selectionFallback);

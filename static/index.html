@@ -52,15 +52,6 @@
     <header class="topbar">
         <h1 class="brand"><span>DaveLLM</span></h1>
 <button id="historyToggle" class="icon-btn" aria-label="Toggle conversations" aria-expanded="true"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-left"></use></svg></button><strong id="viewTitle">New conversation</strong>
-        <button type="button" id="topbarRuntime" class="topbar-runtime" aria-haspopup="dialog" aria-controls="runtimeDialog" title="Choose node and model">
-            <span id="topbarStatusDot" class="topbar-status-dot status-unknown" aria-hidden="true"></span>
-            <strong id="topbarNodeValue">No node</strong>
-            <span id="topbarStatusValue" class="topbar-state">Unknown</span>
-            <span class="runtime-separator" aria-hidden="true">/</span>
-
-            <span id="topbarModelValue">No model</span>
-            <svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#chevron-down"></use></svg>
-        </button>
         <div class="topbar-actions"><button id="inspectorToggle" class="icon-btn" aria-label="Toggle context inspector" aria-expanded="false" aria-controls="inspectorPanel"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-right"></use></svg></button>
             <button id="credentialBtn" class="icon-btn" title="Set browser session API key" aria-label="Set browser session API key"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8m-3 3 2 2m-5 1 2 2" /></svg></button>
             <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></svg></button>
@@ -179,7 +170,7 @@
                     <span id="contextStatus" class="context-status" role="status">Manual selection</span>
                     <button id="contextProjectBtn" type="button" class="context-item" data-context-target="projectSelect"><span>Project</span><strong id="contextProjectValue">None</strong></button>
                     <button id="contextTemplateBtn" type="button" class="context-item" data-context-target="templateSelect"><span>Template</span><strong id="contextTemplateValue">General</strong></button>
-                    <button id="contextNodeBtn" type="button" class="context-item" data-context-target="targetNodeSelect"><span>Node</span><strong id="contextNodeValue">None</strong></button>
+                    <button id="contextNodeBtn" type="button" class="context-item" data-context-target="targetNodeSelect"><span>Node</span><span id="contextNodeDot" class="status-dot status-unknown" aria-hidden="true" hidden></span><strong id="contextNodeValue">None</strong><small id="contextNodeState" class="context-state" hidden></small></button>
                     <button id="contextModelBtn" type="button" class="context-item" data-context-target="modelSelect"><span>Model</span><strong id="contextModelValue">None</strong><small id="contextModelMarker" class="context-marker hidden">Last used</small><small id="contextThinkingMarker" class="context-marker hidden"></small></button>
                     <span id="promptSizeHint" class="prompt-size-hint hidden"></span>
                     <button id="undoPredictionBtn" type="button" class="text-btn hidden">Undo</button>

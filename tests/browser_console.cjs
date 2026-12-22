@@ -104,7 +104,11 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         // DLQ-33: the Thinking control sits with the model in the Send to dialog and offers exactly what the
         // router's entry lists for this model. The choice is named on the Model chip and travels as `think`.
         assert.equal(await page.locator('#contextThinkingMarker').isVisible(), false);
-        await page.locator('#topbarRuntime').click();
+        // DLQ-36: the Node and Model chips are the one place that shows and changes where a message goes.
+        assert.equal(await page.locator('#topbarRuntime').count(), 0);
+        assert.match(await page.locator('#contextNodeBtn').innerText(), /^Node\s+Fixture GPU\s+Online$/i);
+        assert.equal(await page.locator('#contextNodeDot').getAttribute('class'), 'status-dot status-online');
+        await page.locator('#contextNodeBtn').click();
         await page.locator('#runtimeDialog').waitFor({ state: 'visible' });
         assert.deepEqual(await page.locator('#runtimeDialog #thinkingSelect option').allInnerTexts(),
             ['Model default (Medium)', ...modelEntry.thinking.values.map((value) => value[0].toUpperCase() + value.slice(1))]);

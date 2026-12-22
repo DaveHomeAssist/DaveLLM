@@ -78,12 +78,9 @@ small { color: var(--muted); font-size: 12px; }
 .topbar { grid-column: 2; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .brand { font-size: 16px; padding-right: 16px; border-right: 1px solid var(--border); white-space: nowrap; }
 #viewTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.topbar-runtime { margin-left: auto; font: 12px var(--font-mono); white-space: nowrap; gap: 7px; }
-.topbar-state { text-transform: uppercase; color: var(--success); font: 700 11px system-ui; }
-.topbar-runtime:has(.status-offline) .topbar-state, .topbar-runtime:has(.status-unknown) .topbar-state { color: var(--muted); }
-.topbar-status-dot, .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
 .status-online { background: var(--success); }
-.topbar-actions { display: flex; align-items: center; gap: 6px; }
+.topbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .topbar-link { display: none; }
 .mobile-tabs { display: none; }
 .layout {
@@ -241,6 +238,8 @@ button.message-action:hover { background: var(--surface-300); }
 .context-item strong { overflow-wrap: anywhere; font-weight: 500; }
 .context-status { font-size: 10px; color: var(--muted); width: 100%; }
 .context-marker { color: var(--muted); font-size: 10px; }
+.context-state { text-transform: uppercase; color: var(--muted); font: 700 10px system-ui; letter-spacing: .03em; }
+.context-item:has(.status-online) .context-state { color: var(--success); }
 .prompt-size-hint { font-size: 11px; color: var(--muted); font-family: var(--font-mono); padding: 3px 4px; min-width: 0; overflow-wrap: anywhere; grid-column: 1 / -1; }
 .prompt-size-hint.is-over { color: var(--warning); }
 .suggested-next { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
@@ -481,7 +480,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .nav-brand, .nav-avatar { display: none; }
   .topbar { grid-column: 1; gap: 6px; padding: 0 8px; }
   #viewTitle { flex: 1; }
-  .topbar-runtime, #credentialBtn { display: none; }
+  #credentialBtn { display: none; }
   .topbar-actions { gap: 0; }
   .layout, .subject-view { grid-column: 1; padding: 0; gap: 0; }
   .prompt { border: 0; border-radius: 0; }

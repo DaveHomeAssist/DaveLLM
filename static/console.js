@@ -254,11 +254,11 @@ function updateConsoleContext() {
     });
     const detail = document.getElementById("emptyRuntime");
     if (detail) {
+        // DLQ-36: the chips beside the message box show the node, the model and the project. An
+        // empty chat only says what is still missing.
         const node = state.nodes.find((item) => item.id === state.selectedNode);
-        const project = projects.find((item) => item.project_id === selectedProjectId);
-        detail.textContent = node && modelSelect.value
-            ? `This chat goes to ${modelSelect.value} on ${node.name}. ${project ? `Project: ${project.name}.` : "No project attached."}`
-            : "Choose a node and model to start a conversation.";
+        detail.textContent = node && modelSelect.value ? "" : "Choose a node and model to start a conversation.";
+        detail.hidden = !detail.textContent;
     }
 }
 
@@ -784,7 +784,6 @@ function initConsoleShell() {
     const fitContext = () => { contextDisclosure.open = !shortWindow.matches; };
     shortWindow.addEventListener("change", fitContext);
     fitContext();
-    document.getElementById("topbarRuntime").addEventListener("click", () => document.getElementById("runtimeDialog").showModal());
     document.getElementById("inspectorInstructions").addEventListener("click", openInstructionsDialog);
     document.getElementById("inspectorPreview").addEventListener("click", previewInspector);
     document.getElementById("applyChatProject").addEventListener("click", applyChatProject);
