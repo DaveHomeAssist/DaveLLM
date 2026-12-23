@@ -7,6 +7,7 @@
 // search, because a chat gets words only from a model.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { watchPolicy } = require("./policy_watch.cjs");
 const base = process.env.SIDEBAR_URL || "http://127.0.0.1:18879";
 const key = process.env.SIDEBAR_KEY || "project-files-fixture";
 const auth = { "X-API-Key": key };
@@ -34,6 +35,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         const projectOf = async (conversationId) => (await api("get", `/conversations/${conversationId}`)).project_id;
 
         await context.addInitScript((value) => sessionStorage.setItem("dave_api_key_session", value), key);
+        const policy = await watchPolicy(context);  // DLQ-41
         const page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
@@ -283,7 +285,8 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
             }
         }
         assert.deepEqual(errors, []);
-        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks");
+        await policy.check(page, "sidebar fixture");
+        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks, 0 content security policy violations.");
     } finally {
         await browser.close();
     }

@@ -7100,17 +7100,38 @@ def export_conversation(conversation_id: str, format: str = "markdown", user_id:
 # STATIC FILES
 # ============================================================
 
+# DLQ-41: the content security policy of the page. Scripts, styles and connections come from the
+# page's own origin only, images also from data: and blob: URLs (attachment previews and generated
+# images), and the page holds no frame, plugin or <base>, cannot be framed, and posts forms only to
+# its own origin. An inline script, an inline style, a style attribute in markup, eval() and a request
+# to another host are refused by the browser, so text that reaches the page cannot run as code or
+# send anything out. It does not stop a script the router itself serves, and it is no reason to build
+# page content from strings: appendMarkdown and the approval preview keep building DOM nodes.
+# tests/static_policy.cjs reads these lines for the browser fixtures, so keep this exact form: one
+# quoted piece a line, four spaces in, nothing else inside the parentheses.
+STATIC_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; "
+    "frame-ancestors 'none'; form-action 'self'"
+)
+
+
 class RevalidatedStaticFiles(StaticFiles):
     """Static bundle that browsers revalidate on every load.
 
     index.html loads its scripts and styles by fixed URLs, so heuristic freshness
     kept an old app.js running against a newer router. `no-cache` keeps the
     ETag/Last-Modified 304 path; API routes set their own headers.
+
+    DLQ-41: every file it sends carries the content security policy above. The 304
+    answer carries it too, because a browser adds a 304's headers to the copy it
+    kept, and that copy may be older than the policy.
     """
 
     def file_response(self, *args, **kwargs) -> Response:
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
+        response.headers["Content-Security-Policy"] = STATIC_CONTENT_SECURITY_POLICY
         return response
 
 

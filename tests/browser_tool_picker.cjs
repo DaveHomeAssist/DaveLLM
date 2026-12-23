@@ -1,6 +1,7 @@
 // Focused acceptance for the composer tool picker. Uses a disposable local router.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { watchPolicy } = require('./policy_watch.cjs');
 
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 let submitted = null;
@@ -20,6 +21,7 @@ const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
     try {
         const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const policy = await watchPolicy(context);  // DLQ-41
         const page = await context.newPage();
         await page.route(`${base}/**`, async (route) => {
             const request = route.request();
@@ -81,7 +83,8 @@ const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
         await page.setViewportSize({ width: 390, height: 844 });
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
         assert.equal(overflow, false);
-        console.log('Tool picker browser acceptance passed.');
+        await policy.check(page, 'tool picker fixture');
+        console.log('Tool picker browser acceptance passed, with 0 content security policy violations.');
     } finally {
         await browser.close();
     }

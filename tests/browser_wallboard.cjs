@@ -4,6 +4,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const {watchPolicy} = require('./policy_watch.cjs');
+const {HEADER, staticPolicy} = require('./static_policy.cjs');
 let mode = 'healthy', minutes = 0;
 const record = () => ({checked_at: new Date(Date.now() - minutes * 60000).toISOString(), overall: mode === 'outage' ? 'outage' : 'healthy', summary: '<script>globalThis.injected=true</script>', recovery: null,
     targets: ['Local','Dominic','Walter','Duncan'].map(name => ({name,endpoint:'http://fixture.invalid/health',status:mode === 'outage' ? 'down' : 'healthy',latency_ms:mode === 'outage' ? null : 12.5,http_status:mode === 'outage' ? 503 : 200}))});
@@ -16,6 +18,8 @@ const server = http.createServer((req,res) => {
     }
     const files = {'/wallboard.html':'text/html','/wallboard.js':'text/javascript','/on-call.js':'text/javascript','/wallboard.css':'text/css'};
     if (!files[url.pathname]) {res.writeHead(404).end();return;}
+    // DLQ-41: the router serves these files with its content security policy, so this fixture sends it too.
+    res.setHeader(HEADER,staticPolicy());
     res.setHeader('Content-Type',files[url.pathname]);res.end(fs.readFileSync(path.join(__dirname,'../static',url.pathname)));
 });
 (async () => {
@@ -23,6 +27,7 @@ const server = http.createServer((req,res) => {
     const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN || undefined,args:['--no-sandbox']});
     try {
         const page = await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+        const policy = await watchPolicy(page.context());
         await page.goto(`http://127.0.0.1:${server.address().port}/wallboard.html`);
         await page.waitForFunction(()=>document.querySelector('#onCallState').textContent==='healthy');
         assert.equal(await page.evaluate(()=>globalThis.injected),undefined);
@@ -42,6 +47,7 @@ const server = http.createServer((req,res) => {
         mode='healthy';minutes=76;await page.click('#refresh');await page.waitForFunction(()=>document.querySelector('#onCallState').textContent==='Delayed');
         minutes=121;await page.click('#refresh');await page.waitForFunction(()=>document.querySelector('#onCallState').textContent==='Stale');
         mode='failure';await page.reload();await page.waitForFunction(()=>document.querySelector('#onCallState').textContent==='Waiting');
-        assert.deepEqual(errors,[]);console.log('Wallboard: six viewports, themes, malformed/missing data, outage retention and freshness passed');
+        assert.deepEqual(errors,[]);await policy.check(page,'wallboard fixture');
+        console.log('Wallboard: six viewports, themes, malformed/missing data, outage retention and freshness passed, 0 content security policy violations');
     } finally {await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

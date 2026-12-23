@@ -108,6 +108,9 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      // DLQ-41: said outright, so the page's process stays sandboxed whatever a later Electron
+      // makes the default. A sandboxed preload can load only "electron"; preload.js needs no more.
+      sandbox: true,
     },
   });
   // Reply links open in the default browser. The app window never opens a second window or

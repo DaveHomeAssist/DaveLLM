@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { watchPolicy } = require('./policy_watch.cjs');
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 const output = process.env.CONSOLE_SCREENSHOTS || '/tmp/davellm-console-acceptance';
 const now = Date.now();
@@ -44,6 +45,8 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
     try {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        // DLQ-41: every page this fixture opens is held to the router's content security policy.
+        const policy = await watchPolicy(context);
         const page = await context.newPage();
         page.on('pageerror', (error) => errors.push(error.message));
         const serve = async (route) => {
@@ -300,6 +303,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         // replies, in the chat list and in the Cluster view.
         const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
         await touch.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const touchPolicy = await watchPolicy(touch);
         const phone = await touch.newPage();
         phone.on('pageerror', (error) => errors.push(error.message));
         await phone.route(`${base}/**`, serve);
@@ -397,11 +401,14 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
         const phoneRoot = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
         assert.ok(phoneRoot[0] <= phoneRoot[2] && phoneRoot[1] <= phoneRoot[3], `touch phone: the page overflows ${JSON.stringify(phoneRoot)}`);
+        await touchPolicy.check(phone, 'console fixture, touch page');
         await touch.close();
         assert.equal(errors.length, 0, errors.join('\n'));
+        await policy.check(page, 'console fixture');
         assert.equal(await page.evaluate(() => localStorage.getItem('dave_api_key')), null);
         // Credential entry also renders without a key, and cancellation never persists it.
         const fresh = await browser.newContext();
+        const freshPolicy = await watchPolicy(fresh);
         const auth = await fresh.newPage();
         await auth.goto(base, { waitUntil: 'domcontentloaded' });
         await auth.locator('#credentialDialog').waitFor({ state: 'visible' });
@@ -411,6 +418,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         // DLQ-37: the reason the page stays empty is shown as a notice. It used to go to a line nobody could see.
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice.');
+        await freshPolicy.check(auth, 'console fixture, sign-in page');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice, 0 content security policy violations on three pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

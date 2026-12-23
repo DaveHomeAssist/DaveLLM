@@ -24,7 +24,7 @@ Keys are compared as UTF-8 bytes with Python's constant-time `hmac.compare_diges
 This hardens comparison without changing the API-key mechanism, route permissions,
 or the existing `401`/`503` failure contracts.
 
-Electron stores no renderer credential. `desktop/main.js` injects the environment key only for the exact `http://127.0.0.1:<DAVE_PORT>` origin. `desktop/preload.js` never receives the key. Non-Electron browser use prompts for a session-only value.
+Electron stores no renderer credential. `desktop/main.js` injects the environment key only for the exact `http://127.0.0.1:<DAVE_PORT>` origin. `desktop/preload.js` never receives the key. The window is sandboxed and context isolated, without Node integration, and the preload loads only `electron`. Non-Electron browser use prompts for a session-only value.
 
 ## Core contracts
 

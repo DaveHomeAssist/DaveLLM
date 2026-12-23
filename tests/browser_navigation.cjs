@@ -1,13 +1,14 @@
 "use strict";
 
 // Isolated navigation fixtures; never start the production backend or launcher.
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, ipcMain, session } = require("electron");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { readFileSync, mkdtempSync } = require("node:fs");
+const { readFileSync, mkdtempSync, writeFileSync } = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { tmpdir } = require("node:os");
+const { HEADER, staticPolicy } = require("./static_policy.cjs");
 
 const root = path.resolve(__dirname, "..");
 const baseline = "179a79c0459a77976249bbf1f7a3672496726dcc";
@@ -27,8 +28,27 @@ const api = new Map([
     ["/monitoring/models", { days: 7, models: [] }],
     ["/monitoring/runs", { runs: [], write_failures: 0 }],
 ]);
+// DLQ-41: the first script of the fixture page. It is a file of the page's own origin, because the
+// content security policy refuses an inline script. It stores the fixture key and keeps every policy
+// violation the page reports from then on.
+const startScript = `sessionStorage.setItem("dave_api_key_session", "navigation-fixture-key");
+window.__policyViolations = [];
+document.addEventListener("securitypolicyviolation", (event) => {
+    window.__policyViolations.push({ directive: event.effectiveDirective, blocked: event.blockedURI });
+});
+`;
+// A second preload for the desktop bridge check only: it tells the page what kind of process the real
+// preload ran in.
+const sandboxProbe = `const { contextBridge } = require("electron");
+let nodeRefused = false;
+try { require("node:fs"); } catch { nodeRefused = true; }
+contextBridge.exposeInMainWorld("__fixtureSandbox__", {
+    sandboxed: process.sandboxed === true, contextIsolated: process.contextIsolated === true, nodeRefused,
+});
+`;
 const blocked = [];
 const unexpected = [];
+const documentPolicies = [];
 let revision = baseline;
 let server;
 let window;
@@ -43,7 +63,7 @@ function staticFile(name) {
         ? execFileSync("git", ["show", `${revision}:static/${name}`], { cwd: root })
         : readFileSync(path.join(root, "static", name));
     if (name === "index.html") {
-        content = Buffer.from(content.toString().replace("<head>", '<head><script>sessionStorage.setItem("dave_api_key_session", "navigation-fixture-key");</script>'));
+        content = Buffer.from(content.toString().replace("<head>", '<head><script src="fixture-start.js"></script>'));
     }
     return content;
 }
@@ -80,17 +100,26 @@ async function key(keyCode) {
     assert.fail(`native ${keyCode} input never reached the renderer`);
 }
 
-async function openFixture(sourceRevision) {
+async function openFixture(sourceRevision, { partition = `navigation-${sourceRevision || "candidate"}`, preload } = {}) {
     revision = sourceRevision;
     const errors = [];
     let ready = false;
+    documentPolicies.length = 0;
     window = new BrowserWindow({ width: 1440, height: 900, useContentSize: true,
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
-            partition: `navigation-${sourceRevision || "candidate"}` } });
+        webPreferences: { ...(preload ? { preload } : {}), sandbox: true, contextIsolation: true, nodeIntegration: false,
+            backgroundThrottling: false, partition } });
     window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
         const allowed = details.url.startsWith(`${origin}/`);
         if (!allowed) blocked.push(details.url);
         callback({ cancel: !allowed });
+    });
+    // The policy each page of the window came with, as the window received it.
+    window.webContents.session.webRequest.onHeadersReceived((details, callback) => {
+        if (details.resourceType === "mainFrame") {
+            const sent = Object.entries(details.responseHeaders || {}).find(([name]) => name.toLowerCase() === HEADER.toLowerCase());
+            documentPolicies.push(sent ? sent[1].join(", ") : null);
+        }
+        callback({});
     });
     window.webContents.on("console-message", (details) => {
         if (details.message === "✅ DaveLLM UI ready") ready = true;
@@ -143,8 +172,25 @@ async function reproduceBaseline() {
     console.log(JSON.stringify({ baseline, reproduced: ["nested Chat main", "missing Projects main", "hidden skip target", "rail focus retained"] }));
 }
 
+// DLQ-41: the page reported no violation of its content security policy, and the policy is in force
+// in this window: an inline script put into the page does not run and is reported.
+async function policyHolds(label) {
+    assert.deepEqual(await evaluate("window.__policyViolations"), [], `${label}: content security policy violations`);
+    await evaluate(`(() => {
+        const probe = document.createElement("script");
+        probe.textContent = "window.__policyProbeRan = true";
+        document.head.appendChild(probe);
+        probe.remove();
+    })()`);
+    await waitFor(() => evaluate("window.__policyViolations.length > 0"), `${label}: the refused inline script is reported`);
+    assert.equal(await evaluate("window.__policyProbeRan === true"), false, `${label}: an inline script ran`);
+    assert.deepEqual(await evaluate("[...new Set(window.__policyViolations.map(v => v.directive + ' ' + v.blocked))]"),
+        ["script-src-elem inline"], `${label}: the refusal of the inline script reads otherwise`);
+}
+
 async function verifyCandidate() {
     const errors = await openFixture(null);
+    assert.deepEqual(documentPolicies, [staticPolicy()], "the candidate page comes with the router's content security policy");
     assert.equal(await evaluate("document.activeElement.tagName"), "BODY", "startup must not steal focus");
     let cases = 0;
     for (const [width, height] of [[1440, 900], [375, 812], [3840, 1080]]) {
@@ -195,9 +241,45 @@ async function verifyCandidate() {
     assert.deepEqual(errors, [], "no renderer errors during navigation");
     assert.deepEqual(unexpected, [], "no unknown or mutating fixture requests");
     assert.deepEqual(blocked, [], "no external network attempts");
+    await policyHolds("candidate");
     window.destroy();
     console.log(JSON.stringify({ candidate: "working tree", navigationCases: cases, keyboard: "Enter, skip Enter, Tab",
-        landmarks: "one named top-level main per active view via Chromium accessibility tree", externalRequests: 0, backendWrites: 0, inference: "not run" }));
+        landmarks: "one named top-level main per active view via Chromium accessibility tree", externalRequests: 0, backendWrites: 0, inference: "not run",
+        contentSecurityPolicy: "sent with the page, 0 violations, inline script refused" }));
+}
+
+// DLQ-41: the real desktop/preload.js in a window with the web preferences desktop/main.js sets. A
+// sandboxed preload can load only "electron", so this fails when the preload starts to need more.
+async function verifyDesktopBridge() {
+    process.env.DAVE_API_BASE = origin;  // desktop/main.js sets it before it opens its window
+    const partition = "navigation-desktop-bridge";
+    const probe = path.join(app.getPath("userData"), "sandbox-probe.js");
+    writeFileSync(probe, sandboxProbe);
+    session.fromPartition(partition).registerPreloadScript({ type: "frame", filePath: probe });
+    const focusCalls = [];
+    ipcMain.on("dave:focus-window", (event, ...args) => {
+        focusCalls.push({ fromThisWindow: event.sender === window.webContents, arguments: args.length });
+    });
+    const errors = await openFixture(null, { partition, preload: path.join(root, "desktop", "preload.js") });
+    assert.deepEqual(documentPolicies, [staticPolicy()], "the desktop page comes with the router's content security policy");
+    assert.deepEqual(await evaluate("window.__fixtureSandbox__"), { sandboxed: true, contextIsolated: true, nodeRefused: true },
+        "the preload runs in a sandboxed, isolated process without Node modules");
+    assert.deepEqual(await evaluate(`({ base: window.__API_BASE__, desktop: window.__DAVE_DESKTOP__, focus: typeof window.__DAVE_FOCUS_WINDOW__,
+        node: [typeof require, typeof process, typeof module] })`),
+        { base: origin, desktop: true, focus: "function", node: ["undefined", "undefined", "undefined"] },
+        "the page gets the API base, the desktop mark and the focus call, and no Node");
+    assert.equal(await evaluate("ROUTER_BASE"), origin, "the page sends its requests to the API base of the preload");
+    await evaluate("window.__DAVE_FOCUS_WINDOW__()");
+    await waitFor(() => focusCalls.length > 0, "the focus call reaches the main process");
+    assert.deepEqual(focusCalls, [{ fromThisWindow: true, arguments: 0 }], "one focus call from this window, with no arguments");
+    assert.deepEqual(errors, [], "no renderer errors with the desktop bridge");
+    assert.deepEqual(unexpected, [], "no unknown or mutating fixture requests");
+    assert.deepEqual(blocked, [], "no external network attempts");
+    await policyHolds("desktop bridge");
+    window.destroy();
+    console.log(JSON.stringify({ desktopBridge: "real preload, sandbox: true", apiBase: "the fixture origin", desktopMark: true,
+        focusCall: "reached the main process with no arguments", nodeInPage: false, preloadProcess: "sandboxed, isolated, no Node modules",
+        contentSecurityPolicy: "sent with the page, 0 violations, inline script refused" }));
 }
 
 app.whenReady().then(async () => {
@@ -209,9 +291,17 @@ app.whenReady().then(async () => {
             return;
         }
         const name = pathname === "/" ? "index.html" : pathname.slice(1);
+        // The candidate is served as the router serves it, with the content security policy. The
+        // baseline revision is older than the policy and comes without it.
+        const policy = revision === null ? { [HEADER]: staticPolicy() } : {};
+        if (request.method === "GET" && name === "fixture-start.js") {
+            response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store", ...policy });
+            response.end(startScript);
+            return;
+        }
         if (request.method === "GET" && assets.has(name)) {
             const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
-            response.writeHead(200, { "Content-Type": types[path.extname(name)], "Cache-Control": "no-store" });
+            response.writeHead(200, { "Content-Type": types[path.extname(name)], "Cache-Control": "no-store", ...policy });
             response.end(staticFile(name));
             return;
         }
@@ -223,6 +313,7 @@ app.whenReady().then(async () => {
     origin = `http://127.0.0.1:${server.address().port}`;
     await reproduceBaseline();
     await verifyCandidate();
+    await verifyDesktopBridge();
 }).catch(async (error) => {
     failed = true;
     console.error(error.stack);

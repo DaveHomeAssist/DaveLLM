@@ -261,6 +261,8 @@ Conversation JSON and core project metadata remain compatibility stores. A full 
 10. `web.fetch` must accept only credential-free public HTTP/HTTPS targets, validate DNS and every redirect target, stop after five redirects, and read no more than 1 MB.
 11. `shell.exec` requires the tools flag, a second shell flag, per-run approval, no shell interpolation, and the fixed command allowlist: `echo`, `date`, `pwd`, `ls`, `wc`, `head`, and `tail`.
 12. Runtime data, secrets, prompts, and user files must not be committed or published through GitHub Pages.
+13. Every file served from `static/`, including a 304, must carry the content security policy held in `app.py` (`STATIC_CONTENT_SECURITY_POLICY`): scripts, styles and connections from the page's own origin only, images from that origin, `data:` and `blob:`, and no frames, plugins, base changes or framing by another page. The pages and scripts must stay inside it. API routes keep their own headers.
+14. The desktop window must be sandboxed and context isolated, without Node integration, and its preload must load nothing but `electron`.
 
 ## 10. Configuration contract
 
