@@ -2853,7 +2853,7 @@
             "type": "string"
           },
           "path": {
-            "description": "Relative to the tool root, or absolute inside it.",
+            "description": "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list.",
             "maxLength": 4096,
             "minLength": 1,
             "type": "string"
@@ -2980,7 +2980,7 @@
             ]
           },
           "path": {
-            "description": "Relative to the tool root, or absolute inside it.",
+            "description": "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list.",
             "maxLength": 4096,
             "minLength": 1,
             "type": "string"
@@ -4068,7 +4068,7 @@
             ]
           },
           "path": {
-            "description": "Relative to the tool root, or absolute inside it.",
+            "description": "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list.",
             "maxLength": 4096,
             "minLength": 1,
             "type": "string"
@@ -4112,7 +4112,7 @@
             ]
           },
           "path": {
-            "description": "Relative to the tool root, or absolute inside it.",
+            "description": "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list.",
             "maxLength": 4096,
             "minLength": 1,
             "type": "string"

@@ -21,12 +21,7 @@ const state = {
     lastSessionId: null,
     lastPredictionUndo: null,
     restoredSelection: false,
-    selectionFallback: false,
-    stats: {
-        decisions: [],
-        totalTokens: 0,
-        totalMessages: 0
-    }
+    selectionFallback: false
 };
 
 // ---------------------------------------------
@@ -38,6 +33,8 @@ const ROUTER_BASE = (typeof window !== "undefined" && window.__API_BASE__)
 // browser keys once mirrored them and are purged so no prompt or response
 // text remains in persistent browser storage.
 const LEGACY_CONTENT_STORAGE_KEYS = ["dave_convos", "dave_feedback"];
+// DLQ-37: what removed controls kept in this browser (the cost and quality inputs, Router Stats).
+const RETIRED_STORAGE_KEYS = ["dave_route_max_cost", "dave_route_min_quality", "dave_routing_stats"];
 const LAST_SESSION_KEY = "dave_last_session";
 const API_KEY_SESSION_KEY = "dave_api_key_session";
 const THEME_STORAGE_KEY = "dave_theme";
@@ -48,10 +45,6 @@ const THEMES = ["light", "dark"];
 // Browser credentials live only for the current tab session. Electron injects
 // the header in the main process and never exposes the key to this renderer.
 let apiKey = sessionStorage.getItem(API_KEY_SESSION_KEY) || "";
-let routingPrefs = {
-    max_cost: parseFloat(localStorage.getItem("dave_route_max_cost") || "0.01"),
-    min_quality: parseFloat(localStorage.getItem("dave_route_min_quality") || "0.85")
-};
 let speechRecognition = null;
 let isDictating = false;
 let mediaRecorder = null;
@@ -120,59 +113,6 @@ function applyTheme(theme) {
 function initTheme() {
     const saved = localStorage.getItem(THEME_STORAGE_KEY) || "light";
     applyTheme(saved);
-}
-
-function initRoutingControls() {
-    if (routeCostInput) {
-        routeCostInput.value = routingPrefs.max_cost;
-        routeCostInput.addEventListener("input", (e) => {
-            routingPrefs.max_cost = parseFloat(e.target.value) || 0.01;
-            localStorage.setItem("dave_route_max_cost", routingPrefs.max_cost);
-        });
-    }
-    if (routeQualityInput) {
-        routeQualityInput.value = routingPrefs.min_quality;
-        routeQualityInput.addEventListener("input", (e) => {
-            routingPrefs.min_quality = parseFloat(e.target.value) || 0.85;
-            localStorage.setItem("dave_route_min_quality", routingPrefs.min_quality);
-        });
-    }
-}
-
-function loadStats() {
-    const savedStats = localStorage.getItem("dave_routing_stats");
-    if (savedStats) {
-        try {
-            state.stats = JSON.parse(savedStats);
-        } catch (e) {
-            console.warn("Failed to parse saved stats", e);
-        }
-    }
-}
-
-function persistStats() {
-    try {
-        localStorage.setItem("dave_routing_stats", JSON.stringify(state.stats));
-    } catch (e) {
-        console.warn("Failed to persist stats", e);
-    }
-}
-
-function updateStatsDisplay() {
-    if (!statDecisions) return;
-    const dCount = state.stats.decisions.length;
-    const avgTokens = state.stats.totalMessages ? (state.stats.totalTokens / state.stats.totalMessages) : 0;
-    const avgConf = dCount
-        ? (state.stats.decisions.reduce((sum, d) => sum + (d.confidence || 0), 0) / dCount)
-        : null;
-
-    statDecisions.textContent = dCount;
-    statTokens.textContent = Math.round(state.stats.totalTokens);
-    statTokensPerMsg.textContent = avgTokens.toFixed(1);
-    statConfidence.textContent = avgConf !== null ? `${Math.round(avgConf * 100)}%` : "–";
-    const last = state.stats.decisions[dCount - 1];
-    statLastRoute.textContent = last ? `${last.model_id} (${Math.round((last.confidence || 0) * 100)}%)` : "–";
-    persistStats();
 }
 
 // Within this many pixels of the bottom the reader counts as caught up.
@@ -264,21 +204,15 @@ const modelSelect = document.getElementById("modelSelect");
 const loadModelsBtn = document.getElementById("loadModelsBtn");
 const warmModelBtn = document.getElementById("warmModelBtn");
 const modelLoadState = document.getElementById("modelLoadState");
+const modelCapabilities = document.getElementById("modelCapabilities");
+const thinkingRow = document.getElementById("thinkingRow");
+const thinkingSelect = document.getElementById("thinkingSelect");
 const imageInput = document.getElementById("imageInput");
 const imageStatus = document.getElementById("imageStatus");
 const generateImageBtn = document.getElementById("generateImageBtn");
 const themeToggle = document.getElementById("themeToggle");
-const routeCostInput = document.getElementById("routeCost");
-const routeQualityInput = document.getElementById("routeQuality");
-const routeStatus = document.getElementById("routeStatus");
-const statDecisions = document.getElementById("statDecisions");
-const statTokens = document.getElementById("statTokens");
-const statTokensPerMsg = document.getElementById("statTokensPerMsg");
-const statConfidence = document.getElementById("statConfidence");
-const statLastRoute = document.getElementById("statLastRoute");
 const scrollBottomBtn = document.getElementById("scrollBottomBtn");
 const convoSortSelect = document.getElementById("convoSort");
-const monitorBadge = document.getElementById("monitorBadge");
 const templateSelect = document.getElementById("templateSelect");
 const createFromTemplateBtn = document.getElementById("createFromTemplate");
 const projectSelect = document.getElementById("projectSelect");
@@ -292,10 +226,6 @@ const fileStatus = document.getElementById("fileStatus");
 const supportFlag = document.getElementById("supportFlag");
 const dictateBtn = document.getElementById("dictateBtn");
 const dictateStatus = document.getElementById("dictateStatus");
-const hfUrlInput = document.getElementById("hfUrlInput");
-const hfDestInput = document.getElementById("hfDestInput");
-const hfDownloadBtn = document.getElementById("hfDownloadBtn");
-const hfStatus = document.getElementById("hfStatus");
 const credentialBtn = document.getElementById("credentialBtn");
 const suggestionChips = document.getElementById("suggestionChips");
 const suggestedNext = document.getElementById("suggestedNext");
@@ -306,10 +236,9 @@ const contextTemplateValue = document.getElementById("contextTemplateValue");
 const contextNodeValue = document.getElementById("contextNodeValue");
 const contextModelValue = document.getElementById("contextModelValue");
 const contextModelMarker = document.getElementById("contextModelMarker");
-const topbarStatusDot = document.getElementById("topbarStatusDot");
-const topbarNodeValue = document.getElementById("topbarNodeValue");
-const topbarStatusValue = document.getElementById("topbarStatusValue");
-const topbarModelValue = document.getElementById("topbarModelValue");
+const contextThinkingMarker = document.getElementById("contextThinkingMarker");
+const contextNodeDot = document.getElementById("contextNodeDot");
+const contextNodeState = document.getElementById("contextNodeState");
 const undoPredictionBtn = document.getElementById("undoPredictionBtn");
 const attachToolsToggle = document.getElementById("attachToolsToggle");
 const attachmentTools = document.getElementById("attachmentTools");
@@ -571,17 +500,29 @@ function updateContextStrip() {
     const nodeStatus = ["online", "offline"].includes(rawNodeStatus) ? rawNodeStatus : "unknown";
     const statusLabel = nodeStatus === "online" ? "Online" : (nodeStatus === "offline" ? "Offline" : "Unknown");
     if (contextProjectValue) contextProjectValue.textContent = project?.name || "None";
+    // DLQ-36: applying project instructions again needs an open chat that has a project.
+    if (resyncBtn) resyncBtn.disabled = !currentConversation()?.project_id;
     if (contextTemplateValue) contextTemplateValue.textContent = TEMPLATE_LABELS[templateSelect?.value] || "General";
     if (contextNodeValue) contextNodeValue.textContent = node?.name || "None";
     if (contextModelValue) contextModelValue.textContent = modelSelect?.value || "None";
-    if (topbarNodeValue) topbarNodeValue.textContent = node?.name || "No node";
-    if (topbarStatusValue) topbarStatusValue.textContent = statusLabel;
-    if (topbarModelValue) topbarModelValue.textContent = modelSelect?.value || "No model";
-    if (topbarStatusDot) {
-        topbarStatusDot.className = `topbar-status-dot status-${nodeStatus}`;
+    // DLQ-36: the Node and Model chips are the one place that shows where a message goes, so the
+    // node's state is on the Node chip, as a dot and as a word.
+    if (contextNodeDot) {
+        contextNodeDot.className = `status-dot status-${nodeStatus}`;
+        contextNodeDot.hidden = !node;
+    }
+    if (contextNodeState) {
+        contextNodeState.textContent = statusLabel;
+        contextNodeState.hidden = !node;
     }
     if (contextModelMarker) {
         contextModelMarker.classList.toggle("hidden", !state.restoredSelection || state.selectionFallback);
+    }
+    if (contextThinkingMarker) {
+        // DLQ-33: a thinking choice changes the next reply, so the chip says when one applies.
+        const mark = thinkingMark(thinkField(getSelectedModelMeta()));
+        contextThinkingMarker.textContent = mark;
+        contextThinkingMarker.classList.toggle("hidden", !mark);
     }
     if (contextStatus && !state.lastPredictionUndo) {
         contextStatus.textContent = state.selectionFallback
@@ -683,11 +624,8 @@ async function undoLastPrediction() {
     state.lastPredictionUndo = null;
     undoPredictionBtn?.classList.add("hidden");
 
-    const previousProjectId = selectedProjectId;
     selectedProjectId = projects.some((item) => item.project_id === snapshot.projectId) ? snapshot.projectId : "";
-    if (projectSelect) projectSelect.value = selectedProjectId;
     localStorage.setItem("dave_project_id", selectedProjectId);
-    if (previousProjectId !== selectedProjectId) await loadConversationsFromBackend();
 
     if (snapshot.sessionId && state.conversations[snapshot.sessionId]) {
         if (state.sessionId !== snapshot.sessionId) await switchConversation(snapshot.sessionId);
@@ -774,6 +712,27 @@ function modelIdLooksVisionCapable(modelId) {
     return /vl[0-9]*(?![a-z0-9])/.test(lowerId);
 }
 
+// DLQ-31: what the router read from Ollama for one model, or null for each part it could not
+// read. Anything of the wrong kind is dropped here, so the picker, the Cluster view and the
+// Thinking control need no second check. A name guess never carries a capability list.
+function modelDetails(model) {
+    const known = Boolean(model) && typeof model === "object" && model.capabilities_source === "ollama";
+    const listed = known && Array.isArray(model.capabilities) && model.capabilities.every((item) => typeof item === "string");
+    const values = known && model.thinking && Array.isArray(model.thinking.values) && model.thinking.values.length
+        ? model.thinking.values : null;
+    const kind = !values ? null
+        : values.every((value) => typeof value === "boolean") ? "boolean"
+            : values.every((value) => typeof value === "string" && value) ? "string" : null;
+    return {
+        capabilities: listed ? model.capabilities.slice() : null,
+        thinking: kind
+            ? { values: values.slice(), default: typeof model.thinking.default === kind ? model.thinking.default : null }
+            : null,
+        contextLength: known && Number.isInteger(model.context_length) && model.context_length > 0 ? model.context_length : null,
+        quantization: known && typeof model.quantization === "string" && model.quantization ? model.quantization : null,
+    };
+}
+
 function normalizeModelMeta(model) {
     if (!model) return null;
 
@@ -784,7 +743,7 @@ function normalizeModelMeta(model) {
     // decides both ways: a vision model with a plain name is vision-capable, and a
     // text-only model whose alias looks like vision stays text-only.
     if (typeof model === "object" && model.capabilities_source === "ollama") {
-        return { id, vision: Boolean(model.vision), capabilitiesSource: "ollama" };
+        return { id, vision: Boolean(model.vision), capabilitiesSource: "ollama", ...modelDetails(model) };
     }
 
     let vision = modelIdLooksVisionCapable(id);
@@ -807,12 +766,124 @@ function normalizeModelMeta(model) {
         if (model.vision || model.supports_vision) vision = true;
     }
 
-    return { id, vision, capabilitiesSource: "name" };
+    return { id, vision, capabilitiesSource: "name", ...modelDetails(null) };
+}
+
+// A model's largest context as Ollama reports it, in the usual round names (131072 reads 128K).
+function contextSizeLabel(tokens) {
+    if (!Number.isInteger(tokens) || tokens <= 0) return "";
+    if (tokens >= 1048576) return `${Math.round(tokens / 104857.6) / 10}M`;
+    if (tokens >= 1024) return `${Math.round(tokens / 1024)}K`;
+    return String(tokens);
+}
+
+// The three abilities a person picks a model by, in one fixed order. null: the node did not say.
+function modelAbilityMarks(meta) {
+    if (!meta || !meta.capabilities) return null;
+    return ["vision", "tools", "thinking"].filter((ability) => meta.capabilities.includes(ability));
+}
+
+// DLQ-31: the marks the picker and the Cluster view both show for a model. A model the node
+// did not describe reads unknown, and a model known to have none of the three reads chat only.
+function modelCapabilityMarks(meta) {
+    if (!meta) return [];
+    const abilities = modelAbilityMarks(meta);
+    if (!abilities) {
+        const vision = meta.capabilitiesSource === "ollama" ? "vision" : "vision (guessed from the name)";
+        return [...(meta.vision ? [vision] : []), "tools and thinking unknown"];
+    }
+    const marks = abilities.length ? abilities : ["chat only"];
+    const context = contextSizeLabel(meta.contextLength);
+    if (context) marks.push(`up to ${context} context`);
+    if (meta.quantization) marks.push(meta.quantization);
+    return marks;
+}
+
+// One dropdown line: the last part of the model name and its abilities.
+function modelOptionLabel(meta) {
+    const name = meta.id.split("/").pop().slice(0, 40);
+    const abilities = modelAbilityMarks(meta);
+    if (!abilities) return `${name} · ${meta.vision ? "vision (guessed), " : ""}unknown`;
+    return `${name} · ${abilities.length ? abilities.join(", ") : "chat only"}`;
+}
+
+// DLQ-32: true only when Ollama's own list for the model is known and has no tools entry.
+// A model the node did not describe is unknown, which is not "cannot".
+function modelLacksTools(meta) {
+    return Array.isArray(meta?.capabilities) && !meta.capabilities.includes("tools");
 }
 
 function getSelectedModelMeta() {
     const id = modelSelect.value;
     return state.modelMeta[id] || null;
+}
+
+// DLQ-33: the Thinking control. The choice is kept per model id in this browser, and it holds
+// true, false or a level name, never message text.
+const THINKING_KEY = "dave_thinking_by_model";
+let thinkingChoices = null;  // a Map of model id to choice, read from storage once and then kept here
+
+// The settings a model offers: exactly the values Ollama lists for it, or the plain switch for a
+// model known to think whose values the node did not list. One value leaves nothing to choose.
+function thinkingValues(meta) {
+    const listed = meta?.thinking ? meta.thinking.values
+        : (Array.isArray(meta?.capabilities) && meta.capabilities.includes("thinking") ? [true, false] : []);
+    const values = [...new Set(listed)];
+    return values.length > 1 ? values : [];
+}
+
+function thinkingLabel(value) {
+    if (typeof value === "boolean") return value ? "On" : "Off";
+    return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// The control's options: Model default first, then each value. `value` is what a choice sends as `think`.
+function thinkingOptions(meta) {
+    const values = thinkingValues(meta);
+    if (!values.length) return [];
+    const usual = meta.thinking ? meta.thinking.default : null;
+    return [
+        { value: null, label: usual === null ? "Model default" : `Model default (${thinkingLabel(usual)})` },
+        ...values.map((value) => ({ value, label: thinkingLabel(value) })),
+    ];
+}
+
+// The setting to send for a model: the saved choice while the model still offers it, else null.
+function thinkingSetting(meta, saved) {
+    const choice = meta ? saved.get(meta.id) : undefined;
+    return thinkingValues(meta).some((value) => value === choice) ? choice : null;
+}
+
+// The words the Model chip adds while a choice other than the model default applies.
+function thinkingMark(setting) {
+    return setting === null || setting === undefined ? "" : `Thinking ${thinkingLabel(setting).toLowerCase()}`;
+}
+
+function savedThinkingChoices() {
+    if (thinkingChoices) return thinkingChoices;
+    thinkingChoices = new Map();
+    try {
+        const saved = JSON.parse(localStorage.getItem(THINKING_KEY) || "{}");
+        const entries = saved && typeof saved === "object" && !Array.isArray(saved) ? Object.entries(saved) : [];
+        for (const [id, value] of entries) {
+            if (typeof value === "boolean" || (typeof value === "string" && value)) thinkingChoices.set(id, value);
+        }
+    } catch (_) { /* storage blocked or unreadable: no choices yet */ }
+    return thinkingChoices;
+}
+
+// `value` null is Model default, which forgets the choice.
+function chooseThinking(modelId, value) {
+    const choices = savedThinkingChoices();
+    if (value === null) choices.delete(modelId);
+    else choices.set(modelId, value);
+    storeSetting(THINKING_KEY, JSON.stringify(Object.fromEntries(choices)));
+}
+
+// The `think` field of a chat request: the reader's choice for the model that answers, or nothing.
+function thinkField(meta) {
+    const setting = thinkingSetting(meta, savedThinkingChoices());
+    return setting === null ? undefined : setting;
 }
 
 function modelSupportsVision(modelId) {
@@ -905,24 +976,32 @@ async function loadProjects() {
         const data = await res.json();
         projects = data.projects || [];
         if (projectSelect) {
+            // DLQ-36: the menu is the chat list's filter. It marks the filtered project, never the
+            // project of the next chat, and it holds no action.
+            if (convoProjectFilter && !projects.some((item) => item.project_id === convoProjectFilter)) {
+                convoProjectFilter = "";
+                storeSetting(CONVO_PROJECT_FILTER_KEY, "");
+            }
             replaceSelectOptions(projectSelect, "All Projects");
             projects.forEach(p => {
                 const opt = document.createElement("option");
                 opt.value = p.project_id;
                 opt.textContent = p.name;
-                if (selectedProjectId && selectedProjectId === p.project_id) {
+                if (convoProjectFilter === p.project_id) {
                     opt.selected = true;
                 }
                 projectSelect.appendChild(opt);
             });
-            const newOpt = document.createElement("option");
-            newOpt.value = "__create__";
-            newOpt.textContent = "New project…";
-            projectSelect.appendChild(newOpt);
         }
     } catch (e) {
         console.error("Failed to load projects:", e);
     }
+}
+
+// DLQ-36: what the New project form holds, without the white space around each value.
+function newProjectFields(fields) {
+    const text = (key) => String(fields.get(key) || "").trim();
+    return { name: text("name"), description: text("description"), instructions: text("instructions") };
 }
 
 async function createProjectFlow() {
@@ -930,11 +1009,8 @@ async function createProjectFlow() {
     const form = dialog.querySelector("form");
     form.reset();
     if (await chooseDialog(dialog) !== "create") return;
-    const fields = new FormData(form);
-    const name = String(fields.get("name") || "").trim();
+    const { name, description, instructions: systemPrompt } = newProjectFields(new FormData(form));
     if (!name) return;
-    const systemPrompt = String(fields.get("instructions") || "");
-    const description = String(fields.get("description") || "");
     const preferredModel = modelSelect?.value || "";
     try {
         const res = await fetch(routerEndpoint("/projects"), {
@@ -966,6 +1042,12 @@ async function createProjectFlow() {
 function purgeLegacyContentStorage() {
     try {
         LEGACY_CONTENT_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    } catch (e) {}
+}
+
+function purgeRetiredSettings() {
+    try {
+        RETIRED_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
     } catch (e) {}
 }
 
@@ -1108,46 +1190,6 @@ async function uploadDictationBlob(blob) {
     }
 }
 
-async function downloadModelFromHF() {
-    if (!hfUrlInput || !hfStatus) return;
-    const url = (hfUrlInput.value || "").trim();
-    if (!url) {
-        hfStatus.textContent = "Enter a Hugging Face URL.";
-        return;
-    }
-    let dest = hfDestInput ? (hfDestInput.value || "").trim() : "";
-    if (!dest) {
-        try {
-            const file = url.split("/").pop();
-            if (file) {
-                dest = `models/${file}`;
-                if (hfDestInput) hfDestInput.value = dest;
-            }
-        } catch (e) {
-            dest = "";
-        }
-    }
-    hfStatus.textContent = "Starting download…";
-    if (hfDownloadBtn) hfDownloadBtn.disabled = true;
-    try {
-        const res = await fetch(routerEndpoint("/models/download"), {
-            method: "POST",
-            headers: authHeaders({ "Content-Type": "application/json" }),
-            body: JSON.stringify({ url, dest_path: dest || undefined })
-        });
-        if (!res.ok) {
-            const msg = await res.text();
-            throw new Error(msg || `HTTP ${res.status}`);
-        }
-        const data = await res.json();
-        hfStatus.textContent = `Saved to ${data.saved_to} (${Math.round(data.size_bytes / 1024 / 1024)} MB)`;
-    } catch (e) {
-        hfStatus.textContent = `Download failed: ${e.message}`;
-    } finally {
-        if (hfDownloadBtn) hfDownloadBtn.disabled = false;
-    }
-}
-
 // ---------------------------------------------
 // BACKEND SYNC FUNCTIONS
 // ---------------------------------------------
@@ -1168,7 +1210,6 @@ async function loadConversationsFromBackend() {
         
         state.conversations = {};
         convos.forEach(c => {
-            if (selectedProjectId && c.project_id !== selectedProjectId) return;
             state.conversations[c.conversation_id] = {
                 title: c.title,
                 messages: [],  // messages loaded on-demand
@@ -1318,6 +1359,7 @@ async function exportConversation(cid, title) {
 // conversation IDs only, never message content.
 const CONVO_SORT_KEY = "dave_convo_sort";
 const CONVO_DENSITY_KEY = "dave_convo_density";
+const CONVO_PROJECT_FILTER_KEY = "dave_convo_project_filter";
 const UNREAD_CONVOS_KEY = "dave_unread_conversations";
 const CONVO_SORTS = {
     recent: { grouped: true },
@@ -1337,6 +1379,30 @@ function storeSetting(key, value) {
 
 let convoSort = CONVO_SORTS[readStoredSetting(CONVO_SORT_KEY, "recent")] ? readStoredSetting(CONVO_SORT_KEY, "recent") : "recent";
 let convoDensity = readStoredSetting(CONVO_DENSITY_KEY, "detailed") === "compact" ? "compact" : "detailed";
+// DLQ-36: the menu above the chat list narrows the list to one project and does nothing else.
+// The stored value is a project ID, or empty for every chat.
+let convoProjectFilter = readStoredSetting(CONVO_PROJECT_FILTER_KEY, "");
+
+function conversationsInFilter(conversations, projectId) {
+    const entries = Object.entries(conversations);
+    return projectId ? entries.filter(([, convo]) => convo.project_id === projectId) : entries;
+}
+
+function setConvoProjectFilter(projectId) {
+    convoProjectFilter = projects.some((item) => item.project_id === projectId) ? projectId : "";
+    storeSetting(CONVO_PROJECT_FILTER_KEY, convoProjectFilter);
+    if (projectSelect) projectSelect.value = convoProjectFilter;
+    renderConversationList();
+}
+
+// A chat that opens is in the list: a filter that would hide it is cleared. The caller renders.
+function revealConversation(cid) {
+    const convo = state.conversations[cid];
+    if (!convo || !convoProjectFilter || convo.project_id === convoProjectFilter) return;
+    convoProjectFilter = "";
+    storeSetting(CONVO_PROJECT_FILTER_KEY, "");
+    if (projectSelect) projectSelect.value = convoProjectFilter;
+}
 const unreadConversations = new Set((() => {
     try {
         const saved = JSON.parse(localStorage.getItem(UNREAD_CONVOS_KEY) || "[]");
@@ -1380,7 +1446,7 @@ function plainPreview(text) {
 }
 
 function getSortedConversations() {
-    const items = Object.entries(state.conversations);
+    const items = conversationsInFilter(state.conversations, convoProjectFilter);
     const byRecent = (a, b) => conversationTime(b[1]) - conversationTime(a[1]);
     const compare = {
         recent: byRecent,
@@ -1548,6 +1614,7 @@ async function switchConversation(cid) {
     if (sequence !== switchSequence) return;
 
     state.sessionId = cid;
+    revealConversation(cid);
     state.autoScroll = true;
     markConversationRead(cid);
     state.lastSessionId = cid;
@@ -1592,7 +1659,7 @@ async function deleteConversation(cid, element) {
             delete state.conversations[cid];
 
             if (state.sessionId === cid) {
-                const remaining = Object.keys(state.conversations);
+                const remaining = getSortedConversations().map(([id]) => id);
                 if (remaining.length > 0) {
                     await switchConversation(remaining[0]);
                 } else {
@@ -1654,6 +1721,7 @@ async function createConversationFromTemplate(name) {
             system_prompt: data.system_prompt || ""
         };
         state.sessionId = id;
+        revealConversation(id);
         state.lastSessionId = id;
         localStorage.setItem(LAST_SESSION_KEY, id);
         if (templateSelect) templateSelect.value = name;
@@ -1669,12 +1737,14 @@ async function createConversationFromTemplate(name) {
     }
 }
 
+// DLQ-36: applies the instructions of the open chat's own project again. It never moves the chat
+// to another project; Project, beside the message box, does that.
 async function resyncConversationInstructions() {
     if (!state.sessionId) return;
     const cid = state.sessionId;
-    const targetProject = selectedProjectId || (state.conversations[cid]?.project_id);
+    const targetProject = state.conversations[cid]?.project_id;
     if (!targetProject) {
-        notifyConsole("Select a project before resyncing instructions.");
+        notifyConsole("This chat has no project. Choose one with Project, beside the message box.");
         return;
     }
     try {
@@ -1691,10 +1761,11 @@ async function resyncConversationInstructions() {
             state.conversations[cid].project_id = data.project_id;
         }
         renderConversationList();
-        notifyConsole("Project instructions resynced for this conversation.");
+        updateContextStrip();
+        notifyConsole("Project instructions applied again to this chat.");
     } catch (e) {
         console.error("Failed to resync project instructions:", e);
-        notifyConsole("Failed to resync project instructions");
+        notifyConsole("Could not apply the project instructions again.");
     }
 }
 
@@ -2040,13 +2111,23 @@ async function refreshProjectHomepage(message = "") {
     populateProjectHomepage(await response.json());
 }
 
+// DLQ-36: which project the sidebar's Project Home button opens: the one the list is filtered to,
+// else the open chat's, else the one the next chat starts in.
+function projectHomeTarget() {
+    return convoProjectFilter || currentConversation()?.project_id || selectedProjectId || "";
+}
+
 async function openProjectHomepage() {
-    if (!selectedProjectId) {
-        notifyConsole("Select a project before opening its homepage.");
+    return openProjectHome(projectHomeTarget());
+}
+
+async function openProjectHome(projectId) {
+    if (!projectId) {
+        notifyConsole("Choose a project in the menu above the chat list first.");
         projectSelect?.focus();
         return;
     }
-    projectHomeProjectId = selectedProjectId;
+    projectHomeProjectId = projectId;
     projectHomeStatus.textContent = "Loading project context...";
     if (!projectHomeDialog.open) projectHomeDialog.showModal();
     try {
@@ -2397,9 +2478,69 @@ async function toggleActiveChatProject() {
     }
 }
 
+// DLQ-36: the project the next chat starts in. With no chat open it is also the project the
+// notepad and the Project chip show. Choosing one restores that project's last template, node and
+// model, with Undo, as the sidebar menu did before it became a filter.
+async function setWorkingProject(projectId) {
+    const snapshot = captureControlSnapshot();
+    clearUndoState();
+    await flushProjectNotepadSave();
+    selectedProjectId = projects.some((item) => item.project_id === projectId) ? projectId : "";
+    localStorage.setItem("dave_project_id", selectedProjectId);
+    if (!notepadPanel.hidden && !currentConversation()) {
+        notepadLoadedProjectId = null;
+        if (selectedProjectId) await loadProjectNotepad(selectedProjectId);
+        else closeProjectNotepad();
+    }
+    state.restoredSelection = false;
+    state.selectionFallback = false;
+    const storedDefault = selectedProjectId
+        ? anticipationRecord.preferences.projectDefaults[selectedProjectId]
+        : null;
+    if (storedDefault) {
+        const storedTemplate = TEMPLATES[storedDefault.template] ? storedDefault.template : "general";
+        let appliedStoredDefault = storedTemplate !== templateSelect.value;
+        templateSelect.value = storedTemplate;
+        if (
+            storedDefault.nodeId
+            && state.nodes.some((item) => item.id === storedDefault.nodeId)
+            && state.nodeStatus[storedDefault.nodeId]?.status === "online"
+        ) {
+            state.selectedNode = storedDefault.nodeId;
+            nodeSelect.value = storedDefault.nodeId;
+            await loadModelsFromNode(storedDefault.modelId);
+            appliedStoredDefault = true;
+        } else if (storedDefault.nodeId) {
+            state.selectionFallback = true;
+        }
+        if (appliedStoredDefault) {
+            state.restoredSelection = true;
+            exposeUndo(
+                snapshot,
+                state.selectionFallback
+                    ? "Stored selection unavailable; using safe fallback · Undo available"
+                    : "Using last selection · Undo available"
+            );
+        }
+    }
+    applyProjectSupportDefault();
+    updateAnticipationPreferences();
+    updateContextStrip();
+}
+
+// DLQ-36: "Open project" in the command palette. It lands on a new chat in that project with the
+// list showing that project's chats.
+async function openProjectWorkspace(projectId) {
+    await flushProjectNotepadSave();
+    state.sessionId = null;
+    await setWorkingProject(projectId);
+    setConvoProjectFilter(projectId);
+    renderMessages();
+    updateContextStrip();
+}
+
 async function startProjectChat() {
     selectedProjectId = projectHomeProjectId;
-    projectSelect.value = selectedProjectId;
     localStorage.setItem("dave_project_id", selectedProjectId);
     const conversationId = await createConversationFromTemplate(templateSelect?.value || "general");
     if (conversationId) {
@@ -2592,9 +2733,9 @@ async function loadProjectNotepad(projectId) {
 async function openProjectNotepad() {
     const projectId = activeNotepadProjectId();
     if (!projectId) {
-        notifyConsole("Select a project before opening the project notepad.");
-        setMobileTab("history");
-        projectSelect?.focus();
+        notifyConsole("Choose a project for this chat first, with Project beside the message box.");
+        setMobileTab("chat");
+        document.getElementById("contextProjectBtn")?.focus();
         return false;
     }
     if (document.getElementById("inspectorPanel").hidden || inspectorTab !== "notepad") showInspector("notepad", true, false);
@@ -2861,6 +3002,7 @@ refreshNodesBtn.onclick = () => fetchNodes();
 newConvoBtn.onclick = createNewConversation;
 loadModelsBtn.onclick = () => loadModelsFromNode();
 warmModelBtn.onclick = () => warmSelectedModel();
+thinkingSelect.addEventListener("change", () => chooseSelectedThinking());
 
 nodeSelect.addEventListener("change", (e) => {
     clearUndoState();
@@ -2878,6 +3020,7 @@ nodeSelect.addEventListener("change", (e) => {
 modelSelect.addEventListener("change", () => {
     clearUndoState();
     modelLoadState.textContent = "";
+    renderModelCapabilities();
     state.restoredSelection = false;
     state.selectionFallback = false;
     updateImageSupportNotice();
@@ -3001,61 +3144,9 @@ if (templateSelect) {
 }
 
 if (projectSelect) {
-    projectSelect.addEventListener("change", async (e) => {
-        const snapshot = captureControlSnapshot();
-        clearUndoState();
-        await flushProjectNotepadSave();
-        const chosen = e.target.value;
-        if (chosen === "__create__") {
-            await createProjectFlow();
-            return;
-        }
-        selectedProjectId = chosen;
-        localStorage.setItem("dave_project_id", selectedProjectId);
-        if (!notepadPanel.hidden) {
-            notepadLoadedProjectId = null;
-            if (selectedProjectId) await loadProjectNotepad(selectedProjectId);
-            else closeProjectNotepad();
-        }
-        await loadConversationsFromBackend();
-        state.sessionId = null;
-        state.restoredSelection = false;
-        state.selectionFallback = false;
-        const storedDefault = selectedProjectId
-            ? anticipationRecord.preferences.projectDefaults[selectedProjectId]
-            : null;
-        if (storedDefault) {
-            const storedTemplate = TEMPLATES[storedDefault.template] ? storedDefault.template : "general";
-            let appliedStoredDefault = storedTemplate !== templateSelect.value;
-            templateSelect.value = storedTemplate;
-            if (
-                storedDefault.nodeId
-                && state.nodes.some((item) => item.id === storedDefault.nodeId)
-                && state.nodeStatus[storedDefault.nodeId]?.status === "online"
-            ) {
-                state.selectedNode = storedDefault.nodeId;
-                nodeSelect.value = storedDefault.nodeId;
-                await loadModelsFromNode(storedDefault.modelId);
-                appliedStoredDefault = true;
-            } else if (storedDefault.nodeId) {
-                state.selectionFallback = true;
-            }
-            if (appliedStoredDefault) {
-                state.restoredSelection = true;
-                exposeUndo(
-                    snapshot,
-                    state.selectionFallback
-                        ? "Stored selection unavailable; using safe fallback · Undo available"
-                        : "Using last selection · Undo available"
-                );
-            }
-        }
-        applyProjectSupportDefault();
-        updateAnticipationPreferences();
-        renderConversationList();
-        renderMessages();
-        updateContextStrip();
-    });
+    // DLQ-36: the menu above the chat list is a filter. It opens no chat, leaves the open one
+    // alone and does not choose the project of the next chat.
+    projectSelect.addEventListener("change", (event) => setConvoProjectFilter(event.target.value));
 }
 
 if (resyncBtn) {
@@ -3212,10 +3303,6 @@ if (dictateBtn) {
     dictateBtn.addEventListener("click", toggleDictation);
 }
 
-if (hfDownloadBtn) {
-    hfDownloadBtn.addEventListener("click", downloadModelFromHF);
-}
-
 if (credentialBtn) {
     credentialBtn.hidden = Boolean(window.__DAVE_DESKTOP__);
     credentialBtn.addEventListener("click", async () => {
@@ -3283,7 +3370,7 @@ function renderSearchBox() {
     results.style.maxHeight = "200px";
     results.style.overflowY = "auto";
     results.style.fontSize = "12px";
-    btn.onclick = async () => {
+    const runSearch = async () => {
         const q = input.value.trim();
         if (!q) return;
         results.textContent = "Searching...";
@@ -3326,6 +3413,13 @@ function renderSearchBox() {
             results.textContent = "Search failed";
         }
     };
+    btn.onclick = runSearch;
+    // DLQ-36: this box is the one place to search, so Enter runs it as the button does.
+    input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        runSearch();
+    });
     box.appendChild(input);
     box.appendChild(btn);
     // Insert after header if present
@@ -3339,21 +3433,11 @@ function renderSearchBox() {
     }
 }
 
-async function pollMonitoringBadge() {
-    if (!monitorBadge) return;
-    try {
-        const data = await fetch(routerEndpoint("/monitoring/health"), { headers: authHeaders() }).then(r => r.json());
-        const hasFailures = Object.keys(data.model_health || {}).some(
-            (k) => (data.model_health[k].failures || 0) > 0
-        );
-        if (hasFailures || (data.recent_errors && data.recent_errors.length)) {
-            monitorBadge.classList.remove("hidden");
-        } else {
-            monitorBadge.classList.add("hidden");
-        }
-    } catch (e) {
-        monitorBadge.classList.remove("hidden");
-    }
+// DLQ-36: search has one home, the box above the chat list. The command palette lands here.
+function focusConversationSearch() {
+    showHistory(true);
+    renderSearchBox();
+    document.querySelector("#globalSearchBox input")?.focus();
 }
 
 // ---------------------------------------------
@@ -3373,10 +3457,9 @@ async function init() {
     initVisualViewport();
     anticipationRecord = readAnticipationRecord();
     if (!window.__DAVE_DESKTOP__ && !apiKey && !(await requestBrowserCredential())) {
-        if (routeStatus) routeStatus.textContent = "A session API key is required to load DaveLLM.";
+        notifyConsole("A session API key is required to load DaveLLM.");
         return;
     }
-    initRoutingControls();
     fetch(routerEndpoint("/tools"), { headers: authHeaders() })
         .then(async (response) => {
             if (!response.ok) throw new Error("Tools unavailable");
@@ -3387,8 +3470,6 @@ async function init() {
         })
         .catch(() => { toolPickerToggle.classList.add("hidden"); });
     initDictation();
-    loadStats();
-    updateStatsDisplay();
     renderSearchBox();
     await loadProjects();
 
@@ -3396,11 +3477,9 @@ async function init() {
     const preferredProjectId = anticipationRecord.preferences.lastProjectId || selectedProjectId;
     if (preferredProjectId && projects.some((item) => item.project_id === preferredProjectId)) {
         selectedProjectId = preferredProjectId;
-        projectSelect.value = preferredProjectId;
         restoredAnything = true;
     } else if (preferredProjectId) {
         selectedProjectId = "";
-        projectSelect.value = "";
         state.selectionFallback = true;
     }
 
@@ -3414,6 +3493,7 @@ async function init() {
     }
 
     purgeLegacyContentStorage();
+    purgeRetiredSettings();
     await loadConversationsFromBackend();
 
     const lastSessionId = localStorage.getItem(LAST_SESSION_KEY);
@@ -3472,8 +3552,6 @@ async function init() {
     updateConsoleContext();
 
     console.log("✅ DaveLLM UI ready");
-    pollMonitoringBadge();
-    setInterval(pollMonitoringBadge, 60000);
 }
 
 // DLQ-18: the rest of the app loads in later classic scripts (runtime picker, composer, run ledger, image

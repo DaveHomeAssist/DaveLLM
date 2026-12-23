@@ -146,6 +146,10 @@ const server = http.createServer((request, response) => {
                     await page.screenshot({ path: path.join(process.env.CONSOLE_SCREENSHOTS, `${theme}-${w}.png`) });
                 }
                 await page.locator("#closeToolsBtn").click();
+                // DLQ-36: an empty chat has one control for its starting mode at every size: the cards, or in a
+                // short window, which has no room for them, the Mode chip of the Context and mode sheet.
+                assert.equal(await page.locator("#startingModes").isVisible(), h > 500, `${theme} ${w}x${h}: starting mode cards`);
+                assert.equal(await page.locator("#contextTemplateBtn").isVisible(), false, `${theme} ${w}x${h}: Mode chip before the sheet opens`);
                 if (w === 3840) {
                     await page.locator("#inspectorToggle").click();
                     assert.equal(await width("#historyPanel"), 360);

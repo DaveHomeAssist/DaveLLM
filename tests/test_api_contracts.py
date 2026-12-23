@@ -145,8 +145,12 @@ def test_inventory_backed_node_and_model_selection(router_factory):
         mock_inventory(mock)
         inventory = client.get("/nodes/node-test/models", headers=AUTH)
         assert inventory.status_code == 200
-        # No /api/show answer here, so vision falls back to the name guess and says so.
-        assert inventory.json()["models"] == [{"id": MODEL_ID, "vision": False, "capabilities_source": "name"}]
+        # No /api/show answer here, so vision falls back to the name guess and says so. The details
+        # DLQ-31 added beside it read unknown (null), which a client must not take for "cannot".
+        assert inventory.json()["models"] == [{
+            "id": MODEL_ID, "vision": False, "capabilities_source": "name",
+            "capabilities": None, "thinking": None, "context_length": None, "quantization": None,
+        }]
 
         node_chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ollama_chat_json("selected correctly"))
         wrong_node = client.post(
@@ -1070,7 +1074,17 @@ def test_stream_mid_stream_error_reports_a_failed_save_of_the_partial_reply(rout
     assert [m["role"] for m in router.CONVERSATIONS["crash-save"]["messages"]] == ["user"]
 
 
-def test_stream_eof_without_done_line_keeps_partial_reply(router_factory):
+def test_stream_eof_without_done_line_keeps_the_partial_reply_marked_incomplete(router_factory):
+    """Changed on purpose by DLQ-34 (default A).
+
+    This test used to pin the opposite: a node stream that closed without Ollama's
+    final ``done`` line was saved as a complete reply and no error event was sent.
+    A reply cut off that way then looked finished and Continue was not offered.
+    Ollama marks the last object of a streamed reply ``done``, so a stream without
+    it did not finish. The text shown is now kept marked incomplete with one fixed
+    reason, and the client gets one error event after it is saved, as for the
+    other endings in tests/test_stream_persistence.py.
+    """
     router, client, _ = router_factory()
     with respx.mock(assert_all_called=True) as mock:
         mock_inventory(mock)
@@ -1079,12 +1093,21 @@ def test_stream_eof_without_done_line_keeps_partial_reply(router_factory):
             return_value=ollama_chat_ndjson({"message": {"role": "assistant", "content": "partial"}, "done": False})
         )
         response = client.post("/chat/stream", headers=AUTH, json=chat_body("eof"))
+        reloaded = client.get("/conversations/eof", headers=AUTH).json()["messages"]
 
     assert response.status_code == 200
-    assert 'data: {"token": "partial", "done": false}\n\n' in response.text
-    assert '"error"' not in response.text
-    assert response.text.rstrip().endswith('data: {"token": "", "done": true, "message_count": 2}')
-    assert router.CONVERSATIONS["eof"]["messages"][1] == {"role": "assistant", "content": "partial", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
+    assert contract_events(response.text) == (
+        'data: {"token": "partial", "done": false}\n\n'
+        'data: {"error": "Node ended the reply before it finished", "done": true}\n\n'
+        'data: {"token": "", "done": true, "message_count": 2}\n\n'
+    )
+    assert '"stats"' not in response.text
+    incomplete = {"role": "assistant", "content": "partial", "incomplete": True,
+                  "error": "Node ended the reply before it finished", "origin": {"model": "inventory-model:latest", "node_id": "node-test"}}
+    assert router.CONVERSATIONS["eof"]["messages"][1] == incomplete
+    assert reloaded[-1] == incomplete
+    assert json.loads(router.DATA_FILE.read_text())["eof"]["messages"][-1] == incomplete
+    assert not router.COST_LOG.exists()
 
 
 def test_chat_node_failures_keep_existing_strings(router_factory):
@@ -1210,7 +1233,7 @@ def test_chat_tool_call_only_reply_returns_notice_and_persists_no_empty_turn(rou
         convo = router.CONVERSATIONS["tool-only"]
         # The user turn stays, exactly as after a node error; no assistant turn of any kind is kept.
         assert convo["messages"] == [{"role": "user", "content": "weather in Philadelphia?"}]
-        assert convo["title"] == router.DEFAULT_CONVO_TITLE
+        assert convo["title"] == "weather in Philadelphia?"  # DLQ-25: made from the saved first message
         assert writes == []
         assert not router.COST_LOG.exists()
         assert router.MODEL_HEALTH == {}  # the node answered; this is not a node failure
@@ -1256,7 +1279,7 @@ def test_chat_stream_tool_call_only_reply_emits_notice_event_and_persists_no_emp
     assert "I should browse" not in response.text
     convo = router.CONVERSATIONS["tool-stream"]
     assert convo["messages"] == [{"role": "user", "content": "weather?"}]
-    assert convo["title"] == router.DEFAULT_CONVO_TITLE
+    assert convo["title"] == "weather?"  # DLQ-25: made from the saved first message
     assert writes == []
     assert not router.COST_LOG.exists()
     assert list(router.RECENT_ERRORS) == []

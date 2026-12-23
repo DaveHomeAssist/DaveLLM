@@ -58,22 +58,10 @@
     <!-- TOP BAR -->
     <header class="topbar">
         <h1 class="brand"><span>DaveLLM</span></h1>
-<button id="historyToggle" class="icon-btn" aria-label="Toggle conversations" aria-expanded="true"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-left"></use></svg></button><strong id="viewTitle">New conversation</strong><button id="searchToggle" class="text-btn" aria-label="Search conversations"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#search"></use></svg><span>Search</span><kbd>⌘K</kbd></button>
-        <button type="button" id="topbarRuntime" class="topbar-runtime" aria-haspopup="dialog" aria-controls="runtimeDialog" title="Choose node and model">
-            <span id="topbarStatusDot" class="topbar-status-dot status-unknown" aria-hidden="true"></span>
-            <strong id="topbarNodeValue">No node</strong>
-            <span id="topbarStatusValue" class="topbar-state">Unknown</span>
-            <span class="runtime-separator" aria-hidden="true">/</span>
-
-            <span id="topbarModelValue">No model</span>
-            <svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#chevron-down"></use></svg>
-        </button>
+<button id="historyToggle" class="icon-btn" aria-label="Toggle conversations" aria-expanded="true"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-left"></use></svg></button><strong id="viewTitle">New conversation</strong>
         <div class="topbar-actions"><button id="inspectorToggle" class="icon-btn" aria-label="Toggle context inspector" aria-expanded="false" aria-controls="inspectorPanel"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-right"></use></svg></button>
             <button id="credentialBtn" class="icon-btn" title="Set browser session API key" aria-label="Set browser session API key"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8m-3 3 2 2m-5 1 2 2" /></svg></button>
             <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></svg></button>
-            <a href="monitoring.html" class="topbar-link" title="Monitoring" aria-label="Open monitoring">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m6 10V5m6 14v-7m4 7H2" /></svg><span id="monitorBadge" class="badge hidden">!</span>
-            </a>
         </div>
     </header>
 
@@ -87,19 +75,19 @@
                 <button id="newConvoBtn" class="icon-btn" title="New Conversation" aria-label="New conversation">+</button>
             </div>
             <div class="project-row">
-                <select id="projectSelect" aria-label="Project">
+                <select id="projectSelect" aria-label="Show chats from" title="Show the chats of one project. This only filters the list.">
                     <option value="">All Projects</option>
                 </select>
-                <button id="resyncProject" class="icon-btn" title="Re-apply project instructions to this conversation" aria-label="Re-apply project instructions"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#refresh-cw"></use></svg></button>
                 <button id="editProject" class="text-btn" title="Open Project Homepage">Project Home</button>
+                <button id="resyncProject" class="text-btn" title="Apply the instructions of this chat's project to this chat again" disabled>Re-apply instructions</button>
             </div>
             <div class="template-row">
-                <select id="templateSelect" aria-label="Conversation template">
+                <select id="templateSelect" aria-label="Starting mode">
                     <option value="general">General</option>
                     <option value="code_review">Code Review</option>
                     <option value="brainstorm">Brainstorm</option>
                 </select>
-                <button id="createFromTemplate" class="icon-btn" title="Start from template" aria-label="Start from selected template"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#plus"></use></svg></button>
+                <button id="createFromTemplate" class="icon-btn" title="Start a chat in this mode" aria-label="Start a chat in this mode"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#plus"></use></svg></button>
             </div>
             <div class="convo-toolbar">
                 <select id="convoSort" aria-label="Sort conversations">
@@ -115,14 +103,6 @@
                 </div>
             </div>
             <div id="convoList"></div>
-            <div hidden class="panel-subheader">Router Stats</div>
-            <div id="statsContainer" class="stats-box" hidden>
-                <div class="stat-line"><strong>Decisions:</strong> <span id="statDecisions">0</span></div>
-                <div class="stat-line"><strong>Total tokens (est):</strong> <span id="statTokens">0</span></div>
-                <div class="stat-line"><strong>Avg tokens/msg:</strong> <span id="statTokensPerMsg">0</span></div>
-                <div class="stat-line"><strong>Avg confidence:</strong> <span id="statConfidence">–</span></div>
-                <div class="stat-line"><strong>Last route:</strong> <span id="statLastRoute">–</span></div>
-            </div>
 
         </aside>
 
@@ -185,9 +165,9 @@
                 <div id="contextStrip" class="context-strip" aria-label="Current conversation context">
                     <span id="contextStatus" class="context-status" role="status">Manual selection</span>
                     <button id="contextProjectBtn" type="button" class="context-item" data-context-target="projectSelect"><span>Project</span><strong id="contextProjectValue">None</strong></button>
-                    <button id="contextTemplateBtn" type="button" class="context-item" data-context-target="templateSelect"><span>Template</span><strong id="contextTemplateValue">General</strong></button>
-                    <button id="contextNodeBtn" type="button" class="context-item" data-context-target="targetNodeSelect"><span>Node</span><strong id="contextNodeValue">None</strong></button>
-                    <button id="contextModelBtn" type="button" class="context-item" data-context-target="modelSelect"><span>Model</span><strong id="contextModelValue">None</strong><small id="contextModelMarker" class="context-marker hidden">Last used</small></button>
+                    <button id="contextTemplateBtn" type="button" class="context-item" data-context-target="templateSelect"><span>Mode</span><strong id="contextTemplateValue">General</strong></button>
+                    <button id="contextNodeBtn" type="button" class="context-item" data-context-target="targetNodeSelect"><span>Node</span><span id="contextNodeDot" class="status-dot status-unknown" aria-hidden="true" hidden></span><strong id="contextNodeValue">None</strong><small id="contextNodeState" class="context-state" hidden></small></button>
+                    <button id="contextModelBtn" type="button" class="context-item" data-context-target="modelSelect"><span>Model</span><strong id="contextModelValue">None</strong><small id="contextModelMarker" class="context-marker hidden">Last used</small><small id="contextThinkingMarker" class="context-marker hidden"></small></button>
                     <span id="promptSizeHint" class="prompt-size-hint hidden"></span>
                     <button id="undoPredictionBtn" type="button" class="text-btn hidden">Undo</button>
                     <button id="resetSuggestionsBtn" type="button" class="text-btn">Reset suggestions</button>
@@ -278,7 +258,13 @@
                 <select id="targetNodeSelect" class="node-select" aria-label="Runtime node"></select>
                 <button id="loadModelsBtn" class="icon-btn" title="Load models from selected node" aria-label="Load models from selected node"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#package"></use></svg></button>
             </div>
-            <select id="modelSelect" class="model-select" aria-label="Runtime model"></select>
+            <select id="modelSelect" class="model-select" aria-label="Runtime model" aria-describedby="modelCapabilities"></select>
+            <p id="modelCapabilities" class="model-capabilities"></p>
+            <div id="thinkingRow" class="thinking-row" hidden>
+                <label for="thinkingSelect">Thinking</label>
+                <select id="thinkingSelect" aria-describedby="thinkingHint"></select>
+                <p id="thinkingHint" class="model-capabilities">Kept for this model in this browser. Tool runs use the model's own default.</p>
+            </div>
             <div class="model-warm-row">
                 <button id="warmModelBtn" class="text-btn" type="button" title="Load this model on its node now, so the first reply starts sooner">Warm model</button>
                 <span id="modelLoadState" class="model-load-state" aria-live="polite"></span>
@@ -286,25 +272,6 @@
             <label class="node-auto-row" title="Off: replies always go to the node you picked. On: each reply goes to whichever node that lists this model can answer soonest (model in memory, fewer replies running), and says which one it used.">
                 <input id="nodeAutoToggle" type="checkbox" /> Auto node for this model
             </label>
-            <div class="routing-controls">
-                <label>Max cost ($/1k tokens)
-                    <input id="routeCost" type="number" step="0.0005" min="0.0005" max="0.05" value="0.01" />
-                </label>
-                <label>Min quality (0.7–1.0)
-                    <input id="routeQuality" type="number" step="0.01" min="0.7" max="1" value="0.85" />
-                </label>
-                <div id="routeStatus" class="route-status"></div>
-            </div>
-
-            <div class="panel-subheader">Models / Fetch</div>
-            <div id="modelFetcher" class="fetcher-box">
-                <label class="fetcher-label" for="hfUrlInput">Hugging Face file URL</label>
-                <input id="hfUrlInput" type="text" placeholder="https://huggingface.co/.../model.gguf" />
-                <label class="fetcher-label" for="hfDestInput">Destination (optional, inside models/)</label>
-                <input id="hfDestInput" type="text" placeholder="models/model.gguf" />
-                <button id="hfDownloadBtn" class="primary" style="width:100%;">Download</button>
-                <div id="hfStatus" class="fetcher-status"></div>
-            </div>
 <section class="cluster-monitor">
     <article class="card oncall-card" aria-labelledby="onCallHeading">
     <div class="oncall-heading">
@@ -598,9 +565,9 @@
     <ul id="commandPaletteList" role="listbox" aria-label="Commands"></ul>
     <p class="command-palette-hint">Enter runs · arrows move · Esc closes · Ctrl or Cmd K opens</p>
 </dialog>
-<dialog id="runtimeDialog" class="sheet"><div class="section-heading"><h2>Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
-<dialog id="projectPickerDialog" class="sheet"><div class="section-heading"><h2>Project for this chat</h2><button data-close-dialog="projectPickerDialog">Done</button></div><select id="chatProjectPicker" aria-label="Attach project to chat"></select><p>Changes the instructions and context for future messages only.</p><div id="chatProjectStatus" role="status"></div><button id="applyChatProject" class="primary">Apply project</button></dialog>
-<dialog id="templateDialog" class="sheet"><div class="section-heading"><h2>Starting mode</h2><button data-close-dialog="templateDialog">Done</button></div><div id="templateControls"></div></dialog>
+<dialog id="runtimeDialog" class="sheet" aria-labelledby="runtimeDialogHeading"><div class="section-heading"><h2 id="runtimeDialogHeading">Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
+<dialog id="projectPickerDialog" class="sheet" aria-labelledby="projectPickerHeading"><div class="section-heading"><h2 id="projectPickerHeading">Project for this chat</h2><button data-close-dialog="projectPickerDialog">Done</button></div><select id="chatProjectPicker" aria-label="Attach project to chat"></select><p>Changes the instructions and context for future messages only.</p><div id="chatProjectStatus" role="status"></div><button id="applyChatProject" class="primary">Apply project</button></dialog>
+<dialog id="templateDialog" class="sheet" aria-labelledby="templateDialogHeading"><div class="section-heading"><h2 id="templateDialogHeading">Starting mode</h2><button data-close-dialog="templateDialog">Done</button></div><div id="templateControls"></div></dialog>
 <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogHeading">
     <div class="section-heading"><h2 id="imageDialogHeading">Generate image</h2><button type="button" data-close-dialog="imageDialog">Done</button></div>
     <p class="image-note">Runs on the local image host, one job at a time. Saved images stay on that machine's disk; nothing is uploaded.</p>
@@ -734,9 +701,9 @@
     </div>
     </div>
 </dialog>
-<dialog id="credentialDialog" class="sheet">
+<dialog id="credentialDialog" class="sheet" aria-labelledby="credentialDialogHeading">
     <form method="dialog">
-    <h2>Connect to DaveLLM</h2>
+    <h2 id="credentialDialogHeading">Connect to DaveLLM</h2>
     <p>The API key is kept in this browser tab only. It is never saved in persistent browser storage.</p>
     <label for="credentialInput">API key</label>
     <input id="credentialInput" type="password" autocomplete="off" required>
@@ -746,16 +713,14 @@
     </div>
     </form>
     </dialog>
-<dialog id="newProjectDialog" class="sheet">
+<dialog id="newProjectDialog" class="sheet" aria-labelledby="newProjectDialogHeading">
     <form method="dialog">
-    <h2>New project</h2>
+    <h2 id="newProjectDialogHeading">New project</h2>
     <label>Name<input name="name" required maxlength="120">
     </label>
-    <label>Description<textarea name="description" rows="2">
-    </textarea>
+    <label>Description<textarea name="description" rows="2"></textarea>
     </label>
-    <label>Instructions<textarea name="instructions" rows="4">
-    </textarea>
+    <label>Instructions<textarea name="instructions" rows="4"></textarea>
     </label>
     <div class="dialog-actions">
     <button value="cancel" formnovalidate>Cancel</button>

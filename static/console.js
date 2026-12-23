@@ -186,6 +186,8 @@ function setConsoleView(view, { fromHistory = false } = {}) {
     // DL-11: a view change the user made gets a history entry, so Back stays in the app.
     if (changed && !fromHistory && location.hash !== `#${consoleView}`) history.pushState({ view: consoleView }, "", `#${consoleView}`);
     document.body.dataset.view = consoleView;
+    // DLQ-36: the tab or window title says which view is open.
+    document.title = `${consoleView[0].toUpperCase()}${consoleView.slice(1)} · DaveLLM`;
     for (const name of ["chat", "projects", "cluster", "live", "settings"]) {
         document.getElementById(`${name}View`).hidden = name !== consoleView;
     }
@@ -253,11 +255,11 @@ function updateConsoleContext() {
     });
     const detail = document.getElementById("emptyRuntime");
     if (detail) {
+        // DLQ-36: the chips beside the message box show the node, the model and the project. An
+        // empty chat only says what is still missing.
         const node = state.nodes.find((item) => item.id === state.selectedNode);
-        const project = projects.find((item) => item.project_id === selectedProjectId);
-        detail.textContent = node && modelSelect.value
-            ? `This chat goes to ${modelSelect.value} on ${node.name}. ${project ? `Project: ${project.name}.` : "No project attached."}`
-            : "Choose a node and model to start a conversation.";
+        detail.textContent = node && modelSelect.value ? "" : "Choose a node and model to start a conversation.";
+        detail.hidden = !detail.textContent;
     }
 }
 
@@ -279,8 +281,7 @@ function renderProjectCards() {
         const open = uiElement("button", "primary", "Open project");
         open.addEventListener("click", async () => {
             selectedProjectId = project.project_id;
-            projectSelect.value = selectedProjectId;
-            await openProjectHomepage();
+            await openProjectHome(project.project_id);
         });
         card.append(uiElement("h3", "", project.name), uiElement("p", "", project.description || "Project instructions, files, artifacts, and BRAIN."), open);
         container.append(card);
@@ -318,12 +319,15 @@ async function applyChatProject() {
             if (!response.ok) throw new Error(await apiError(response));
             const result = await response.json();
             Object.assign(currentConversation(), { project_id: result.project_id, system_prompt: result.system_prompt });
+            selectedProjectId = next;
+            notepadLoadedProjectId = null;
+            closeProjectNotepad();
+            updateAnticipationPreferences();
+            renderConversationList();
+        } else {
+            // DLQ-36: with no chat open this is where the next chat's project is chosen.
+            await setWorkingProject(next);
         }
-        selectedProjectId = next;
-        projectSelect.value = next;
-        notepadLoadedProjectId = null;
-        closeProjectNotepad();
-        updateAnticipationPreferences();
         updateContextStrip();
         document.getElementById("projectPickerDialog").close();
     } catch (error) { status.textContent = `Project change failed: ${error.message}`; }
@@ -413,12 +417,17 @@ function runJournalLabel(run) {
     return Number.isNaN(when.getTime()) ? "Time unavailable" : when.toLocaleString();
 }
 
+// DLQ-25: a call the run asked for can end without running (rejected, refused or not allowed), so
+// the line gives both numbers when they differ. A call that ran was asked for.
 function runJournalLine(run) {
     const status = String(run.status || "ended").replaceAll("_", " ");
-    const calls = Number(run.tool_calls) || 0;
+    const ran = Number(run.tool_calls) || 0;
+    const requested = Math.max(ran, Number(run.tool_calls_requested) || 0);
+    const calls = `${requested} tool call${requested === 1 ? "" : "s"}`;
     const approvals = Number(run.approvals) || 0;
-    const parts = [status, `${calls} tool call${calls === 1 ? "" : "s"}`];
-    if (approvals) parts.push(`${approvals} approval${approvals === 1 ? "" : "s"}`);
+    const parts = [status, requested === ran ? calls : `${calls} requested, ${ran || "none"} run`];
+    // The count is of requests, granted or not: "1 approval" beside "approval rejected" read as granted.
+    if (approvals) parts.push(`${approvals} approval request${approvals === 1 ? "" : "s"}`);
     if (run.reason_code && run.reason_code !== run.status) parts.push(String(run.reason_code).replaceAll("_", " "));
     return parts.join(" · ");
 }
@@ -452,7 +461,12 @@ function renderConsoleNodes(nodes) {
         const models = uiElement("div", "node-models");
         if (inventory?.models) {
             models.append(uiElement("small", "", `${inventory.models.length} models`));
-            for (const model of inventory.models) models.append(uiElement("code", "model-tag", `${model.id}${model.vision ? " · vision" : ""}`));
+            // DLQ-31: the same marks the picker shows, beside each model.
+            for (const model of inventory.models) {
+                const row = uiElement("div", "model-row");
+                row.append(uiElement("code", "model-tag", model.id), uiElement("small", "model-marks", modelCapabilityMarks(model).join(" · ")));
+                models.append(row);
+            }
         } else models.append(uiElement("small", "", status.status !== "online" ? "Model inventory unavailable while offline." : inventory?.error ? "Model inventory unavailable. Refresh to retry." : "Open Cluster to check model inventory."));
         card.append(header, metrics, models, details, use);
         nodesContainer.append(card);
@@ -741,7 +755,7 @@ function initConsoleShell() {
     document.getElementById("inspectorClose").addEventListener("click", () => { showInspector(inspectorTab, false); document.getElementById("inspectorToggle").focus(); });
     document.querySelectorAll("[data-inspector]").forEach((button) => button.addEventListener("click", () => showInspector(button.dataset.inspector)));
     document.getElementById("inspectorNotepad").append(notepadPanel);
-    document.getElementById("runtimeSelectors").append(document.querySelector(".model-selector-row"), modelSelect);
+    document.getElementById("runtimeSelectors").append(document.querySelector(".model-selector-row"), modelSelect, modelCapabilities, thinkingRow);
     document.getElementById("templateControls").append(document.querySelector(".template-row"));
     document.getElementById("suggestionSettings").append(resetSuggestionsBtn);
     const modes = uiElement("section", "starting-modes"); modes.id = "startingModes";
@@ -771,8 +785,6 @@ function initConsoleShell() {
     const fitContext = () => { contextDisclosure.open = !shortWindow.matches; };
     shortWindow.addEventListener("change", fitContext);
     fitContext();
-    document.getElementById("topbarRuntime").addEventListener("click", () => document.getElementById("runtimeDialog").showModal());
-    document.getElementById("searchToggle").addEventListener("click", () => { showHistory(true); renderSearchBox(); document.querySelector("#globalSearchBox input")?.focus(); });
     document.getElementById("inspectorInstructions").addEventListener("click", openInstructionsDialog);
     document.getElementById("inspectorPreview").addEventListener("click", previewInspector);
     document.getElementById("applyChatProject").addEventListener("click", applyChatProject);

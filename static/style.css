@@ -6,7 +6,7 @@
   --border: #d7dde3; --border-strong: #bcc5cd; --accent: #8a6300;
   --success: #0f7a1f; --warning: #8a5a00; --danger: #c01a16; --readout: #14521b;
   --diff-add: #e6f4e7; --diff-del: #fbe9e8; --inverse: #fff;
-  --age-fresh: #0f7a1f; --age-recent: #8a5a00; --age-week: #c01a16; --age-old: #61686f;
+  --age-fresh: #0f7a1f; --age-recent: #8a5a00; --age-week: #3b4754; --age-old: #61686f;
   --radius: 10px; --accent-blue: var(--accent); --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 :root[data-theme="dark"] {
@@ -16,7 +16,7 @@
   --border: #22303c; --border-strong: #354553; --accent: #f0ba3e;
   --success: #64ee53; --warning: #fbab18; --danger: #ff7773; --readout: #b8e6b4;
   --diff-add: #0f2412; --diff-del: #2a0c0d; --inverse: #04080c;
-  --age-fresh: #64ee53; --age-recent: #fbab18; --age-week: #ff7773; --age-old: #878c92;
+  --age-fresh: #64ee53; --age-recent: #fbab18; --age-week: #b4bcc6; --age-old: #878c92;
 }
 * { box-sizing: border-box; }
 html {
@@ -69,8 +69,8 @@ small { color: var(--muted); font-size: 12px; }
 .visually-hidden, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .skip-link { position: fixed; left: 90px; top: -80px; z-index: 100; padding: 8px; background: var(--panel); }
 .skip-link:focus { top: 8px; }
-.app-nav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; min-height: 0; }
-.app-nav button { width: 66px; min-height: 48px; padding: 6px 2px; flex-direction: column; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-color: transparent; color: var(--muted); }
+.app-nav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; overflow-y: auto; }
+.app-nav button { width: 66px; min-height: 58px; padding: 7px 2px; flex-direction: column; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-color: transparent; color: var(--muted); }
 .app-nav button[aria-current="page"] { border-color: var(--accent); color: var(--accent); background: var(--surface-300); }
 .nav-brand { display: flex; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: 10px; margin-bottom: 8px; background: var(--surface-300); }
 .nav-brand svg { width: 24px; height: 24px; }
@@ -78,15 +78,9 @@ small { color: var(--muted); font-size: 12px; }
 .topbar { grid-column: 2; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .brand { font-size: 16px; padding-right: 16px; border-right: 1px solid var(--border); white-space: nowrap; }
 #viewTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-#searchToggle { margin-left: auto; min-width: 130px; justify-content: flex-start; background: var(--surface-300); }
-#searchToggle kbd { margin-left: auto; font-size: 10px; }
-.topbar-runtime { font: 12px var(--font-mono); white-space: nowrap; gap: 7px; }
-.topbar-state { text-transform: uppercase; color: var(--success); font: 700 11px system-ui; }
-.topbar-runtime:has(.status-offline) .topbar-state, .topbar-runtime:has(.status-unknown) .topbar-state { color: var(--muted); }
-.topbar-status-dot, .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
 .status-online { background: var(--success); }
-.topbar-actions { display: flex; align-items: center; gap: 6px; }
-.topbar-link { display: none; }
+.topbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .mobile-tabs { display: none; }
 .layout {
   min-height: 0;
@@ -186,9 +180,9 @@ small { color: var(--muted); font-size: 12px; }
 .convo-writing { color: var(--accent); font-size: 11px; margin-left: 6px; white-space: nowrap; }
 .message-header { display: flex; align-items: center; color: var(--muted); font-size: 11px; margin-top: 10px; }
 .message-header > strong { display: none; }
-.message-actions { display: flex; align-items: center; gap: 4px; opacity: 1; }
+.message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; opacity: 1; }
 .message:hover .message-actions, .message:focus-within .message-actions { opacity: 1; }
-.message-action { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; min-height: 28px; padding: 3px 8px; }
+.message-action { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; min-height: 28px; padding: 3px 8px; white-space: nowrap; }
 button.message-action { color: var(--text); border-color: var(--border); }
 button.message-action:hover { background: var(--surface-300); }
 .message-action svg { width: 14px; height: 14px; }
@@ -243,6 +237,10 @@ button.message-action:hover { background: var(--surface-300); }
 .context-item strong { overflow-wrap: anywhere; font-weight: 500; }
 .context-status { font-size: 10px; color: var(--muted); width: 100%; }
 .context-marker { color: var(--muted); font-size: 10px; }
+/* DLQ-36: the cards of an empty chat set the starting mode. This chip takes their place only in a short window, which hides them. */
+#contextTemplateBtn { display: none; }
+.context-state { text-transform: uppercase; color: var(--muted); font: 700 10px system-ui; letter-spacing: .03em; }
+.context-item:has(.status-online) .context-state { color: var(--success); }
 .prompt-size-hint { font-size: 11px; color: var(--muted); font-family: var(--font-mono); padding: 3px 4px; min-width: 0; overflow-wrap: anywhere; grid-column: 1 / -1; }
 .prompt-size-hint.is-over { color: var(--warning); }
 .suggested-next { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
@@ -250,16 +248,20 @@ button.message-action:hover { background: var(--surface-300); }
 .suggestion-chips, .suggestion-item { display: flex; gap: 4px; flex-wrap: wrap; }
 .suggestion-item { border: 1px solid var(--border); border-radius: 6px; gap: 0; }
 .suggestion-item button { border: 0; font-size: 11px; min-height: 28px; padding: 4px 7px; }
-.scroll-bottom-btn { display: none; position: absolute; right: 20px; bottom: 230px; }
+/* DLQ-36: sits on the bottom edge of the message list, whatever the height of the chips and the message box below it. */
+.scroll-bottom-btn { --jump-height: 34px; display: none; position: relative; z-index: 1; flex: none; align-self: flex-end; height: var(--jump-height); margin: calc(-8px - var(--jump-height)) 20px 8px 0; }
 .scroll-bottom-btn.visible { display: flex; }
 .empty-chat { text-align: center; padding: 24px 0 18px; }
 .empty-chat h3 { font-size: 26px; margin: 16px 0; }
 .empty-chat p { color: var(--muted); }
 .empty-logo { color: var(--muted); }
 .empty-logo svg { width: 32px; height: 32px; }
-.prompt.is-empty { justify-content: center; }
+/* DLQ-36: when an empty chat is taller than its panel the top stays whole (safe), so the chips and the message box are not pushed under the top bar. */
+.prompt.is-empty { justify-content: center; justify-content: safe center; }
 .is-empty .response { flex: 0 1 auto; padding-top: 12px; }
 .is-empty > .panel-header { position: absolute; top: 0; right: 0; }
+/* DLQ-36: an empty chat has no latest message to jump to, and the button used to cover Send on a small phone. */
+.is-empty .scroll-bottom-btn { display: none; }
 .approval-pending > .panel-header { display: none; }
 .is-empty .suggested-next { display: none; }
 .starting-modes { margin-top: 26px; }
@@ -310,6 +312,10 @@ button.message-action:hover { background: var(--surface-300); }
 .node-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .node-models > small { flex-basis: 100%; }
 .model-tag { border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; overflow-wrap: anywhere; }
+/* DLQ-31: what each model can do, beside its name in Cluster and under the model picker. */
+.model-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.model-marks, .model-capabilities { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.model-capabilities { margin: 4px 0 0; min-height: 16px; }
 .node-card details { margin: 18px 0; font-size: 12px; }
 .node-url { display: block; overflow-wrap: anywhere; margin-top: 8px; }
 .cluster-monitor { grid-column: 2; grid-row: 2 / span 5; display: flex; flex-direction: column; gap: 12px; }
@@ -345,9 +351,6 @@ button.message-action:hover { background: var(--surface-300); }
 .error-record { border-left: 2px solid var(--danger); padding: 10px; font-size: 12px; }
 .error-record small { display: block; }
 .nodes > .panel-subheader { display: none; }
-.routing-controls { display: none; }
-.fetcher-box { max-width: 600px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); padding: 20px; border-radius: 12px; background: var(--panel); }
-.fetcher-label { font-size: 12px; }
 .model-selector-row { display: flex; gap: 8px; margin: 16px 0 10px; }
 .model-selector-row select { width: 100%; }
 #modelSelect { width: 100%; margin-bottom: 16px; }
@@ -454,8 +457,6 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .layout.inspector-open .conversations { display: none; }
   .layout.inspector-open #historyResize { display: none; }
   .brand { display: none; }
-  #searchToggle { min-width: 36px; }
-  #searchToggle span, #searchToggle kbd { display: none; }
   .nodes { grid-template-columns: minmax(0, 1fr) 280px; padding: 0; }
   .node-list { grid-template-columns: minmax(0, 1fr); }
 }
@@ -481,7 +482,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .nav-brand, .nav-avatar { display: none; }
   .topbar { grid-column: 1; gap: 6px; padding: 0 8px; }
   #viewTitle { flex: 1; }
-  #searchToggle, .topbar-runtime, #credentialBtn { display: none; }
+  #credentialBtn { display: none; }
   .topbar-actions { gap: 0; }
   .layout, .subject-view { grid-column: 1; padding: 0; gap: 0; }
   .prompt { border: 0; border-radius: 0; }
@@ -490,13 +491,14 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .message { font-size: 15px; }
   .message-user { max-width: 90%; }
   .chat-footer { padding: 8px 12px; }
+  /* DLQ-36: the message box keeps its buttons on one row at phone width; the tool mode menu gives way first. */
+  .composer-left-actions { flex-wrap: nowrap; }
+  #toolMode { flex: 0 1 auto; min-width: 56px; }
   .context-strip { display: grid; grid-template-columns: auto auto; }
   #contextStatus { grid-column: 1 / -1; }
   #contextModelBtn { grid-column: 1 / -1; justify-content: flex-start; }
-  #contextNodeBtn { justify-content: flex-start; }
-  .context-item { font-size: 11px; padding: 4px 6px; }
+  .context-item { font-size: 11px; padding: 4px 6px; justify-content: flex-start; }
   .context-item strong { white-space: normal; }
-  #contextTemplateBtn { display: none; }
   .suggested-next-header { display: none; }
   .suggestion-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   .suggestion-item { flex: none; }
@@ -530,6 +532,11 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 @media (hover: none), (pointer: coarse) {
   button, input, select, .image-upload-btn { min-height: 44px; }
   button.icon-btn, button.action-icon { width: 44px; min-height: 44px; }
+  /* DLQ-36: these controls set a smaller height in a rule of their own, which outranks the first line, so each is named. */
+  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch { min-height: 44px; }
+  .message-feedback .action-icon { width: 44px; min-height: 44px; }
+  summary { min-height: 44px; align-content: center; }
+  .scroll-bottom-btn { --jump-height: 44px; }
   .message-actions { opacity: 1; }
   .convo-actions { position: static; visibility: visible; opacity: 1; background: none; justify-content: flex-end; }
   .convo-actions button { width: 44px; }
@@ -543,6 +550,8 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .project-home-dialog { width: min(1800px, 90vw); }
 }
 @media (max-height: 500px) {
+  /* DLQ-36: the side rail keeps its four views in a short window, without the mark and the initials. */
+  .nav-brand, .nav-avatar { display: none; }
   .chat-footer { padding: 4px 12px 8px; }
   .footer-inputs { padding: 5px; }
   #promptInput { min-height: 32px; max-height: 32px; }
@@ -634,6 +643,11 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 /* DLQ-17: opt-in Auto node. */
 .node-auto-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .model-load-state { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* DLQ-33: the Thinking control under the model picker, shown only for a model that offers a choice. */
+.thinking-row { margin-top: 12px; }
+.sheet .thinking-row label, .thinking-row label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.thinking-row select { width: 100%; }
+.sheet .thinking-row p, .thinking-row p { margin: 4px 0 0; font-size: 12px; }
 
 /* DLQ-20: command palette. */
 dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; margin-top: 12vh; }

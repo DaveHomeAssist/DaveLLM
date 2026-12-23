@@ -16,6 +16,10 @@ from davellm_ollama import ollama_chat
 
 TOTAL = 0.25
 UPPER_BOUND = 0.7  # Scheduling slack; still well below the 1.5 s stall / 2 s read timeout.
+# A route also assembles the prompt and writes its own records around the node call (the user turn,
+# the scorecard row for the failure). A stalled commit on a shared runner stretches the request, not
+# the deadline, so routes time the node call itself and allow the whole request this much more.
+REQUEST_SLACK = 1.0
 AUTH = {"X-API-Key": TEST_API_KEY}
 REPLY = b'{"message":{"role":"assistant","content":"ok"},"done":true}'
 
@@ -94,6 +98,41 @@ def slow_node():
     return serve
 
 
+def time_node_call(monkeypatch, router):
+    """Record when the router's plain-chat node call starts and ends, apart from the work around it."""
+    times = []
+    call = router.ollama_chat
+
+    class TimedStream:
+        def __init__(self, stream):
+            self.stream = stream
+
+        async def __aenter__(self):
+            try:
+                return await self.stream.__aenter__()
+            except BaseException:
+                times.append(time.monotonic())
+                raise
+
+        async def __aexit__(self, *exc_info):
+            try:
+                return await self.stream.__aexit__(*exc_info)
+            finally:
+                times.append(time.monotonic())
+
+    def timed(*args, **kwargs):
+        times.append(time.monotonic())
+        if kwargs["stream"]:
+            return TimedStream(call(*args, **kwargs))
+        try:
+            return call(*args, **kwargs)
+        finally:
+            times.append(time.monotonic())
+
+    monkeypatch.setattr(router, "ollama_chat", timed)
+    return times
+
+
 @pytest.mark.parametrize("mode", ["drip", "body", "eof", "headers"])
 @pytest.mark.parametrize("status", [200, 503])
 def test_complete_deadline_interrupts_real_http_reads(slow_node, mode, status):
@@ -130,6 +169,7 @@ def test_slow_drip_preserves_route_timeout_contracts(slow_node, router_factory, 
                 model_times.append(time.monotonic())
 
         monkeypatch.setattr(router, "ollama_chat_bounded", timed_model)
+        chat_times = time_node_call(monkeypatch, router)
         with client:
             assert client.get("/nodes/node-test/models", headers=AUTH).status_code == 200
             body = {"node_id": "node-test", "model": "m"}
@@ -141,7 +181,9 @@ def test_slow_drip_preserves_route_timeout_contracts(slow_node, router_factory, 
                 assert response.status_code == 504
                 assert response.json() == {"detail": "Node 'Test Ollama' timed out"}
                 assert not [m for m in router.CONVERSATIONS["deadline"]["messages"] if m["role"] == "assistant"]
-                assert TOTAL <= time.monotonic() - started < UPPER_BOUND
+                assert len(chat_times) == 2
+                assert TOTAL <= chat_times[1] - chat_times[0] < UPPER_BOUND
+                assert time.monotonic() - started < TOTAL + REQUEST_SLACK
             else:
                 assert response.status_code == 200
                 result = response.json()
@@ -165,11 +207,15 @@ def test_stalled_stream_error_body_keeps_sse_timeout_contract(slow_node, router_
     with slow_node(mode, status=503) as (url, _sent):
         router, client, _ = router_factory(nodes=[{"id": "node-test", "name": "Test Ollama", "url": url}])
         assert client.get("/nodes/node-test/models", headers=AUTH).status_code == 200
+        node_times = time_node_call(monkeypatch, router)
         started = time.monotonic()
         response = client.post("/chat/stream", headers=AUTH, json={
             "conversation_id": "deadline", "prompt": "hi", "node_id": "node-test", "model": "m",
         })
-        assert budget <= time.monotonic() - started < upper
+        elapsed = time.monotonic() - started
+        assert len(node_times) == 2
+        assert budget <= node_times[1] - node_times[0] < upper
+        assert elapsed < budget + REQUEST_SLACK
         assert response.status_code == 200
         events = [json.loads(block[6:]) for block in response.text.split("\n\n") if block.startswith("data: ")]
         assert [event for event in events if "error" in event] == [{"error": "Node timed out", "done": True}]

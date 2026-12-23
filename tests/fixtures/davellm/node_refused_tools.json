@@ -1,0 +1,19 @@
+{
+  "about": "A tool run the node refused because the model cannot use tools (DLQ-32): the parts of GET /tools/agent/runs/{run_id} the run card reads, and the activity GET /conversations/{id} returns for that turn. tests/test_tool_capable_models.py holds the routes to this file.",
+  "run": {
+    "status": "model_error",
+    "reason_code": "model_error",
+    "terminal_explanation": {
+      "source": "harness",
+      "reason_code": "model_without_tools",
+      "message": "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat.",
+      "tool_errors": []
+    }
+  },
+  "saved_activity": {
+    "status": "model_error",
+    "calls": [],
+    "reason_code": "model_without_tools",
+    "message": "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat."
+  }
+}

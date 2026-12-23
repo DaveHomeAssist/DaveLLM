@@ -26,8 +26,10 @@ function select() {
 function harness() {
     const pending = new Map();
     const modelSelect = select();
+    const marks = [];  // DLQ-31: the model a marks line was drawn for, once for each draw
     const context = {
         modelLoadSequence: 0, modelSelect,
+        modelOptionLabel: (meta) => `${meta.id} · marks`, renderModelCapabilities: () => marks.push(modelSelect.value),
         state: { selectedNode: "A", nodes: [{ id: "A" }, { id: "B" }], modelMeta: {}, selectionFallback: false },
         document: { createElement: () => ({ value: "", textContent: "", title: "", dataset: {} }) },
         replaceSelectOptions: (target, label) => { target.options = [{ value: "", textContent: label }]; target.value = ""; },
@@ -43,7 +45,7 @@ function harness() {
         ok: true, json: async () => ({ models: names.map((name) => ({ name })) }),
     });
     const fail = (nodeId) => pending.get(nodeId)({ ok: false, status: 502 });
-    return { context, modelSelect, answer, fail };
+    return { context, modelSelect, answer, fail, marks };
 }
 
 const optionValues = (target) => target.options.map((option) => option.value);
@@ -82,4 +84,30 @@ test("a single request still fills the list for the selected node", async () => 
     assert.equal(await load, "a-model");
     assert.deepEqual(optionValues(modelSelect), ["a-model", "a-other"]);
     assert.equal(modelSelect.disabled, false);
+});
+
+test("each model is listed with its marks, and the marks line follows the list", async () => {
+    const { context, modelSelect, answer, fail, marks } = harness();
+    const load = context.loadModelsFromNode();
+    answer("A", ["a-model", "a-other"]);
+    await load;
+    assert.deepEqual(modelSelect.options.map((option) => option.textContent), ["a-model · marks", "a-other · marks"]);
+    assert.deepEqual(marks, ["a-model"]);
+    // A load that fails clears the line with the list, so no marks outlive their model.
+    const retry = context.loadModelsFromNode();
+    fail("A");
+    await retry;
+    assert.deepEqual(marks, ["a-model", ""]);
+});
+
+test("a late answer for another node does not draw the marks line again", async () => {
+    const { context, answer, marks } = harness();
+    const loadA = context.loadModelsFromNode();
+    context.state.selectedNode = "B";
+    const loadB = context.loadModelsFromNode();
+    answer("B", ["b-model"]);
+    await loadB;
+    answer("A", ["a-model"]);
+    await loadA;
+    assert.deepEqual(marks, ["b-model"]);
 });

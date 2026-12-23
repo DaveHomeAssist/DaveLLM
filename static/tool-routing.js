@@ -28,8 +28,9 @@ globalThis.DaveToolRouting = (() => {
         "git.status", "git.log", "git.diff", "git.show", "web.search", "web.read",
     ];
 
-    function choose({ mode, prompt, catalog, selected, attached }) {
-        if (mode === "chat" || attached || !prompt.trim()) return [];
+    // DLQ-32: `toolless` is true when Ollama's own list for the selected model has no tools entry.
+    function choose({ mode, prompt, catalog, selected, attached, toolless }) {
+        if (mode === "chat" || attached || toolless || !prompt.trim()) return [];
         if (mode === "custom") return [...selected].filter(name => Object.hasOwn(catalog, name)).sort();
         const eligibleTool = name => {
             const meta = Object.hasOwn(catalog, name) && catalog[name];

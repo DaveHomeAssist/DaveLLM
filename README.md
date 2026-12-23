@@ -21,6 +21,7 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 | [dave-llm-feature-analysis-2026-03-25.md](dave-llm-feature-analysis-2026-03-25.md) | Dated feature-status analysis with explicit verification boundaries. |
 | [docs/EXECUTABLE_PROMPT_SERIES.md](docs/EXECUTABLE_PROMPT_SERIES.md) | P0 through P8 decision, plan, implementation, and review contracts. |
 | [Public landing page](https://davehomeassist.github.io/DaveLLM/) | Published product overview and quickstart; not the desktop runtime static root. |
+| [CHANGELOG.md](CHANGELOG.md) | Draft of the user visible changes since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit. No version has been cut. |
 
 ## Requirements
 
@@ -112,6 +113,23 @@ The client never retries, downloads a model or starts a service. A client timeou
 does not cancel work already accepted by the router. First use can include a
 model load, so it can take longer than subsequent calls.
 
+## Plain language tool probe
+
+`scripts/probe_tool_requests.py` sends ten fixed requests, worded without tool names, to one
+model through the app's own tool run route and prints a JSON score with a pass, fail or skipped
+for each. It runs a private router inside its own process against a sample project in a
+disposable folder, rejects every approval, and leaves the installed router, its key and its
+chats alone. The score holds ids, results, reason codes, tool names and timings, and no
+prompt, answer or node address.
+
+```bash
+DAVE_NODES='[{"id":"<node-id>","name":"<name>","url":"http://<ollama-host>:11434"}]' \
+  python scripts/probe_tool_requests.py --authorize-live --target <node-id>:<model>
+```
+
+It needs `--authorize-live`, because it sends requests to a live model. The requests, the pass
+rules and the limits of the score are in [the tool catalog](docs/DAVELLM_TOOLS.md#plain-language-probe).
+
 ## Ollama contract
 
 The UI loads nodes from `GET /nodes`, then loads the selected node's inventory from `GET /nodes/{node_id}/models`. The router queries Ollama `GET /api/tags`. Requests are accepted only when `node_id` is configured and `model` appears in that node's inventory. Streaming chat, prompt sizing, and tool-run routes rebuild a missing process-local inventory from `/api/tags` on first use, so an independently restarted backend still serves an already-open UI; a failed refresh remains a fail-closed `409`. Plain chat (`POST /chat`, `POST /chat/stream`, and conversation-summary generation) uses Ollama's native `POST /api/chat` through the shared helper in `davellm_ollama.py`, which sends the router's own `num_ctx` (the model's window capped at `DAVE_CHAT_NUM_CTX`, default `16384`) and `keep_alive` (`DAVE_CHAT_KEEP_ALIVE`, default `30m`, for chats in a conversation), so a node's own default context no longer decides plain chat. The bounded tool loop (`POST /tools/agent/run` and the lifecycle run routes) also uses native `POST /api/chat` (DL-TRANSPORT-01b): it sends the tool schemas, the same `num_ctx` and `keep_alive`, and a byte-capped read; DaveHarness reads the native reply directly, and only the tool-call arguments and tool-result names it writes back are converted. Ollama's OpenAI-compatible endpoint ignores `num_ctx` and `keep_alive` (verified on Ollama 0.33.3). Sampling is unchanged: `/v1` sent `top_p` 1.0, so the native payload sends `top_p` 1.0 too instead of the model's Modelfile default. Request-field mapping is in [INTEGRATION.md](INTEGRATION.md).
@@ -119,6 +137,10 @@ The UI loads nodes from `GET /nodes`, then loads the selected node's inventory f
 A `DAVE_NODES` entry can carry an optional capability profile (DL-ROUTE-01): `"profile": {"compute": "cpu", "prompt_token_limit": 1300, "model_prompt_token_limits": {"gpt-oss:120b": 2500}}`. `prompt_token_limit` is the prompt size, in estimated tokens for everything sent (system prompt, project context, history and the new message), that the node reads in reasonable time. A per-model entry overrides it. `GET /nodes` returns the profile, and the node picker labels a CPU-only node "(CPU, slower)". When a streamed prompt is over its node's limit, the reply bubble says so while it waits (DL-ROUTE-02). The bubble also says whether the model is loading into memory or already loaded (DL-ROUTE-03, from the node's `/api/ps`), and whether the node is busy with other replies (DL-ROUTE-04). The limits are advisory: the request still goes to the node and model you picked. The launcher sets Dominic (CPU) to 1,300 tokens and gpt-oss:120b on Duncan to 2,500, from the 2026-09-25 benchmarks. Every prompt carries the ~900-token default system prompt, so on Dominic most conversations show the warning. A malformed profile is ignored with a startup warning, and the node stays registered. Before you send, the line under the composer shows the draft's estimated prompt size, from the same assembly the stream uses, and turns amber when it is over the node's limit, e.g. `≈13,520 tokens · Duncan reads ~2,500 quickly` (DL-ROUTE-05, `POST /chat/size-check`). Sending is never blocked.
 
 While a streamed reply is still silent, the chat shows what the model is doing: "Waiting for the model (loading it and reading your message)…", then "Thinking…" if it reasons first. When the reply finishes, a small line under it gives the speed, e.g. `58.2 tok/s · first token 1.9 s · 256 tokens · model load 1.5 s`. Model load is shown only when it took at least 1 s. These are the `status` and `stats` stream events (DL-UX-01) in [INTEGRATION.md](INTEGRATION.md). The speed line is not saved with the conversation. While a reply streams, the Send button reads Stop; pressing it ends the reply and keeps what has arrived, and Enter does not start a second reply until it finishes. The Tool run card shows a close button (and closes with Esc) once its run has finished, been stopped or failed to start; a live run keeps the card until Stop run ends it.
+
+A model that lists thinking settings gets a Thinking control under the model picker in the Send to dialog: the model's own levels (for example Low, Medium and High) or On and Off, plus "Model default". The choice is kept for that model in this browser, shown on the Model chip above the composer, and applied to chat replies, Regenerate, Continue and Ask again. Tool runs use the model's own default. The router refuses a setting the model does not list.
+
+A reply that a node cuts off part way is kept and marked incomplete with the reason, whether the node timed out, the connection dropped, the model stopped with an error, or the node closed the reply without finishing it. Continue then asks the model to finish it, and Regenerate asks again.
 
 The repository intentionally contains no real node addresses or verified model inventory. Cluster reachability and installed models remain runtime-dependent.
 
@@ -183,7 +205,7 @@ Computer Use is off by default. On a Windows PC, set `DAVE_ENABLE_TOOLS=true` an
 
 ## Data and tools
 
-`DAVE_DATA_DIR` relocates all eight persistence files and the project-upload directory. When unset, the current working directory remains the default.
+`DAVE_DATA_DIR` relocates every persistence file listed below and the project-upload directory. When unset, the current working directory remains the default.
 
 The Cluster view also reads the hourly on-call snapshot from `on_call_status.json` in `DAVE_DATA_DIR`. `scripts/record_monitor_status.py` is the only supported writer: it validates structured target records, writes atomically with owner-only permissions, and retains the latest 168 checks. The installed hourly automation calls it after every check; routine healthy results stay in Cluster, while incidents continue to notify the automation thread. See [DL-OPS-01](docs/briefs/DL-OPS-01-on-call-monitor.md).
 
@@ -195,7 +217,10 @@ The Cluster view also reads the hourly on-call snapshot from `on_call_status.jso
 - `feedback.db`
 - `performance.db`
 - `cost_log.jsonl`
+- `run_journal.jsonl` (and one rotated `run_journal.jsonl.1`)
 - `project_uploads/`
+
+None of these files belongs in version control. `.gitignore` covers each of them and the image store, so a checkout that is also its data folder does not offer them to a commit. [`docs/examples/dave_projects.example.json`](docs/examples/dave_projects.example.json) shows the shape of the projects file with made-up records; copy it to `dave_projects.json` in the data folder to start from it.
 
 Tools are disabled by default in the router; the macOS launcher turns them on. To enable them elsewhere, set `DAVE_ENABLE_TOOLS=true` and provide `DAVE_TOOL_ROOTS` as a JSON array of absolute paths. File read, write, and append operations share the same containment check. `shell.exec` remains disabled unless `DAVE_ENABLE_SHELL_TOOL=true` is also set. `DAVE_ENABLE_EXTENDED_TOOLS=true`, honored only when `DAVE_ENABLE_TOOLS=true`, adds the read-only `file.list`, `file.search`, `file.read_lines`, `md.outline`, `md.section`, `git.status`, `git.diff`, `git.log`, `git.show`, the run-scoped native tools `project.notepad.read`, `project.brain.read`, `project.artifacts`, `chat.search`, and `cluster.status`, and `file.edit`, which replaces exact text in an existing file only after you approve a before-and-after preview; the file tools hide protected paths such as `.env` files, keys, and SSH folders, and never follow symlinks out of a root. See [docs/DAVELLM_TOOLS.md](docs/DAVELLM_TOOLS.md) for their arguments and limits. `web.fetch` accepts only bounded public HTTP/HTTPS responses and validates DNS plus each redirect target.
 
@@ -261,38 +286,20 @@ Suggestion preferences use the versioned `davellm_anticipation_v1` local-storage
 
 ## Validation
 
-Install `requirements-dev.txt` in the project virtual environment before running these checks.
+Install `requirements-dev.txt` in the project virtual environment before running the checks. The maintained command list is in [CLAUDE.md](CLAUDE.md) under "Running and verification": module compilation, DaveHarness strict types, the full pytest suite, `node --check` and `node --test` for the runtime scripts, shell syntax, `npm ci`, `npm ls --depth=0`, `npm audit --audit-level=high` and `git diff --check`. This guide keeps no second copy of those lists.
 
 ```bash
 source venv/bin/activate
-python -m py_compile app.py
-python -m py_compile project_context.py scripts/project_context_cli.py
-python -m py_compile tool_executor.py
-python -m py_compile davellm_ollama.py
-python -m py_compile davellm_web.py
-python -m compileall -q daveharness
-python -m mypy daveharness
 python -m pytest -q
-node --check static/app.js
-node --check static/console.js
-node --check static/anticipation.js
-node --check static/prompt-contract.js
-node --check static/tool-routing.js
-node --check static/vendor/gsap/gsap.min.js
-node --check desktop/main.js
-node --check desktop/preload.js
-bash -n deploy/check-cluster.sh scripts/verify-cluster.sh scripts/macos/install-launcher.sh scripts/macos/install-whisper-runtime.sh scripts/macos/launch-davellm.sh
-npm ci
-npm ls --depth=0
-npm audit
-git diff --check
 ```
+
+`.github/workflows/ci.yml` is the gate. It runs the checks on Python 3.12, 3.13 and 3.14 for each push to `main` and each pull request, and adds the Notion adapter coverage gate, DaveHarness offline qualification and load, and seven browser fixtures on Python 3.14.
 
 Runtime UI files are under `static/`; only that directory is mounted at `/`, with `Cache-Control: no-cache` so browsers revalidate the bundle on every load. The separate `docs/` content is published through GitHub Pages and is not used by the desktop runtime.
 
 ## Dependency note
 
-`package.json` pins Electron `^44.0.0`, upgraded on 2026-08-26 to resolve the prior high-severity advisory set. Keep Electron on a supported major and rerun `npm audit` after dependency changes.
+`package.json` pins Electron `^44.9.1`, raised from `^44.0.0` on 2026-10-28 (PR #102) to clear the audit findings reproduced then. Keep Electron on a supported major and rerun `npm audit --audit-level=high`, the level CI gates on, after dependency changes.
 
 DaveHarness `1.0.0-rc.1` adds H8 offline qualification, bounded JSON admission, and Python 3.12–3.14 CI. See [H8 qualification](docs/DAVEHARNESS_H8_QUALIFICATION.md). This candidate does not establish live-model qualification or human acceptance. DaveLLM remains `2.1.0`.
 
@@ -300,9 +307,9 @@ An approval-required tool can declare an optional [approval preflight](docs/DAVE
 
 H9 action 55 adds the authorized live-evaluation runner `scripts/evaluate_live_daveharness.py`, which runs DaveLLM's Ollama adapter and file/system tools inside disposable roots and reports the action 56 thresholds per model. See [H9 live evaluation](docs/DAVEHARNESS_H9_LIVE_EVALUATION.md). No target model is qualified yet, and DaveHarness remains `1.0.0-rc.1`.
 
-### Optional console browser acceptance
+### Console browser acceptance
 
-`tests/browser_console.cjs` exercises seven viewport widths, themes, colored age groups, safe Markdown, runtime selection, cluster state, project creation, approval rejection, streaming, and credential cancellation. It needs Playwright and a local Chrome binary from the developer environment; neither is a runtime dependency. Run it only against a disposable router with `DAVE_API_KEY=console-fixture-key`, an empty node list, tools enabled, and a temporary `DAVE_DATA_DIR`. Set `CONSOLE_URL` (default `http://127.0.0.1:8769`) and optionally `CHROME_BIN` and `CONSOLE_SCREENSHOTS`, then run `node tests/browser_console.cjs`. Model and run responses are fixtures; project creation uses the disposable backend. These tests do not qualify live model inference or physical phone keyboard behavior.
+`tests/browser_console.cjs` exercises seven viewport widths, themes, colored age groups, safe Markdown, runtime selection, cluster state, project creation, approval rejection, streaming, and credential cancellation. It needs Playwright and a local Chrome binary from the developer environment; neither is a runtime dependency. CI runs it on Python 3.14 beside six other browser fixtures. To run it yourself, use only a disposable router with `DAVE_API_KEY=console-fixture-key`, an empty node list and a temporary `DAVE_DATA_DIR`, as the CI workflow does. Set `CONSOLE_URL` (default `http://127.0.0.1:8769`) and optionally `CHROME_BIN` and `CONSOLE_SCREENSHOTS`, then run `node tests/browser_console.cjs`. Model and run responses are fixtures; project creation uses the disposable backend. These tests do not qualify live model inference or physical phone keyboard behavior.
 
 ## Standalone monitor sample
 

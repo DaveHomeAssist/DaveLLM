@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import "../static/tool-routing.js";
 import { appSource } from "./app_source.mjs";
 
 function ledgerHarness() {
@@ -59,6 +60,109 @@ test("error-budget rendering shows the harness explanation and both literal erro
     assert.equal(text(context.runLedgerTranscript), first);
     context.renderToolRun({ ...run, status: "completed", reason_code: "completed", terminal_explanation: null });
     assert.doesNotMatch(text(context.runLedgerTranscript), /Harness report|File not found/);
+});
+
+test("DLQ-32: a run the node refused for missing tool support says so, in the router's words", () => {
+    const context = ledgerHarness();
+    // What the run route returns for such a run; tests/test_tool_capable_models.py holds the route to this file.
+    const refused = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8")).run;
+    context.TERMINAL_TOOL_RUNS.add("model_error");
+    const run = { run_id: "run_t20", snapshot: { transcript: [], steps: 0, pending_call: null }, ...refused };
+    context.renderToolRun(run);
+    assert.equal(context.runLedgerReason.textContent,
+        "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat.");
+    // Any other model error keeps the plain reason line, and a report that is not the harness's is not trusted.
+    context.renderToolRun({ ...run, terminal_explanation: null });
+    assert.equal(context.runLedgerReason.textContent, "Finished: model error");
+    context.renderToolRun({ ...run, terminal_explanation: { ...run.terminal_explanation, source: "model" } });
+    assert.equal(context.runLedgerReason.textContent, "Finished: model error");
+    context.renderToolRun({ ...run, terminal_explanation: { ...run.terminal_explanation, reason_code: "input_limit" } });
+    assert.equal(context.runLedgerReason.textContent, "Finished: model error");
+});
+
+// DLQ-32: the composer's tool modes for a model that cannot call tools.
+const PLAIN = { id: "plain", capabilities: ["completion"] };      // Ollama listed it without tools
+const ABLE = { id: "able", capabilities: ["completion", "tools"] };
+const UNDESCRIBED = { id: "undescribed", capabilities: null };   // the node gave no answer: unknown, not unable
+
+function toolModeHarness({ mode = "auto", prompt = "Calculate 7 * 6", meta = PLAIN, pickerOpen = false } = {}) {
+    const source = appSource();
+    const slice = (from, to) => {
+        const start = source.indexOf(from);
+        const end = source.indexOf(to, start);
+        assert.ok(start >= 0 && end > start, from);
+        return source.slice(start, end);
+    };
+    const classes = (hidden) => {
+        const set = new Set(hidden ? ["hidden"] : []);
+        return { contains: (name) => set.has(name), toggle: (name, on) => { on ? set.add(name) : set.delete(name); } };
+    };
+    const catalog = { "calc.eval": { permission: "read", approval_required: false } };
+    const context = {
+        window: { DaveToolRouting: globalThis.DaveToolRouting },
+        toolMode: { value: mode, classList: classes(false) },
+        promptInput: { value: prompt },
+        availableTools: catalog, selectedToolNames: new Set(["calc.eval"]),
+        fileInput: null, imageInput: null, supportFlag: null, state: { pendingImages: [] },
+        toolPreview: { hidden: true, textContent: "" },
+        selectedToolsBox: { replaceChildren() {} },
+        toolPickerToggle: { textContent: "", classList: classes(false), attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } },
+        toolPicker: { classList: classes(!pickerOpen) },
+        toolSearch: { value: "", focus() { context.searchFocused = true; } },
+        renderToolPicker: () => {},
+        document: { createElement: () => ({ addEventListener() {} }) },
+        getSelectedModelMeta: () => meta,
+    };
+    vm.createContext(context);
+    vm.runInContext([
+        slice("function modelLacksTools(", "\n}\n") + "\n}",
+        slice("function draftHasAttachments() {", "\nfunction renderToolPicker("),
+        slice("function renderSelectedTools() {", "\n// A readable before/after view"),
+    ].join("\n"), context);
+    return context;
+}
+
+test("DLQ-32: every tool mode is off for a model that cannot call tools, with a plain reason", () => {
+    const note = "This model cannot use tools. Your message goes as plain chat.";
+    for (const mode of ["auto", "pack", "custom"]) {
+        const context = toolModeHarness({ mode });
+        assert.deepEqual([...context.previewTools()], [], mode);
+        assert.equal(context.toolPreview.textContent, note, mode);
+        assert.equal(context.toolPreview.hidden, false, mode);
+        context.renderSelectedTools();
+        assert.equal(context.toolPickerToggle.classList.contains("hidden"), true, `${mode}: no Tools button`);
+    }
+    // Chat mode never used tools, so it needs no reason.
+    const chat = toolModeHarness({ mode: "chat" });
+    chat.previewTools();
+    assert.equal(chat.toolPreview.textContent, "");
+    assert.equal(chat.toolPreview.hidden, true);
+});
+
+test("DLQ-32: a model that lists tools, or one the node did not describe, keeps its tool modes", () => {
+    for (const meta of [ABLE, UNDESCRIBED, null]) {
+        const context = toolModeHarness({ meta });
+        assert.deepEqual([...context.previewTools()], ["calc.eval"], meta?.id ?? "no model selected");
+        assert.equal(context.toolPreview.textContent, "Auto · calc.eval");
+        context.renderSelectedTools();
+        assert.equal(context.toolPickerToggle.classList.contains("hidden"), false);
+    }
+});
+
+test("DLQ-32: the tool picker does not open, and closes, while the model cannot call tools", () => {
+    const closed = toolModeHarness();
+    closed.setToolPickerOpen(true, "calc");
+    assert.equal(closed.toolPicker.classList.contains("hidden"), true);
+    assert.equal(closed.toolPickerToggle.attributes["aria-expanded"], "false");
+    assert.equal(closed.searchFocused, undefined, "focus stays in the composer");
+    // The model changed to one without tools while the picker was open.
+    const open = toolModeHarness({ pickerOpen: true });
+    open.renderSelectedTools();
+    assert.equal(open.toolPicker.classList.contains("hidden"), true);
+    const able = toolModeHarness({ meta: ABLE });
+    able.setToolPickerOpen(true, "calc");
+    assert.equal(able.toolPicker.classList.contains("hidden"), false);
+    assert.equal(able.searchFocused, true);
 });
 
 test("a late frame from a prior run cannot advance the new run cursor", async () => {

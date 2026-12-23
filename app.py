@@ -1626,6 +1626,15 @@ EXTENDED_PATH_SCHEMA = {
     "maxLength": 4096,
     "description": "Relative to the tool root, or absolute inside it.",
 }
+# DLQ-35: a tool that needs a file that exists says where its path comes from, before the first
+# guess. The not-found messages in davellm_files.py give the same advice after one.
+EXISTING_FILE_PATH_SCHEMA = {
+    **EXTENDED_PATH_SCHEMA,
+    "description": (
+        "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from "
+        "file.search (which also matches file names) or file.list."
+    ),
+}
 
 
 GIT_REPOSITORY_SCHEMA = {
@@ -1717,7 +1726,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "start_line": _optional({
                         "type": "integer", "minimum": 1, "maximum": READ_MAX_START_LINE, "default": 1,
                     }),
@@ -1742,7 +1751,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "max_headings": _optional({
                         "type": "integer", "minimum": 1, "maximum": OUTLINE_MAX_HEADINGS,
                         "default": OUTLINE_DEFAULT_HEADINGS,
@@ -1765,7 +1774,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "heading": {
                         "type": "string", "minLength": 1, "maxLength": SECTION_MAX_HEADING_CHARS,
                         "description": "The heading text, without the leading # marks.",
@@ -1940,7 +1949,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "path": EXTENDED_PATH_SCHEMA,
+                    "path": EXISTING_FILE_PATH_SCHEMA,
                     "old_text": {
                         "type": "string", "minLength": 1, "maxLength": EDIT_MAX_TEXT_CHARS,
                         "description": "The exact text to replace, copied from the file.",
@@ -2585,6 +2594,9 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) 
     except asyncio.CancelledError:
         usage["status"] = "cancelled"
         raise
+    except OllamaToolsUnsupported:
+        usage["status"] = "tools_unsupported"  # DLQ-32: `_lifecycle_response` turns it into the fixed message
+        raise
     except Exception:
         usage["status"] = "error"
         raise
@@ -2621,11 +2633,16 @@ PERSISTENCE_FAILED = "Changes could not be saved to disk"
 
 # DLA-03: final I/O of the qualified file.read, file.write and file.append handlers.
 from davellm_contained_io import ContainedFileTooLarge, contained_read_text, contained_write_text  # noqa: E402
+from typing import Any, Union  # noqa: E402  (the first typing import sits above the pinned tool handlers)
 
 
 STREAM_STOPPED = "Stopped before the reply finished"
 STREAM_CONNECTION_LOST = "Connection to node lost"
 STREAM_UNEXPECTED = "Unexpected error while streaming"
+# DLQ-34: Ollama marks the last object of a streamed reply `done` and puts the statistics on it.
+# A stream that closes without that object did not finish, whatever text it carried, so it is an
+# ending like the three above.
+STREAM_ENDED_EARLY = "Node ended the reply before it finished"
 
 
 def keep_incomplete_reply(conversation: dict, partial: str, error: str, origin: Optional[dict] = None) -> str:
@@ -2640,6 +2657,7 @@ def keep_incomplete_reply(conversation: dict, partial: str, error: str, origin: 
     messages = conversation.setdefault("messages", [])
     messages.append({"role": "assistant", "content": partial, "incomplete": True, "error": error, **({"origin": origin} if origin else {})})
     conversation["updated_at"] = datetime.now().isoformat()
+    title_from_first_message(conversation)
     try:
         save_conversations(CONVERSATIONS)
     except PersistenceError:
@@ -2680,11 +2698,19 @@ async def persistence_error_handler(_request: Request, _exc: PersistenceError) -
 # qwen3.5 or gemma3. The lookup is bounded: a few models at a time, a short
 # timeout each, at most SHOW_LOOKUP_LIMIT per inventory, and results cached
 # per node and model. A failed lookup keeps the name guess and says so.
+# DLQ-31: the same answer also carries the thinking values, the context size and the
+# quantization, and the inventory publishes them with the capabilities list. A model
+# whose lookup failed reads unknown (null), which is not the same as "cannot".
 SHOW_LOOKUP_LIMIT = 32
 SHOW_LOOKUP_CONCURRENCY = 4
 SHOW_LOOKUP_TIMEOUT = 3.0
 SHOW_CACHE_SECONDS = 600.0
 SHOW_CAPABILITIES_CACHE: Dict[tuple, tuple] = {}
+SHOW_LIST_LIMIT = 16
+SHOW_THINKING_VALUE_LIMIT = 8
+SHOW_TEXT_LIMIT = 32
+SHOW_CONTEXT_LIMIT = 10**9
+UNKNOWN_MODEL_DETAILS: Dict[str, Any] = {"thinking": None, "context_length": None, "quantization": None}
 
 
 def show_capabilities(body: object) -> Optional[List[str]]:
@@ -2695,40 +2721,93 @@ def show_capabilities(body: object) -> Optional[List[str]]:
     return [item.lower() for item in capabilities]
 
 
+def _show_text(value: object) -> Optional[str]:
+    """A short printable string a node sent, or None. Nodes are not trusted to send well formed details."""
+    if isinstance(value, str) and value == value.strip() and 0 < len(value) <= SHOW_TEXT_LIMIT and value.isprintable():
+        return value
+    return None
+
+
+def show_thinking(body: dict) -> Optional[dict]:
+    """The thinking control Ollama lists for a model: on and off switches, or named levels, never both.
+
+    The values travel back to Ollama unchanged as ``think``, so they are kept exactly as sent.
+    """
+    thinking = body.get("thinking")
+    values = thinking.get("values") if isinstance(thinking, dict) else None
+    if not isinstance(values, list) or not 0 < len(values) <= SHOW_THINKING_VALUE_LIMIT:
+        return None
+    switches = all(isinstance(value, bool) for value in values)
+    if not switches and not all(_show_text(value) is not None for value in values):
+        return None
+    default = thinking.get("default")
+    if not (isinstance(default, bool) if switches else _show_text(default) is not None):
+        default = None
+    return {"values": list(values), "default": default}
+
+
+def show_details(body: object) -> dict:
+    """What an /api/show body says beyond capabilities; each part is None when missing or malformed."""
+    details = dict(UNKNOWN_MODEL_DETAILS)
+    if not isinstance(body, dict):
+        return details
+    details["thinking"] = show_thinking(body)
+    info = body.get("model_info")
+    architecture = info.get("general.architecture") if isinstance(info, dict) else None
+    if isinstance(architecture, str):
+        context = info.get(f"{architecture}.context_length")
+        if isinstance(context, int) and not isinstance(context, bool) and 0 < context <= SHOW_CONTEXT_LIMIT:
+            details["context_length"] = context
+    described = body.get("details")
+    if isinstance(described, dict):
+        details["quantization"] = _show_text(described.get("quantization_level"))
+    return details
+
+
 async def apply_show_capabilities(node: "NodeConfig", models: List[dict]) -> None:
-    """Set each model's ``vision`` from /api/show and record where it came from.
+    """Set each model's ``vision`` and details from /api/show and record where they came from.
 
     ``capabilities_source`` is ``"ollama"`` when the node answered with a
     capabilities list, and ``"name"`` when it did not (lookup failed, timed
-    out, was over the limit, or the node predates capabilities).
+    out, was over the limit, or the node predates capabilities). In that case
+    ``capabilities`` and the details are null: unknown, not absent.
     """
     now = time.monotonic()
     gate = asyncio.Semaphore(SHOW_LOOKUP_CONCURRENCY)
+
+    def unknown(model: dict) -> None:
+        model["capabilities_source"] = "name"
+        model.update(capabilities=None, **UNKNOWN_MODEL_DETAILS)
 
     async def lookup(client: httpx.AsyncClient, model: dict) -> None:
         key = (node.url, model["id"])
         cached = SHOW_CAPABILITIES_CACHE.get(key)
         if cached is not None and now - cached[0] < SHOW_CACHE_SECONDS:
             capabilities = cached[1]
+            details = cached[2] if len(cached) > 2 else UNKNOWN_MODEL_DETAILS
         else:
-            capabilities = None
+            capabilities, details = None, UNKNOWN_MODEL_DETAILS
             try:
                 async with gate:
                     resp = await client.post(f"{node.url}/api/show", json={"model": model["id"]})
                 if resp.is_success:
-                    capabilities = show_capabilities(resp.json())
+                    body = resp.json()
+                    capabilities = show_capabilities(body)
+                    details = show_details(body)
             except Exception:
                 capabilities = None
             if capabilities is not None:
-                SHOW_CAPABILITIES_CACHE[key] = (now, capabilities)
+                SHOW_CAPABILITIES_CACHE[key] = (now, capabilities, details)
         if capabilities is None:
-            model["capabilities_source"] = "name"
+            unknown(model)
         else:
             model["vision"] = "vision" in capabilities
             model["capabilities_source"] = "ollama"
+            listed = [item for item in capabilities if _show_text(item) is not None][:SHOW_LIST_LIMIT]
+            model.update(capabilities=listed, **details)
 
     for model in models[SHOW_LOOKUP_LIMIT:]:
-        model["capabilities_source"] = "name"
+        unknown(model)
     async with httpx.AsyncClient(timeout=SHOW_LOOKUP_TIMEOUT) as client:
         await asyncio.gather(*(lookup(client, model) for model in models[:SHOW_LOOKUP_LIMIT]))
 
@@ -2746,6 +2825,28 @@ def new_conversation_record(user_id: str, project_id: Optional[str]) -> dict:
         "session_override": "",
         "instruction_mode": "layered",
     }
+
+
+def title_from_first_message(conversation: dict) -> bool:
+    """Title a chat still called "New Conversation" from its first message that has text (DLQ-25).
+
+    Every chat path calls this where it saves, so a first message leaves the same title whether
+    its reply completed, failed, was stopped, was only a tool call, or came from a redo or a tool
+    run. A title the chat already has, from a rename or a template, is never changed. An image
+    sent without text has nothing to make a title from, so the next message with text is used.
+    Returns whether it set a title, for a caller that must undo it when the save fails.
+    """
+    if conversation.get("title") != DEFAULT_CONVO_TITLE:
+        return False
+    for message in conversation.get("messages") or []:
+        content = message.get("content")
+        if message.get("role") != "user" or message.get("type") == IMAGE_REF_TYPE or not isinstance(content, str):
+            continue
+        text = content.strip()
+        if text and text != "[image]":
+            conversation["title"] = text[:30] + ("..." if len(text) > 30 else "")
+            return True
+    return False
 
 
 def get_history(conversation_id: str, user_id: str = "default", project_id: Optional[str] = None) -> List[dict]:
@@ -2996,7 +3097,7 @@ def build_project_messages_for_node(
 
 from hmac import compare_digest  # below the tool handlers to preserve their qualified fingerprints
 from davellm_ollama import (  # native /api/chat transport, kept below the handlers (see tests/test_tool_catalog_provenance.py)
-    OllamaResponseError, OllamaStreamError, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
+    OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
     ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
 )
 from davellm_node_profiles import (
@@ -3157,18 +3258,64 @@ def chat_keep_alive(conversation: dict | None) -> str | int | float | None:
     return CHAT_KEEP_ALIVE if conversation is not None else None
 
 
-def chat_thinking(node: NodeConfig, model_id: str, *, images: bool, requested: bool | None) -> bool | None:
+def listed_thinking(node: NodeConfig, model_id: str) -> list | None:
+    """The thinking values Ollama listed for this model, or None when the router holds no list."""
+    cached = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
+    thinking = cached[2].get("thinking") if cached is not None and len(cached) > 2 else None
+    return thinking["values"] if thinking else None
+
+
+# DLQ-33: fixed messages. They name no model, node or value.
+THINKING_NOT_LISTED = (
+    "This model does not list that thinking setting. Choose one it lists, or leave thinking at the model default."
+)
+THINKING_LEVELS_UNKNOWN = (
+    "The router holds no thinking levels for this model, so it cannot send one. "
+    "Load the node's models again, or leave thinking at the model default."
+)
+
+
+def thinking_refusal(node: NodeConfig, model_id: str, requested: bool | str | None) -> str | None:
+    """Why this node cannot take an explicit thinking setting for the model, or None when it can (DLQ-33).
+
+    Ollama lists a model's own values in `/api/show` (switches, or named levels) and falls back
+    to the model default for a name it does not know, so a wrong value would pass silently. The
+    router holds the same list (DLQ-31) and checks against it, with the exact type: `True` is
+    not the name "true". Without a list a switch is passed on as before, and a named level is
+    refused, because nothing names it.
+    """
+    if requested is None:
+        return None
+    listed = listed_thinking(node, model_id)
+    if listed is None:
+        return THINKING_LEVELS_UNKNOWN if isinstance(requested, str) else None
+    offered = any(type(value) is type(requested) and value == requested for value in listed)
+    return None if offered else THINKING_NOT_LISTED
+
+
+def require_listed_thinking(node: NodeConfig, model_id: str, requested: bool | str | None) -> None:
+    """Answer 422 for a thinking setting the model does not list, before any node call or save."""
+    refusal = thinking_refusal(node, model_id, requested)
+    if refusal:
+        raise HTTPException(422, refusal)
+
+
+def chat_thinking(node: NodeConfig, model_id: str, *, images: bool, requested: bool | str | None) -> bool | str | None:
     """Keep image answers within their output budget without changing text-chat defaults.
 
     Only disable thinking automatically when Ollama has reported that capability.
     Non-thinking models must not receive an unsupported think parameter. An explicit
-    request can opt back into thinking for an image question that needs it.
+    request can opt back into thinking for an image question that needs it. DLQ-33: the
+    automatic off is sent only where off is a value the model lists, or where the router
+    holds no list; a model that lists named levels only keeps its own default.
     """
     if requested is not None:
         return requested
     capabilities = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
     if images and capabilities is not None and "thinking" in capabilities[1]:
-        return False
+        listed = listed_thinking(node, model_id)
+        if listed is None or any(value is False for value in listed):
+            return False
     return None
 
 
@@ -3283,12 +3430,28 @@ def assert_convo_owner(conversation_id: str, user_id: str):
 # REQUEST/RESPONSE MODELS
 # ============================================================
 
+from pydantic import StrictBool, StrictStr  # noqa: E402  (kept below the pinned tool handlers)
+
+# DLQ-33: a thinking setting is Ollama's `think`: a switch, or one of the model's own named levels.
+# Strict types keep numbers out (Ollama does not take them) and keep "true" a name, not a switch.
+ThinkSetting = Optional[Union[StrictBool, StrictStr]]
+
+
+def checked_think_setting(value: bool | str | None) -> bool | str | None:
+    """A named level must look like the names the inventory keeps (`_show_text`): short and printable."""
+    if isinstance(value, str) and _show_text(value) is None:
+        raise ValueError("think must be true, false or one of the model's thinking levels")
+    return value
+
+
 class ChatRequest(BaseModel):
     conversation_id: str
     prompt: str = ""
     model: Optional[str] = None
     max_tokens: Optional[int] = 2048
-    think: Optional[bool] = None
+    think: ThinkSetting = None
+
+    _think_shape = field_validator("think")(checked_think_setting)
 
     @field_validator("prompt")
     @classmethod
@@ -4569,6 +4732,31 @@ def require_model_available_sync(node: NodeConfig, model_id: str) -> None:
     anyio.from_thread.run(require_model_available, node, model_id)
 
 
+# DLQ-32: Ollama checks a request that carries tools against the model's capability list and
+# answers HTTP 400 when it has no "tools" entry. The router holds the same list (DLQ-31), so both
+# tool run routes refuse first. One fixed message: it names no model, node or registry path.
+MODEL_WITHOUT_TOOLS = (
+    "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat."
+)
+
+
+def model_lacks_tools(node: NodeConfig, model_id: str) -> bool:
+    """Whether Ollama's own capability list for this model is known and has no tools entry.
+
+    It reads what the last inventory lookup kept, as `chat_thinking` does, and never asks the
+    node. A model whose lookup failed, or that sits past the lookup limit, is unknown: that is
+    not "cannot", so it runs as before and the node decides.
+    """
+    cached = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
+    return cached is not None and "tools" not in cached[1]
+
+
+def require_tool_capable_model(node: NodeConfig, model_id: str) -> None:
+    """Refuse a tool run on a model that cannot call tools, before any node call."""
+    if model_lacks_tools(node, model_id):
+        raise HTTPException(422, MODEL_WITHOUT_TOOLS)
+
+
 @app.post("/tools/agent/run")
 async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key)):
     """Run the bounded Ollama executor loop and return its complete transcript."""
@@ -4576,6 +4764,7 @@ async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key
         raise HTTPException(403, "Tools are disabled")
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
+    require_tool_capable_model(node, req.model)
     fit_error = tool_run_fit_error(req.model, req.messages, tool_schema_tokens(TOOL_REGISTRY), req.max_tokens)
     if fit_error:
         raise HTTPException(413, fit_error)
@@ -4587,14 +4776,23 @@ async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key
             f"Cannot approve unregistered tool(s): {', '.join(unknown_approvals)}",
         )
 
+    model_requests = 0
+    node_refused_tools = False
+
     async def invoke_model(messages: List[Dict], schemas: List[Dict]):
+        nonlocal model_requests, node_refused_tools
+        model_requests += 1
         with NODE_ACTIVITY.track(node.url):  # DL-ROUTE-04
-            return await ollama_chat_bounded(
-                node.url, req.model, messages, tools=schemas, timeout=node_complete_timeout(),
-                max_bytes=MAX_HARNESS_MODEL_RESPONSE_BYTES, num_predict=req.max_tokens,
-                temperature=chat_temperature(req.temperature),
-                options={"num_ctx": chat_num_ctx(req.model)}, keep_alive=CHAT_KEEP_ALIVE,
-            )
+            try:
+                return await ollama_chat_bounded(
+                    node.url, req.model, messages, tools=schemas, timeout=node_complete_timeout(),
+                    max_bytes=MAX_HARNESS_MODEL_RESPONSE_BYTES, num_predict=req.max_tokens,
+                    temperature=chat_temperature(req.temperature),
+                    options={"num_ctx": chat_num_ctx(req.model)}, keep_alive=CHAT_KEEP_ALIVE,
+                )
+            except OllamaToolsUnsupported:
+                node_refused_tools = model_requests == 1  # a later refusal ends the run with its transcript
+                raise
 
     outcome = await run_executor_loop(
         req.messages,
@@ -4606,6 +4804,9 @@ async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key
         model_timeout_seconds=NODE_TOTAL_TIMEOUT,
         pending_store=PENDING_CALL_STORE,
     )
+    if node_refused_tools:
+        # DLQ-32: the node refused the first request, so no tool ran. Same answer as the check above.
+        raise HTTPException(422, MODEL_WITHOUT_TOOLS)
     return outcome.to_dict()
 
 
@@ -4708,6 +4909,12 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     }
 
 
+def _refused_for_tools(result, binding: HostRunBinding) -> bool:
+    """DLQ-32: the model's capabilities were unknown, the run went to the node, and the node refused."""
+    return bool(result.status in TERMINAL_RUN_STATUSES and binding.model_usage
+                and binding.model_usage[-1]["status"] == "tools_unsupported")
+
+
 def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
     snapshot = result.snapshot.to_dict() if result.snapshot else None
     explanation = _lifecycle_terminal_explanation(snapshot)
@@ -4718,6 +4925,11 @@ def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
             "message": "The run stopped before a model request exceeded its estimated input-token limit. "
                        "This is a harness report, not a model-generated answer.",
             "tool_errors": [],
+        }
+    elif _refused_for_tools(result, binding):
+        explanation = {
+            "source": "harness", "reason_code": "model_without_tools",
+            "message": MODEL_WITHOUT_TOOLS, "tool_errors": [],
         }
     return {
         "run_id": run_id,
@@ -4758,6 +4970,7 @@ async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_
         raise HTTPException(503, "Tool run ledger is at capacity")
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
+    require_tool_capable_model(node, req.model)
     registered_tools = HARNESS_REGISTRY.public_catalog()
     unknown_tools = sorted(set(req.selected_tools) - set(registered_tools))
     if unknown_tools:
@@ -5047,7 +5260,6 @@ def _record_run(run_id: str, result, binding) -> dict:
     assert_convo_owner(binding.conversation_id, binding.user_id)
     conversation = CONVERSATIONS[binding.conversation_id]
     messages = conversation.setdefault("messages", [])
-    first_exchange = not any(item.get("role") in {"user", "assistant"} for item in messages)
     added = []
     question = binding.user_prompt.strip()
     if question:
@@ -5063,12 +5275,12 @@ def _record_run(run_id: str, result, binding) -> dict:
     # Index by the user turn, including when two prompts are identical.
     # Keep display metadata out of model history and commit it with the answer.
     updated = dict(conversation, messages=messages + added, updated_at=datetime.now().isoformat())
-    updated["tool_activity"] = {
-        **conversation.get("tool_activity", {}),
-        str(len(messages)): saved_tool_activity(snapshot, result.status),
-    }
-    if first_exchange and conversation.get("title") == DEFAULT_CONVO_TITLE:
-        updated["title"] = question[:30] + ("..." if len(question) > 30 else "")
+    activity = saved_tool_activity(snapshot, result.status)
+    if _refused_for_tools(result, binding):
+        # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
+        activity.update(reason_code="model_without_tools", message=MODEL_WITHOUT_TOOLS)
+    updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
+    title_from_first_message(updated)
     save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
     conversation.update(updated)
     RECORDED_TOOL_RUNS[run_id] = {
@@ -6155,16 +6367,13 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
     if req.node_policy == "auto":
-        node = pick_auto_node_sync(node, req.model, estimate_tokens(req.prompt))
+        node = pick_auto_node_sync(node, req.model, estimate_tokens(req.prompt), req.think)
     require_model_available_sync(node, req.model)  # DLQ-06: rebuilds an inventory lost to a restart
+    require_listed_thinking(node, req.model, req.think)
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
-    is_first_exchange = not any(
-        message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
-        for message in raw_history
-    )
     user_msg_idx = len(raw_history)
     raw_history.append({"role": "user", "content": user_text if user_text else "[image]"})
     history = prepare_history_for_prompt(raw_history)
@@ -6240,12 +6449,14 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
                        latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
     if output_error is not None:
         conversation["updated_at"] = datetime.now().isoformat()
+        title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
         raise HTTPException(422, output_error)
     notice = tool_call_only_notice(result.content, result.tool_calls)
     if notice is not None:
-        # Keep the user turn durable without an assistant message, cost, embedding, or title.
+        # Keep the user turn durable, with its title, without an assistant message, cost or embedding.
         conversation["updated_at"] = datetime.now().isoformat()
+        title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
         return JSONResponse({
             "response": notice["notice"],
@@ -6301,9 +6512,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Update metadata and title
     convo = CONVERSATIONS[req.conversation_id]
     convo["updated_at"] = datetime.now().isoformat()
-    title_text = user_text.strip()
-    if title_text and is_first_exchange and convo.get("title") == DEFAULT_CONVO_TITLE:
-        convo["title"] = title_text[:30] + ("..." if len(title_text) > 30 else "")
+    title_from_first_message(convo)
     capture_project_artifact(
         project_id,
         req.conversation_id,
@@ -6499,16 +6708,13 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         raise HTTPException(400, "node_id and model are required from the loaded inventory")
     node = get_node_by_id(req.node_id)
     if req.node_policy == "auto":
-        node = await pick_auto_node(node, req.model, estimate_tokens(req.prompt))
+        node = await pick_auto_node(node, req.model, estimate_tokens(req.prompt), req.think)
     await require_model_available(node, req.model)
+    require_listed_thinking(node, req.model, req.think)
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
-    is_first_exchange = not any(
-        message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
-        for message in raw_history
-    )
     user_msg_idx = len(raw_history)
     user_turn = {"role": "user", "content": user_text if user_text else "[image]"}
     raw_history.append(user_turn)
@@ -6565,13 +6771,17 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         reply_kept = False
 
         # DLQ-01: the user turn is on disk before the node sees it, so no ending can lose it.
+        # DLQ-25: its title is saved with it, so no ending can leave the chat untitled.
         conversation["updated_at"] = datetime.now().isoformat()
+        titled = title_from_first_message(conversation)
         try:
             save_conversations(CONVERSATIONS)
         except PersistenceError:
             record_error("stream_user_turn", PERSISTENCE_FAILED)
             if raw_history and raw_history[-1] is user_turn:
                 raw_history.pop()
+            if titled:  # the message was not kept, so neither is the title made from it
+                conversation["title"] = DEFAULT_CONVO_TITLE
             yield f"data: {json.dumps({'error': PERSISTENCE_FAILED, 'done': True})}\n\n"
             yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
             return
@@ -6605,9 +6815,17 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                             full_response += chunk.content
                             yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
                     stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
-                    interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
-                    if interrupted is not None:
+                    if not stream.completed:
+                        # DLQ-34: the node closed the stream without its final line. The text shown is
+                        # kept marked incomplete below, like any other ending that is not a whole reply.
+                        record_error("stream_ended_early", "The node closed the stream without its final line")
+                        interrupted = STREAM_ENDED_EARLY
                         had_error = True
+                        failure_kind = "ended_early"
+                    else:
+                        interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
+                        if interrupted is not None:
+                            had_error = True
             except OllamaStreamError as e:
                 # An in-band {"error"} NDJSON line (for example a runner crash) ends the reply. /v1 hid it
                 # as an empty delta and the partial text was saved as a normal reply; now the partial text
@@ -6693,9 +6911,6 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
                     convo = CONVERSATIONS[req.conversation_id]
                     convo["updated_at"] = datetime.now().isoformat()
-                    title_text = user_text.strip()
-                    if title_text and is_first_exchange and convo.get("title") == DEFAULT_CONVO_TITLE:
-                        convo["title"] = title_text[:30] + ("..." if len(title_text) > 30 else "")
                     capture_project_artifact(
                         project_id,
                         req.conversation_id,
@@ -6757,12 +6972,15 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     return StreamingResponse(stream_generator(), media_type="text/event-stream")
 
 # ============================================================
-# DLQ-07: REGENERATE AND CONTINUE
+# DLQ-07: REGENERATE AND CONTINUE. DLQ-24: ASK AGAIN
 # ============================================================
 REDO_NOTHING = "There is no reply to redo"
 REDO_NOT_INCOMPLETE = "Only an incomplete reply can be continued"
 REDO_CHANGED = "The conversation changed during the reply; nothing was replaced"
 REDO_EMPTY = "The model returned no text; the earlier reply was kept"
+ANSWER_NOTHING = "There is no unanswered message to ask again"
+ANSWER_CHANGED = "The conversation changed during the reply; nothing was saved"
+ANSWER_EMPTY = "The model returned no text; no reply was saved"
 
 
 # Keys on saved messages that are for the reader only and never reach a model.
@@ -6780,25 +6998,46 @@ def saved_reply(content: str, sources: Optional[list], model: str, node_id: str)
 
 class ChatRedoRequest(BaseModel):
     conversation_id: str
-    mode: Literal["regenerate", "continue"]
+    mode: Literal["regenerate", "continue", "answer"]
     node_id: str
     model: str
     max_tokens: Optional[int] = Field(default=2048, ge=1)
     temperature: Optional[float] = 0.7
-    think: Optional[bool] = None
+    think: ThinkSetting = None
+
+    _think_shape = field_validator("think")(checked_think_setting)
+
+
+def last_chat_turn(messages: List[dict]) -> Optional[int]:
+    """The index of the last user or assistant turn, or None. Image records are not turns."""
+    for index in range(len(messages) - 1, -1, -1):
+        if messages[index].get("role") in {"user", "assistant"} and messages[index].get("type") != IMAGE_REF_TYPE:
+            return index
+    return None
 
 
 def redo_target(messages: List[dict], mode: str) -> int:
-    """The index of the reply to replace: the last chat turn, which must be an assistant reply."""
-    turns = [
-        index for index, message in enumerate(messages)
-        if message.get("role") in {"user", "assistant"} and message.get("type") != IMAGE_REF_TYPE
-    ]
-    if not turns or messages[turns[-1]].get("role") != "assistant":
+    """The index of the last chat turn, which must suit the mode.
+
+    ``answer`` needs a question with no reply after it. The other modes need the reply to replace.
+    """
+    last = last_chat_turn(messages)
+    role = None if last is None else messages[last].get("role")
+    if mode == "answer":
+        if role != "user":
+            raise HTTPException(409, ANSWER_NOTHING)
+        return last
+    if role != "assistant":
         raise HTTPException(409, REDO_NOTHING)
-    if mode == "continue" and not messages[turns[-1]].get("incomplete"):
+    if mode == "continue" and not messages[last].get("incomplete"):
         raise HTTPException(409, REDO_NOT_INCOMPLETE)
-    return turns[-1]
+    return last
+
+
+def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
+    """Whether `question` is still the conversation's last chat turn, so a reply to it can be saved."""
+    messages = conversation.get("messages") or []
+    return last_chat_turn(messages) == index and messages[index] is question
 
 
 @app.post("/chat/redo")
@@ -6807,6 +7046,12 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
 
     ``regenerate`` asks again without the last reply; ``continue`` sends an incomplete reply as the
     assistant prefix and joins what follows to it. Errors, Stop and empty replies change nothing.
+
+    DLQ-24: ``answer`` replies to a last question that has no reply (the reader stopped it, or the
+    node failed, before any text). The question is already saved, so none is added. It ends the way
+    `chat_stream` does: a complete reply is appended, text shown before an error or a Stop is kept
+    marked incomplete, and no text saves nothing. A reply is saved only while that question is
+    still the last chat turn, so one question never gets two.
     """
     if request:
         check_rate_limit(request.client.host)
@@ -6815,19 +7060,24 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
     raw_history = conversation.setdefault("messages", [])
     target_idx = redo_target(raw_history, req.mode)
     target = raw_history[target_idx]
+    answering = req.mode == "answer"
     project_id = conversation.get("project_id")
     project_cfg = get_project(project_id, user_id) if project_id else {}
     node = get_node_by_id(req.node_id)
     await require_model_available(node, req.model)
+    require_listed_thinking(node, req.model, req.think)
     preferred_model = req.model
+    origin = {"model": preferred_model, "node_id": node.id}
 
+    # What the model is sent ends with the question: the target itself, or the one before the reply.
+    asked = raw_history[:target_idx + 1] if answering else raw_history[:target_idx]
     user_text = next(
-        (m.get("content") for m in reversed(raw_history[:target_idx])
+        (m.get("content") for m in reversed(asked)
          if m.get("role") == "user" and isinstance(m.get("content"), str)),
         "",
     )
     prefix = str(target.get("content") or "") if req.mode == "continue" else ""
-    history = prepare_history_for_prompt(raw_history[:target_idx])
+    history = prepare_history_for_prompt(asked)
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
     try:
         messages_for_node, context_budget = chat_messages_for_node(
@@ -6879,6 +7129,9 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                         yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
                 stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
                 done_reason = stream.done_reason
+                if not stream.completed:  # DLQ-34: no final line, so this is not a whole reply
+                    record_error("stream_ended_early", "The node closed the stream without its final line")
+                    failure, failure_kind = STREAM_ENDED_EARLY, "ended_early"
         except OllamaStreamError as e:
             record_error("stream_node_error", str(e))
             failure, failure_kind = f"Model stopped with an error: {str(e)[:200]}", "node_error"
@@ -6892,7 +7145,10 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             record_error("stream_transport", type(e).__name__)
             failure, failure_kind = STREAM_CONNECTION_LOST, "connection_lost"
         except (asyncio.CancelledError, GeneratorExit):
-            raise  # Stop: the earlier reply stays as it was.
+            # Stop: a redo leaves the earlier reply as it was; a first answer keeps the text shown.
+            if answering and still_unanswered(conversation, target_idx, target):
+                keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, origin)
+            raise
         except Exception as e:
             record_error("stream_unexpected", f"{type(e).__name__}: {str(e)[:200]}")
             failure, failure_kind = STREAM_UNEXPECTED, "unexpected"
@@ -6908,29 +7164,48 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             failure = empty_output_limit_error(full_response, tool_calls, done_reason)
         notice = None if failure else tool_call_only_notice(full_response, tool_calls)
         if failure is None and notice is None and not full_response.strip():
-            failure = REDO_EMPTY
+            failure = ANSWER_EMPTY if answering else REDO_EMPTY
         if failure is None and notice is None:
-            if target_idx >= len(raw_history) or raw_history[target_idx] is not target:
-                failure = REDO_CHANGED
+            if answering:
+                changed = not still_unanswered(conversation, target_idx, target)
+            else:
+                changed = target_idx >= len(raw_history) or raw_history[target_idx] is not target
+            if changed:
+                failure = ANSWER_CHANGED if answering else REDO_CHANGED
             else:
                 content = prefix + re.sub(
                     r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+", "[image]", full_response,
                 )
                 sources = reply_sources(context_budget)
-                raw_history[target_idx] = saved_reply(content, sources, preferred_model, node.id)
+                reply = saved_reply(content, sources, preferred_model, node.id)
+                if answering:  # a first answer goes at the end, after its question
+                    reply_idx = len(conversation["messages"])
+                    conversation["messages"].append(reply)
+                else:  # a redo takes the earlier reply's place
+                    reply_idx = target_idx
+                    raw_history[target_idx] = reply
                 conversation["updated_at"] = datetime.now().isoformat()
+                title_from_first_message(conversation)
                 try:
                     save_conversations(CONVERSATIONS)
                 except PersistenceError:
-                    raw_history[target_idx] = target
+                    if answering:
+                        conversation["messages"].pop()
+                    else:
+                        raw_history[target_idx] = target
                     failure = PERSISTENCE_FAILED
                 else:
-                    store_message_embedding(req.conversation_id, target_idx, "assistant", content)
-                    capture_project_artifact(project_id, req.conversation_id, target_idx, content)
+                    if answering and user_text:
+                        store_message_embedding(req.conversation_id, target_idx, "user", user_text)
+                    store_message_embedding(req.conversation_id, reply_idx, "assistant", content)
+                    capture_project_artifact(project_id, req.conversation_id, reply_idx, content)
                     if sources:
                         yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
                     if stats:
                         yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
+        elif answering and failure is not None and still_unanswered(conversation, target_idx, target):
+            # As in chat_stream: text shown before the error is kept, marked incomplete.
+            failure = keep_incomplete_reply(conversation, full_response, failure, origin)
         if notice is not None:
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:
@@ -7080,18 +7355,23 @@ def run_history(_auth=Depends(require_api_key)):
 
 # DLQ-17: opt-in Auto node -----------------------------------------------------------------
 
-async def pick_auto_node(selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0) -> NodeConfig:
+async def pick_auto_node(
+    selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0, think: bool | str | None = None,
+) -> NodeConfig:
     """Among nodes whose known inventory lists ``model_id``, the one likely to answer soonest.
 
     Order: the model already in memory, then fewer of this router's requests in flight, then a
     prompt within the node's profile limit (DL-ROUTE-02), then the selected node. Only nodes whose inventory is already known compete with the selected one,
     so Auto never adds an inventory fetch, and the result still passes ``require_model_available``.
+    DLQ-33: a message with an explicit thinking setting competes only among nodes that would take
+    that setting (``thinking_refusal``), so Auto never trades the setting for a faster node.
     """
     if not model_id:
         return selected
     candidates = [selected] + [
         node for node in NODE_CONFIGS
         if node.id != selected.id and model_id in (MODEL_INVENTORY.get(node.id) or ())
+        and thinking_refusal(node, model_id, think) is None
     ]
     if len(candidates) == 1:
         return selected
@@ -7108,11 +7388,13 @@ async def pick_auto_node(selected: NodeConfig, model_id: Optional[str], prompt_t
     return min(enumerate(candidates), key=rank)[1]
 
 
-def pick_auto_node_sync(selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0) -> NodeConfig:
+def pick_auto_node_sync(
+    selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0, think: bool | str | None = None,
+) -> NodeConfig:
     """`pick_auto_node` for synchronous routes, which FastAPI runs in a worker thread."""
     import anyio.from_thread
 
-    return anyio.from_thread.run(pick_auto_node, selected, model_id, prompt_tokens)
+    return anyio.from_thread.run(pick_auto_node, selected, model_id, prompt_tokens, think)
 
 
 # DLQ-19: edit and resend forks a new conversation at the edited user turn ------------------

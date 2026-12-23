@@ -152,6 +152,36 @@ async function warmSelectedModel() {
     }
 }
 
+// DLQ-31: the selected model's marks, in words, under the picker.
+function renderModelCapabilities() {
+    renderSelectedTools();  // DLQ-32: the tool modes follow what the selected model can do
+    modelCapabilities.textContent = modelCapabilityMarks(getSelectedModelMeta()).join(" · ");
+    renderThinkingControl();
+}
+
+// DLQ-33: the Thinking control offers what the selected model lists, with the saved choice selected.
+// It stays hidden for a model with nothing to choose.
+function renderThinkingControl() {
+    const meta = getSelectedModelMeta();
+    const chosen = thinkingSetting(meta, savedThinkingChoices());
+    const options = thinkingOptions(meta);
+    thinkingRow.hidden = options.length === 0;
+    thinkingSelect.replaceChildren(...options.map((option) => {
+        const item = document.createElement("option");
+        item.textContent = option.label;
+        item.selected = option.value === chosen;
+        return item;
+    }));
+}
+
+function chooseSelectedThinking() {
+    const meta = getSelectedModelMeta();
+    const option = thinkingOptions(meta)[thinkingSelect.selectedIndex];
+    if (!meta || !option) return;
+    chooseThinking(meta.id, option.value);
+    updateContextStrip();
+}
+
 async function loadModelsFromNode(preferredModelId = null) {
     if (!state.selectedNode || !state.nodes.some((node) => node.id === state.selectedNode)) {
         notifyConsole("Please select a node first");
@@ -199,8 +229,7 @@ async function loadModelsFromNode(preferredModelId = null) {
                 state.modelMeta[meta.id] = meta;
                 const opt = document.createElement("option");
                 opt.value = meta.id;
-                const label = meta.id.split("/").pop().slice(0, 40) + (meta.vision ? " 👁️" : "");
-                opt.textContent = label;
+                opt.textContent = modelOptionLabel(meta);
                 opt.dataset.vision = meta.vision ? "true" : "false";
                 modelSelect.appendChild(opt);
             });
@@ -215,6 +244,7 @@ async function loadModelsFromNode(preferredModelId = null) {
 
         console.log(`✅ Loaded ${normalizedModels.length} models from ${nodeId}`);
         modelSelect.disabled = false;
+        renderModelCapabilities();
         updateImageSupportNotice();
         updateContextStrip();
         renderPredictions();
@@ -225,6 +255,7 @@ async function loadModelsFromNode(preferredModelId = null) {
         state.modelMeta = {};
         replaceSelectOptions(modelSelect, "Error loading models");
         modelSelect.disabled = false;
+        renderModelCapabilities();
         updateContextStrip();
         renderPredictions();
         return null;

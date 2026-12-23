@@ -27,10 +27,16 @@ function draftHasAttachments() {
     return Boolean(fileInput?.files?.length || imageInput?.files?.length || state.pendingImages.length || supportFlag?.checked);
 }
 
+// DLQ-32: the router refuses a tool run on a model that cannot call tools, so the composer does not
+// offer one: every tool mode sends plain chat for that model and says why.
+function selectedModelLacksTools() {
+    return modelLacksTools(getSelectedModelMeta());
+}
+
 function draftTools() {
     return window.DaveToolRouting.choose({
         mode: toolMode.value, prompt: promptInput.value, catalog: availableTools,
-        selected: selectedToolNames, attached: draftHasAttachments()
+        selected: selectedToolNames, attached: draftHasAttachments(), toolless: selectedModelLacksTools()
     });
 }
 
@@ -38,6 +44,7 @@ function previewTools() {
     const tools = draftTools();
     let label = "";
     if (toolMode.value !== "chat" && draftHasAttachments()) label = "Attachments and Support use Chat only";
+    else if (toolMode.value !== "chat" && selectedModelLacksTools()) label = "This model cannot use tools. Your message goes as plain chat.";
     else if (toolMode.value === "auto" && tools.length) label = "Auto · " + tools.join(" · ");
     else if (toolMode.value === "pack") label = tools.length ? `Tools on · read-only pack · ${tools.length} tools` : "Read-only pack: none of its tools are installed";
     else if (toolMode.value === "custom" && !selectedToolNames.size) label = "Choose tools or send as chat";
@@ -99,11 +106,14 @@ function renderSelectedTools() {
         return chip;
     }));
     toolPickerToggle.textContent = custom && selectedToolNames.size ? `Tools (${selectedToolNames.size})` : "Tools";
-    toolPickerToggle.classList.toggle("hidden", toolMode.value === "chat" || !Object.keys(availableTools).length);
+    const toolless = selectedModelLacksTools();
+    toolPickerToggle.classList.toggle("hidden", toolMode.value === "chat" || !Object.keys(availableTools).length || toolless);
+    if (toolless && !toolPicker.classList.contains("hidden")) setToolPickerOpen(false);
     previewTools();
 }
 
 function setToolPickerOpen(open, filter = "") {
+    open = open && !selectedModelLacksTools();  // DLQ-32: nothing to pick for a model that cannot call tools
     toolPicker.classList.toggle("hidden", !open);
     toolPickerToggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
@@ -115,10 +125,13 @@ function setToolPickerOpen(open, filter = "") {
 
 // A readable before/after view of a pending file.edit or Notion write, so an approval
 // covers the exact change. Text nodes only: the model supplies every string shown here.
-// DLQ-23: the file.edit calls queued behind the pending one in this model step. They are shown
+// DLQ-23: the file.edit calls waiting behind the pending one in this model step. They are shown
 // for review only; each still pauses for its own exact-call approval when its turn comes.
+// DLQ-49: while a run waits for approval the router keeps those calls on the pending call
+// (`pending_call.remaining_calls`); `queued_calls` is empty for the whole pause.
 function queuedEdits(snapshot) {
-    const queued = Array.isArray(snapshot?.queued_calls) ? snapshot.queued_calls : [];
+    const waiting = snapshot?.pending_call?.remaining_calls;
+    const queued = Array.isArray(waiting) ? waiting : [];
     return queued.filter((call) => call && call.name === "file.edit" && call.arguments && typeof call.arguments === "object")
         .map((call) => ({ call_id: String(call.call_id || ""), tool_name: "file.edit", arguments: call.arguments }));
 }
@@ -362,7 +375,7 @@ function renderToolRun(run) {
     if (run.status === "approval_required" && pendingCall) notifyInBackground("approval", runConversation, `approval:${run.run_id}:${pendingCall.call_id}`);
     else if (TERMINAL_TOOL_RUNS.has(run.status)) notifyInBackground("run", runConversation, `run:${run.run_id}`);
     runLedgerReason.textContent = TERMINAL_TOOL_RUNS.has(run.status)
-        ? `Finished: ${run.reason_code.replaceAll("_", " ")}`
+        ? liveRunCause(run) || `Finished: ${run.reason_code.replaceAll("_", " ")}`
         : "";
     // DL-TOOLUX-01 B3: steps in plain words; the raw transcript stays one click away.
     const expanded = new Set(Array.from(runLedgerEvents.querySelectorAll?.("details[open]") || [], el => el.dataset.call));
@@ -478,6 +491,16 @@ function renderToolRun(run) {
     if (runLedger.isConnected && state.autoScroll && !pending) {
         responseBox.scrollTop = responseBox.scrollHeight;
     }
+}
+
+// DLQ-32: the router's fixed message for a run the node refused because the model cannot use tools.
+// A run's harness report and the activity saved with the chat carry it in the same two fields.
+function runCause(report) {
+    return report?.reason_code === "model_without_tools" && typeof report.message === "string" ? report.message : "";
+}
+
+function liveRunCause(run) {
+    return run.terminal_explanation?.source === "harness" ? runCause(run.terminal_explanation) : "";
 }
 
 function toolRunParse(text) {
@@ -628,10 +651,10 @@ async function refreshToolRun(runId) {
     return run;
 }
 
-function addRunRecovery(details, status, prompt) {
+function addRunRecovery(details, status, prompt, cause = "") {
     const hint = document.createElement("p");
     hint.className = "activity-hint";
-    hint.textContent = ({
+    hint.textContent = cause || ({
         approval_rejected: "You rejected this action. It was not executed.",
         model_timeout: "The model timed out. Try a smaller request or switch models.",
         run_expired: "The run expired. Check completed steps before trying again.",
@@ -680,7 +703,7 @@ function savedActivity(activity, prompt) {
     note.className = "activity-hint";
     note.textContent = "Saved summary only. Raw inputs and outputs stay in the original tab.";
     details.append(note);
-    if (failed) addRunRecovery(details, activity.status, prompt);
+    if (failed) addRunRecovery(details, activity.status, prompt, runCause(activity));
     return details;
 }
 
@@ -693,7 +716,10 @@ function archiveToolActivity(run, turn) {
     const label = calls ? `${calls} tool call${calls === 1 ? "" : "s"}`
         : run.status === "completed" && !failed ? "Model answered without tools" : "Tool activity";
     const ok = run.status === "completed" && !failed;
-    summary.textContent = label + (ok ? "" : " · " + (failed ? "Check steps" : runLedgerReason.textContent));
+    // A named cause goes in the advice below, so the summary keeps to the status, as a reloaded chat shows it.
+    const cause = liveRunCause(run);
+    const ending = cause ? run.status.replaceAll("_", " ") : runLedgerReason.textContent;
+    summary.textContent = label + (ok ? "" : " · " + (failed ? "Check steps" : ending));
     details.open = !ok;
     details.append(summary);
     for (const source of [runLedgerEvents, runLedgerTranscript]) {
@@ -701,7 +727,7 @@ function archiveToolActivity(run, turn) {
         copy.removeAttribute("id");
         details.append(copy);
     }
-    if (!ok) addRunRecovery(details, run.status, turn.prompt);
+    if (!ok) addRunRecovery(details, run.status, turn.prompt, cause);
     inlineRuns.set(JSON.stringify([turn.conversationId, turn.index]), { prompt: turn.prompt, details });
     if (inlineRuns.size > 50) inlineRuns.delete(inlineRuns.keys().next().value);
 }

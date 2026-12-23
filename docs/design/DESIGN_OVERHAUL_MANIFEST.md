@@ -1,5 +1,16 @@
 # DaveLLM design overhaul: component manifest for Claude Design
 
+> **Status, December 22, 2026: built. This file is the design input, not a description of the current interface.**
+> It describes the interface as it was on September 26, 2026. The console it asks for was built from it in
+> pull request #45 (October 1, 2026) and in later work, and [CONSOLE_IMPLEMENTATION.md](CONSOLE_IMPLEMENTATION.md)
+> describes what the console does now. The line counts, element ids and screenshots below are from September
+> and are not kept current.
+>
+> Four items below were closed on December 22, 2026 (DLQ-37), after Dave chose to remove the unused controls:
+> the Router Stats box (CV-06), the routing inputs (RT-04), the model fetcher form (RT-05) and the monitoring
+> link with its alert badge (SH-06) are no longer in the page. That answers open decision 4 in section 9 with
+> remove. The badge on the Cluster nav item that SH-06 proposed was not built.
+
 | | |
 |---|---|
 | Product | DaveLLM 2.1.0 (router + Electron/browser UI) |

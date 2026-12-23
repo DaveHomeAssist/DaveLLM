@@ -580,7 +580,7 @@ Replace exact text in an existing UTF-8 text file inside an allowed tool root. o
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `path` | string | yes | maxLength `4096`, minLength `1` | Relative to the tool root, or absolute inside it. |
+| `path` | string | yes | maxLength `4096`, minLength `1` | A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list. |
 | `old_text` | string | yes | maxLength `20000`, minLength `1` | The exact text to replace, copied from the file. |
 | `new_text` | string | yes | maxLength `20000` | The replacement text; empty deletes old_text. |
 | `expected_count` | integer or null | no | default `1`, maximum `100`, minimum `1` | How many times old_text occurs; any other count refuses the edit. |
@@ -610,7 +610,7 @@ Read up to 400 numbered lines from a UTF-8 text file inside an allowed tool root
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `path` | string | yes | maxLength `4096`, minLength `1` | Relative to the tool root, or absolute inside it. |
+| `path` | string | yes | maxLength `4096`, minLength `1` | A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list. |
 | `start_line` | integer or null | no | default `1`, maximum `10000000`, minimum `1` | — |
 | `max_lines` | integer or null | no | default `200`, maximum `400`, minimum `1` | — |
 
@@ -872,7 +872,7 @@ List the headings of a Markdown file inside an allowed tool root, in order, with
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `path` | string | yes | maxLength `4096`, minLength `1` | Relative to the tool root, or absolute inside it. |
+| `path` | string | yes | maxLength `4096`, minLength `1` | A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list. |
 | `max_headings` | integer or null | no | default `200`, maximum `500`, minimum `1` | — |
 
 ### md.section
@@ -881,7 +881,7 @@ Read the lines under one heading of a Markdown file inside an allowed tool root,
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `path` | string | yes | maxLength `4096`, minLength `1` | Relative to the tool root, or absolute inside it. |
+| `path` | string | yes | maxLength `4096`, minLength `1` | A file path relative to the tool root, or absolute inside it. Do not guess it: take it from file.search (which also matches file names) or file.list. |
 | `heading` | string | yes | maxLength `500`, minLength `1` | The heading text, without the leading # marks. |
 | `include_subsections` | boolean or null | no | default `true` | false stops at the first subheading. |
 

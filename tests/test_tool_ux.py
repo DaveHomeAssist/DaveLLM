@@ -9,7 +9,8 @@ import respx
 from conftest import TEST_NODE_URL
 from davellm_files import search_files
 from davellm_run_context import (
-    CONTINUE_NUDGE, RUN_CONTEXT_MAX_ENTRIES, TEXT_CALL_NUDGE, folder_map, looks_like_text_tool_call,
+    CONTINUE_NUDGE, RUN_CONTEXT_MAX_ENTRIES, RUN_CONTEXT_MAX_MAP_CHARS, TEXT_CALL_NUDGE, folder_map,
+    looks_like_text_tool_call,
     needs_continue_nudge, tool_run_context, with_run_context, wrote_tool_call_as_text,
 )
 from hostile_fs import SECRET_FILES
@@ -70,6 +71,107 @@ def test_folder_map_is_bounded(tmp_path):
     lines = folder_map(tmp_path).splitlines()
     assert lines[-1] == "(more entries not shown)"
     assert len(lines) <= RUN_CONTEXT_MAX_ENTRIES + 1
+
+
+# DLQ-35: Markdown one folder further down ------------------------------------------------------
+
+def test_folder_map_names_the_markdown_files_one_folder_further_down(tmp_path):
+    briefs = tmp_path / "docs" / "briefs"
+    (briefs / "older").mkdir(parents=True)
+    (tmp_path / "docs" / "guide.md").write_text("x", encoding="utf-8")
+    (briefs / "tool-use.md").write_text("x", encoding="utf-8")
+    (briefs / "Notes.MD").write_text("x", encoding="utf-8")
+    (briefs / "data.json").write_text("{}", encoding="utf-8")
+    (briefs / "older" / "too-deep.md").write_text("x", encoding="utf-8")
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "src" / "pkg" / "module.py").write_text("x", encoding="utf-8")
+    assert folder_map(tmp_path).splitlines() == [
+        "docs/ (briefs/, guide.md)",
+        "  docs/briefs/: Notes.MD, tool-use.md",
+        "src/ (pkg/)",
+    ]
+
+
+def test_folder_map_keeps_secrets_and_outside_links_out_of_the_deeper_level(hostile_tree):
+    nested = hostile_tree.at("docs/nested")
+    (nested / "plan.md").write_text("x", encoding="utf-8")
+    (nested / "id_rsa.md").write_text("x", encoding="utf-8")
+    (nested / ".env.md").write_text("x", encoding="utf-8")
+    (nested / "outside.md").symlink_to(hostile_tree.outside / "notes.txt")
+    text = folder_map(hostile_tree.root)
+    assert "  docs/nested/: plan.md" in text.splitlines()
+    for hidden in ("id_rsa.md", ".env.md", "outside.md", "known_hosts", str(hostile_tree.base)):
+        assert hidden not in text, hidden
+
+
+def test_folder_map_spends_its_entry_limit_on_the_two_levels_first(tmp_path):
+    deep = tmp_path / "docs" / "notes"
+    deep.mkdir(parents=True)
+    for index in range(RUN_CONTEXT_MAX_ENTRIES):
+        (deep / f"note{index:03}.md").write_text("x", encoding="utf-8")
+    for index in range(RUN_CONTEXT_MAX_ENTRIES - 12):
+        (tmp_path / f"file{index:03}.txt").write_text("x", encoding="utf-8")
+    lines = folder_map(tmp_path).splitlines()
+    # 108 files, docs/ and docs/notes/ leave ten of the 120 entries for Markdown names.
+    deeper = next(line for line in lines if line.startswith("  docs/notes/: "))
+    assert deeper.count(".md") == 10 and "note009.md" in deeper and "note010.md" not in deeper
+    assert lines[-1] == "(more entries not shown)"
+    assert sum(line.startswith("file") for line in lines) == RUN_CONTEXT_MAX_ENTRIES - 12
+
+
+def test_folder_map_adds_no_deeper_level_when_the_two_levels_fill_it(tmp_path):
+    deep = tmp_path / "docs" / "notes"
+    deep.mkdir(parents=True)
+    (deep / "plan.md").write_text("x", encoding="utf-8")
+    for index in range(RUN_CONTEXT_MAX_ENTRIES + 30):
+        (tmp_path / f"file{index:03}.txt").write_text("x", encoding="utf-8")
+    text = folder_map(tmp_path)
+    assert "plan.md" not in text and text.splitlines()[-1] == "(more entries not shown)"
+
+
+def test_folder_map_stays_inside_its_size_limit_with_the_deeper_level(tmp_path):
+    for folder in range(8):
+        deep = tmp_path / f"area{folder}" / "notes"
+        deep.mkdir(parents=True)
+        for index in range(12):
+            (deep / f"{'long-name-' * 6}{index:02}.md").write_text("x", encoding="utf-8")
+    text = folder_map(tmp_path)
+    assert len(text) <= RUN_CONTEXT_MAX_MAP_CHARS + len("\n(more entries not shown)")
+    lines = text.splitlines()
+    assert lines[-1] == "(more entries not shown)"
+    # Every top-level folder is still named: the deeper level only takes the room they leave.
+    assert [line for line in lines if not line.startswith(" ")][:8] == [f"area{folder}/ (notes/)" for folder in range(8)]
+
+
+def test_context_says_what_the_indented_lines_are(tmp_path):
+    (tmp_path / "docs" / "briefs").mkdir(parents=True)
+    (tmp_path / "docs" / "briefs" / "tool-use.md").write_text("x", encoding="utf-8")
+    text = tool_run_context(now=NOW, roots=[tmp_path], node_ids=[], selected_tools=["file.search"])
+    assert "an indented line names the Markdown files one folder further down" in text
+    assert "docs/ (briefs/)\n  docs/briefs/: tool-use.md" in text
+
+
+# DLQ-35: path hints ----------------------------------------------------------------------------
+
+def test_tools_that_need_an_existing_file_say_where_its_path_comes_from(router_factory, monkeypatch, tmp_path):
+    monkeypatch.setenv("DAVE_ENABLE_EXTENDED_TOOLS", "true")
+    router, _, _ = router_factory(tools=True, tool_roots=[str(tmp_path)])
+    catalog = router.HARNESS_REGISTRY.public_catalog()
+
+    def path_hint(name):
+        return catalog[name]["parameters"]["properties"]["path"]["description"]
+
+    for name in ("file.read_lines", "md.outline", "md.section", "file.edit"):
+        assert path_hint(name) == (
+            "A file path relative to the tool root, or absolute inside it. Do not guess it: take it from "
+            "file.search (which also matches file names) or file.list."
+        ), name
+    # The two tools a model looks with keep the plain wording: their path is optional and defaults to the root.
+    for name in ("file.list", "file.search"):
+        assert path_hint(name) == "Relative to the tool root, or absolute inside it.", name
+    # The qualified built-ins carry no hint: their definitions are pinned.
+    for name in ("file.read", "file.write", "file.append"):
+        assert "description" not in catalog[name]["parameters"]["properties"]["path"], name
 
 
 def test_context_goes_after_the_leading_system_messages():
@@ -148,6 +250,20 @@ def test_completed_run_records_question_and_answer_once(router_factory):
     assert len(router.CONVERSATIONS[conversation_id]["messages"]) == 2
     assert client.post(f"/tools/agent/runs/{run_id}/record").status_code == 401
     assert client.post("/tools/agent/runs/run_missing/record", headers=AUTH).status_code == 404
+
+
+def test_a_recorded_run_titles_its_chat_from_the_first_message(router_factory):
+    """DLQ-25: the run's own question on a first exchange, else the question the chat already holds."""
+    router, client, _ = router_factory(tools=True)
+    fresh, older = conversation(client), conversation(client)
+    router.CONVERSATIONS[older]["messages"] = [{"role": "user", "content": "Which tools are on?"}]
+    with respx.mock(assert_all_called=True) as mock:
+        inventory(client, mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=reply("Done."))
+        for conversation_id in (fresh, older):
+            settled(client, new_run(client, conversation_id=conversation_id).json()["run_id"])
+    assert router.load_conversations()[fresh]["title"] == "Say done"
+    assert router.load_conversations()[older]["title"] == "Which tools are on?"
 
 
 def test_activity_roundtrip_clear_and_retry(router_factory, monkeypatch):

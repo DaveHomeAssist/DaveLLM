@@ -5,6 +5,10 @@ import vm from "node:vm";
 import "../static/tool-routing.js";
 import { appSource } from "./app_source.mjs";
 
+// What the routes return for a run the node refused for missing tool support (held by tests/test_tool_capable_models.py).
+const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8"));
+// What the routes send for a reply the node ended without its final line (held by tests/test_stream_persistence.py).
+const EARLY_END = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
 const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
     "git.diff", "git.show", "git.status", "system.info", "dmx.patch_check"].map(name =>
     [name, { permission: "read_files", approval_required: false }]));
@@ -139,7 +143,7 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
         querySelector: () => null,
         cloneNode: () => ({ removeAttribute(name) { assert.equal(name, "id"); } }),
     };
-    const context = load(["addRunRecovery", "savedActivity", "archiveToolActivity"], {
+    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
         inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
         runLedgerReason: { textContent: "Stopped" },
         document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
@@ -158,6 +162,33 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
     assert.equal(restored.open, true);
     assert.equal(restored.children.at(-1).textContent, "Edit request");
     assert.match(restored.children[1].children[0].textContent, /file.write · not run/);
+});
+
+test("DLQ-32: a run the node refused for missing tool support keeps its cause when archived and after a reload", () => {
+    const inlineRuns = new Map();
+    const sourceList = { querySelector: () => null, cloneNode: () => ({ removeAttribute() {} }) };
+    const cause = REFUSED.saved_activity.message;
+    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
+        inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
+        runLedgerReason: { textContent: cause },  // what the run card shows for this run
+        document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
+    });
+    context.archiveToolActivity({ run_id: "run_1", snapshot: { transcript: [] }, ...REFUSED.run },
+        { conversationId: "a", index: 0, prompt: "list the files" });
+    const archived = inlineRuns.get('["a",0]').details;
+    const reloaded = context.savedActivity(REFUSED.saved_activity, "list the files");
+    for (const view of [archived, reloaded]) {
+        const lines = view.children.map((child) => child.textContent);
+        assert.equal(view.open, true);
+        assert.equal(lines[0], "Tool activity · model error");
+        // The cause stands in for the general model error advice, once.
+        assert.equal(lines.filter((line) => line === cause).length, 1);
+        assert.ok(!lines.includes("The model could not finish. Check the selected node and model."));
+        assert.equal(lines.at(-1), "Edit request");
+    }
+    // Any other model error keeps the general advice.
+    const plain = context.savedActivity({ status: "model_error", calls: [] }, "list the files");
+    assert.equal(plain.children.at(-2).textContent, "The model could not finish. Check the selected node and model.");
 });
 
 test("a finished run's card closes and clears; a live run's card stays", () => {
@@ -281,14 +312,27 @@ test("an attachment read error releases preparation without losing the draft", a
 // TA-02: the happy path. The lock must hold through conversation creation, the
 // budget request and the start of the stream, so a second Send (Enter plus the
 // button) never posts a second chat request, and it must be released after.
-function sendContext({ createConversation, streamFetch }) {
+// DLQ-33: `modelMeta` is the selected model's entry and `thinking` is what this browser stored for the
+// Thinking control; the real helpers read both, so a send carries what the control would send.
+const THINKING_STATE = ["THINKING_KEY", "thinkingChoices"].map((name) => {
+    const found = source.match(new RegExp(`^(const|let) ${name} = .*;.*$`, "m"));
+    assert.ok(found, `${name} is declared`);
+    return found[0];
+}).join("\n");
+
+function sendContext({ createConversation, streamFetch, titleReply, modelMeta = {}, thinking = null }) {
     const renders = [];
     const notices = [];
     const chatRequests = [];
+    const titleRequests = [];
+    const listTitles = [];  // the chat's title each time the sidebar is drawn
+    const headerTitles = [];  // and each time the bar above the chat is
+    const reloads = [];
+    const warnings = [];
     const state = {
         streaming: false, sessionId: null, conversations: {}, pendingImages: [],
         nodes: [{ id: "node-a" }], selectedNode: "node-a", modelMeta: { "model-a": {} },
-        stats: { totalMessages: 0, totalTokens: 0 }, autoScroll: false,
+        autoScroll: false,
     };
     const promptInput = { value: "Hello there", style: {} };
     const context = {
@@ -303,8 +347,9 @@ function sendContext({ createConversation, streamFetch }) {
         currentConversation: () => state.conversations[state.sessionId],
         createNewConversation: () => createConversation(state),
         createConversationFromTemplate: async () => null,
-        modelSelect: { value: "model-a" }, routeStatus: null,
-        getSelectedModelMeta: () => ({ vision: false }),
+        modelSelect: { value: "model-a" },
+        getSelectedModelMeta: () => ({ id: "model-a", vision: false, ...modelMeta }),
+        localStorage: { getItem: () => thinking, setItem: () => {} },
         imageStatus: { textContent: "" }, imageInput: { value: "" }, fileInput: null, fileStatus: null, audioStatus: null,
         routerEndpoint: (path) => `http://router.test${path}`,
         authHeaders: (extra = {}) => extra,
@@ -312,21 +357,31 @@ function sendContext({ createConversation, streamFetch }) {
             if (url.endsWith("/analytics/costs")) return { ok: true, json: async () => ({ total_cost: 0 }) };
             if (url.endsWith("/chat/stream")) {
                 chatRequests.push(JSON.parse(init.body));
-                return streamFetch();
+                return streamFetch(init);
+            }
+            if (titleReply && url.includes("/conversations/")) {
+                titleRequests.push(url);
+                return titleReply();
             }
             throw new Error(`unexpected request ${url}`);
         },
-        updateStatsDisplay: () => {}, anticipationRecord: {}, writeAnticipationRecord: () => {}, updateAnticipationPreferences: () => {},
+        anticipationRecord: {}, writeAnticipationRecord: () => {}, updateAnticipationPreferences: () => {},
         schedulePromptSizeCheck: () => {}, sessionStorage: { removeItem: () => {} }, DRAFT_SESSION_KEY: "draft",
         undoPredictionBtn: null, renderMessages: () => { renders.push(state.streaming); }, showRelevantMemories: () => {}, setStreamingUi: () => {},
-        renderConversationList: () => {}, renderLiveMessage: () => {}, renderPredictions: () => {},
-        readerCanSee: () => true, markConversationUnread: () => {}, loadConversationHistory: async () => {},
+        renderConversationList: () => { listTitles.push(state.conversations[state.sessionId]?.title); },
+        updateContextStrip: () => { headerTitles.push(state.conversations[state.sessionId]?.title); },
+        renderLiveMessage: () => {}, renderPredictions: () => {},
+        readerCanSee: () => true, markConversationUnread: () => {},
+        loadConversationHistory: async (cid) => { reloads.push(cid); },
         streamStatusText: () => "", nodeAutoEnabled: () => false, confirm: () => true,
         setInterval: () => 0, clearInterval: () => {}, AbortController, TextDecoder, TextEncoder,
-        console: { log: () => {}, warn: () => {}, error: () => {} },
+        console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
+        STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "endReplyWithError"], context);
-    return { context, notices, chatRequests, state, promptInput, renders };
+    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
+        "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"], context);
+    vm.runInContext(THINKING_STATE, context);
+    return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
 }
 
 function doneStream() {
@@ -371,6 +426,29 @@ test("a second Send during a successful send's preparation posts exactly one cha
     assert.equal(state.preparingMessage, false);
 });
 
+test("DLQ-33: Send carries the Thinking choice saved for the selected model, and nothing without one", async () => {
+    const createConversation = async (s) => {
+        s.sessionId = "c1";
+        s.conversations.c1 = { title: "Chat", messages: [] };
+    };
+    const levels = { capabilities: ["completion", "thinking"], thinking: { values: ["low", "medium", "high"], default: "medium" } };
+    const send = async (options) => {
+        const { context, chatRequests } = sendContext({ createConversation, streamFetch: doneStream, ...options });
+        await context.sendMessage();
+        assert.equal(chatRequests.length, 1);
+        return chatRequests[0];
+    };
+    assert.equal((await send({ modelMeta: levels, thinking: JSON.stringify({ "model-a": "high" }) })).think, "high");
+    // No choice, a choice for another model, or a choice this model does not list: the field is absent.
+    assert.equal("think" in await send({ modelMeta: levels }), false);
+    assert.equal("think" in await send({ modelMeta: levels, thinking: JSON.stringify({ "model-b": "high" }) }), false);
+    assert.equal("think" in await send({ modelMeta: levels, thinking: JSON.stringify({ "model-a": "max" }) }), false);
+    assert.equal("think" in await send({ thinking: JSON.stringify({ "model-a": true }) }), false);
+    // Off is sent as false, so the model's own default does not apply.
+    const switched = { capabilities: ["completion", "thinking"], thinking: { values: [true, false], default: true } };
+    assert.equal((await send({ modelMeta: switched, thinking: JSON.stringify({ "model-a": false }) })).think, false);
+});
+
 test("a stream request that fails releases the send lock and reports the error", async () => {
     let attempts = 0;
     const { context, chatRequests, state } = sendContext({
@@ -411,6 +489,18 @@ test("DLQ-15: the read-only pack sends every installed read-only pack tool, and 
     assert.deepEqual(route("hello", { mode: "pack", catalog: full, attached: true }), []);
 });
 
+test("DLQ-32: a model that cannot call tools gets no tools in any mode, so the draft goes as plain chat", () => {
+    const pack = Object.fromEntries(globalThis.DaveToolRouting.READ_ONLY_PACK.map((name) =>
+        [name, { permission: name.startsWith("web.") ? "public_network" : "read_files", approval_required: false }]));
+    assert.deepEqual(route("Calculate 7 * 6", { toolless: true }), []);
+    assert.deepEqual(route("hello", { mode: "pack", catalog: pack, toolless: true }), []);
+    assert.deepEqual(route("git.log", { mode: "custom", selected: ["file.write"], toolless: true }), []);
+    // A model that lists tools, or one the node did not describe, routes as before.
+    assert.deepEqual(route("Calculate 7 * 6", { toolless: false }), ["calc.eval"]);
+    assert.deepEqual(route("Calculate 7 * 6"), ["calc.eval"]);
+    assert.equal(route("hello", { mode: "pack", catalog: pack, toolless: false }).length, Object.keys(pack).length);
+});
+
 test("the chat is drawn once more after a reply ends, so Edit and Regenerate appear", async () => {
     // Found live on 2026-12-21: the last render ran while streaming was still set, which hides them.
     const { context, state, renders } = sendContext({
@@ -420,4 +510,233 @@ test("the chat is drawn once more after a reply ends, so Edit and Regenerate app
     await context.sendMessage();
     assert.equal(state.streaming, false);
     assert.equal(renders.at(-1), false, "the final render sees the reply as finished");
+});
+
+// DLQ-24. Found live on 2026-12-22: Stop while the model was still thinking left an empty reply
+// bubble, and Regenerate on it could only fail because the router had saved no reply.
+function thinkingUntilStopped(init) {
+    const chunks = [new TextEncoder().encode('data: {"status":"thinking","done":false}\n')];
+    const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+    return {
+        ok: true,
+        body: { getReader: () => ({ read: () => {
+            if (chunks.length) return Promise.resolve({ done: false, value: chunks.shift() });
+            if (init.signal.aborted) return Promise.reject(stopped());
+            return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(stopped())));
+        } }) },
+    };
+}
+
+test("Stop before the first visible word leaves the question and no empty reply", async () => {
+    const { context, state, renders } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: thinkingUntilStopped,
+    });
+    context.streamStatusText = (data) => data.status;
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.statusText !== "thinking"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    assert.equal(state.conversations.c1.messages.at(-1).statusText, "thinking", "the reply bubble is waiting on the model");
+    state.abortController.abort();  // the Stop button
+    await sending;
+
+    assert.deepEqual(state.conversations.c1.messages.map((m) => [m.role, m.content]), [["user", "Hello there"]]);
+    assert.equal(state.streaming, false);
+    assert.equal(renders.at(-1), false, "the chat is drawn again once the reply has ended");
+});
+
+test("a message the router refuses or never receives is marked unsent; an accepted one is not", async () => {
+    const newChat = async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; };
+    const question = (state) => state.conversations.c1.messages.find((m) => m.role === "user");
+
+    const refused = sendContext({
+        createConversation: newChat,
+        streamFetch: async () => ({ ok: false, status: 409, text: async () => '{"detail":"Model inventory for node \'n\' could not be refreshed"}' }),
+    });
+    refused.context.httpErrorMessage = (status, body) => JSON.parse(body).detail;
+    await refused.context.sendMessage();
+    assert.equal(question(refused.state).unsent, true);
+    assert.equal(refused.state.conversations.c1.messages.at(-1).role, "error");
+
+    const unreachable = sendContext({ createConversation: newChat, streamFetch: async () => { throw new Error("Failed to fetch"); } });
+    await unreachable.context.sendMessage();
+    assert.equal(question(unreachable.state).unsent, true);
+
+    // Once the reply stream has started the router holds the question, however the reply ends.
+    const failedLater = sendContext({
+        createConversation: newChat,
+        streamFetch: async () => {
+            const chunks = [new TextEncoder().encode('data: {"error":"Node timed out","done":true}\n')];
+            return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }) }) } };
+        },
+    });
+    await failedLater.context.sendMessage();
+    assert.equal(question(failedLater.state).unsent, undefined);
+    assert.equal(failedLater.state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+test("Stop after some text still keeps it, marked stopped", async () => {
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        streamFetch: (init) => {
+            const chunks = [new TextEncoder().encode('data: {"token":"Half an","done":false}\n')];
+            const stopped = () => Object.assign(new Error("stopped"), { name: "AbortError" });
+            return { ok: true, body: { getReader: () => ({ read: () => (chunks.length
+                ? Promise.resolve({ done: false, value: chunks.shift() })
+                : new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(stopped())))) }) } };
+        },
+    });
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.content !== "Half an"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    state.abortController.abort();
+    await sending;
+    const reply = state.conversations.c1.messages.at(-1);
+    assert.deepEqual([reply.role, reply.content, reply.incomplete, reply.error],
+        ["assistant", "Half an", true, "Stopped before the reply finished"]);
+});
+
+// DLQ-25. Found live on 2026-12-22: a chat whose first reply was stopped kept "New Conversation".
+// The router now titles a chat when it saves the first message; only a complete reply reloads the
+// history, so every other ending asks the router for the title alone.
+const untitledChat = async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "New Conversation", messages: [] }; };
+const routerTitle = (title) => async () => ({ ok: true, json: async () => ({ title, messages: [] }) });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const eventStream = (...events) => {
+    const chunks = [new TextEncoder().encode(events.map((event) => `data: ${JSON.stringify(event)}\n`).join(""))];
+    return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }) }) } };
+};
+
+test("a first message whose reply fails shows the title the router gave the chat", async () => {
+    const { context, state, titleRequests, listTitles, headerTitles, reloads, warnings } = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+        titleReply: routerTitle("Hello there"),
+    });
+    await context.sendMessage();
+    await settle();
+    assert.deepEqual(titleRequests, ["http://router.test/conversations/c1"]);
+    assert.equal(state.conversations.c1.title, "Hello there");
+    assert.equal(listTitles.at(-1), "Hello there", "the sidebar is drawn again with the title");
+    assert.equal(headerTitles.at(-1), "Hello there", "and so is the title above the chat");
+    assert.deepEqual(warnings, []);
+    // Only the title is taken: the error line is this window's own and a history reload would drop it.
+    assert.deepEqual(reloads, []);
+    assert.equal(state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+// DLQ-34: the router marks a reply incomplete when the node closes the stream without its final line.
+// The app is given the events the real route sent and must end up showing what the router saved.
+test("DLQ-34: a reply the node ended early is shown the way the router saved it, and Continue is offered", async () => {
+    const { context, state, reloads, warnings } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+        streamFetch: async () => eventStream(...EARLY_END.events),
+        titleReply: routerTitle("Lights"),
+    });
+    await context.sendMessage();
+    await settle();
+    const saved = EARLY_END.messages.at(-1);
+    assert.equal(saved.incomplete, true, "the router saved the reply as incomplete");
+    const messages = state.conversations.c1.messages;
+    const shown = messages.at(-1);
+    assert.deepEqual([shown.role, shown.content, shown.incomplete, shown.error],
+        [saved.role, saved.content, saved.incomplete, saved.error]);
+    assert.equal(Boolean(shown.isStreaming), false);
+    assert.equal(messages.length, EARLY_END.messages.length, "one question and one reply, as the router holds them");
+    load(["redoActions"], context);
+    assert.deepEqual([...context.redoActions(messages, messages.length - 1, state.streaming)], ["regenerate", "continue"]);
+    // Only a complete reply reloads the history; this one is already what the router holds.
+    assert.deepEqual(reloads, []);
+    assert.deepEqual(warnings, []);
+});
+
+test("a first message stopped before any reply shows its title", async () => {
+    const { context, state, listTitles } = sendContext({
+        createConversation: untitledChat, streamFetch: thinkingUntilStopped, titleReply: routerTitle("Hello there"),
+    });
+    context.streamStatusText = (data) => data.status;
+    const sending = context.sendMessage();
+    for (let i = 0; i < 200 && state.conversations.c1?.messages.at(-1)?.statusText !== "thinking"; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    state.abortController.abort();
+    await sending;
+    await settle();
+    assert.equal(state.conversations.c1.title, "Hello there");
+    assert.equal(listTitles.at(-1), "Hello there");
+});
+
+test("a first message answered with only a tool call shows its title and keeps the notice", async () => {
+    const { context, state, reloads } = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => eventStream({ notice: "The model tried to use a tool.", done: false }, { token: "", done: true }),
+        titleReply: routerTitle("Hello there"),
+    });
+    await context.sendMessage();
+    await settle();
+    assert.equal(state.conversations.c1.title, "Hello there");
+    assert.deepEqual(reloads, [], "the notice is not in the router's history, so the history is not reloaded");
+    assert.deepEqual([state.conversations.c1.messages.at(-1).role, state.conversations.c1.messages.at(-1).content],
+        ["system", "The model tried to use a tool."]);
+});
+
+test("a message the router refused asks for no title, and neither does a chat that has one", async () => {
+    const refused = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => ({ ok: false, status: 409, text: async () => '{"detail":"refused"}' }),
+        titleReply: routerTitle("Hello there"),
+    });
+    refused.context.httpErrorMessage = (status, body) => JSON.parse(body).detail;
+    await refused.context.sendMessage();
+    await settle();
+    assert.deepEqual(refused.titleRequests, []);
+    assert.equal(refused.state.conversations.c1.title, "New Conversation");
+
+    const named = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lighting plot", messages: [] }; },
+        streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+        titleReply: routerTitle("Hello there"),
+    });
+    await named.context.sendMessage();
+    await settle();
+    assert.deepEqual(named.titleRequests, []);
+    assert.equal(named.state.conversations.c1.title, "Lighting plot");
+});
+
+test("a title that cannot be fetched leaves the chat as it is and the composer free", async () => {
+    for (const titleReply of [
+        async () => { throw new Error("Failed to fetch"); },
+        async () => ({ ok: false, status: 500, json: async () => ({}) }),
+        async () => ({ ok: true, json: async () => ({ title: "" }) }),
+    ]) {
+        const { context, state, titleRequests, headerTitles } = sendContext({
+            createConversation: untitledChat,
+            streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+            titleReply,
+        });
+        await context.sendMessage();
+        await settle();
+        assert.equal(titleRequests.length, 1);
+        assert.equal(state.conversations.c1.title, "New Conversation");
+        assert.equal(state.preparingMessage, false);
+        assert.deepEqual(headerTitles.filter((title) => title !== "New Conversation"), []);
+    }
+});
+
+test("Send is free again before the title arrives", async () => {
+    let answer;
+    const { context, state } = sendContext({
+        createConversation: untitledChat,
+        streamFetch: async () => eventStream({ error: "Node timed out", done: true }),
+        titleReply: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    await context.sendMessage();
+    assert.equal(state.preparingMessage, false, "a slow or silent router never holds the composer");
+    assert.equal(state.conversations.c1.title, "New Conversation");
+    assert.equal(typeof answer, "function", "the router was asked for the title");
+    answer({ ok: true, json: async () => ({ title: "Hello there" }) });
+    await settle();
+    assert.equal(state.conversations.c1.title, "Hello there");
 });

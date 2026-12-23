@@ -256,16 +256,18 @@ def test_displayed_prompt_contract_and_renderer_security():
     assert "DAVE_API_KEY" not in preload_source
     assert 'details.requestHeaders["X-API-Key"] = apiKey' in main_source
     assert main_source.index("await waitForBackend(child)") < main_source.index("createWindow();")
+    # DLQ-36: the node's state is shown in one place, on the Node chip beside the message box.
     assert all(
         element_id in index_source
         for element_id in (
-            'id="topbarStatusDot"',
-            'id="topbarNodeValue"',
-            'id="topbarStatusValue"',
-            'id="topbarModelValue"',
+            'id="contextNodeDot"',
+            'id="contextNodeValue"',
+            'id="contextNodeState"',
+            'id="contextModelValue"',
         )
     )
-    assert 'class="topbar-status-dot status-unknown"' in index_source
+    assert 'class="status-dot status-unknown"' in index_source
+    assert "topbarRuntime" not in index_source + app_source
     assert 'class="skip-link" href="#chatView">Skip to main content' in index_source
     assert index_source.count("<main ") == 5
     for view, heading in (("chat", "chatHeading"), ("projects", "projectsHeading"),

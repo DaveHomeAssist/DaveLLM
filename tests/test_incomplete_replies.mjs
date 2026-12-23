@@ -60,6 +60,19 @@ test("an incomplete reply loaded from history says it is incomplete and why", ()
     assert.equal(notice.textContent, "Incomplete reply: Model stopped with an error: runner crashed");
 });
 
+test("DLQ-34: a reply the node ended early says so under it after a reload", () => {
+    // The messages the real route returned for such a reply (held by tests/test_stream_persistence.py).
+    const stored = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
+    const reply = stored.messages.at(-1);
+    assert.equal(reply.incomplete, true);
+    const { incompleteNotice } = harness();
+    const notice = incompleteNotice(reply);
+    assert.equal(notice.className, "message-incomplete");
+    assert.equal(notice.textContent, "Incomplete reply: Node ended the reply before it finished");
+    const router = readFileSync(new URL("../app.py", import.meta.url), "utf8");
+    assert.ok(router.includes(`STREAM_ENDED_EARLY = "${reply.error}"`));
+});
+
 test("renderMessages shows the incomplete notice for finished replies", () => {
     const render = extract("renderMessages");
     assert.match(render, /if \(!m\.isStreaming && m\.incomplete\) \{[\s\S]*?incompleteNotice\(m\)/);
@@ -75,6 +88,14 @@ test("Stop keeps the partial reply marked the way the router saves it", () => {
     const empty = { role: "assistant", content: "", isStreaming: true };
     endReplyStopped(empty);
     assert.equal(empty.incomplete, undefined);
+});
+
+test("DLQ-24: Stop tells its caller whether there is a reply to keep", () => {
+    // The router saves no reply for a Stop before any visible text, so the app keeps none either.
+    const { endReplyStopped } = harness();
+    assert.equal(endReplyStopped({ role: "assistant", content: "Half an", isStreaming: true }), true);
+    assert.equal(endReplyStopped({ role: "assistant", content: "", isStreaming: true }), false);
+    assert.equal(endReplyStopped({ role: "assistant", content: " \n", isStreaming: true }), false);
 });
 
 test("the renderer and the router use the same stopped text", () => {

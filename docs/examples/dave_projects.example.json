@@ -1,0 +1,30 @@
+{
+  "proj_example_show_notes": {
+    "name": "Example: show notes",
+    "output_directory": "",
+    "system_prompt": "Answer briefly. Say so when you are unsure.",
+    "preferred_model": null,
+    "preferred_node": null,
+    "max_budget": null,
+    "created_at": "2026-01-01T00:00:00",
+    "user_id": "default",
+    "description": "A made-up project that shows the shape of one record.",
+    "notepad": "",
+    "context_budget_tokens": 16384,
+    "archived": false
+  },
+  "proj_example_reading_list": {
+    "name": "Example: reading list",
+    "output_directory": "",
+    "system_prompt": "Summarize each source in three sentences and list what it leaves out.",
+    "preferred_model": null,
+    "preferred_node": null,
+    "max_budget": null,
+    "created_at": "2026-01-01T00:00:00",
+    "user_id": "default",
+    "description": "A second made-up project, so the file shows that records are keyed by project id.",
+    "notepad": "",
+    "context_budget_tokens": 16384,
+    "archived": false
+  }
+}

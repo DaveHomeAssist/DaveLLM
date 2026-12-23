@@ -15,12 +15,24 @@ const conversations = [0.1, 48, 96, 240].map((hours, i) => ({
 }));
 const nodes = [{ id: 'fixture', name: 'Fixture GPU', url: 'http://fixture.invalid:11434' }, { id: 'offline', name: 'Offline node', url: 'http://offline.invalid:11434' }];
 const model = 'gpt-oss:120b-long-model-name';
+// DLQ-31: what the router read from Ollama for the model, and the marks the picker and Cluster both show for it.
+// The details are an entry of the router's own answer (tests/test_vision_capabilities.py holds the route to that
+// file), under this fixture's model name.
+const modelEntry = { ...require('./fixtures/davellm/model_inventory.json').models.find((entry) => entry.id === 'gpt-oss:20b'), id: model };
+const modelMarks = 'tools · thinking · up to 128K context · Q4_K_M';
 let sent = null;
+const requested = [];  // DLQ-37: every path the page asked this router for, in order
+let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
+let askedAgain = null;
+let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
 let decided = null;
 let toolRunBody = null;
 let runStatus = 'approval_required';
-const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
-const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
+// DLQ-49: a paused run keeps the calls behind the pending one on that pending call, and lists none
+// outside it. The waiting call comes from the fixture tests/test_queued_edit_review.py holds the router to.
+const waitingCalls = require('./fixtures/davellm/approval_pause_two_edits.json').pending_call.remaining_calls;
+const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, remaining_calls: waitingCalls, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
+const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
     const browser = await chromium.launch({
@@ -34,13 +46,14 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
         const page = await context.newPage();
         page.on('pageerror', (error) => errors.push(error.message));
-        await page.route(`${base}/**`, async (route) => {
+        const serve = async (route) => {
             const url = new URL(route.request().url());
             const path = url.pathname;
+            requested.push(path);
             const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
             if (path === '/nodes') return json(nodes);
             if (path === '/nodes/status') return json([{ node_id: 'fixture', status: 'online', latency: 9 }, { node_id: 'offline', status: 'offline', latency: null }]);
-            if (path === '/nodes/fixture/models') return json({ models: [{ id: model }], error: null });
+            if (path === '/nodes/fixture/models') return json({ models: [modelEntry], error: null });
             if (path === '/monitoring/on-call') return json({
                 version: 1, error: null,
                 current: {
@@ -55,9 +68,23 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             if (path === '/conversations') return json(conversations);
             if (/^\/conversations\/design_\d$/.test(path)) return json(conversations.find((c) => path.endsWith(c.conversation_id)));
             if (path.endsWith('/memories')) return json({ memories: [] });
+            if (titleStep && path === '/conversations/from_template') return json({ conversation_id: 'conv_title', template: 'general', project_id: null, system_prompt: '', session_override: '' });
+            // The router's copy after the failed reply: the saved message and the title made from it.
+            if (path === '/conversations/conv_title') return json({ conversation_id: 'conv_title', title: 'Name three lights', project_id: null, tool_activity: {}, messages: [{ role: 'user', content: 'Name three lights' }] });
             if (path === '/chat/stream') {
                 sent = route.request().postDataJSON();
+                if (holdReply) return;  // never answered: the page waits until the reader presses Stop
+                if (titleStep) return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":1}\n\n' });
                 return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
+            }
+            if (path === '/chat/redo') {
+                askedAgain = route.request().postDataJSON();
+                // The router's copy afterwards: both exchanges, with the question asked once.
+                conversations[0].messages.push(
+                    { role: 'user', content: 'Review the next edit.' }, { role: 'assistant', content: 'Fixture reply' },
+                    { role: 'user', content: sent.prompt }, { role: 'assistant', content: 'Asked again reply' },
+                );
+                return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Asked again reply","done":false}\n\ndata: {"token":"","done":true,"message_count":6}\n\n' });
             }
             if (path === '/tools') return json({ tools: { 'file.edit': { description: 'Edit an existing file', permission: 'write_files' } } });
             if (path === '/tools/agent/runs' && route.request().method() === 'POST') { toolRunBody = route.request().postDataJSON(); return json(run()); }
@@ -65,9 +92,15 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             if (path.endsWith('/run_design/events')) return route.fulfill({ contentType: 'text/event-stream', body: '' });
             if (path.endsWith('/run_design/decisions')) { decided = route.request().postDataJSON(); runStatus = 'approval_rejected'; return json(run()); }
             return route.continue();
-        });
+        };
+        await page.route(`${base}/**`, serve);
         await page.goto(base, { waitUntil: 'networkidle' });
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+        // DLQ-37: the four controls that did nothing are gone, and nothing polls monitoring data for a hidden
+        // badge. The page asks for that data when the Cluster view opens (checked below).
+        assert.equal(await page.locator('#routeCost, #routeQuality, #statsContainer, #monitorBadge, #modelFetcher').count(), 0);
+        assert.equal(requested.includes('/nodes'), true);
+        assert.equal(requested.includes('/monitoring/health'), false);
         assert.equal(await page.locator('.age-heading').count(), 4);
         assert.equal(await page.locator('.age-fresh.convo-item').count(), 1);
         // Click the preview line: the item's centre can land on its row actions (rename, clear).
@@ -76,6 +109,21 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
         assert.equal(await page.locator('.code-toolbar span').innerText(), 'json');
         assert.equal(await page.locator('.code-block code').innerText(), '{"limit": 8}');
+        // DLQ-33: the Thinking control sits with the model in the Send to dialog and offers exactly what the
+        // router's entry lists for this model. The choice is named on the Model chip and travels as `think`.
+        assert.equal(await page.locator('#contextThinkingMarker').isVisible(), false);
+        // DLQ-36: the Node and Model chips are the one place that shows and changes where a message goes.
+        assert.equal(await page.locator('#topbarRuntime').count(), 0);
+        assert.match(await page.locator('#contextNodeBtn').innerText(), /^Node\s+Fixture GPU\s+Online$/i);
+        assert.equal(await page.locator('#contextNodeDot').getAttribute('class'), 'status-dot status-online');
+        await page.locator('#contextNodeBtn').click();
+        await page.locator('#runtimeDialog').waitFor({ state: 'visible' });
+        assert.deepEqual(await page.locator('#runtimeDialog #thinkingSelect option').allInnerTexts(),
+            ['Model default (Medium)', ...modelEntry.thinking.values.map((value) => value[0].toUpperCase() + value.slice(1))]);
+        assert.equal(await page.locator('#thinkingSelect option:checked').innerText(), 'Model default (Medium)');
+        await page.locator('#thinkingSelect').selectOption({ label: 'High' });
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        assert.equal(await page.locator('#contextThinkingMarker').innerText(), 'Thinking high');
         await page.locator('#promptInput').fill('Review the next edit.');
         const memoryRequest = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/memories'));
         await page.locator('#sendBtn').click();
@@ -88,6 +136,62 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(memory.postDataJSON(), { query: 'Review the next edit.' });
         assert.equal(sent.model, model);
         assert.equal(sent.node_id, 'fixture');
+        assert.equal(sent.think, 'high');
+        // DLQ-24: Stop before the first visible word leaves no empty reply, and the question offers
+        // Ask again, which gets its reply without sending the question a second time.
+        const replies = await page.locator('.message-assistant').count();
+        holdReply = true;
+        await page.locator('#promptInput').fill('Stop before the first word.');
+        await page.locator('#sendBtn').click();
+        await page.locator('#sendBtn.is-stop').waitFor();
+        await page.locator('.message-assistant').nth(replies).waitFor();  // the bubble that waits on the model
+        await page.locator('#sendBtn').click();
+        await page.locator('#sendBtn:not(.is-stop)').waitFor();
+        holdReply = false;
+        assert.equal(await page.locator('.message-assistant').count(), replies, 'Stop before any text leaves no empty reply');
+        const askAgain = page.locator('.message-user .message-action', { hasText: 'Ask again' });
+        assert.equal(await askAgain.count(), 1);
+        // DLQ-36: at phone width the four actions under that question wrap as whole buttons. No label
+        // breaks onto a second line.
+        await page.setViewportSize({ width: 390, height: 844 });
+        const questionActions = page.locator('.message-user').last().locator('.message-action');
+        assert.deepEqual((await questionActions.allInnerTexts()).map((text) => text.trim()), ['Copy', 'Add to notepad', 'Edit', 'Ask again']);
+        assert.deepEqual(await questionActions.evaluateAll((buttons) => buttons.filter((button) => {
+            const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+            for (let text = words.nextNode(); text; text = words.nextNode()) {
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                if (range.getClientRects().length > 1) return true;
+            }
+            return false;
+        }).map((button) => button.textContent.trim())), [], 'labels that break onto a second line');
+        const bubble = await page.locator('.message-user').last().boundingBox();
+        for (const box of await questionActions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()))) {
+            assert.ok(box.left >= bubble.x && box.right <= bubble.x + bubble.width + 0.5, 'an action leaves its message');
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
+        assert.equal(await page.locator('.message-action', { hasText: 'Regenerate' }).count(), 0);
+        await askAgain.click();
+        await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
+        assert.deepEqual(askedAgain, { conversation_id: 'design_0', mode: 'answer', node_id: 'fixture', model, think: 'high' });
+        assert.equal(await page.locator('.message-user').filter({ hasText: 'Stop before the first word.' }).count(), 1);
+        assert.equal(await page.locator('.message-action', { hasText: 'Ask again' }).count(), 0);
+        // DLQ-25: a first message whose reply fails still titles its chat in the sidebar. Only the
+        // title is fetched, so the error line this window shows stays on screen.
+        titleStep = true;
+        await page.locator('#newConvoBtn').click();
+        await page.locator('.active-convo .convo-title').filter({ hasText: 'New Conversation' }).waitFor();
+        await page.locator('#promptInput').fill('Name three lights');
+        await page.locator('#sendBtn').click();
+        await page.locator('.message-error').filter({ hasText: 'Node timed out' }).waitFor();
+        await page.locator('.active-convo .convo-title').filter({ hasText: 'Name three lights' }).waitFor();
+        assert.equal(await page.locator('#viewTitle').innerText(), 'Name three lights');
+        assert.equal(sent.conversation_id, 'conv_title');
+        assert.equal(await page.locator('.convo-title').filter({ hasText: 'New Conversation' }).count(), 0);
+        assert.equal(await page.locator('.message-error').filter({ hasText: 'Node timed out' }).count(), 1);
+        titleStep = false;
+        await page.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
+        await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
         for (const width of [390, 820, 1024, 1280, 1440, 1920, 5120]) {
             await page.setViewportSize({ width, height: width === 5120 ? 1440 : 900 });
             await page.waitForTimeout(100);
@@ -104,7 +208,17 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.locator('#contextModelBtn').click();
         await page.locator('#runtimeDialog').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#modelSelect').inputValue(), model);
+        assert.equal(await page.locator('#modelSelect option:checked').innerText(), `${model} · tools, thinking`);
+        // The marks sit with the picker in the Send to dialog, where the model is chosen.
+        assert.equal(await page.locator('#runtimeDialog #modelCapabilities').innerText(), modelMarks);
+        assert.equal(await page.locator('#modelCapabilities').isVisible(), true);
+        // DLQ-33: the choice is still there at phone width, and Model default forgets it.
+        assert.equal(await page.locator('#thinkingSelect option:checked').innerText(), 'High');
+        assert.equal(await page.evaluate(() => localStorage.getItem('dave_thinking_by_model')), JSON.stringify({ [model]: 'high' }));
+        await page.locator('#thinkingSelect').selectOption({ index: 0 });
+        assert.equal(await page.evaluate(() => localStorage.getItem('dave_thinking_by_model')), '{}');
         await page.getByRole('button', { name: 'Done', exact: true }).click();
+        assert.equal(await page.locator('#contextThinkingMarker').isVisible(), false);
         await page.locator('#themeToggle').click();
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
         await page.screenshot({ path: `${output}/phone-dark.png` });
@@ -112,10 +226,17 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.locator('#inspectorPanel').waitFor({ state: 'visible' });
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('#inspectorPanel').isVisible(), false);
+        assert.equal(requested.includes('/monitoring/health'), false);
         await page.locator('[data-view="cluster"]').click();
         await page.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
+        assert.equal(requested.includes('/monitoring/health'), true);
+        // DLQ-37: the view's own column holds the nodes and the two model controls, and no download form.
+        assert.deepEqual(await page.locator('#runtimePanel > :not(.panel-header):not(.cluster-monitor)').evaluateAll(
+            (blocks) => blocks.filter((block) => block.getClientRects().length).map((block) => block.id || block.className)),
+        ['nodesContainer', 'model-warm-row', 'node-auto-row']);
         assert.equal(await page.locator('.node-card').count(), 2);
         assert.equal(await page.locator('.model-tag').innerText(), model);
+        assert.equal(await page.locator('.model-marks').innerText(), modelMarks);
         assert.equal(await page.locator('#onCallState').innerText(), 'HEALTHY');
         assert.equal(await page.locator('#onCallTargets .oncall-target').count(), 2);
         assert.equal(await page.locator('#onCallHistory .oncall-history-bar').count(), 1);
@@ -146,6 +267,11 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(toolRunBody.selected_tools, ['file.edit']);
         assert.equal(await page.locator('#sendBtn').isDisabled(), true);
         assert.match(await page.locator('#runLedgerApproval').innerText(), /file\.edit · write files/);
+        // DLQ-49: the edit waiting behind this one is listed for review, with no decision controls of its own.
+        const queued = page.locator('#runLedgerApproval details.queued-edits');
+        assert.equal((await queued.locator('summary').innerText()).trim(), '1 more edit next in this step');
+        assert.match(await queued.innerText(), /Edit notes\.txt · replaces 1 occurrence[\s\S]*gamma[\s\S]*GAMMA/);
+        assert.equal(await queued.locator('button').count(), 0);
         await page.screenshot({ path: `${output}/approval-desktop.png` });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: `${output}/approval-phone.png` });
@@ -156,6 +282,111 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
         // Since 9020cc3 a tool run clears the composer on send (as browser_tool_picker.cjs pins);
         // recovery after a rejection is the run's "Edit request" action, not a kept draft.
+        // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide
+        // window too short for the side rail, in both themes.
+        for (const theme of ['light', 'dark']) {
+            if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#themeToggle').click();
+            for (const [width, height] of [[390, 844], [5120, 1440], [1440, 320]]) {
+                await page.setViewportSize({ width, height });
+                for (const view of ['chat', 'projects', 'cluster', 'settings']) {
+                    await page.evaluate((name) => setConsoleView(name), view);
+                    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+                    const root = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
+                    assert.ok(root[0] <= root[2] && root[1] <= root[3], `${theme} ${width}x${height} ${view}: the page overflows ${JSON.stringify(root)}`);
+                }
+            }
+        }
+        // DLQ-36: on a touch screen every control that shows is at least 44 px tall: in a chat with
+        // replies, in the chat list and in the Cluster view.
+        const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+        await touch.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const phone = await touch.newPage();
+        phone.on('pageerror', (error) => errors.push(error.message));
+        await phone.route(`${base}/**`, serve);
+        await phone.goto(base, { waitUntil: 'networkidle' });
+        assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
+        // DLQ-36: an empty chat on a small touch screen. No control sits under another one, the chips and
+        // the message box are whole inside the chat panel, and down to 360 px wide so are the starting
+        // mode cards. Jump to latest used to cover Send here, and the Node chip went under Instructions.
+        const frames = () => phone.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const emptyChat = () => phone.evaluate(() => {
+            const box = (el) => el.getBoundingClientRect();
+            const name = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : `.${el.className}`}`;
+            const panel = box(document.getElementById('chatPanel'));
+            const whole = (el) => box(el).top >= panel.top - 1 && box(el).bottom <= panel.bottom + 1;
+            const controls = Array.from(document.querySelectorAll('#chatPanel button, #chatPanel select, #chatPanel textarea'))
+                .filter((el) => box(el).width > 0 && box(el).height > 0 && getComputedStyle(el).visibility !== 'hidden');
+            const covered = controls.filter(whole).filter((el) => {
+                const hit = document.elementFromPoint(box(el).left + box(el).width / 2, box(el).top + box(el).height / 2);
+                return !(hit && (hit === el || el.contains(hit)));
+            }).map(name);
+            const touching = [];
+            controls.forEach((a, i) => controls.slice(i + 1).forEach((b) => {
+                const [p, q] = [box(a), box(b)];
+                if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) touching.push(`${name(a)} and ${name(b)}`);
+            }));
+            return {
+                empty: document.getElementById('chatPanel').classList.contains('is-empty'),
+                covered, touching, cut: controls.filter((el) => !whole(el)).map(name),
+                strip: whole(document.getElementById('contextStrip')), composer: whole(document.querySelector('.footer-inputs')),
+            };
+        });
+        for (const [width, height] of [[375, 667], [360, 640], [320, 568]]) {
+            await phone.setViewportSize({ width, height });
+            await frames();
+            // The greeting no longer fits and scrolls inside its own box: one touch of it is enough to show Jump to latest.
+            await phone.evaluate(() => document.getElementById('responseBox').dispatchEvent(new Event('scroll')));
+            const seen = await emptyChat();
+            assert.equal(seen.empty, true, `${width}x${height}: an empty chat`);
+            assert.deepEqual(seen.covered, [], `${width}x${height}: controls under another element`);
+            assert.deepEqual(seen.touching, [], `${width}x${height}: controls that overlap`);
+            assert.ok(seen.strip && seen.composer, `${width}x${height}: the chips and the message box are whole`);
+            // At 320 px wide only the starting mode cards may run past the panel, never a chip or the message box.
+            assert.deepEqual(seen.cut.filter((control) => width >= 360 || control !== 'button.mode-card'), [], `${width}x${height}: controls cut by the panel edge`);
+        }
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await frames();
+        const shortControls = () => phone.evaluate(() => Array.from(document.querySelectorAll('button, select, summary, input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea'))
+            .filter((control) => {
+                const box = control.getBoundingClientRect();
+                const inView = box.width > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+                return inView && getComputedStyle(control).visibility !== 'hidden' && box.height < 43.5;
+            })
+            .map((control) => `${control.tagName.toLowerCase()}${control.id ? `#${control.id}` : ''} "${(control.textContent || control.getAttribute('aria-label') || '').trim().slice(0, 24)}" ${Math.round(control.getBoundingClientRect().height)}px`));
+        await phone.evaluate(() => setMobileTab('history'));
+        assert.deepEqual(await shortControls(), [], 'the chat list on a touch screen');
+        await phone.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
+        await phone.locator('.message-assistant').first().waitFor();
+        await phone.evaluate(() => showHistory(false));
+        assert.ok(await phone.locator('.message-action').count() >= 2);
+        assert.deepEqual(await shortControls(), [], 'a chat with replies on a touch screen');
+        // DLQ-36: Jump to latest sits on the bottom edge of the message list, whatever the height of the
+        // chips and the message box below it. At a fixed distance from the panel edge it covered the Node chip.
+        await phone.setViewportSize({ width: 390, height: 600 });
+        await frames();
+        await phone.evaluate(() => { const list = document.getElementById('responseBox'); list.scrollTop = 0; list.dispatchEvent(new Event('scroll')); });
+        await phone.locator('#scrollBottomBtn.visible').waitFor();
+        const jump = await phone.evaluate(() => {
+            const box = (el) => el.getBoundingClientRect();
+            const [button, list] = [box(document.getElementById('scrollBottomBtn')), box(document.getElementById('responseBox'))];
+            const under = Array.from(document.querySelectorAll('.chat-footer button, .chat-footer select, .chat-footer textarea'))
+                .filter((el) => box(el).height > 0 && box(el).left < button.right && box(el).right > button.left && box(el).top < button.bottom && box(el).bottom > button.top)
+                .map((el) => el.id || el.textContent.trim());
+            return { under, inList: button.top >= list.top && button.bottom <= list.bottom + 1 && button.right <= list.right, height: Math.round(button.height) };
+        });
+        assert.deepEqual(jump.under, [], 'Jump to latest covers a control of the composer');
+        assert.equal(jump.inList, true, 'Jump to latest sits inside the message list');
+        assert.ok(jump.height >= 44, `Jump to latest is ${jump.height}px tall on a touch screen`);
+        await phone.locator('#scrollBottomBtn').click();
+        await phone.locator('#scrollBottomBtn.visible').waitFor({ state: 'detached' });
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await frames();
+        await phone.locator('[data-view="cluster"]').click();
+        await phone.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
+        assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
+        const phoneRoot = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
+        assert.ok(phoneRoot[0] <= phoneRoot[2] && phoneRoot[1] <= phoneRoot[3], `touch phone: the page overflows ${JSON.stringify(phoneRoot)}`);
+        await touch.close();
         assert.equal(errors.length, 0, errors.join('\n'));
         assert.equal(await page.evaluate(() => localStorage.getItem('dave_api_key')), null);
         // Credential entry also renders without a key, and cancellation never persists it.
@@ -166,6 +397,9 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, streaming, credential cancellation.');
+        // DLQ-37: the reason the page stays empty is shown as a notice. It used to go to a line nobody could see.
+        await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
+        assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

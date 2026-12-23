@@ -35,7 +35,7 @@ function buildPaletteCommands() {
         commands.push({ label: `Go to ${label}`, keywords: "view open show", run: () => setConsoleView(view) });
     }
     commands.push({ label: "New chat", keywords: "conversation start create", run: () => { setConsoleView("chat"); createNewConversation(); } });
-    commands.push({ label: "Search conversations", keywords: "find history", run: () => document.getElementById("searchToggle").click() });
+    commands.push({ label: "Search conversations", keywords: "find history", run: () => focusConversationSearch() });
     commands.push({ label: "Warm the selected model", keywords: "load preload ollama", run: () => { setConsoleView("chat"); warmSelectedModel(); } });
     commands.push({ label: "Toggle light or dark theme", keywords: "theme appearance", run: () => themeToggle?.click() });
     for (const node of state.nodes || []) {
@@ -54,8 +54,7 @@ function buildPaletteCommands() {
             label: `Open project ${project.name || project.project_id}`, keywords: "project home",
             run: () => {
                 setConsoleView("chat");
-                projectSelect.value = project.project_id;
-                projectSelect.dispatchEvent(new Event("change"));
+                openProjectWorkspace(project.project_id);
             },
         });
     }
