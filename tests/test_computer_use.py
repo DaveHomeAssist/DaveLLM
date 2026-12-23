@@ -122,6 +122,8 @@ def live(router_factory, monkeypatch):
         running.__enter__()
         session = Live(client, mock, replies, delay)
         session.router = router
+        # What the desktop says is under every point, unless a test says otherwise.
+        computer_use.RUNTIME.driver.controls = [{"box": (0, 0, 9999, 9999), "name": "Notes", "role": "button"}]
         opened.append((session, mock, running))
         return session
 
@@ -634,3 +636,18 @@ def test_a_pixel_past_the_edge_of_a_practice_square_is_not_a_miss_but_twenty_is(
     session = live(aim("grid", offset), clicks="unchecked")
     run_id = session.start()
     assert session.wait(run_id, "completed")["click_check"]["asks"] is asks
+
+
+@pytest.mark.parametrize("control, asks", [
+    ({"name": "", "role": ""}, True), ({"name": "Inbox - Mail", "role": "document"}, True), ({"name": "", "role": "button"}, True),
+    ({"name": "Notes", "role": "button"}, False), ({"name": "", "role": "text field"}, False),
+])
+def test_live_auto_clicks_unasked_only_where_the_desktop_confirms_the_control(live, control, asks):
+    """The model's own label is not proof: an icon it calls Notes may be Send."""
+    session = live([reply(call("computer.click", CLICK))])
+    computer_use.RUNTIME.driver.controls = [{"box": (0, 0, 9999, 9999), **control}]
+    run_id = session.start()
+    ended = session.wait(run_id, "waiting_approval" if asks else "completed")
+    assert len(session.actions) == (0 if asks else 1)
+    if asks:
+        assert "could not confirm what is there" in ended["pending"]["preview"]

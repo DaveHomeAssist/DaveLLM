@@ -34,7 +34,7 @@ Open **Live**, pick the model, monitor and mode, and describe the task.
 
 Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Buy, OK, Close and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
 
-The model's word is not enough. On Windows, DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too. Some apps publish no names for their controls; there, only the model's own label is checked. Use **Step approve** for work where a wrong click would matter.
+The model's word is not enough. On Windows, DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that Windows cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
 
 An approval waits 5 minutes. If nobody answers, the action is not sent and the run can be continued.
 

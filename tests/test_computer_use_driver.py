@@ -325,7 +325,7 @@ def test_the_real_control_under_the_pointer_overrides_the_models_label():
     assert classify_action("computer.click", click, control={"name": "Send now", "role": "button"})["consequential"] is True
     assert classify_action("computer.click", click, control={"name": "Archive", "role": "button"})["consequential"] is True
     assert classify_action("computer.click", click, control={"name": "Notes", "role": "button"})["consequential"] is False
-    assert classify_action("computer.click", click, control={"name": "Untitled", "role": "window"})["consequential"] is False
+    assert classify_action("computer.click", click, control={"name": "Untitled", "role": "window"})["consequential"] is True
     named = classify_action("computer.click", {"x": 1, "y": 1, "intent": "routine"}, control={"name": "Notes", "role": "button"})
     assert named["consequential"] is False
 

@@ -403,6 +403,8 @@ def classify_action(
     if name in {"computer.click", "computer.drag"}:
         if not target and not label:
             reasons.append("it did not name what it is clicking")
+        elif control and not label and role != "text field":
+            reasons.append("the desktop could not confirm what is there")
         for text in dict.fromkeys((target, label, str((control or {}).get("drop") or "").strip())):
             if RISKY_WORDS.search(text):
                 reasons.append(f"the control is “{text}”")
@@ -1314,13 +1316,19 @@ class ComputerRuntime:
         return map_point(across, down, frame, space)
 
     def expect(self, name: str, arguments: Mapping[str, Any]) -> dict[str, str]:
-        """Note which window a proposed action is for, and return the control under its point."""
+        """Note which window a proposed action is for, and return the control under its point.
+
+        An empty result means the action cannot run at all, so there is nothing to ask about.
+        """
         log = self.log
         log.expected = None
         control = {"name": "", "role": ""}
         try:
             if name in POINT_TOOLS:
-                x, y = self.point(arguments)
+                try:
+                    x, y = self.point(arguments)
+                except (ComputerUseError, KeyError, TypeError, ValueError):
+                    return {}  # the tool reports the same problem when it runs
                 window, by_point = self.driver.window_at(x, y), True
                 log.expected = _expected(window, by_point)
                 control = dict(self.driver.control_at(x, y))
@@ -1333,7 +1341,7 @@ class ComputerRuntime:
             else:
                 return control
         except (ComputerUseError, KeyError, TypeError, ValueError):
-            return control  # the tool reports the same problem when it runs
+            return control
         log.expected = _expected(window, by_point)
         return control
 
