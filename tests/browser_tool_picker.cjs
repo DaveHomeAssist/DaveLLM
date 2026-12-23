@@ -39,6 +39,9 @@ const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
             if (path === '/tools') return json({ tools: {
                 'calc.eval': { description: 'Evaluate bounded arithmetic', permission: 'read' },
                 'json.validate': { description: 'Validate JSON text', permission: 'read' },
+                'md.outline': { description: 'List the headings of a Markdown file', permission: 'read', approval_required: false },
+                'file.search': { description: 'Search files for text', permission: 'read', approval_required: false },
+                'file.list': { description: 'List a folder', permission: 'read', approval_required: false },
             } });
             if (path === '/tools/agent/runs' && request.method() === 'POST') {
                 submitted = request.postDataJSON();
@@ -60,6 +63,13 @@ const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
         await page.goto(base, { waitUntil: 'domcontentloaded' });
         await page.locator('#toolPickerToggle').waitFor({ state: 'visible' });
         assert.equal(await page.locator('#runToolsBtn').count(), 0);
+
+        // DLQ-61: Auto is the mode a new browser starts in. A Markdown tool comes with the tools that find
+        // a file when the draft names no path, and alone when it names one.
+        await page.locator('#promptInput').fill('Outline of the setup guide');
+        await page.locator('#toolPreview').filter({ hasText: /^Auto · md\.outline · file\.search · file\.list$/ }).waitFor();
+        await page.locator('#promptInput').fill('Outline of docs/setup.md');
+        await page.locator('#toolPreview').filter({ hasText: /^Auto · md\.outline$/ }).waitFor();
 
         await page.locator('#promptInput').fill('/calc');
         await page.getByRole('option', { name: /calc\.eval/ }).click();
@@ -84,7 +94,7 @@ const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
         assert.equal(overflow, false);
         await policy.check(page, 'tool picker fixture');
-        console.log('Tool picker browser acceptance passed, with 0 content security policy violations.');
+        console.log('Tool picker browser acceptance passed: the Auto pick for a Markdown tool with and without a path, a picked tool run, with 0 content security policy violations.');
     } finally {
         await browser.close();
     }

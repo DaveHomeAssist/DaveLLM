@@ -45,6 +45,45 @@ test("Custom uses only available user selections and Auto caps its schemas", () 
     assert.equal(route("git.status git.log git.diff git.show calc.eval").length, 4);
 });
 
+// DLQ-61: a Markdown tool needs a path, so a draft that names none also gets the tools that find one.
+const readTool = { permission: "read", approval_required: false };
+const documentTools = { ...catalog, "md.outline": readTool, "md.section": readTool, "file.search": readTool, "file.list": readTool };
+const documentRoute = (prompt, overrides = {}) => route(prompt, { catalog: documentTools, ...overrides });
+
+test("Auto offers the search tools beside a Markdown tool when the draft names no path", () => {
+    assert.deepEqual(documentRoute("Outline of the setup guide"), ["md.outline", "file.search", "file.list"]);
+    assert.deepEqual(documentRoute("Which headings in the operations runbook cover a restart?"), ["md.outline", "file.search", "file.list"]);
+    assert.deepEqual(documentRoute("Use md.section for the install part of the guide"), ["md.section", "file.search", "file.list"]);
+    // A tool's own name is no file name, and neither are a slash between two words, a version or "e.g.".
+    assert.deepEqual(documentRoute("md.outline and md.section for the setup guide"), ["md.outline", "md.section", "file.search", "file.list"]);
+    assert.deepEqual(documentRoute("Outline of the client/server guide, e.g. for version 2.1"), ["md.outline", "file.search", "file.list"]);
+    // A search tool the draft selects itself is not offered twice.
+    assert.deepEqual(documentRoute("Find the setup guide in the repo and give me the outline of it"), ["file.search", "md.outline", "file.list"]);
+});
+
+test("Auto leaves a draft that names a path, or holds an address, as it was", () => {
+    for (const prompt of ["Outline of docs/setup.md", "Headings in README.md", "Outline of ~/notes/plan",
+        "Outline of /srv/notes/plan", "md.outline C:\\docs\\guide.md", "Outline of https://example.org/guide"]) {
+        assert.deepEqual(documentRoute(prompt), ["md.outline"], prompt);
+    }
+    assert.deepEqual(documentRoute("Use md.section on ./notes/guide for the install part"), ["md.section"]);
+    assert.deepEqual(documentRoute("Calculate 37 * 48"), ["calc.eval"]);
+});
+
+test("The search tools come only when installed and free of approval, and inside the cap of four", () => {
+    const { "file.search": dropped, ...withoutSearch } = documentTools;
+    assert.deepEqual(route("Outline of the setup guide", { catalog: withoutSearch }), ["md.outline", "file.list"]);
+    const gated = { ...documentTools, "file.list": { permission: "read", approval_required: true } };
+    assert.deepEqual(route("Outline of the setup guide", { catalog: gated }), ["md.outline", "file.search"]);
+    const { "md.outline": none, ...withoutOutline } = documentTools;
+    assert.deepEqual(route("Outline of the setup guide", { catalog: withoutOutline }), []);
+    assert.deepEqual(documentRoute("git.status git.log git.diff md.outline for the setup guide"),
+        ["git.status", "git.log", "git.diff", "md.outline"]);
+    // The other modes send what they sent before.
+    assert.deepEqual(documentRoute("Outline of the setup guide", { mode: "custom", selected: ["md.outline"] }), ["md.outline"]);
+    assert.deepEqual(documentRoute("Outline of the setup guide", { mode: "chat" }), []);
+});
+
 const source = appSource().replaceAll("\r\n", "\n");
 
 // One top-level function from app.js, so it runs against stubs without the DOM.
