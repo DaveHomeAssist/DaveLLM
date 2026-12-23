@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 195 first-parent commits on `main` after the baseline, through [`2c7c7f6`](https://github.com/DaveHomeAssist/DaveLLM/commit/2c7c7f65079eec2ad4d60a242d04be8cae668d7b) (2026-12-22). 134 of them are cited below. The other 61 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 197 first-parent commits on `main` after the baseline, through [`6319f63`](https://github.com/DaveHomeAssist/DaveLLM/commit/6319f631adf620008f484ff89d2a817a5bc385f6) (2026-12-23). 135 of them are cited below. The other 62 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-65 added, 32 changed, 39 fixed, 6 removed.
+65 added, 32 changed, 40 fixed, 7 removed.
 
 ### Added
 
@@ -152,6 +152,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Cancelling the API key dialog in a browser now shows a notice that a key is required. The sentence used to be written to a line nobody could see. [`6319f63`][6319f63] DLQ-37 2026-12-23
 - On a touch screen the context chips, the Detailed and Compact switch, the message actions, the feedback buttons and the Connection details line are 44 px tall like every other control. A wide window too short for the side rail no longer scrolls the page, the actions under a question wrap as whole buttons at phone width, and the message box keeps its buttons on one row there. Jump to latest sits on the bottom edge of the message list and is hidden in an empty chat, so it no longer covers Send or the Node chip on a phone. [`2c7c7f6`][2c7c7f6] DLQ-36 2026-12-22
 - Each dialog has an accessible name, taken from its own heading. The New project form starts with empty fields and saves trimmed text, and the page title names the open view. [`7f0e55a`][7f0e55a] DLQ-36 2026-12-22
 - A reply the node cuts off by closing the stream without its final line is kept marked incomplete with the reason, so Continue is offered. Until now it was saved as a complete reply. With no visible text nothing is saved, a Regenerate or Continue that ends that way keeps the earlier reply, and the model scorecard counts it as its own kind of failure. [`6b0e562`][6b0e562] DLQ-34 2026-12-22
@@ -206,6 +207,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ### Removed
 
+- Four controls in the app that did nothing: the Max cost and Min quality inputs, the Router Stats box, the Monitoring link in the top bar with its badge, and the Hugging Face download form in the Cluster view. The first three had been hidden since the console redesign of October 1 while their code kept running, and the badge asked the router for monitoring data once a minute. The page now asks for that data only for the Cluster view. What the inputs and the stats box kept in the browser is cleared at startup. The router's `POST /models/download` route is unchanged. [`6319f63`][6319f63] DLQ-37 2026-12-23
 - The tracked projects file `dave_projects.json` and two personal sample files at the repository root. [docs/examples/dave_projects.example.json](docs/examples/dave_projects.example.json) shows the shape of the projects file with made-up records. A router that uses a fresh clone as its data folder, the default when `DAVE_DATA_DIR` is unset, now starts with no projects. The three files stay in the history of the repository. In a checkout that is also the data folder, a pull removes an unchanged `dave_projects.json` and stops on a changed one: move the file aside, pull, and put it back. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - `POST /route/decision` and `POST /route/decision/cascade`. The app did not call them. [`a119351`][a119351] DLQ-17 2026-12-22
 - `GET /search`. Search terms no longer travel in a URL; use `POST /search`. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
@@ -347,6 +349,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [2190d19]: https://github.com/DaveHomeAssist/DaveLLM/commit/2190d19bed4b668770401efcc07267abb79a9533
 [da7966d]: https://github.com/DaveHomeAssist/DaveLLM/commit/da7966db624714ed9588443b26e2dc46d11ae5d3
 [2c7c7f6]: https://github.com/DaveHomeAssist/DaveLLM/commit/2c7c7f65079eec2ad4d60a242d04be8cae668d7b
+[6319f63]: https://github.com/DaveHomeAssist/DaveLLM/commit/6319f631adf620008f484ff89d2a817a5bc385f6
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7

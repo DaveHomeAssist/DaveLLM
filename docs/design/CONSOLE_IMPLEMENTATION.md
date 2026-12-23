@@ -2,6 +2,31 @@
 
 The runtime in `static/` implements the supplied DaveLLM Redesign handoff with the existing FastAPI and Electron contracts. `docs/` remains the documentation site, not the application deployment.
 
+## Unused controls removed: December 22, 2026 (DLQ-37)
+
+Dave chose to remove the four controls that did nothing (decision D5, option A). Each was rechecked
+against `main` first, and all four were still in the page. Three of them could not be seen: the
+console redesign of October 1, 2026 hid them and left their code running.
+
+| Control | State on `main` before | What changed |
+| --- | --- | --- |
+| Max cost and Min quality inputs | Hidden. They wrote two values to browser storage, and nothing sent those values to the router | Gone, with their code |
+| Router Stats box | Hidden. Its decision count, confidence and last route never changed, and its token numbers were estimates made in the browser | Gone, with the counters the message box kept for it |
+| Monitoring link and its badge in the top bar | Hidden, yet the badge asked the router for `/monitoring/health` at startup and once a minute | Gone. The page asks for monitoring data only for the Cluster view: when it opens, on Refresh, and each minute while it is open and visible |
+| Hugging Face download form | Shown at the bottom of the Cluster view. It posted to `POST /models/download`, which saves into a `models/` folder under the router's working directory that no Ollama node reads | Gone. The route itself is unchanged and is a separate decision |
+
+What the first two kept in this browser (`dave_route_max_cost`, `dave_route_min_quality` and
+`dave_routing_stats`) is cleared at startup. `monitoring.html` is still served at its own address,
+and nothing in the app links to it.
+
+One message became visible. When the API key dialog is cancelled in a browser, the notice line now
+says that a key is required. That sentence used to be written to a line inside the hidden routing
+controls.
+
+Not built: the design manifest proposed an alert mark on the Cluster nav item in place of the badge
+(SH-06). Nothing marks the Cluster item when a model has failures. The Cluster view shows them when
+it is open.
+
 ## Interface review fixes: December 22, 2026 (DLQ-36)
 
 The first interface review of the chat screen (October 16, 2026) named five first fixes. Each was
