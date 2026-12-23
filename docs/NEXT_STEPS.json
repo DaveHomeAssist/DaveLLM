@@ -974,6 +974,32 @@
       "notCovered": "Every open decision (D4, D7 to D12, D15 to D19, L18, L20, R7, DL-FP-01) and each task that waits on one, anything on an installed router or on a node, Notion, a release, a branch deletion and pull request #123.",
       "order": "By the claim file's rule, priority first and then the order of the phases: DLQ-55, DLQ-60, DLQ-61, then DLQ-56 to DLQ-59 and DLQ-62 to DLQ-67, and DLQ-71 last. DLQ-66 follows DLQ-65.",
       "limits": "Work on the fourteen began at 2026-12-23T21:47Z, nine hours after his word: the session that works them had stopped in between, which he had not asked for. Main did not move in that time. It stood at cb97d99, where CI passed on Python 3.12, 3.13 and 3.14 (run 51333815225)."
+    },
+    "windowTasks_20261223": {
+      "checkedOn": "2026-12-23",
+      "authority": "Dave's start of 2026-12-23 (evidence.windowStart_20261223): the fourteen tasks of the window that wait on no decision. No open decision is taken by any of them.",
+      "scope": "The tasks of the window as they are delivered to main: one commit series each, with the failing test written first where a task changes behavior. Each is claimed and closed in QUEUE.md, where the notes name the main CI run.",
+      "tasks": [
+        {
+          "id": "DLQ-55",
+          "commits": [
+            "88251871857e9983515fbf4e9e58ca851146d8f7"
+          ],
+          "what": "Edit named a message by its position on the screen. The page shows bubbles the router does not keep (an attached image, an error line under a reply that never started, a notice), so that position could be off until the chat was loaded again, and Edit then answered 400 or opened a copy that ended at the wrong message. Now the router says where it keeps a question (the response header X-Dave-Message-Index on /chat/stream), every message loaded from the router carries its place, and Edit sends that place together with the text the page shows. The router copies only when that place holds that text and answers 409 otherwise; the page then loads the chat again. A question whose place the page never learned, because Stop came before the router's answer, is named by its text: as the chat's last turn, or after a 409 by the place the fresh copy shows for it. An attached image offers no Edit, and a question the router turns out not to hold keeps its words as a message that was not sent.",
+          "verification": "The failing tests came first: four router tests in tests/test_edit_resend.py (the place header on the stream, an image and a failed reply that take no place, the 409 on four mismatches, the last question named by its text alone), the page tests in tests/test_edit_resend.mjs and tests/test_composer.mjs (places from a load, from the header and in a copy, what Edit sends, and each ending of a 409), and one check on the real page in tests/browser_console.cjs with an error line above the question, which failed against the page as it was. Before delivery the check list of CLAUDE.md ran in a cloud workspace on the final code: 2,156 Python tests passed and 5 were skipped, with the one failure that workspace always has (the Git case of tests/test_daveharness_live_evaluation.py); 266 Node tests passed; the five Chromium fixtures and the desktop window fixture passed. npm audit was not run, because no dependency changed. The main CI run is named in QUEUE.md.",
+          "limits": "A request with message_index alone is answered as before, so a page loaded before this change keeps its behavior until it is loaded again. A question whose place the page never learned is found by its text, so two such questions with the same words in a row can be taken for one another. A message sent with only an image shows no text bubble until the chat is loaded again. The tool activity under a question and the kept view of a tool run are still looked up by the position on the screen; whether that can go wrong was not checked. Seen in the tests, in browser fixtures and against loopback routers, not on an installed router."
+        },
+        {
+          "id": "L22",
+          "commits": [
+            "66c2399cfe52bcd858976e713c29e9f65923a842"
+          ],
+          "what": "Not one of the fourteen: a repair of a test, found while DLQ-55 was checked. tests/browser_console.cjs pressed Reject and read the decision its router had been given on the next line. The click returns before the page's request has to reach that router, so the read could find nothing and end the fixture with a TypeError. The fixture now waits for the decision, for ten seconds at most. Tests only: the page and the router are unchanged.",
+          "verification": "The failure came once in seven local runs on 2026-12-23. A throwaway copy of the fixture whose router takes the decision 400 ms late failed every time at the same line before the repair and passes with it.",
+          "limits": "Only the read that failed was changed. The other fixtures were not searched for the same pattern. Main CI had not shown this failure."
+        }
+      ],
+      "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
     }
   },
   "shipped": [
@@ -2020,11 +2046,12 @@
         "SHOT-2 [done 2026-12-23, 4c96008] P2: Continue joins its text to the partial reply with no space",
         "L17 [done 2026-12-23, d7e9491] P2: A question the router refuses cannot be sent again and its draft is cleared (with P1 and P3 of the phase 1 log)",
         "L13 [done 2026-12-23, cd940e7] P2: A tool run ends as model error when the model calls a tool that was not selected",
-        "DLQ-55 [open since 2026-12-23] P2: Make Edit cut the chat at the message that was edited",
+        "DLQ-55 [done 2026-12-23, 8825187] P2: Make Edit cut the chat at the message that was edited",
         "SHOT-1 [done 2026-12-23, c277e73] P3: Opening Sources pushes the reply's actions out of view",
         "L12 [done 2026-12-23, c0ee12d] P3: Regenerate, Continue and Ask again never show Thinking",
         "L16 [done 2026-12-23, c7425ce] P3: The console notice never goes away by itself and covers the composer at phone width",
         "L15 [done 2026-12-23, f5c866d] P3: An approval that runs out is applied only when the run is next read",
+        "L22 [done 2026-12-23, 66c2399] P3: The console browser fixture reads a rejected decision before the request must have arrived (found while DLQ-55 was checked)",
         "DLQ-56 [open since 2026-12-23] P3: End a tool run whose task failed",
         "DLQ-57 [open since 2026-12-23] P3: Keep the keyboard focus on a chat row when the list is drawn again",
         "DLQ-58 [open since 2026-12-23] P3: Make the output limit message name only what the app offers",
