@@ -204,6 +204,7 @@ def _overlay(history: list[Any], frame: Frame | None) -> dict[str, Any] | None:
 # Registry ----------------------------------------------------------------------------------------
 
 SESSIONS: dict[str, ComputerSession] = {}
+STOP_COUNT = 0  # a run that is still being checked starts only if nobody pressed Stop meanwhile
 
 
 def get_session(run_id: str) -> ComputerSession | None:
@@ -274,6 +275,8 @@ def halt_session(session: ComputerSession, status: str, reason: str) -> None:
 
 def stop_active_session() -> list[str]:
     """Emergency Stop. The gate closes even when no run is known, and the runs that ended are named."""
+    global STOP_COUNT
+    STOP_COUNT += 1
     computer_use.RUNTIME.stop()
     session = active_session()
     if session is None:

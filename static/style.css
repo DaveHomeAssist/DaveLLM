@@ -662,9 +662,10 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .live-view { display: flex; flex-direction: column; gap: 12px; }
 .live-heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .live-pill { border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.live-pill[data-status="running"] { color: var(--accent); border-color: var(--accent); }
+.live-pill[data-status="running"], .live-pill[data-status="checking"] { color: var(--accent); border-color: var(--accent); }
 .live-pill[data-status="paused"], .live-pill[data-status="waiting_approval"] { color: var(--warning); border-color: var(--warning); }
-.live-pill[data-status="stopped"] { color: var(--danger); border-color: var(--danger); }
+.live-pill:is([data-status="stopped"], [data-status="error"], [data-status="error_budget"], [data-status^="model_"]) { color: var(--danger); border-color: var(--danger); }
+.live-pill:is([data-status$="_limit"], [data-status="approval_rejected"], [data-status="approval_expired"]) { color: var(--warning); border-color: var(--warning); }
 .live-pill[data-status="completed"] { color: var(--success); border-color: var(--success); }
 .live-preflight { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; color: var(--muted); font-size: 13px; }
 .live-preflight[data-ready="true"] { color: var(--success); }
@@ -682,6 +683,10 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .live-reticle::after { top: 9px; left: -6px; height: 2px; width: 30px; }
 .live-badge { position: absolute; transform: translate(12px, -120%); background: var(--panel); border: 1px solid var(--accent); color: var(--text); border-radius: 8px; padding: 2px 8px; font-size: 11px; pointer-events: none; max-width: 70%; }
 .live-controls { display: grid; gap: 8px; margin-top: 10px; }
+.live-note { margin: 0; color: var(--muted); font-size: 13px; }
+.live-limits summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.live-limit-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 6px; }
+.live-limit-fields input { width: 100%; }
 .live-controls label, .live-prompt-label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .live-controls textarea, .live-controls select { width: 100%; }
 .live-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -690,6 +695,8 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .live-thought { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .live-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .live-timeline li { border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.live-timeline li > p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.live-timeline li:is([data-status="failed"], [data-status="partial"], [data-status="stopped"]) > p { color: var(--warning); }
 .live-timeline details { margin-top: 4px; }
 .live-summary { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 @media (max-width: 900px) { .live-layout { grid-template-columns: 1fr; } }

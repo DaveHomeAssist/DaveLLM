@@ -477,11 +477,12 @@
     <div class="section-heading live-heading">
         <div>
             <h2 id="liveHeading">Live Computer Use</h2>
-            <p>Tell DaveLLM what to do on this PC. Routine steps can run in Live Auto. Sending, submitting, deleting, and risky hotkeys wait for your approval.</p>
+            <p>Tell DaveLLM what to do on this PC. In Live Auto, steps known to be routine run by themselves. Anything that may send, submit, delete, close or buy, and anything unclear, waits for your approval.</p>
         </div>
         <span id="liveStatusPill" class="live-pill" data-status="idle">Idle</span>
     </div>
     <div id="livePreflight" class="live-preflight" role="status">Checking Computer Use capability…</div>
+    <p id="liveClickCheck" class="live-note" role="status" hidden></p>
     <div class="live-layout">
         <section class="live-stage card" aria-labelledby="liveViewportHeading">
             <div class="live-stage-bar">
@@ -502,17 +503,29 @@
                         <option value="live">Live Auto</option>
                     </select>
                 </label>
+                <label>Monitor
+                    <select id="liveMonitor" aria-label="Monitor to work on"></select>
+                </label>
+                <details class="live-limits">
+                    <summary>Limits (none unless you set one)</summary>
+                    <div class="live-limit-fields">
+                        <label>Steps <input type="number" id="liveStepLimit" min="1" step="1" inputmode="numeric" placeholder="No limit"></label>
+                        <label>Working minutes <input type="number" id="liveTimeLimit" min="1" step="1" inputmode="numeric" placeholder="No limit"></label>
+                    </div>
+                </details>
                 <label class="live-prompt-label">Task
                     <textarea id="livePrompt" rows="2" maxlength="8000" placeholder="Open Notepad and type the shopping list. Do not send anything."></textarea>
                 </label>
                 <div class="live-buttons">
                     <button type="button" id="liveStart" class="primary">Start</button>
-                    <button type="button" id="livePause">Pause</button>
-                    <button type="button" id="liveResume">Resume</button>
+                    <button type="button" id="liveContinue" hidden>Continue</button>
+                    <button type="button" id="livePause" disabled>Pause</button>
+                    <button type="button" id="liveResume" disabled>Resume</button>
                     <button type="button" id="liveStop" class="live-stop">Emergency Stop</button>
                 </div>
+                <p id="liveHotkey" class="live-note" hidden></p>
             </div>
-            <div id="liveApproval" class="live-approval" hidden>
+            <div id="liveApproval" class="live-approval" role="alert" hidden>
                 <h3>Approval required</h3>
                 <p id="liveApprovalPreview"></p>
                 <div class="live-buttons">
@@ -526,7 +539,7 @@
                 <h3 id="liveFeedHeading">Run</h3>
                 <span id="liveRunMeta" class="live-meta">Step 0 · 0.0 s</span>
             </div>
-            <p id="liveThought" class="live-thought">The model plan and each verified step will show here.</p>
+            <p id="liveThought" class="live-thought">What the model says, and each step it takes, will show here.</p>
             <ol id="liveTimeline" class="live-timeline"></ol>
             <div id="liveSummary" class="live-summary" hidden></div>
         </section>

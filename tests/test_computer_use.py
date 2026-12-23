@@ -255,6 +255,19 @@ def test_only_one_run_holds_the_desktop(live):
     assert session.wait(second, "completed")["history"] == []
 
 
+def test_stop_pressed_before_the_run_begins_keeps_it_from_beginning(live, monkeypatch):
+    session = live([])
+    check = session.router._require_computer_model
+
+    async def slow_check(node, model):
+        await check(node, model)
+        loop.stop_active_session()
+
+    monkeypatch.setattr(session.router, "_require_computer_model", slow_check)
+    assert "before it began" in session.start(status=409)["detail"]
+    assert loop.active_session() is None and session.requests == []
+
+
 # Modes and approval --------------------------------------------------------------------------------
 
 def test_observe_run_captures_a_frame_and_completes(live):

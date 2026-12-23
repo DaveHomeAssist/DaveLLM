@@ -130,3 +130,21 @@ jobs:
 
       - name: Whitespace check
         run: git diff --check
+
+  # The Windows driver moves the mouse and types through Win32, which only a Windows desktop can prove.
+  windows-desktop:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Computer Use on a real desktop
+        run: python -m pytest -q -rs tests/test_computer_use_windows.py tests/test_computer_use_driver.py

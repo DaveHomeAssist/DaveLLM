@@ -7552,7 +7552,10 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
     if len(HOST_RUN_TASKS) >= MAX_ACTIVE_HARNESS_RUNS:
         raise HTTPException(429, "Too many active tool runs")
     node = get_node_by_id(req.node_id)
+    stops = computer_loop.STOP_COUNT
     await _require_computer_model(node, req.model)
+    if computer_loop.STOP_COUNT != stops:
+        raise HTTPException(409, "You pressed Stop before it began, so nothing ran.")
     if computer_loop.active_session() is not None:  # another request may have started one meanwhile
         raise HTTPException(409, DESKTOP_BUSY)
     run_id = f"run_{uuid.uuid4().hex}"
