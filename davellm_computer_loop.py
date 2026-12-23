@@ -558,7 +558,7 @@ async def _describe(session: ComputerSession, name: str, arguments: dict[str, An
     check = session.click_check
     if name in CLICKING_TOOLS and check is not None and check.asks:
         reasons.append(f"this model missed {check.targets - check.hits} of {check.targets} practice clicks")
-    view = classify_action(name, arguments, control, reasons)
+    view = classify_action(name, arguments, control, reasons, computer_use.RUNTIME.driver)
     session.log.described = view
     return view
 
@@ -676,7 +676,8 @@ def transcript(session: ComputerSession) -> list[dict[str, Any]]:
     """What Continue starts from: everything so far, with any unfinished call explained."""
     saved = session.harness.snapshot(session.harness_run_id).snapshot if session.harness is not None else None
     if saved is None:
-        return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": session.prompt}]
+        note = computer_use.RUNTIME.driver.model_note
+        return [{"role": "system", "content": f"{SYSTEM_PROMPT} {note}".strip()}, {"role": "user", "content": session.prompt}]
     return close_open_calls(saved.transcript, OPEN_CALL_NOTES.get(session.status, INTERRUPTED_NOTE))
 
 

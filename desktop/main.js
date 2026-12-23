@@ -138,7 +138,7 @@ async function stopComputerUse() {
 }
 
 // While Computer Use drives another app, the Live view's Stop button may be out of reach. The keys
-// are taken only when Computer Use is on, and the page offers them only if Windows really gave them.
+// are taken only when Computer Use is on, and the page offers them only if the system really gave them.
 async function registerStopHotkey() {
   try {
     if (!(await requestBackend("GET", "/computer/status")).enabled) return;

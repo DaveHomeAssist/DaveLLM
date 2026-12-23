@@ -12,7 +12,7 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 | [CLAUDE.md](CLAUDE.md) | Maintainer architecture, trust boundaries, and repository constraints. |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Placeholder-only launch, health, inventory, persistence, and troubleshooting runbook. |
 | [docs/DAVELLM_TOOLS.md](docs/DAVELLM_TOOLS.md) | Tool settings, the qualified tools, and the extended tools' arguments, limits, path rules, and approved edits. |
-| [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md) | Opt-in Computer Use, Live modes, approval gates, Stop, and Windows setup. |
+| [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md) | Opt-in Computer Use, Live modes, approval gates, Stop, and Windows and macOS setup. |
 | [docs/TOOLS100.md](docs/TOOLS100.md) | Opt-in 100-tool expansion, named configuration, runner contract, approvals and acceptance boundaries. |
 | [docs/DAVELLM_GIT_SECURITY_REVIEW.md](docs/DAVELLM_GIT_SECURITY_REVIEW.md) | Independent security review of the read-only Git tools, its findings, and their fixes. |
 | [docs/DAVEHARNESS_CAPABILITIES.md](docs/DAVEHARNESS_CAPABILITIES.md) | Generated capabilities manifest: every tool, flag, run budget, host limit, `/tools` route, and tool-module constant, with a JSON twin for tooling. |
@@ -193,7 +193,7 @@ Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the l
 
 ## Computer Use
 
-Computer Use is off by default. On a Windows PC, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a model that lists both vision and tools, such as `qwen3.5` or `qwen3-vl`. Tell DaveLLM the routine steps to carry out. Live Auto runs only steps known to be routine and asks before anything else. Emergency Stop, or Ctrl+Alt+Esc from any app, ends the run and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
+Computer Use is off by default. On a Windows PC or a Mac, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a model that lists both vision and tools, such as `qwen3.5` or `qwen3-vl`. Tell DaveLLM the routine steps to carry out. Live Auto runs only steps known to be routine and asks before anything else. Emergency Stop, or Ctrl+Alt+Esc from any app, ends the run and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
 
 ### When no models load
 
