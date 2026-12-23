@@ -94,6 +94,8 @@ VIRTUAL_KEYS = {
 # Keys that sit apart from the number pad. Without the extended flag, Shift+arrow drops Shift under Num Lock.
 EXTENDED_KEYS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B})
 # The page sets its title to the open view, so this matches the app and a browser tab, not a file named DaveLLM.
+TASKBAR_CLASSES = frozenset({"Shell_TrayWnd", "Shell_SecondaryTrayWnd"})
+CHANGE_TILE = 16  # changed pixels are looked up in tiles of this many screenshot pixels
 OWN_WINDOW = re.compile(r"^(Chat|Projects|Cluster|Live|Settings) · DaveLLM\b")
 
 
@@ -176,6 +178,15 @@ class ExpectedWindow:
     id: str
     title: str
     by_point: bool
+
+
+@dataclass(frozen=True)
+class Look:
+    """One screenshot and the windows that were open then, kept to tell whether an action changed anything."""
+
+    frame: Frame
+    active: str
+    windows: frozenset[tuple[str, str]]
 
 
 @dataclass
@@ -520,6 +531,11 @@ class ComputerDriver:
     def control_at(self, x: int, y: int) -> dict[str, str]:
         """The name and role of the control under a screen point, or empty strings when it has none."""
         return {"name": "", "role": ""}
+
+
+    def redraws_by_itself(self, x: int, y: int) -> bool:
+        """True where the screen changes whatever the last action did, such as DaveLLM's own Live view."""
+        return bool(OWN_WINDOW.match(str(self.window_at(x, y).get("title") or "")))
 
 
 class UnavailableDriver(ComputerDriver):
@@ -867,6 +883,7 @@ class WindowsDriver(ComputerDriver):
             (self.user32, "GetAncestor", pointer, [pointer, w.UINT]),
             (self.user32, "GetWindowTextLengthW", c.c_int, [pointer]),
             (self.user32, "GetWindowTextW", c.c_int, [pointer, w.LPWSTR, c.c_int]),
+            (self.user32, "GetClassNameW", c.c_int, [pointer, w.LPWSTR, c.c_int]),
             (self.user32, "GetWindowThreadProcessId", w.DWORD, [pointer, pointer]),
             (self.user32, "AttachThreadInput", w.BOOL, [w.DWORD, w.DWORD, w.BOOL]),
             (self.user32, "OpenInputDesktop", pointer, [w.DWORD, w.BOOL, w.DWORD]),
@@ -1173,6 +1190,16 @@ class WindowsDriver(ComputerDriver):
         hwnd = self.user32.WindowFromPoint(self.POINT(x, y))
         return self._describe(self.user32.GetAncestor(hwnd, 2) if hwnd else None)  # GA_ROOT
 
+    def redraws_by_itself(self, x: int, y: int) -> bool:
+        if super().redraws_by_itself(x, y):
+            return True
+        root = self.user32.GetAncestor(self.user32.WindowFromPoint(self.POINT(x, y)), 2)  # GA_ROOT
+        if not root:
+            return False
+        name = self._ctypes.create_unicode_buffer(64)
+        self.user32.GetClassNameW(root, name, 64)
+        return name.value in TASKBAR_CLASSES  # its clock ticks
+
     def control_at(self, x: int, y: int) -> dict[str, str]:
         if self._accessibility is None:
             return {"name": "", "role": ""}
@@ -1335,6 +1362,45 @@ class ComputerRuntime:
             log.frame, log.active = frame, active
             log.frame_number += 1
         return frame
+
+    def look(self) -> Look:
+        """A new screenshot, with the windows that are open."""
+        frame = self.capture()
+        titles = ((str(item["id"]), str(item["title"])) for item in self.driver.windows())
+        return Look(frame, str(self.log.active.get("id") or ""), frozenset(
+            item for item in titles if not OWN_WINDOW.match(item[1])
+        ))
+
+    def same_screen(self, before: Look, after: Look) -> bool:
+        """True when nothing changed except places that redraw by themselves.
+
+        Windows are compared too: one that closes over DaveLLM leaves only DaveLLM's own pixels behind.
+        """
+        old, new = before.frame, after.frame
+        size = new.scaled_height, new.scaled_width
+        if (before.active, before.windows, old.monitor) != (after.active, after.windows, new.monitor):
+            return False
+        if size != (old.scaled_height, old.scaled_width):
+            return False
+        if old.rgb == new.rgb:
+            return True
+        first, second = (np.frombuffer(frame.rgb, dtype=np.uint8).reshape(*size, 3) for frame in (old, new))
+        changed = (first != second).any(axis=2)
+
+        def by_itself(across: int, down: int) -> bool:
+            return self.driver.redraws_by_itself(*map_point(across + 0.5, down + 0.5, new, "scaled"))
+
+        down, across = np.nonzero(changed)
+        for tile in np.unique(down // CHANGE_TILE * size[1] + across // CHANGE_TILE):
+            top, left = (int(part) * CHANGE_TILE for part in divmod(tile, size[1]))
+            bottom, right = min(top + CHANGE_TILE, size[0]), min(left + CHANGE_TILE, size[1])
+            if all(by_itself(x, y) for x in (left, right - 1) for y in (top, bottom - 1)):
+                continue  # the whole tile lies in a window that redraws by itself
+            # A window edge crosses this tile, so each changed pixel is looked up.
+            rows, columns = np.nonzero(changed[top:bottom, left:right])
+            if not all(by_itself(left + int(x), top + int(y)) for x, y in zip(columns, rows)):
+                return False
+        return True
 
     def require_frame(self) -> Frame:
         return self.log.frame or self.capture()

@@ -1827,6 +1827,7 @@ Public constants each module defines, including the fixed refusal messages.
 |---|---|
 | `ACTION_TOOLS` | `["computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
 | `ALL_COMPUTER_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
+| `CHANGE_TILE` | `16` |
 | `CLICKABLE_ROLES` | `["button", "check box", "link", "list item", "menu item", "radio button", "tab", "tree item"]` |
 | `COMPUTER_TOOL_FAILURE` | `Computer Use action failed` |
 | `EXTENDED_KEYS` | `[33, 34, 35, 36, 37, 38, 39, 40, 45, 46, 91]` |
@@ -1845,6 +1846,7 @@ Public constants each module defines, including the fixed refusal messages.
 | `SPACES` | `["grid", "scaled"]` |
 | `STILL_HELD` | `A key or mouse button may still be held down. Press and release it yourself.` |
 | `STOPPED_MESSAGE` | `Computer Use stopped` |
+| `TASKBAR_CLASSES` | `["Shell_SecondaryTrayWnd", "Shell_TrayWnd"]` |
 | `TYPE_MAX_CHARS` | `2000` |
 | `UNAVAILABLE_DEFAULT` | `Desktop control is not available on this host` |
 | `VISION_MAX_EDGE` | `1280` |
@@ -1863,11 +1865,15 @@ Public constants each module defines, including the fixed refusal messages.
 | `KEPT_SESSIONS` | `32` |
 | `MODES` | `["observe", "step", "live"]` |
 | `NEXT_STEP` | `Points run from 0 to 1000 across and 0 to 1000 down. Reply with the next action, or a short final summary.` |
+| `NOTHING_CHANGED` | `Nothing on the screen changed after your last action. Copying, saving and moving the pointer can look like that. Otherwise it had no effect: do not repeat it. Try another control or another way, or say that you cannot go on. ` |
+| `NO_PROGRESS_LIMIT` | `5` |
 | `PAUSED_NOTE` | `Not sent: the user paused the run first. Look at the new screenshot before choosing again.` |
 | `PRACTICE_HIT` | `16` |
 | `PRACTICE_REACH` | `12` |
 | `PRACTICE_SIZE` | `[1280, 720]` |
 | `SESSION_EVENT_LIMIT` | `400` |
+| `SETTLE_LOOK_SECONDS` | `0.2` |
+| `SETTLE_SECONDS` | `1.0` |
 | `STOP_COUNT` | `0` |
 | `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.` |
 | `TEN_YEARS` | `315360000.0` |

@@ -45,9 +45,15 @@ An approval waits 5 minutes. If nobody answers, the action is not sent and the r
 - **Pause** holds before the next action. Resume takes a new screenshot and chooses again, since you may have used the PC meanwhile. Paused time does not count toward a time limit.
 - **Continue** carries on a run that stopped short, with its history.
 
-There is no step or time limit unless you set one under **Limits**. A run also ends after 5 failed actions in a row. Whatever ends it, the view shows the reason and how far the last action got, such as "typed 3 of 6 characters, then stopped".
+There is no step or time limit unless you set one under **Limits**. A run also ends after 5 failed actions in a row, or after 5 actions in a row that lead to nothing new on the screen. Whatever ends it, the view shows the reason and how far the last action got, such as "typed 3 of 6 characters, then stopped".
 
 One run holds the desktop at a time. A second one is refused until the first ends.
+
+### When nothing changes
+
+After every action DaveLLM compares the new screenshot with the one before it. If they match, it gives the app up to one second to react and then tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
+
+DaveLLM's own window and the Windows taskbar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
 
 ## Clicks
 

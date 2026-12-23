@@ -16,6 +16,7 @@ const LIVE_STATUS_LABELS = {
     model_error: "Model failed",
     model_timeout: "Model timed out",
     error_budget: "Kept failing",
+    no_progress: "Nothing was changing",
     error: "Failed",
 };
 const LIVE_STEP_LABELS = {
