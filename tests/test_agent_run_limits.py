@@ -418,6 +418,17 @@ async def test_approved_work_that_fails_after_the_answer_leaves_a_trace_and_free
     assert [(item["event"], item["detail"]) for item in router.RECENT_ERRORS] == [("tool_run_task", "RuntimeError")]
 
 
+def test_a_router_from_the_fixture_waits_for_approved_work_before_it_answers(router_factory):
+    """L21: many tests read the next pause or the end of a run from a decision's answer.
+
+    The router answers after DECISION_ANSWER_SECONDS at the latest, with the run as it is, so at the
+    product's one second such a test passes or fails with the speed of the machine. A router from
+    the fixture gives the work the time it takes. The tests above set their own, shorter time.
+    """
+    router, _, _ = router_factory(tools=True)
+    assert router.DECISION_ANSWER_SECONDS >= 30, "a slow machine fails tests that read a decision's answer"
+
+
 # L15: an approval that nobody answers ------------------------------------------------------------
 
 def approval_ends_in(router, monkeypatch, seconds):
