@@ -384,7 +384,7 @@ Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product chang
 
 - A notification appears for a pending approval, a finished tool run or a finished streamed reply only while the app is hidden or unfocused, with a Settings toggle that is on by default; it carries a fixed phrase and the chat title, never message text (DLQ-13).
 - A run's wall budget stops while an approval waits, so only the pending call's 300-second expiry ends a paused run (DLQ-14, run-state contract version 2). The work that follows an approval counts toward the four runs that may work at once, and the approval is answered while that work goes on (DLQ-42).
-- The Read-only pack tool mode sends a fixed set of installed read tools that need no approval with every message (DLQ-15).
+- The Read-only pack tool mode sends a fixed set of installed read tools that need no approval with every message (DLQ-15). In the Auto tool mode a draft that selects `md.outline` or `md.section` and names no path also gets `file.search` and `file.list`, so the model can look for the file first; a draft that names a path gets what it got before (DLQ-61).
 - Tool-run events are appended, metadata only, to `run_journal.jsonl`. The Cluster view lists recent runs from `GET /monitoring/runs` and counts calls requested and calls run separately (DLQ-16, DLQ-25).
 - The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17). Among those nodes one that answers comes first and a `gpu` profile comes before a `cpu` profile (DLQ-38).
 - `static/app.js` is split into classic scripts that share globals and load in a fixed order (DLQ-18).

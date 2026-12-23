@@ -28,6 +28,13 @@ globalThis.DaveToolRouting = (() => {
         "git.status", "git.log", "git.diff", "git.show", "web.search", "web.read",
     ];
 
+    // DLQ-61: a draft names a path when it holds a file name with an extension, or a path that starts
+    // at /, ./, ../ or ~/. A tool's own name looks like a file name, so installed names are taken out first.
+    function namesPath(text, catalog) {
+        const rest = text.replace(/\b[a-z]\w*(?:\.[a-z]\w*)+\b/g, name => (Object.hasOwn(catalog, name) ? " " : name));
+        return /(?:^|[\s"'`(])(?:~|\.{1,2})?[\\/][\w.-]|\b[\w-]{2,}\.[a-z][a-z0-9]{0,7}\b/.test(rest);
+    }
+
     // DLQ-32: `toolless` is true when Ollama's own list for the selected model has no tools entry.
     function choose({ mode, prompt, catalog, selected, attached, toolless }) {
         if (mode === "chat" || attached || toolless || !prompt.trim()) return [];
@@ -52,6 +59,10 @@ globalThis.DaveToolRouting = (() => {
             if (pattern.test(text) && eligible(name)) candidates.add(name);
         }
         if (candidates.has("file.read_lines") && !text.includes("file.read ")) candidates.delete("file.read");
+        // DLQ-61: a Markdown tool needs a path. A draft that names none also gets the tools that find one.
+        if ((candidates.has("md.outline") || candidates.has("md.section")) && !/https?:\/\//.test(text) && !namesPath(text, catalog)) {
+            for (const name of ["file.search", "file.list"]) if (eligible(name)) candidates.add(name);
+        }
         return [...candidates].slice(0, 4);
     }
     return { choose, READ_ONLY_PACK };
