@@ -124,14 +124,14 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
 - [ ] **DLQ-48**: Review the two weeks and define the next window
   - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `claude:plan-session (inferred)`
-  - `claimed_at:` `2026-12-23T06:51:09+00:00`
-  - `lease_until:` `2026-12-23T08:51:09+00:00`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T06:58:40+00:00`
+  - `lease_until:` `2026-12-23T08:58:40+00:00`
   - `branch_or_pr:` `main`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), plan phase 3 and `nextStep`
   - `depends_on:` none; tasks still blocked at review time are answered or deferred in writing
   - `done_when:` Each gated item is answered or deferred in writing in NEXT_STEPS.json, the next window is defined there, and this file is brought in line with it.
-  - `notes:` Entered by the author of this file, not by the holder: the Claude session that delivers the plan has committed to `main` task by task up to the baseline and names DLQ-48 as its next step. The lease is an estimate. If it runs out and step 2 allows a takeover, treat the task as open.
+  - `notes:` Entered by the author of this file, not by the holder: the Claude session that delivers the plan has committed to `main` task by task up to the baseline and names DLQ-48 as its next step. The lease is an estimate. If it runs out and step 2 allows a takeover, treat the task as open. Holder, 2026-12-23T06:58:40+00:00: claim confirmed and lease renewed. The review is in work; its result goes to NEXT_STEPS.json first, and this file follows it.
 
 Also owned elsewhere, and not a task here: **pull request [#123](https://github.com/DaveHomeAssist/DaveLLM/pull/123)** (Computer Use, branch `cursor/computer-use-live-agent-f09a`). Other sessions hold it, and it waits on a live test on a Windows PC. Do not push to it, merge it or rebase it.
 
