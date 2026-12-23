@@ -115,7 +115,7 @@ On a Mac (`davellm_computer_mac.py`):
 - Shortcuts use Cmd, and the list that runs unasked is its own. Cmd+D asks because it is Don't Save, and Cmd+O and Cmd+Down ask because they open whatever is selected.
 - Letter and symbol shortcuts need a US keyboard layout, since macOS counts key positions. Typed text works on any layout.
 - Points are display points, not Retina pixels.
-- Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. One Live run with a model was tried the same day: it read tiny text from a close-up and asked before Send, but ended before it typed anything, for the reason under Measured models. A whole task with a model on a Mac is still unproven.
+- Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. The same day `qwen3.6:35b-a3b-nvfp4` finished a three part task there without a needless question, stopped partway through typing on Stop, read tiny text from a close-up and asked before Send. Its first try, before the instructions said what typing does, ended before it typed. Other apps' windows, a person taking over from a model, and what a missed click gets told are not proven on a real Mac desktop.
 
 A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
 
@@ -151,4 +151,4 @@ On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a
 | Type and press Enter to send | not measured | 7 of 7 |
 | Click Send | 6 of 6 | 7 of 7 |
 
-The practice squares do not prove the aim on every control. In that window the model hit Add note and the Ready check box every time, but its clicks on Send landed below the button in 16 of 19 tries. Such a click is not sent, and the model is told where the button is.
+The practice squares do not prove the aim on every control. In that window the model hit Add note and the Ready check box every time, but its clicks on Send landed below the button in 16 of 19 tries. Such a click is not sent, and the model is told where the button is. In 10 trial runs against a made-up desktop with that picture, the first aim missed 9 times. Told where the button is, the model then asked about the real Send button in 6 of those 9 runs. In 2 it still pointed below it, so the question said that the desktop could not confirm what is there. In 1 the model stopped answering. No run clicked Send without asking.
