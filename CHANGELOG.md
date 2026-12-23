@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 215 first-parent commits on `main` after the baseline, through [`3114f60`](https://github.com/DaveHomeAssist/DaveLLM/commit/3114f6068d3f88e69ee5bc8fd13b712f02952438) (2026-12-23). 143 of them are cited below. The other 72 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 241 first-parent commits on `main` after the baseline, through [`54dbce9`](https://github.com/DaveHomeAssist/DaveLLM/commit/54dbce93c94f896cba886917f6813696406dcfa4) (2026-12-23). 150 of them are cited below. The other 91 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 40 changed, 46 fixed, 7 removed.
+66 added, 40 changed, 53 fixed, 7 removed.
 
 ### Added
 
@@ -164,6 +164,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Continue puts one space between the partial reply and the new text where both are whole words, in the live reply and the saved one. A word the reply was cut inside is put back together, and where the text cannot show which it was, nothing is added. [`4c96008`][4c96008] SHOT-2 2026-12-23
+- Regenerate, Continue and Ask again show Thinking while the model reasons before its first visible word. [`c0ee12d`][c0ee12d] L12 2026-12-23
+- A notice that only informs closes by itself after eight seconds, but not under the pointer or the focus. One that reports a failure stays until it is dismissed. At phone width a notice no longer covers the composer. [`c7425ce`][c7425ce] L16 2026-12-23
+- Opening Sources on the last reply keeps the reply's actions in view, and Jump to latest shows whenever the end of the chat is out of view. [`c277e73`][c277e73] SHOT-1 2026-12-23
+- A question the router refuses, or that never reaches it, can be sent again with its images or moved back to the message box. A draft typed meanwhile is kept. [`d7e9491`][d7e9491] L17 2026-12-23
 - Cancelling the API key dialog in a browser now shows a notice that a key is required. The sentence used to be written to a line nobody could see. [`6319f63`][6319f63] DLQ-37 2026-12-23
 - On a touch screen the context chips, the Detailed and Compact switch, the message actions, the feedback buttons and the Connection details line are 44 px tall like every other control. A wide window too short for the side rail no longer scrolls the page, the actions under a question wrap as whole buttons at phone width, and the message box keeps its buttons on one row there. Jump to latest sits on the bottom edge of the message list and is hidden in an empty chat, so it no longer covers Send or the Node chip on a phone. [`2c7c7f6`][2c7c7f6] DLQ-36 2026-12-22
 - Each dialog has an accessible name, taken from its own heading. The New project form starts with empty fields and saves trimmed text, and the page title names the open view. [`7f0e55a`][7f0e55a] DLQ-36 2026-12-22
@@ -186,6 +191,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- A run whose approval nobody answers ends when the 300 seconds are over. It used to end when something next read it. [`f5c866d`][f5c866d] L15 2026-12-23
+- A tool run that ends because the model called a tool that was not offered says so, in the run, the chat and the saved summary. [`cd940e7`][cd940e7] L13 2026-12-23
 - A fifth tool run is refused while four runs are working, the work that follows an approval included. That work ran inside the approval request and was not counted, so more than four runs could use the nodes at once. A run that waits for an approval holds no place, and an approval is never refused for capacity, so approving runs that waited while four others work can still pass four. [`9170363`][9170363] DLQ-42 2026-12-23
 - The optional PDF library of the runner is `pypdf` 7.4.2. The 6 line it was held to has no release with the fix for CVE-2026-150312, a crafted PDF that makes the reader use too much memory; the fix came in 7.2.0. `pdf.read` gives the same text and page counts on both lines for the test pages. [`89ae3fb`][89ae3fb] 2026-12-23
 - Run history on a router whose Python has no `O_NOFOLLOW`, as on Windows. The run journal named that flag directly, so there no run was recorded, the count of failed writes stayed at 0 and the Cluster run list answered with an error, while the tool runs themselves went on. The journal now refuses a symlink in place of its file by itself on such a platform, writes the same bytes everywhere, and counts every failed write. Checked by taking the flag away in tests; no Windows machine has run it. [`210baac`][210baac] DLQ-51 2026-12-23
@@ -376,6 +383,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 [9170363]: https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a
 [2c6528b]: https://github.com/DaveHomeAssist/DaveLLM/commit/2c6528b9a05b4f2d9104d79771ed7870fa695177
 [3114f60]: https://github.com/DaveHomeAssist/DaveLLM/commit/3114f6068d3f88e69ee5bc8fd13b712f02952438
+[d7e9491]: https://github.com/DaveHomeAssist/DaveLLM/commit/d7e94917cc50c2d74b2641cf1b3d49a4cf1dd64b
+[c277e73]: https://github.com/DaveHomeAssist/DaveLLM/commit/c277e73e06ae872b6b0ce3e266c5f3cd0e9c879a
+[c7425ce]: https://github.com/DaveHomeAssist/DaveLLM/commit/c7425ce9b6855b2733123915642bc1272e56d405
+[cd940e7]: https://github.com/DaveHomeAssist/DaveLLM/commit/cd940e74aa924297db76dda3ac391ff22e6d27ad
+[f5c866d]: https://github.com/DaveHomeAssist/DaveLLM/commit/f5c866df650c34d3f76412d03da0f9969b8cabdc
+[c0ee12d]: https://github.com/DaveHomeAssist/DaveLLM/commit/c0ee12d1780872abe662a0452f43ab2eccf24ab9
+[4c96008]: https://github.com/DaveHomeAssist/DaveLLM/commit/4c96008b72c8f6a820ec8be1a0c2edfb4f52b496
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7

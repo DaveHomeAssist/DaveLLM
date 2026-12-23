@@ -900,6 +900,57 @@
       "sideFindings": "The plan's logs in the project workspace hold 68 side findings that were open or added while it ran: 11 from phase 1, 17 from phase 2, 31 from phase 3 and 9 from the live sessions of 2026-12-22. 9 were fixed or closed inside the plan. 25 are folded into tasks of the next window. 19 are decisions or travel with one. 1 waits on pull request #123. 3 are parked. 11 are notes that need nothing.",
       "nextWindow": "2026-12-23 to 2027-01-05, defined in the first three phases of this file and in QUEUE.md: 41 entries, of which 21 need no decision, 19 wait on Dave and 1 waits on pull request #123; 19 of the 41 are new (DLQ-53 to DLQ-71)",
       "limits": "A review, not a test run. The live lines of the gates rest on the sessions of 2026-12-22. The next window is not started."
+    },
+    "queuePhaseA_20261223": {
+      "checkedOn": "2026-12-23",
+      "authority": "Dave's word of 2026-12-23 to carry out the claimable part of QUEUE.md; no decision item was touched.",
+      "scope": "The seven items of QUEUE.md phase A, one commit each, delivered straight to main.",
+      "tasks": [
+        {
+          "id": "L17",
+          "commits": [
+            "d7e94917cc50c2d74b2641cf1b3d49a4cf1dd64b"
+          ]
+        },
+        {
+          "id": "SHOT-1",
+          "commits": [
+            "c277e73e06ae872b6b0ce3e266c5f3cd0e9c879a"
+          ]
+        },
+        {
+          "id": "L16",
+          "commits": [
+            "c7425ce9b6855b2733123915642bc1272e56d405"
+          ]
+        },
+        {
+          "id": "L13",
+          "commits": [
+            "cd940e74aa924297db76dda3ac391ff22e6d27ad"
+          ]
+        },
+        {
+          "id": "L15",
+          "commits": [
+            "f5c866df650c34d3f76412d03da0f9969b8cabdc"
+          ]
+        },
+        {
+          "id": "L12",
+          "commits": [
+            "c0ee12d1780872abe662a0452f43ab2eccf24ab9"
+          ]
+        },
+        {
+          "id": "SHOT-2",
+          "commits": [
+            "4c96008b72c8f6a820ec8be1a0c2edfb4f52b496"
+          ]
+        }
+      ],
+      "mainCi": "Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). d7e9491 had turned main red on all three versions: a page contract test looked up sendMessage by its whole first line. ab805ca repaired it.",
+      "limits": "Before the push the router tests ran in a cloud workspace on a stand-in for FastAPI and respx, because the pinned packages were not installed there; five test files could not run on it. The pinned packages and the browser fixtures ran in CI only. No node, no model and no installed router was used."
     }
   },
   "shipped": [
@@ -1707,33 +1758,49 @@
       "id": "L12",
       "type": "bug",
       "sev": "P3",
-      "title": "Regenerate, Continue and Ask again never show Thinking",
-      "detail": "POST /chat/redo sends the waiting status and no thinking status, so the reply keeps reading \"Reading your message\" while a thinking model reasons; it sat there 31 seconds in one case. Plain chat sends the thinking status once.",
+      "title": "Resolved: Regenerate, Continue and Ask again show Thinking",
+      "detail": "POST /chat/redo sends the waiting status and no thinking status, so the reply keeps reading \"Reading your message\" while a thinking model reasons; it sat there 31 seconds in one case. Plain chat sends the thinking status once. c0ee12d: /chat/redo sends the thinking status once, when the model reasons before its first visible text, as /chat/stream does.",
       "files": [
         "app.py (chat_redo)",
-        "static/composer.js"
+        "tests/test_reply_redo.py"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
-      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "Regenerate, Continue and Ask again never show Thinking",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by c0ee12d. Router tests for the three modes failed first. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L13",
       "type": "bug",
       "sev": "P2",
-      "title": "A tool run that fails at the model ends as model error with no cause",
-      "detail": "Two runs ended as model error with only a generic line in the app. One ran on a model without tool support (L4). The other offered only file.edit to a model that can call tools and ended after one completed model call; a call to a tool that was not offered is the likely cause and was not confirmed. In both the run record held no reason a user could act on. DLQ-32 (23b1499) covers the first case: such a run is refused before it starts when the model's capability list is known, and when the node itself refuses it the run carries a labelled harness report (model_without_tools) with one fixed message, which the chat and the saved summary show in place of the general model error advice. The second case is unchanged.",
+      "title": "Resolved: a tool run that fails at the model says why",
+      "detail": "Two runs ended as model error with only a generic line in the app. One ran on a model without tool support (L4). The other offered only file.edit to a model that can call tools and ended after one completed model call; a call to a tool that was not offered is the likely cause and was not confirmed. In both the run record held no reason a user could act on. DLQ-32 (23b1499) covers the first case: such a run is refused before it starts when the model's capability list is known, and when the node itself refuses it the run carries a labelled harness report (model_without_tools) with one fixed message, which the chat and the saved summary show in place of the general model error advice. The second case is unchanged. cd940e7 covers the second case: the run carries the reason code tool_not_offered and one fixed message, in the run, the chat and the saved summary. The message holds neither the tool's name nor an argument. That this was the cause of the run seen live stays likely and unconfirmed.",
       "files": [
-        "app.py (_invoke_harness_model_once)",
-        "static/run-ledger.js"
+        "app.py (_run_cause, _refuse_tool_not_offered)",
+        "static/run-ledger.js",
+        "tests/test_tool_capable_models.py",
+        "tests/test_composer.mjs"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed twice in live session 1 on the installed router at 6fe0d26, 2026-12-22; the first case is fixed on main by DLQ-32 (23b1499), with no live result yet",
-      "next": "Live result for the first case in DLQ-39. The second case is not scheduled; DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "A tool run that fails at the model ends as model error with no cause",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by cd940e7. Router and page tests failed first, on one fixture both sides read. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L14",
@@ -1752,47 +1819,73 @@
       "id": "L15",
       "type": "bug",
       "sev": "P3",
-      "title": "An approval expiry is applied only when the run is next read",
-      "detail": "A pending call expires 300 seconds after the pause begins, and the run ends as run expired when a request next touches it (a read, a decision, a cancel or a record call); the router has no timer for it. A run left alone read as expired 318.7 seconds after its pause began, with the read time as its end time.",
+      "title": "Resolved: an approval that runs out ends its run on time",
+      "detail": "A pending call expires 300 seconds after the pause begins, and the run ends as run expired when a request next touches it (a read, a decision, a cancel or a record call); the router has no timer for it. A run left alone read as expired 318.7 seconds after its pause began, with the read time as its end time. f5c866d: each paused run has a timer that ends it as run_expired when the approval runs out. It looks at the clock at least every 5 seconds, so a computer that slept is caught soon after it wakes. A decision in time still wins and shutdown cancels the timers.",
       "files": [
-        "app.py (_approval_lapsed)"
+        "app.py (_time_approval, _end_unanswered_approval)",
+        "tests/test_agent_run_limits.py"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
-      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "An approval expiry is applied only when the run is next read",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by f5c866d. Router tests failed first. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L16",
       "type": "responsive",
       "sev": "P3",
-      "title": "The console notice has no timeout and covers the composer at phone width",
-      "detail": "A notice stays until it is dismissed. In a pane about 375 pixels wide it covered the composer controls.",
+      "title": "Resolved: a notice closes by itself and stays off the composer at phone width",
+      "detail": "A notice stays until it is dismissed. In a pane about 375 pixels wide it covered the composer controls. c7425ce: a notice that only informs closes after 8 seconds, but not under the pointer or the focus; one marked as a failure stays until dismissed. At phone width it sits under the top bar. On wider screens it is still at the bottom edge, over the composer, for as long as it shows.",
       "files": [
-        "static/console.js",
-        "static/style.css"
+        "static/console.js (notifyConsole)",
+        "static/style.css",
+        "tests/test_console.mjs",
+        "tests/browser_console.cjs"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
-      "next": "Not scheduled, and not part of DLQ-36. A candidate for the triage task DLQ-48."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "The console notice has no timeout and covers the composer at phone width",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by c7425ce. Unit tests failed first; the browser fixture measures 390x844 and 375x667 in CI. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L17",
       "type": "bug",
       "sev": "P3",
-      "title": "A question the router refuses cannot be sent again and its draft is cleared",
-      "detail": "When the router refuses a send before streaming, the question is marked unsent, with no retry, and the composer is already empty. The user has to type it again.",
+      "title": "Resolved: a question the router refuses can be sent again or edited",
+      "detail": "When the router refuses a send before streaming, the question is marked unsent, with no retry, and the composer is already empty. The user has to type it again. d7e9491: a question refused before its reply started, or that never reached the router, offers Send again, which sends the same text and images in its place, and Edit, which moves them back into an empty composer. A newer draft is kept. The parts P1 and P3 of the phase 1 log are not in this repository and were not looked at.",
       "files": [
-        "static/composer.js"
+        "static/composer.js (unsentTurn, resendQuestion, editUnsentQuestion)",
+        "tests/test_composer.mjs",
+        "tests/browser_console.cjs"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22, after it was first read from the source; not scheduled",
-      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "A question the router refuses cannot be sent again and its draft is cleared",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by d7e9491. Unit tests failed first; the browser fixture presses Send again in CI. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L18",
@@ -1811,6 +1904,53 @@
       "status": "open",
       "evidenceNote": "Observed once on the installed router Mac on 2026-12-22, at the restart before the DLQ-49 recheck (evidence.liveRecheckDlq49_20261222). docs/OPERATIONS.md now says what to check before a restart; the launcher is unchanged",
       "next": "Not scheduled. Needs Dave's word; DLQ-48 reviews it for the next window."
+    },
+    {
+      "id": "SHOT-1",
+      "type": "bug",
+      "sev": "P3",
+      "title": "Resolved: opening Sources keeps the reply's actions in view",
+      "detail": "c277e73: when Sources of the last reply open or close, a reader at the end of the chat stays at the end. Sources of an older reply move nobody. Jump to latest is read anew after each toggle.",
+      "files": [
+        "static/composer.js (sourcesToggled)",
+        "tests/test_reply_sources.mjs",
+        "tests/browser_console.cjs"
+      ],
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-20",
+          "title": "Opening Sources pushed the reply's actions out of view",
+          "detail": "Seen in a screenshot of 2026-12-20, taken with a stub node.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by c277e73. Unit tests failed first; the browser fixture checks 1280x800 and 390x844 in CI. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
+    },
+    {
+      "id": "SHOT-2",
+      "type": "bug",
+      "sev": "P2",
+      "title": "Resolved: Continue joins whole words with one space",
+      "detail": "4c96008: the router decides the join (continuation_gap in app.py) and puts it into the first token, so the live and the saved reply are one text. One space goes between two words when both are known words and the two together are not, or when the model reasoned first. Limit: where the text cannot show whether the reply was cut after a word or inside one, nothing is added, so two uncommon words can still run together on a node that drops the space without reasoning first.",
+      "files": [
+        "app.py (continuation_gap, chat_redo)",
+        "tests/test_reply_redo.py"
+      ],
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-20",
+          "title": "Continue joined its text to the partial reply with no space",
+          "detail": "Seen in a screenshot of 2026-12-20, taken with a stub node.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by 4c96008. Router tests failed first. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     }
   ],
   "phases": [
@@ -1831,14 +1971,14 @@
       "name": "Next window, phase 2: Fix what a reader hits (Mon 12-28 to Wed 12-30, defined 2026-12-23, not started)",
       "goal": "Close the recorded defects in chat, redo and tool runs",
       "items": [
-        "SHOT-2 [open in QUEUE.md] P2: Continue joins its text to the partial reply with no space",
-        "L17 [open in QUEUE.md] P2: A question the router refuses cannot be sent again and its draft is cleared (with P1 and P3 of the phase 1 log)",
-        "L13 [open in QUEUE.md] P2: A tool run ends as model error when the model calls a tool that was not selected",
+        "SHOT-2 [done 2026-12-23, 4c96008] P2: Continue joins its text to the partial reply with no space",
+        "L17 [done 2026-12-23, d7e9491] P2: A question the router refuses cannot be sent again and its draft is cleared (with P1 and P3 of the phase 1 log)",
+        "L13 [done 2026-12-23, cd940e7] P2: A tool run ends as model error when the model calls a tool that was not selected",
         "DLQ-55 [defined, not started] P2: Make Edit cut the chat at the message that was edited",
-        "SHOT-1 [open in QUEUE.md] P3: Opening Sources pushes the reply's actions out of view",
-        "L12 [open in QUEUE.md] P3: Regenerate, Continue and Ask again never show Thinking",
-        "L16 [open in QUEUE.md] P3: The console notice never goes away by itself and covers the composer at phone width",
-        "L15 [open in QUEUE.md] P3: An approval that runs out is applied only when the run is next read",
+        "SHOT-1 [done 2026-12-23, c277e73] P3: Opening Sources pushes the reply's actions out of view",
+        "L12 [done 2026-12-23, c0ee12d] P3: Regenerate, Continue and Ask again never show Thinking",
+        "L16 [done 2026-12-23, c7425ce] P3: The console notice never goes away by itself and covers the composer at phone width",
+        "L15 [done 2026-12-23, f5c866d] P3: An approval that runs out is applied only when the run is next read",
         "DLQ-56 [defined, not started] P3: End a tool run whose task failed",
         "DLQ-57 [defined, not started] P3: Keep the keyboard focus on a chat row when the list is drawn again",
         "DLQ-58 [defined, not started] P3: Make the output limit message name only what the app offers",
