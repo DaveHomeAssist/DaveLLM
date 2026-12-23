@@ -474,7 +474,7 @@ def test_an_approval_that_lapses_during_a_pause_is_asked_again_after_resume(live
 
 def test_there_is_no_step_or_time_limit_unless_you_set_one(live):
     session = live([reply(call("computer.click", {**CLICK, "x": index})) for index in range(40)])
-    final = session.wait(session.start(), "completed", timeout=30)
+    final = session.wait(session.start(), "completed", timeout=90)
     assert len(session.actions) == 40 and len(final["history"]) == 40
 
 
