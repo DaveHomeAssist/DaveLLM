@@ -133,13 +133,43 @@ def test_capture_is_the_real_screen(desktop):
     assert desktop.capability()["monitors"], "no monitors were listed"
 
 
-def test_a_close_up_shows_the_same_pixels_as_the_screen(desktop):
-    monitor = desktop.monitors()[0]
-    region = (monitor.width // 4, monitor.height // 4, 160, 90)
-    frame = desktop.capture(monitor.id, region)
-    assert (frame.physical_width, frame.physical_height) == (160, 90)
-    assert (frame.scaled_width, frame.scaled_height) == (1280, 720)
-    assert cu.map_point(0, 0, frame) == (monitor.origin_x + region[0], monitor.origin_y + region[1])
+def screen_pixels(points):
+    """What Windows itself says is on the screen, read without the driver."""
+    gdi32 = ctypes.WinDLL("gdi32")
+    user32.GetDC.argtypes, user32.GetDC.restype = [ctypes.c_void_p], ctypes.c_void_p
+    user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    gdi32.GetPixel.argtypes, gdi32.GetPixel.restype = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int], wintypes.DWORD
+    screen = user32.GetDC(None)
+    try:
+        colors = [gdi32.GetPixel(screen, x, y) for x, y in points]
+    finally:
+        user32.ReleaseDC(None, screen)
+    return [(color & 255, color >> 8 & 255, color >> 16 & 255) for color in colors]
+
+
+def test_a_close_up_shows_the_real_pixels_and_a_click_on_it_lands_there(desktop, target):
+    x, y = target.center(target.buttons["Notes"])
+    middle = grid(desktop, (x, y))
+    run_computer_tool("computer.zoom", {**middle, "x2": middle["x"], "y2": middle["y"]})
+    frame = desktop.zoomed()
+    assert frame.region[2:] == (128, 128)
+    step = frame.scaled_width // 128
+    points = [(frame.left + across, frame.top + down) for down in range(2, 128, 6) for across in range(2, 128, 6)]
+    shown = []
+    for across, down in points:
+        start = ((down - frame.top) * step * frame.scaled_width + (across - frame.left) * step) * 3
+        shown.append(tuple(frame.rgb[start:start + 3]))
+    assert len(set(shown)) > 1, "one flat colour proves nothing"
+    assert shown == screen_pixels(points)
+    run_computer_tool("computer.click", {
+        "x": (x - frame.left + 0.5) * cu.GRID / 128, "y": (y - frame.top + 0.5) * cu.GRID / 128,
+    })
+    assert until(lambda: target.clicks == ["Notes"]), target.clicks
+
+
+def test_a_wait_sees_the_window_that_is_really_in_front(desktop, target):
+    assert run_computer_tool("computer.wait", {"seconds": 2, "expect_window": "typing target"})["expected"] == "met"
+    assert run_computer_tool("computer.wait", {"seconds": 0.3, "expect_gone": "typing target"})["expected"] == "timed_out"
 
 
 def test_typing_delivers_every_character(desktop, target):
