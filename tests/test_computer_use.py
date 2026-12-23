@@ -872,7 +872,8 @@ def test_without_a_named_result_the_picture_waits_until_the_screen_stops_changin
 
 def test_a_screen_that_never_stops_changing_does_not_hold_the_run(live, monkeypatch):
     session = live(clicks(1))
-    screen_shows(monkeypatch, lambda driver: [((600, 300, 700, 400), time.monotonic_ns() // 1_000_000 % 250)])
+    pictures = iter(range(1_000_000))  # not the clock: on Windows it can stand still between two pictures
+    screen_shows(monkeypatch, lambda driver: [((600, 300, 700, 400), next(pictures) % 250)])
     began = time.monotonic()
     monkeypatch.setattr(loop, "STILL_SECONDS", 0.6)
     session.wait(session.start(), "completed")
