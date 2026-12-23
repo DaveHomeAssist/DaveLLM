@@ -319,9 +319,10 @@ test("a closed row shows that a reply is being written inside it", () => {
 function drawnList({ sort = "recent", filter = "", projectList = projects(), conversations = chats(), density = "detailed", focusOn = null, renaming = false } = {}) {
     const convoList = fakeElement("div");
     const refocused = [];
-    const context = run(["uiElement", "conversationTime", "conversationsInFilter", "getSortedConversations", "conversationListLayout", "renderConversationList"], {
+    const context = run(["uiElement", "conversationTime", "conversationsInFilter", "getSortedConversations", "conversationListLayout", "focusedChatRow", "renderConversationList"], {
         document: { createElement: fakeElement, activeElement: focusOn },
         focusProjectRow: (projectId) => refocused.push(projectId),
+        focusChatRow: () => assert.fail("no chat row had the focus"),
         convoList, state: { renaming, conversations }, projects: projectList,
         convoSort: sort, convoDensity: density, convoProjectFilter: filter, unreadConversations: new Set(),
         CONVO_SORTS: { recent: { grouped: true }, oldest: { grouped: true }, created: { grouped: false }, title: { grouped: false }, unread: { grouped: false } },
@@ -393,4 +394,87 @@ test("a row that has the keyboard focus keeps it when the list is drawn again", 
 test("the compact view is still set on the list", () => {
     assert.equal(drawnList({ density: "compact" }).convoList.classList.contains("compact"), true);
     assert.equal(drawnList().convoList.classList.contains("compact"), false);
+});
+
+// ---- DLQ-57: the focus on a chat row ----
+
+// The real row builder. Nothing is pressed here, so the actions need no stand-ins.
+function chatRow(cid) {
+    const context = run(["uiElement", "plainPreview", "conversationRow"], {
+        document: { createElement: fakeElement }, unreadConversations: new Set(),
+        state: { sessionId: null, streaming: false, streamingConversationId: null, renaming: false },
+        setLucideIcon: (element, icon) => { element.icon = icon; },
+    });
+    return context.conversationRow(cid, chats()[cid], { band: "fresh", text: "1h" });
+}
+
+test("a chat row names its chat, and each action in it names itself", () => {
+    const row = chatRow("a1");
+    assert.ok(row.classList.contains("convo-item"));
+    assert.equal(row.dataset.conversationId, "a1");
+    assert.deepEqual(part(row, "convo-actions").children.map((button) => button.dataset.action), ["rename", "clear", "delete", "export"]);
+});
+
+// A stand-in for an element of a drawn row: the row itself, or something inside it.
+const drawnChatRow = (cid) => { const row = fakeElement("div"); row.className = "convo-item"; row.dataset.conversationId = cid; row.closest = (selector) => (selector === ".convo-item" ? row : null); return row; };
+const insideRow = (row, tag, action) => { const element = fakeElement(tag); if (action) element.dataset.action = action; element.closest = (selector) => (selector === ".convo-item" ? row : null); return element; };
+
+test("the focus is read as a chat row, or as an action inside one", () => {
+    const { focusedChatRow } = run(["focusedChatRow"]);
+    const row = drawnChatRow("a1");
+    assert.deepEqual(local(focusedChatRow(row)), { conversationId: "a1", action: null });
+    assert.deepEqual(local(focusedChatRow(insideRow(row, "button", "delete"))), { conversationId: "a1", action: "delete" });
+    assert.deepEqual(local(focusedChatRow(insideRow(row, "input"))), { conversationId: "a1", action: null }, "the rename box gives the focus back to its row");
+    const outside = fakeElement("button");
+    outside.closest = () => null;
+    assert.equal(focusedChatRow(outside), null);
+    assert.equal(focusedChatRow(fakeElement("textarea")), null);
+    assert.equal(focusedChatRow(null), null);
+});
+
+test("the focus goes back to the chat row, then to the action inside it, and never scrolls the list", () => {
+    const taken = [];
+    const built = ["a1", "b1"].map((cid) => {
+        const actions = ["rename", "clear", "delete", "export"].map((action) => ({ dataset: { action }, focus: (options) => taken.push([cid, action, { ...options }]) }));
+        return { dataset: { conversationId: cid }, focus: (options) => taken.push([cid, "row", { ...options }]), querySelectorAll: (selector) => (selector === ".action-icon" ? actions : []) };
+    });
+    const { focusChatRow } = run(["focusChatRow"], { convoList: { querySelectorAll: (selector) => (selector === ".convo-item" ? built : []) } });
+    const quiet = { preventScroll: true };
+    focusChatRow({ conversationId: "b1", action: null });
+    assert.deepEqual(taken.splice(0), [["b1", "row", quiet]]);
+    // The actions of a row show only while the row holds the focus, so the row takes it first.
+    focusChatRow({ conversationId: "a1", action: "export" });
+    assert.deepEqual(taken.splice(0), [["a1", "row", quiet], ["a1", "export", quiet]]);
+    focusChatRow({ conversationId: "a1", action: "gone" });
+    assert.deepEqual(taken.splice(0), [["a1", "row", quiet]], "an action the row no longer has leaves the focus on the row");
+    focusChatRow({ conversationId: "gone", action: null });
+    assert.deepEqual(taken, [], "nothing is focused when the chat left the list");
+});
+
+// The real list function, drawn with nothing in it: only what it does with the focus is looked at.
+function redrawn(focusOn, { renaming = false } = {}) {
+    const toProject = [];
+    const toChat = [];
+    const context = run(["focusedChatRow", "renderConversationList"], {
+        document: { activeElement: focusOn }, convoList: fakeElement("div"), state: { renaming },
+        convoDensity: "detailed", convoSort: "recent", convoProjectFilter: "", projects: [], CONVO_SORTS: {},
+        getSortedConversations: () => [], conversationListLayout: () => ({ rows: [], loose: [] }),
+        focusProjectRow: (projectId) => toProject.push(projectId),
+        focusChatRow: (place) => toChat.push(local(place)),
+    });
+    context.renderConversationList();
+    return { toProject, toChat };
+}
+
+test("a chat row that has the focus, or an action inside it, has it again when the list is drawn again", () => {
+    assert.deepEqual(redrawn(drawnChatRow("n1")), { toProject: [], toChat: [{ conversationId: "n1", action: null }] });
+    assert.deepEqual(redrawn(insideRow(drawnChatRow("a2"), "button", "clear")), { toProject: [], toChat: [{ conversationId: "a2", action: "clear" }] });
+    assert.deepEqual(redrawn(drawnChatRow("n1"), { renaming: true }), { toProject: [], toChat: [] }, "a rename in progress keeps the list as it is");
+    // A project row still goes back by its project, and the focus is left alone anywhere else.
+    const projectButton = fakeElement("button");
+    projectButton.className = "project-toggle";
+    projectButton.dataset.projectId = "B";
+    assert.deepEqual(redrawn(projectButton), { toProject: ["B"], toChat: [] });
+    assert.deepEqual(redrawn(fakeElement("textarea")), { toProject: [], toChat: [] });
+    assert.deepEqual(redrawn(null), { toProject: [], toChat: [] });
 });

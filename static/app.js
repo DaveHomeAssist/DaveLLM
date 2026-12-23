@@ -1524,6 +1524,7 @@ function conversationRow(cid, convo, age) {
     const writing = state.streaming && state.streamingConversationId === cid;
     const div = document.createElement("div");
     div.className = `convo-item age-${age.band}`;
+    div.dataset.conversationId = cid;
     div.setAttribute("role", "button");
     div.tabIndex = 0;
     div.setAttribute("aria-label", `Open conversation ${convo.title}${unread ? " (unread reply)" : ""}${writing ? " (reply in progress)" : ""}`);
@@ -1566,6 +1567,7 @@ function conversationRow(cid, convo, age) {
     renameBtn.className = "action-icon";
     setLucideIcon(renameBtn, "pencil");
     renameBtn.title = "Rename conversation";
+    renameBtn.dataset.action = "rename";
     renameBtn.setAttribute("aria-label", `Rename ${convo.title}`);
     renameBtn.onclick = (e) => {
         e.stopPropagation();
@@ -1578,6 +1580,7 @@ function conversationRow(cid, convo, age) {
     clearBtn.className = "action-icon";
     setLucideIcon(clearBtn, "trash-2");
     clearBtn.title = "Clear messages";
+    clearBtn.dataset.action = "clear";
     clearBtn.setAttribute("aria-label", `Clear messages in ${convo.title}`);
     clearBtn.onclick = (e) => {
         e.stopPropagation();
@@ -1589,6 +1592,7 @@ function conversationRow(cid, convo, age) {
     deleteBtn.className = "action-icon";
     setLucideIcon(deleteBtn, "x");
     deleteBtn.title = "Delete conversation";
+    deleteBtn.dataset.action = "delete";
     deleteBtn.setAttribute("aria-label", `Delete ${convo.title}`);
     deleteBtn.onclick = (e) => {
         e.stopPropagation();
@@ -1600,6 +1604,7 @@ function conversationRow(cid, convo, age) {
     exportBtn.className = "action-icon";
     setLucideIcon(exportBtn, "download");
     exportBtn.title = "Export conversation (markdown)";
+    exportBtn.dataset.action = "export";
     exportBtn.setAttribute("aria-label", `Export ${convo.title} as markdown`);
     exportBtn.onclick = async (e) => {
         e.stopPropagation();
@@ -1683,16 +1688,36 @@ function focusProjectRow(projectId) {
     Array.from(convoList.querySelectorAll(".project-toggle")).find((toggle) => toggle.dataset.projectId === projectId)?.focus({ preventScroll: true });
 }
 
+// DLQ-57: the chat row that holds the focus, and the action inside it when the focus is on one.
+// Anything else inside the row, such as the box of a rename, gives the focus back to the row.
+function focusedChatRow(active) {
+    const row = active?.closest?.(".convo-item");
+    if (!row) return null;
+    return { conversationId: row.dataset.conversationId, action: active === row ? null : active.dataset?.action || null };
+}
+
+// The focus goes back to the chat row, then to the action inside it, without scrolling the list. A
+// row shows its actions only while it holds a focus the keyboard reached, so the row takes it first.
+function focusChatRow({ conversationId, action }) {
+    const row = Array.from(convoList.querySelectorAll(".convo-item")).find((item) => item.dataset.conversationId === conversationId);
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    if (!action) return;
+    Array.from(row.querySelectorAll(".action-icon")).find((button) => button.dataset.action === action)?.focus({ preventScroll: true });
+}
+
 function renderConversationList() {
     if (state.renaming) {
         console.log("⏸️ Skipping render during rename");
         return;
     }
 
-    // The list is built again each time, so a project row that has the keyboard focus is found
-    // again afterwards. Without that a press on a row, or a reply that ends, would drop the focus.
+    // The list is built again each time, so what holds the focus in it is found again afterwards:
+    // a project row (DLQ-50), or a chat row or an action inside one (DLQ-57). Without that a press
+    // on a row, or a reply that ends, would drop the focus.
     const active = document.activeElement;
     const focusedRow = active?.classList?.contains("project-toggle") ? active.dataset.projectId : null;
+    const focusedChat = focusedRow ? null : focusedChatRow(active);
 
     convoList.replaceChildren();
     convoList.classList.toggle("compact", convoDensity === "compact");
@@ -1716,6 +1741,7 @@ function renderConversationList() {
         convoList.appendChild(conversationRow(cid, convo, age));
     });
     if (focusedRow) focusProjectRow(focusedRow);
+    else if (focusedChat) focusChatRow(focusedChat);
 }
 
 let switchSequence = 0;

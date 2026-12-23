@@ -131,7 +131,8 @@ small { color: var(--muted); font-size: 12px; }
 /* The actions float over the row instead of adding a line to it, so hovering never moves
    the rows below and the chat under the pointer stays the one that gets clicked. */
 .convo-actions { position: absolute; top: 4px; right: 4px; display: flex; visibility: hidden; opacity: 0; background: var(--surface-300); border-radius: 8px; transition: opacity .12s ease; }
-.convo-item:hover .convo-actions, .convo-item:focus-within .convo-actions { visibility: visible; opacity: 1; }
+/* DLQ-57: a row keeps the focus when the list is drawn again, so its actions show under the pointer, for a focus the keyboard reached, or while the focus is inside the row: not for a row that was only pressed. The last selector also holds while the focus moves from the row to an action, when nothing has it. */
+.convo-item:hover .convo-actions, .convo-item:focus-visible .convo-actions, .convo-item:focus-within:not(:focus) .convo-actions { visibility: visible; opacity: 1; }
 .convo-actions button { min-height: 28px; width: 28px; }
 .convo-toolbar { display: flex; align-items: center; gap: 6px; margin: 0 12px 6px; }
 .convo-toolbar select { flex: 1; min-width: 0; font-size: 12px; padding: 5px 8px; }

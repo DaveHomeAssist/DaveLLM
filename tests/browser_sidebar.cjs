@@ -226,6 +226,42 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal(await page.locator("#convoList .project-chats .convo-item.active-convo").count(), 1);
         assert.deepEqual(await appState(), { open: inAlpha, next: alpha.project_id, filter: "", stored: "", menu: "" });
 
+        // DLQ-57: the list is built again whenever a reply starts or ends and whenever a chat opens. A chat
+        // row that has the focus has it again afterwards, and so has an action inside it. `actions` says
+        // whether the row shows its actions.
+        const focusedChat = () => page.evaluate(() => {
+            const active = document.activeElement;
+            const item = active.closest(".convo-item");
+            return {
+                chat: item ? item.querySelector(".convo-title").textContent : null,
+                on: active === item ? "row" : active.title || active.tagName,
+                actions: item ? getComputedStyle(item.querySelector(".convo-actions")).visibility : null,
+            };
+        });
+        await projectRow("Beta").focus();
+        await page.keyboard.press("Tab");
+        const firstInBeta = (await focusedChat()).chat;
+        assert.ok([titles.a1, titles.b1].includes(firstInBeta), "Tab from a project row lands on its first chat");
+        const onRow = { chat: firstInBeta, on: "row", actions: "visible" };
+        assert.deepEqual(await focusedChat(), onRow);
+        await page.evaluate(() => renderConversationList());
+        assert.deepEqual(await focusedChat(), onRow, "a chat row keeps the focus when the list is drawn again");
+        // Enter opens the chat, which draws the list again. The next key still lands on the row.
+        await page.keyboard.press("Enter");
+        await page.locator("#viewTitle").filter({ hasText: firstInBeta }).waitFor();
+        assert.deepEqual(await focusedChat(), onRow, "opening a chat from the keyboard leaves the focus on its row");
+        await page.keyboard.press("Tab");
+        const onAction = { chat: firstInBeta, on: "Rename conversation", actions: "visible" };
+        assert.deepEqual(await focusedChat(), onAction);
+        await page.evaluate(() => renderConversationList());
+        assert.deepEqual(await focusedChat(), onAction, "an action of a chat row keeps the focus when the list is drawn again");
+        // A row that is pressed with the pointer keeps the focus too. Its actions show under the pointer
+        // only, as before: they stay shown without it for a focus that the keyboard reached.
+        await open("n1");
+        await page.locator("#viewTitle").filter({ hasText: titles.n1 }).waitFor();
+        await page.mouse.move(900, 500);
+        assert.deepEqual(await focusedChat(), { chat: titles.n1, on: "row", actions: "hidden" });
+
         // Search has one home, the box above the list. Enter runs it, and the palette's command lands in it.
         assert.equal(await page.locator("#searchToggle").count(), 0, "the top bar holds no second search control");
         const searchInput = page.locator("#globalSearchBox input");
@@ -286,7 +322,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         }
         assert.deepEqual(errors, []);
         await policy.check(page, "sidebar fixture");
-        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks, 0 content security policy violations.");
+        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks, 0 content security policy violations.");
     } finally {
         await browser.close();
     }
