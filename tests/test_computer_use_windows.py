@@ -214,3 +214,17 @@ def test_the_name_of_a_native_button_is_read(desktop):
     assert until(lambda: created.get("hwnd"))
     assert until(lambda: desktop.driver.control_at(700, 105)["name"] == "Send now"), desktop.driver.control_at(700, 105)
     assert desktop.driver.control_at(700, 105)["role"] == "button"
+
+
+def test_typed_text_changes_the_screen_and_only_the_taskbar_redraws_by_itself(desktop, target):
+    before = desktop.look()
+    assert desktop.same_screen(before, before)
+    run_computer_tool("computer.type", {"text": "milk"})
+    settled(target)
+    assert until(lambda: not desktop.same_screen(before, desktop.look()))
+    assert desktop.driver.redraws_by_itself(*target.center(target.text)) is False
+    user32.FindWindowW.restype = ctypes.c_void_p
+    taskbar, box = user32.FindWindowW("Shell_TrayWnd", None), wintypes.RECT()
+    if taskbar and user32.IsWindowVisible(ctypes.c_void_p(taskbar)):
+        user32.GetWindowRect(ctypes.c_void_p(taskbar), ctypes.byref(box))
+        assert desktop.driver.redraws_by_itself((box.left + box.right) // 2, (box.top + box.bottom) // 2) is True

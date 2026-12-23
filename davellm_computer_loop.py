@@ -22,7 +22,7 @@ import numpy as np
 
 import davellm_computer_use as computer_use
 from davellm_computer_use import (
-    ACTION_TOOLS, ALL_COMPUTER_TOOLS, GRID, OBSERVE_TOOLS, ComputerUseError, Frame, RunLog,
+    ACTION_TOOLS, ALL_COMPUTER_TOOLS, GRID, OBSERVE_TOOLS, ComputerUseError, Frame, Look, RunLog,
     classify_action, encode_png, frame_point,
 )
 from davellm_run_context import CONTINUE_NUDGE, TEXT_CALL_NUDGE, wrote_tool_call_as_text
@@ -34,6 +34,9 @@ MODES = ("observe", "step", "live")
 UNLIMITED = sys.maxsize
 TEN_YEARS = 315_360_000.0
 CONTROL_LOOKUP_SECONDS = 2.0
+NO_PROGRESS_LIMIT = 5  # actions in a row that lead to nothing new on the screen
+SETTLE_SECONDS = 1.0  # how long an app gets to show what an action did before the screen counts as unchanged
+SETTLE_LOOK_SECONDS = 0.2
 CLICKING_TOOLS = frozenset({"computer.click", "computer.drag"})
 
 SYSTEM_PROMPT = (
@@ -51,6 +54,10 @@ NEXT_STEP = (
     f"Points run from 0 to {GRID} across and 0 to {GRID} down. Reply with the next action, or a short final summary."
 )
 FIRST_ACTION_ONLY = "Only the first action in your last reply was carried out. Choose the next one from this screenshot. "
+NOTHING_CHANGED = (
+    "Nothing on the screen changed after your last action. Copying, saving and moving the pointer can look like that. "
+    "Otherwise it had no effect: do not repeat it. Try another control or another way, or say that you cannot go on. "
+)
 
 PAUSED_NOTE = "Not sent: the user paused the run first. Look at the new screenshot before choosing again."
 OPEN_CALL_NOTES = {
@@ -120,6 +127,9 @@ class ComputerSession:
     pending: dict[str, Any] | None = None
     decision: str | None = None
     dropped_calls: bool = False
+    looks: list[Look] = field(default_factory=list)  # the last two different screens
+    looked_at: int = 0  # how much of the history had happened at the last look
+    unchanged: int = 0  # actions in a row that led to nothing new on the screen
     ending: SessionEnded | None = None
     task: asyncio.Task | None = None
     harness: Harness | None = None
@@ -152,6 +162,9 @@ class ComputerSession:
 
     def restart_clock(self) -> None:
         self._worked, self._working_since, self.steps_used = 0.0, None, 0
+
+    def restart_progress(self) -> None:
+        self.looks, self.unchanged = [], 0
 
     def snapshot(self) -> dict[str, Any]:
         frame = self.log.frame
@@ -254,6 +267,7 @@ def pause_session(session: ComputerSession) -> None:
 def resume_session(session: ComputerSession) -> None:
     if session.finished or not session.paused:
         return
+    session.restart_progress()  # you may have used the PC meanwhile
     session.update(paused=False)
     emit(session, "resumed", status="running")
 
@@ -464,21 +478,51 @@ def approval_seconds_left(pending: Any) -> float:
     return (datetime.fromisoformat(pending.expires_at) - datetime.now(timezone.utc)).total_seconds()
 
 
+async def _look(session: ComputerSession) -> bool:
+    """Take the next screenshot. True when the last action left the screen exactly as it was."""
+    runtime = computer_use.RUNTIME
+    done = session.log.history[session.looked_at:]
+    session.looked_at = len(session.log.history)
+    acted = any(item.name in ACTION_TOOLS and item.status in {"done", "partial"} for item in done)
+    look = await asyncio.to_thread(runtime.look)
+    before = session.looks[-1] if session.looks else None
+    same = before is not None and await asyncio.to_thread(runtime.same_screen, before, look)
+    deadline = time.monotonic() + SETTLE_SECONDS
+    while same and acted and time.monotonic() < deadline:  # an app may need a moment to show what happened
+        await asyncio.sleep(min(SETTLE_LOOK_SECONDS, max(0.0, deadline - time.monotonic())))
+        look = await asyncio.to_thread(runtime.look)
+        same = await asyncio.to_thread(runtime.same_screen, before, look)
+    # Going back to the screen before that is no progress either: a menu that opens and closes, a blinking text cursor.
+    seen = same or any([await asyncio.to_thread(runtime.same_screen, item, look) for item in session.looks[:-1]])
+    if not seen:
+        session.unchanged = 0
+    elif acted:
+        session.unchanged += 1
+    if not same:
+        session.looks = [*session.looks[-1:], look]
+    return same and acted
+
+
 async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict], schemas: list[dict]) -> dict:
     """One look at the screen and one reply from the model."""
     await wait_if_paused(session)
     if failures_in_a_row(messages) >= session.failure_limit:
         raise SessionEnded("error_budget", f"{session.failure_limit} actions in a row failed, so it stopped trying.")
-    runtime = computer_use.RUNTIME
     try:
-        frame = await asyncio.to_thread(runtime.capture)
+        nothing_changed = await _look(session)
     except ComputerUseError as exc:
         raise SessionEnded("error", str(exc)) from exc
+    if session.unchanged >= NO_PROGRESS_LIMIT:
+        raise SessionEnded(
+            "no_progress", f"{NO_PROGRESS_LIMIT} actions in a row led to nothing new on the screen, so it stopped trying.",
+        )
+    frame = session.log.frame
     session.step += 1
     session.steps_used += 1
     emit(session, "frame", step=session.step, number=session.log.frame_number, **frame.metadata())
     text = (
         f"{FIRST_ACTION_ONLY if session.dropped_calls else ''}"
+        f"{NOTHING_CHANGED if nothing_changed else ''}"
         f"Screenshot {session.step}, monitor {frame.monitor.id}. {NEXT_STEP}"
     )
     sent = [*trim_history(messages, session.history_chars), _picture(frame.png, text)]
@@ -674,5 +718,6 @@ async def run_session(
     except Exception:
         end_session(session, "error", "Something went wrong inside DaveLLM, so the run stopped.")
     finally:
+        session.restart_progress()
         if timer is not None:
             timer.cancel()

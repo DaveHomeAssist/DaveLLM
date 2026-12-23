@@ -651,3 +651,128 @@ def test_live_auto_clicks_unasked_only_where_the_desktop_confirms_the_control(li
     assert len(session.actions) == (0 if asks else 1)
     if asks:
         assert "could not confirm what is there" in ended["pending"]["preview"]
+
+
+# Actions that change nothing on the screen ---------------------------------------------------------------
+
+QUIET = "Nothing on the screen changed"
+
+
+def screen_shows(monkeypatch, draw):
+    """Paint the mock desktop: `draw(driver)` gives boxes of the screenshot and their colors. The pointer is not drawn."""
+    driver = computer_use.RUNTIME.driver
+
+    def capture(monitor_id=None):
+        monitor = driver._monitor(monitor_id)
+        image = np.full((720, 1280, 3), 20, dtype=np.uint8)
+        for (left, top, right, bottom), color in draw(driver):
+            image[top:bottom, left:right] = color
+        rgb = image.tobytes()
+        return Frame(monitor, monitor.width, monitor.height, 1280, 720, computer_use.encode_png(rgb, 1280, 720), time.time(), rgb)
+
+    monkeypatch.setattr(driver, "capture", capture)
+    monkeypatch.setattr(loop, "SETTLE_SECONDS", 0.05)
+    return driver
+
+
+def clicks(count):
+    return [reply(call("computer.click", CLICK)) for _ in range(count)]
+
+
+def told(session):
+    """What the model read beside each screenshot."""
+    return [next(item["content"] for item in reversed(request["messages"]) if item.get("images")) for request in session.requests]
+
+
+def test_a_click_that_changes_nothing_is_reported_then_ends_the_run(live, monkeypatch):
+    session = live(clicks(12))
+    screen_shows(monkeypatch, lambda driver: [])
+    ended = session.wait(session.start(), "no_progress")
+    assert len(session.actions) == loop.NO_PROGRESS_LIMIT == 5
+    assert "5 actions in a row" in ended["reason"] and ended["can_continue"] is True
+    assert [QUIET in text for text in told(session)] == [False, True, True, True, True]
+
+
+def test_an_action_that_changes_the_screen_is_not_reported_and_starts_the_count_again(live, monkeypatch):
+    session = live(clicks(12))
+    # A small box, like a check mark, appears with the fifth click and stays.
+    screen_shows(monkeypatch, lambda driver: [((600, 300, 612, 312), 250)] if len(driver.actions) >= 5 else [])
+    session.wait(session.start(), "no_progress")
+    assert len(session.actions) == 10
+    assert QUIET not in told(session)[5]
+
+
+def test_clicking_between_the_same_two_screens_ends_the_run(live, monkeypatch):
+    """A menu that opens and closes, or a text cursor that blinks, is not progress."""
+    session = live(clicks(12))
+    screen_shows(monkeypatch, lambda driver: [((600, 300, 602, 320), 250)] if len(driver.actions) % 2 else [])
+    session.wait(session.start(), "no_progress")
+    assert len(session.actions) == 6
+    assert not any(QUIET in text for text in told(session)), "each click did change the screen"
+
+
+def test_an_app_that_answers_a_moment_later_is_not_reported_as_unchanged(live, monkeypatch):
+    session = live(clicks(1))
+    clicked = []
+
+    def draw(driver):
+        if driver.actions and not clicked:
+            clicked.append(time.monotonic())
+        return [((600, 300, 700, 400), 250)] if clicked and time.monotonic() - clicked[0] > 0.3 else []
+
+    screen_shows(monkeypatch, draw)
+    monkeypatch.setattr(loop, "SETTLE_SECONDS", 5.0)
+    session.wait(session.start(), "completed")
+    assert QUIET not in told(session)[1]
+
+
+def test_looking_and_waiting_are_not_counted(live, monkeypatch):
+    session = live([reply(call("computer.active_window", {})) for _ in range(8)])
+    screen_shows(monkeypatch, lambda driver: [])
+    session.wait(session.start(), "completed")
+    assert not any(QUIET in text for text in told(session))
+
+
+@pytest.mark.parametrize("own, status", [(True, "no_progress"), (False, "completed")])
+def test_only_davellms_own_window_may_redraw_without_counting_as_a_change(live, monkeypatch, own, status):
+    """The Live view beside the app shows a clock and the newest screenshot, so it changes on every step."""
+    session = live(clicks(7))
+    driver = screen_shows(monkeypatch, lambda driver: [((900, 100, 1200, 600), 30 + 5 * len(driver.actions))])
+    title = "Live · DaveLLM" if own else "Notes"
+    monkeypatch.setattr(driver, "window_at", lambda x, y: {"id": "9", "title": title} if x >= 1300 else driver.active_window())
+    session.wait(session.start(), status)
+
+
+def test_a_window_that_closes_over_davellm_is_a_change(live, monkeypatch):
+    session = live(clicks(1))
+    driver = screen_shows(monkeypatch, lambda driver: [] if driver.actions else [((900, 100, 1200, 600), 250)])
+    monkeypatch.setattr(driver, "window_at", lambda x, y: {"id": "9", "title": "Live · DaveLLM"} if x >= 1300 else driver.active_window())
+    listed = driver.windows()
+    monkeypatch.setattr(driver, "windows", lambda: listed[:1] if driver.actions else listed)
+    session.wait(session.start(), "completed")
+    assert QUIET not in told(session)[1]
+
+
+def test_continue_starts_the_count_again(live, monkeypatch):
+    session = live(clicks(12))
+    screen_shows(monkeypatch, lambda driver: [])
+    run_id = session.start()
+    session.wait(run_id, "no_progress")
+    session.post(f"/computer/runs/{run_id}/continue")
+    session.wait(run_id, "no_progress")
+    assert len(session.actions) == 10
+    assert loop.get_session(run_id).looks == [], "a finished run keeps no spare screenshots"
+
+
+def test_resume_starts_the_count_again(live, monkeypatch):
+    session = live(clicks(12), delay=0.15)
+    screen_shows(monkeypatch, lambda driver: [])
+    run_id = session.start()
+    while len(session.actions) < 3:
+        time.sleep(0.02)
+    session.post(f"/computer/runs/{run_id}/pause")
+    time.sleep(0.4)
+    sent = len(session.actions)
+    session.post(f"/computer/runs/{run_id}/resume")
+    session.wait(run_id, "no_progress")
+    assert len(session.actions) == sent + 5

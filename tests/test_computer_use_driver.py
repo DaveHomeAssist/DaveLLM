@@ -30,6 +30,7 @@ class FakeUser32:
         self.calls, self.events = 0, []
         self.foreground, self.refuse_focus, self.iconic = 10, False, set()
         self.shown, self.titles = [], {10: "Live · DaveLLM", 20: "Untitled - Notepad"}
+        self.classes = {30: "Shell_TrayWnd", 40: "Shell_SecondaryTrayWnd"}
 
     def GetSystemMetrics(self, index):
         return {76: 0, 77: 0, 78: 1920, 79: 1080}.get(index, 0)
@@ -87,6 +88,13 @@ class FakeUser32:
 
     def GetAncestor(self, hwnd, _flags):
         return hwnd
+
+    def WindowFromPoint(self, point):
+        return point.x  # each column of this desktop belongs to the window with that number
+
+    def GetClassNameW(self, hwnd, buffer, _length):
+        buffer.value = self.classes.get(hwnd, "Notepad")
+        return len(buffer.value)
 
     def GetWindowThreadProcessId(self, hwnd, _pointer):
         return hwnd
@@ -272,6 +280,13 @@ def test_focus_restores_only_a_minimized_window():
     user32.foreground, user32.iconic = 10, {20}
     driver.focus(None, "20", gate, gate.token())
     assert user32.shown == [(20, 9)]
+
+
+@pytest.mark.parametrize("window, by_itself", [(10, True), (30, True), (40, True), (20, False), (0, False)])
+def test_only_davellm_and_the_taskbar_redraw_by_themselves(window, by_itself):
+    """The Live view and the taskbar clock change all the time, whatever the last action did."""
+    driver, _, _ = windows_driver()
+    assert driver.redraws_by_itself(window, 5) is by_itself
 
 
 class FakeGdi:
