@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 197 first-parent commits on `main` after the baseline, through [`6319f63`](https://github.com/DaveHomeAssist/DaveLLM/commit/6319f631adf620008f484ff89d2a817a5bc385f6) (2026-12-23). 135 of them are cited below. The other 62 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 200 first-parent commits on `main` after the baseline, through [`f126b9b`](https://github.com/DaveHomeAssist/DaveLLM/commit/f126b9b4d5e84d61168ceea76955c489e1e51e0f) (2026-12-23). 136 of them are cited below. The other 64 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-65 added, 32 changed, 40 fixed, 7 removed.
+65 added, 34 changed, 40 fixed, 7 removed.
 
 ### Added
 
@@ -131,6 +131,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Nodes, transport and launcher
 
+- The order Auto node ranks nodes in. Among the nodes that list the model, one that answers the memory check comes before one that does not, then one whose profile says `gpu` before one whose profile says `cpu`, then the model already in memory, fewer replies in flight, a prompt within the node's limit and last the selected node. Before, a CPU node that held the model in memory took the reply while GPU nodes listed the same model. A node with no `compute` in its profile is not moved by the GPU step. Manual selection is unchanged and stays the default. [`f126b9b`][f126b9b] DLQ-38 2026-12-23
+- The macOS launcher gives the local `mickey` node a `gpu` profile, so every node it lists says whether it is a CPU or a GPU node. An installed router takes that up at its next restart. [`f126b9b`][f126b9b] DLQ-38 2026-12-23
 - SDXL Turbo text to image uses the Turbo noise schedule. [`94af041`][94af041] [#121][pr121] 2026-11-24
 - Vision support is read from Ollama's `/api/show` capabilities instead of the model name. [`57ba463`][57ba463] [#113][pr113] 2026-11-01
 - Electron is raised from `^44.0.0` to `^44.9.1`. [`e88c91f`][e88c91f] [#102][pr102] 2026-10-28
@@ -350,6 +352,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [da7966d]: https://github.com/DaveHomeAssist/DaveLLM/commit/da7966db624714ed9588443b26e2dc46d11ae5d3
 [2c7c7f6]: https://github.com/DaveHomeAssist/DaveLLM/commit/2c7c7f65079eec2ad4d60a242d04be8cae668d7b
 [6319f63]: https://github.com/DaveHomeAssist/DaveLLM/commit/6319f631adf620008f484ff89d2a817a5bc385f6
+[f126b9b]: https://github.com/DaveHomeAssist/DaveLLM/commit/f126b9b4d5e84d61168ceea76955c489e1e51e0f
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
