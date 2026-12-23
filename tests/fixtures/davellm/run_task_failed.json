@@ -1,0 +1,19 @@
+{
+  "about": "A tool run that the router ended because the run's task failed with an error of the router's own (DLQ-56): the parts of GET /tools/agent/runs/{run_id} the run card reads, and the activity GET /conversations/{id} returns for that turn. The harness could not say that the model step in progress had ended, so the run ended as cancellation_failed. tests/test_agent_run_limits.py holds the routes to this file.",
+  "run": {
+    "status": "cancellation_failed",
+    "reason_code": "cancellation_failed",
+    "terminal_explanation": {
+      "source": "harness",
+      "reason_code": "run_task_failed",
+      "message": "The router ended this run after an error of its own. Steps shown as done were done, and a step that was in progress may not have finished. Check the result before you send the request again.",
+      "tool_errors": []
+    }
+  },
+  "saved_activity": {
+    "status": "cancellation_failed",
+    "calls": [],
+    "reason_code": "run_task_failed",
+    "message": "The router ended this run after an error of its own. Steps shown as done were done, and a step that was in progress may not have finished. Check the result before you send the request again."
+  }
+}

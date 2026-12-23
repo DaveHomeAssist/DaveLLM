@@ -8,6 +8,8 @@ import { appSource } from "./app_source.mjs";
 // What the routes return for a run the node refused for missing tool support (held by tests/test_tool_capable_models.py).
 const NOT_OFFERED = JSON.parse(readFileSync(new URL("./fixtures/davellm/tool_not_offered.json", import.meta.url), "utf8"));
 const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8"));
+// What the routes return for a run the router ended after its task failed (held by tests/test_agent_run_limits.py).
+const TASK_FAILED = JSON.parse(readFileSync(new URL("./fixtures/davellm/run_task_failed.json", import.meta.url), "utf8"));
 // What the routes send for a reply the node ended without its final line (held by tests/test_stream_persistence.py).
 const EARLY_END = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
 const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
@@ -205,7 +207,8 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
 });
 
 for (const [name, RUN] of [["DLQ-32: a run the node refused for missing tool support", REFUSED],
-    ["L13: a run that called a tool that was not offered", NOT_OFFERED]]) {
+    ["L13: a run that called a tool that was not offered", NOT_OFFERED],
+    ["DLQ-56: a run the router ended after its task failed", TASK_FAILED]]) {
 test(`${name} keeps its cause when archived and after a reload`, () => {
     const inlineRuns = new Map();
     const sourceList = { querySelector: () => null, cloneNode: () => ({ removeAttribute() {} }) };
@@ -219,13 +222,16 @@ test(`${name} keeps its cause when archived and after a reload`, () => {
         { conversationId: "a", index: 0, prompt: "list the files" });
     const archived = inlineRuns.get('["a",0]').details;
     const reloaded = context.savedActivity(RUN.saved_activity, "list the files");
+    // What a run that ended with this status reads when no cause is named.
+    const general = context.savedActivity({ status: RUN.run.status, calls: [] }, "list the files").children.at(-2).textContent;
+    assert.notEqual(general, cause);
     for (const view of [archived, reloaded]) {
         const lines = view.children.map((child) => child.textContent);
         assert.equal(view.open, true);
-        assert.equal(lines[0], "Tool activity · model error");
-        // The cause stands in for the general model error advice, once.
+        assert.equal(lines[0], `Tool activity · ${RUN.run.status.replaceAll("_", " ")}`);
+        // The cause stands in for the general advice of that status, once.
         assert.equal(lines.filter((line) => line === cause).length, 1);
-        assert.ok(!lines.includes("The model could not finish. Check the selected node and model."));
+        assert.ok(!lines.includes(general));
         assert.equal(lines.at(-1), "Edit request");
     }
     // Any other model error keeps the general advice.
