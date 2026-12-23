@@ -7078,6 +7078,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
 
     async def redo_generator():
         full_response = ""
+        thinking_sent = False
         tool_calls: List[dict] = []
         start_time = time.time()
         first_token_at = None
@@ -7098,6 +7099,9 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             ) as stream:
                 async for chunk in stream:
                     tool_calls.extend(chunk.tool_calls)
+                    if chunk.thinking and not thinking_sent and first_token_at is None:  # L12: as in chat_stream
+                        thinking_sent = True
+                        yield f"data: {json.dumps({'status': 'thinking', 'done': False})}\n\n"
                     if chunk.content:
                         if first_token_at is None:
                             first_token_at = time.time()

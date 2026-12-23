@@ -24,6 +24,11 @@ from test_api_contracts import AUTH, MODEL_ID, mock_inventory
 from test_stream_persistence import broken_reply, events, line
 
 
+def thought(text):
+    """A node line that carries only the model's reasoning."""
+    return (json.dumps({"message": {"role": "assistant", "content": "", "thinking": text}, "done": False}) + "\n").encode()
+
+
 def ndjson(*lines):
     return httpx.Response(200, headers={"content-type": "application/x-ndjson"}, content=b"".join(lines))
 
@@ -388,3 +393,31 @@ def test_ask_again_saves_nothing_when_the_node_ends_before_any_text(router_facto
     assert [e for e in sent if "error" in e] == [{"error": ENDED_EARLY, "done": True}]
     assert sent[-1] == {"token": "", "done": True, "message_count": 1}
     assert saved(router, cid) == [ASKED]  # the question still has no reply, so it can be asked again
+
+
+# L12: Thinking while a redo reasons ---------------------------------------------------------------
+
+@pytest.mark.parametrize("mode, history", [
+    ("regenerate", [ASKED, {"role": "assistant", "content": "Old answer"}]),
+    ("continue", [ASKED, {"role": "assistant", "content": "Fresnel, ", "incomplete": True, "error": "x"}]),
+    ("answer", [ASKED]),
+])
+def test_a_redo_says_once_that_the_model_is_thinking(router_factory, mode, history):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, history)
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, mode, ndjson(
+            thought("let me"), thought(" see"), line("PAR"), thought("more"), line(" can"), line("", done=True)))
+    sent = events(response.text)
+    kinds = [e.get("status") or ("token" if e.get("token") else "end" if e["done"] else "stats") for e in sent]
+    assert kinds == ["waiting", "thinking", "token", "token", "stats", "end"]
+    assert sent[1] == {"status": "thinking", "done": False}
+    assert "let me" not in response.text  # the reasoning itself never leaves the router
+
+
+def test_a_redo_without_reasoning_sends_no_thinking_status(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED])
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, "answer", ndjson(line("PAR can"), line("", done=True)))
+    assert [e["status"] for e in events(response.text) if "status" in e] == ["waiting"]
