@@ -52,13 +52,13 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 | [`comms.log.append`](#commslogappend) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`source`**, **`text`**, **`expected_digest`** |
 | [`comms.log.read`](#commslogread) | `DAVE_ENABLE_TOOLPACK` | `read_files` | — | `60` | `bounded` | async | **`source`**, **`limit`** |
 | [`computer.active_window`](#computeractive_window) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | — |
-| [`computer.click`](#computerclick) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target`, `button`, `count` |
-| [`computer.drag`](#computerdrag) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target`, **`x2`**, **`y2`** |
+| [`computer.click`](#computerclick) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `button`, `count` |
+| [`computer.drag`](#computerdrag) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, **`x2`**, **`y2`** |
 | [`computer.focus`](#computerfocus) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | `title`, `id`, `intent`, `target` |
 | [`computer.key`](#computerkey) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`keys`**, `intent`, `target` |
-| [`computer.move`](#computermove) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target` |
+| [`computer.move`](#computermove) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target` |
 | [`computer.screenshot`](#computerscreenshot) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `8` | `bounded` | sync | `monitor` |
-| [`computer.scroll`](#computerscroll) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `space`, `intent`, `target`, `dx`, `dy` |
+| [`computer.scroll`](#computerscroll) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `dx`, `dy` |
 | [`computer.type`](#computertype) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `20` | `bounded` | sync | **`text`**, `submit`, `intent`, `target` |
 | [`computer.wait`](#computerwait) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `12` | `bounded` | sync | `seconds` |
 | [`computer.windows`](#computerwindows) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | — |
@@ -353,31 +353,29 @@ No arguments.
 
 ### computer.click
 
-Click a mapped screen point. Set intent to send, submit, delete, close, or admin when the click is consequential.
+Click a point on the screenshot. Always set target and intent.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
-| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
-| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
+| `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
+| `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
 | `button` | string or null | no | enum `["left", "right", null]` | — |
 | `count` | integer or null | no | maximum `3`, minimum `1` | — |
 
 ### computer.drag
 
-Drag from one mapped point to another.
+Drag from x, y to x2, y2 on the screenshot. Always set target and intent.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
-| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
-| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
-| `x2` | number | yes | — | — |
-| `y2` | number | yes | — | — |
+| `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
+| `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
+| `x2` | number | yes | — | Where to drop, across, from 0 to 1000. |
+| `y2` | number | yes | — | Where to drop, down, from 0 to 1000. |
 
 ### computer.focus
 
@@ -387,34 +385,33 @@ Focus a window by title or id from computer.windows.
 |---|---|---|---|---|
 | `title` | string or null | no | maxLength `200` | — |
 | `id` | string or null | no | maxLength `40` | — |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
 
 ### computer.key
 
-Press a key or hotkey combo such as ctrl+c. Enter, Alt+F4, Win+R, and Delete need approval.
+Press a key or a combination such as tab, ctrl+c or page-down.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `keys` | string | yes | maxLength `80`, minLength `1` | — |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
 
 ### computer.move
 
-Move the pointer to a mapped screen point.
+Move the pointer to a point on the screenshot.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
-| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
-| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
+| `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
+| `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
 
 ### computer.screenshot
 
-Capture the selected monitor, scaled for vision. Returns size and DPI metadata, not pixels.
+Look at another monitor. The new screenshot comes with the next message.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
@@ -422,28 +419,27 @@ Capture the selected monitor, scaled for vision. Returns size and DPI metadata, 
 
 ### computer.scroll
 
-Scroll at a mapped screen point.
+Scroll at a point on the screenshot. A negative dy scrolls down.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
-| `x` | number | yes | — | X in the latest scaled screenshot unless space says otherwise. |
-| `y` | number | yes | — | Y in the latest scaled screenshot unless space says otherwise. |
-| `space` | string or null | no | enum `["scaled", "normalized", "screen", null]` | scaled (default), normalized 0-1, or physical screen pixels. |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
+| `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
+| `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
 | `dx` | integer or null | no | maximum `20`, minimum `-20` | — |
 | `dy` | integer or null | no | maximum `20`, minimum `-20` | — |
 
 ### computer.type
 
-Type text into the focused window. Set submit true only when Enter would send or submit.
+Type text into the focused window. Set submit true to press Enter afterwards. Always set intent.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `text` | string | yes | maxLength `2000`, minLength `1` | — |
 | `submit` | boolean or null | no | — | — |
-| `intent` | string or null | no | — | routine, navigate, send, submit, delete, close, or admin. |
-| `target` | string or null | no | — | Visible name of the control or window. |
+| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `target` | string or null | no | — | The visible name of the control or window. |
 
 ### computer.wait
 
@@ -1831,11 +1827,23 @@ Public constants each module defines, including the fixed refusal messages.
 |---|---|
 | `ACTION_TOOLS` | `["computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
 | `ALL_COMPUTER_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
+| `CLICKABLE_ROLES` | `["button", "check box", "link", "list item", "menu item", "radio button", "tab", "tree item"]` |
 | `COMPUTER_TOOL_FAILURE` | `Computer Use action failed` |
-| `CONSEQUENTIAL_COMBOS` | `[["alt", "f4"], ["alt", "space"], ["ctrl", "alt", "del"], ["ctrl", "alt", "delete"], ["ctrl", "enter"], ["ctrl", "return"], ["ctrl", "shift", "esc"], ["ctrl", "w"], ["del"], ["delete"], ["enter"], ["meta", "r"], ["meta", "x"], ["return"], ["shift", "del"], ["shift", "delete"], ["win", "r"], ["win", "x"]]` |
-| `HIGH_RISK_INTENTS` | `["admin", "checkout", "close", "confirm", "delete", "post", "send", "submit"]` |
+| `EXTENDED_KEYS` | `[33, 34, 35, 36, 37, 38, 39, 40, 45, 46, 91]` |
+| `GRID` | `1000` |
+| `INPUT_REFUSED` | `Windows did not accept the input. The screen may be locked.` |
+| `INTENTS` | `["routine", "navigate", "send", "submit", "delete", "close", "purchase", "admin", "other"]` |
+| `KEYBOARD_TOOLS` | `["computer.key", "computer.type"]` |
+| `LABEL_ROLES` | `["button", "check box", "graphic", "link", "list item", "menu item", "radio button", "tab", "text", "tree item"]` |
+| `NAME_NOISE` | `["a", "an", "button", "icon", "in", "item", "link", "menu", "of", "on", "option", "tab", "the", "to"]` |
 | `OBSERVE_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait"]` |
-| `ROUTINE_INTENTS` | `["", "focus", "navigate", "read", "routine"]` |
+| `OWN_WINDOW_REFUSED` | `That is DaveLLM's own window, so nothing was sent. Focus the app you mean first, or choose a point outside DaveLLM.` |
+| `POINT_TOOLS` | `["computer.click", "computer.drag", "computer.move", "computer.scroll"]` |
+| `ROUTINE_COMBOS` | `[["alt", "left"], ["alt", "right"], ["alt", "tab"], ["alt", "up"], ["backspace"], ["ctrl", "+"], ["ctrl", "-"], ["ctrl", "0"], ["ctrl", "="], ["ctrl", "a"], ["ctrl", "b"], ["ctrl", "c"], ["ctrl", "down"], ["ctrl", "end"], ["ctrl", "f"], ["ctrl", "home"], ["ctrl", "i"], ["ctrl", "l"], ["ctrl", "left"], ["ctrl", "n"], ["ctrl", "o"], ["ctrl", "right"], ["ctrl", "s"], ["ctrl", "shift", "end"], ["ctrl", "shift", "home"], ["ctrl", "shift", "left"], ["ctrl", "shift", "right"], ["ctrl", "shift", "tab"], ["ctrl", "t"], ["ctrl", "tab"], ["ctrl", "u"], ["ctrl", "up"], ["ctrl", "v"], ["ctrl", "x"], ["ctrl", "y"], ["ctrl", "z"], ["down"], ["end"], ["escape"], ["f5"], ["home"], ["left"], ["pagedown"], ["pageup"], ["right"], ["shift", "down"], ["shift", "end"], ["shift", "home"], ["shift", "left"], ["shift", "pagedown"], ["shift", "pageup"], ["shift", "right"], ["shift", "tab"], ["shift", "up"], ["tab"], ["up"], ["win"], ["win", "d"], ["win", "down"], ["win", "e"], ["win", "left"], ["win", "right"], ["win", "s"], ["win", "up"]]` |
+| `ROUTINE_INTENTS` | `["focus", "navigate", "read", "routine"]` |
+| `SCREEN_UNAVAILABLE` | `Windows would not share the screen. It is locked or showing a protected prompt, such as an administrator request.` |
+| `SPACES` | `["grid", "scaled"]` |
+| `STILL_HELD` | `A key or mouse button may still be held down. Press and release it yourself.` |
 | `STOPPED_MESSAGE` | `Computer Use stopped` |
 | `TYPE_MAX_CHARS` | `2000` |
 | `UNAVAILABLE_DEFAULT` | `Desktop control is not available on this host` |
@@ -1847,8 +1855,18 @@ Public constants each module defines, including the fixed refusal messages.
 
 | Name | Value |
 |---|---|
-| `HIGH_RISK_TOOLS` | `["computer.drag", "computer.key", "computer.type"]` |
-| `KEEP_RECENT_IMAGES` | `1` |
+| `APPROVAL_EXPIRED` | `Nobody answered the approval within 5 minutes, so the action was not sent.` |
+| `CLICKING_TOOLS` | `["computer.click", "computer.drag"]` |
+| `CONTROL_LOOKUP_SECONDS` | `2.0` |
+| `FIRST_ACTION_ONLY` | `Only the first action in your last reply was carried out. Choose the next one from this screenshot. ` |
+| `INTERRUPTED_NOTE` | `Interrupted before it finished. Look at the new screenshot to see what happened.` |
+| `KEPT_SESSIONS` | `32` |
 | `MODES` | `["observe", "step", "live"]` |
+| `NEXT_STEP` | `Points run from 0 to 1000 across and 0 to 1000 down. Reply with the next action, or a short final summary.` |
+| `PAUSED_NOTE` | `Not sent: the user paused the run first. Look at the new screenshot before choosing again.` |
+| `PRACTICE_REACH` | `12` |
+| `PRACTICE_SIZE` | `[1280, 720]` |
 | `SESSION_EVENT_LIMIT` | `400` |
-| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate the local desktop from screenshots. Coordinates are pixels of the latest scaled screenshot unless you set space to normalized (0-1) or screen (physical pixels). After each action, read the next screenshot and verify the result. Routine navigation, reading, clicking, and typing may proceed in Live Auto. Any action that sends a message, submits a form, deletes, closes unsaved work, changes system settings, or uses a risky hotkey must set intent to send, submit, delete, close, or admin and name the target so the user can approve it. Never claim an action ran unless the tool result says it did. Stop when the task is done.` |
+| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.` |
+| `TEN_YEARS` | `315360000.0` |
+| `UNLIMITED` | `9223372036854775807` |

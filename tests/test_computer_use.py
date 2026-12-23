@@ -1,5 +1,6 @@
-"""Computer Use mapping, drivers, stop gate, and live-run API."""
+"""Computer Use runs through the API: approval, Stop, pause, limits, recovery and per-run records."""
 
+import asyncio
 import json
 import threading
 import time
@@ -8,54 +9,148 @@ import httpx
 import pytest
 import respx
 
-from conftest import TEST_API_KEY, TEST_NODE_URL
+from conftest import TEST_NODE_URL
+import davellm_computer_loop as loop
 import davellm_computer_use as computer_use
 from davellm_computer_use import (
     ActionGate, Frame, MockDriver, MonitorInfo, StoppedError, UnavailableDriver,
-    classify_action, configure_runtime, map_point, run_computer_tool, scale_rgb,
+    configure_runtime, map_point, run_computer_tool, scale_rgb,
 )
 from test_api_contracts import AUTH, ollama_chat_json
 from test_notion_tools import _persistent_loop
 
 
-VISION = "llava:latest"
+MODEL = "qwen3.5:9b"
 
 
-def inventory(mock, vision=True):
+def inventory(mock, capabilities=("completion", "vision", "tools")):
     mock.get(f"{TEST_NODE_URL}/api/tags").mock(return_value=httpx.Response(
-        200, json={"models": [{"name": VISION, "model": VISION}]},
+        200, json={"models": [{"name": MODEL, "model": MODEL}]},
     ))
     mock.post(f"{TEST_NODE_URL}/api/show").mock(return_value=httpx.Response(
-        200, json={"capabilities": ["completion", "vision"] if vision else ["completion"]},
+        200, json={"capabilities": list(capabilities)},
     ))
 
 
-def load_computer(router_factory, monkeypatch, **kwargs):
+def load_computer(router_factory, monkeypatch, driver="mock", clicks="accurate"):
     monkeypatch.setenv("DAVE_ENABLE_COMPUTER_USE", "true")
-    monkeypatch.setenv("DAVE_COMPUTER_USE_DRIVER", "mock")
-    return router_factory(tools=True, **kwargs)
+    monkeypatch.setenv("DAVE_COMPUTER_USE_DRIVER", driver)
+    router, client, data = router_factory(tools=True)
+    loop.SESSIONS.clear()
+    router.CLICK_CHECKS.clear()
+    if clicks == "accurate":  # the click check has its own tests
+        router.CLICK_CHECKS[(TEST_NODE_URL, MODEL)] = loop.ClickCheck("grid", 4, 4)
+    return router, client, data
 
+
+def call(name, arguments, call_id=None):
+    return {"id": call_id or f"call_{time.monotonic_ns()}", "function": {"name": name, "arguments": arguments}}
+
+
+def reply(*calls, content=""):
+    return ollama_chat_json(content, message={"role": "assistant", "content": content, "tool_calls": list(calls)})
+
+
+CLICK = {"x": 500, "y": 250, "intent": "routine", "target": "Notes"}
+ENTER = {"keys": "enter", "intent": "send", "target": "Send"}
+
+
+class Live:
+    """One client, one mock desktop, and a scripted model."""
+
+    def __init__(self, client, mock, replies, delay=0.0):
+        self.client, self.requests, self.replies, self.delay = client, [], list(replies), delay
+        inventory(mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=self.answer)
+
+    async def answer(self, request):
+        self.requests.append(json.loads(request.content))
+        await asyncio.sleep(self.delay)
+        return self.replies.pop(0) if self.replies else ollama_chat_json("All done.")
+
+    def start(self, mode="live", status=200, **options):
+        response = self.client.post("/computer/runs", headers=AUTH, json={
+            "prompt": "Do the task", "node_id": "node-test", "model": MODEL, "mode": mode, **options})
+        assert response.status_code == status, response.text
+        return response.json() if status != 200 else response.json()["run_id"]
+
+    def get(self, run_id):
+        response = self.client.get(f"/computer/runs/{run_id}", headers=AUTH)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def post(self, path, body=None, status=200):
+        response = self.client.post(path, headers=AUTH, json=body or {})
+        assert response.status_code == status, response.text
+        return response.json()
+
+    def wait(self, run_id, *wanted, timeout=8.0):
+        deadline, last = time.monotonic() + timeout, None
+        while time.monotonic() < deadline:
+            last = self.get(run_id)
+            if last["status"] in wanted:
+                return last
+            time.sleep(0.02)
+        raise AssertionError(f"wanted {wanted}, got {last['status']}: {last['reason']}")
+
+    def decide(self, run_id, decision="approve", status=200):
+        pending = self.get(run_id)["pending"]
+        body = {key: pending[key] for key in ("call_id", "digest", "definition_fingerprint", "permission", "nonce")}
+        return self.post(f"/computer/runs/{run_id}/decisions", {**body, "decision": decision}, status)
+
+    def events(self, run_id):
+        return self.client.get(f"/computer/runs/{run_id}/events", headers=AUTH).json()["events"]
+
+    @property
+    def actions(self):
+        return computer_use.RUNTIME.driver.actions
+
+
+@pytest.fixture
+def live(router_factory, monkeypatch):
+    """Start with `live(replies, ...)`; every run is stopped before the client closes."""
+    opened = []
+
+    def begin(replies=(), delay=0.0, **kwargs):
+        router, client, _ = load_computer(router_factory, monkeypatch, **kwargs)
+        mock = respx.mock(assert_all_called=False)
+        mock.start()
+        running = _persistent_loop(client)
+        running.__enter__()
+        session = Live(client, mock, replies, delay)
+        session.router = router
+        opened.append((session, mock, running))
+        return session
+
+    yield begin
+    for session, mock, running in opened:
+        session.client.post("/computer/stop", headers=AUTH)
+        time.sleep(0.05)
+        running.__exit__(None, None, None)
+        mock.stop()
+
+
+# Coordinates and capture ------------------------------------------------------------------------
 
 def frame_150():
     monitor = MonitorInfo(0, "Primary", 0, 0, 1920, 1080, 144, 1.5, True)
     return Frame(monitor, 1920, 1080, 1280, 720, b"", 0.0)
 
 
-def test_scaled_normalized_and_screen_coordinates_map_and_clamp():
+def test_grid_and_scaled_coordinates_map_and_clamp():
     frame = frame_150()
-    assert map_point(0, 0, frame, "scaled") == (0, 0)
+    assert map_point(0, 0, frame, "grid") == (0, 0)
+    assert map_point(500, 500, frame, "grid") == (960, 540)
+    assert map_point(1000, 1000, frame, "grid") == (1919, 1079)
     assert map_point(1279, 719, frame, "scaled") == (1918, 1078)
     assert map_point(640, 360, frame, "scaled") == (960, 540)
-    assert map_point(0.5, 0.5, frame, "normalized") == (960, 540)
-    assert map_point(-40, 4000, frame, "screen") == (0, 1079)
-    assert map_point(9999, -8, frame, "scaled") == (1919, 0)
 
 
 def test_second_monitor_origin_is_preserved():
     monitor = MonitorInfo(1, "Secondary", 1920, 0, 1280, 720, 96, 1.0, False)
     frame = Frame(monitor, 1280, 720, 1280, 720, b"", 0.0)
     assert map_point(10, 20, frame, "scaled") == (1930, 20)
-    assert map_point(0, 0, frame, "normalized") == (1920, 0)
+    assert map_point(0, 0, frame, "grid") == (1920, 0)
 
 
 def test_scale_rgb_caps_the_long_edge():
@@ -65,29 +160,13 @@ def test_scale_rgb_caps_the_long_edge():
     assert len(scaled) == width * height * 3
 
 
-def test_consequential_actions_are_classified_for_approval():
-    assert classify_action("computer.click", {"x": 1, "y": 2, "intent": "routine"})["consequential"] is False
-    assert classify_action("computer.click", {"x": 1, "y": 2, "intent": "send", "target": "Send"})["consequential"] is True
-    assert classify_action("computer.key", {"keys": "Alt+F4"})["consequential"] is True
-    assert classify_action("computer.key", {"keys": "win+r"})["consequential"] is True
-    assert classify_action("computer.key", {"keys": "Shift+Delete"})["consequential"] is True
-    assert classify_action("computer.key", {"keys": "Enter"})["consequential"] is True
-    assert classify_action("computer.key", {"keys": "ctrl+c"})["consequential"] is False
-    assert classify_action("computer.type", {"text": "hello", "submit": True})["consequential"] is True
-    preview = classify_action("computer.click", {"x": 4, "y": 5, "intent": "submit", "target": "Checkout"})["preview"]
-    assert "Checkout" in preview and "Approval required" in preview
-
-
 def test_mock_driver_records_actions_and_unavailable_driver_never_raises_on_capability():
     driver = MockDriver()
-    cap = driver.capability()
-    assert cap["available"] is True and cap["dpi_aware"] is True
+    assert driver.capability()["available"] is True
     assert len(driver.monitors()) == 2
-    frame = driver.capture(0)
-    assert frame.png.startswith(b"\x89PNG")
+    assert driver.capture(0).png.startswith(b"\x89PNG")
     gate = ActionGate()
-    token = gate.token()
-    driver.click(10, 20, "left", 1, gate, token)
+    driver.click(10, 20, "left", 1, gate, gate.token())
     assert driver.actions[-1]["x"] == 10
     unavailable = UnavailableDriver("Desktop control is not available on this host")
     assert unavailable.capability()["available"] is False
@@ -98,10 +177,7 @@ def test_mock_driver_records_actions_and_unavailable_driver_never_raises_on_capa
 def test_stop_prevents_later_mock_actions():
     runtime = configure_runtime(True, "mock")
     runtime.capture()
-    hold = threading.Event()
-    entered = threading.Event()
-    runtime.driver.hold = hold
-    runtime.driver.entered = entered
+    runtime.driver.hold, runtime.driver.entered = threading.Event(), threading.Event()
     errors = []
 
     def worker():
@@ -109,189 +185,417 @@ def test_stop_prevents_later_mock_actions():
             run_computer_tool("computer.type", {"text": "abcdef"})
         except StoppedError as exc:
             errors.append(str(exc))
-        except Exception as exc:  # pragma: no cover
-            errors.append(type(exc).__name__)
 
     thread = threading.Thread(target=worker)
     thread.start()
-    assert entered.wait(2)
+    assert runtime.driver.entered.wait(2)
     runtime.stop()
-    hold.set()
+    runtime.driver.hold.set()
     thread.join(2)
     assert thread.is_alive() is False
     assert runtime.driver.typed == ""
     assert errors == ["Computer Use stopped"]
 
 
+# Starting a run ----------------------------------------------------------------------------------
+
 def test_computer_routes_require_auth_and_the_opt_in(router_factory, monkeypatch):
     _, disabled, _ = router_factory(tools=True)
     assert disabled.get("/computer/status").status_code == 401
-    status = disabled.get("/computer/status", headers=AUTH).json()
-    assert status["enabled"] is False
+    assert disabled.post("/computer/stop").status_code == 401
+    assert disabled.get("/computer/status", headers=AUTH).json()["enabled"] is False
     assert disabled.post("/computer/runs", headers=AUTH, json={
-        "prompt": "look", "node_id": "node-test", "model": VISION,
+        "prompt": "look", "node_id": "node-test", "model": MODEL,
     }).status_code == 403
 
     router, client, _ = load_computer(router_factory, monkeypatch)
     assert "computer.click" in router.HARNESS_REGISTRY.public_catalog()
     ready = client.get("/computer/status", headers=AUTH).json()
     assert ready["enabled"] is True
-    assert ready["capability"]["available"] is True
     assert ready["capability"]["driver"] == "mock"
+    assert ready["active_run_id"] is None
 
 
-def test_preflight_errors_are_plain_sentences(router_factory, monkeypatch):
+@pytest.mark.parametrize("capabilities, missing", [
+    (("completion", "vision"), "tools"), (("completion", "tools"), "vision"),
+])
+def test_a_model_without_both_vision_and_tools_is_refused_before_the_run(router_factory, monkeypatch, capabilities, missing):
     _, client, _ = load_computer(router_factory, monkeypatch)
     with respx.mock(assert_all_called=False) as mock:
-        inventory(mock, vision=False)
+        inventory(mock, capabilities)
+        chat = mock.post(f"{TEST_NODE_URL}/api/chat")
         denied = client.post("/computer/runs", headers=AUTH, json={
-            "prompt": "look around", "node_id": "node-test", "model": VISION, "mode": "observe",
-        })
+            "prompt": "look", "node_id": "node-test", "model": MODEL, "mode": "observe"})
+        assert not chat.called
     assert denied.status_code == 409
-    assert denied.json()["detail"] == "Select a vision-capable model before starting Computer Use."
+    assert missing in denied.json()["detail"] and "qwen3.5" in denied.json()["detail"]
+    assert loop.active_session() is None
 
-    monkeypatch.setenv("DAVE_ENABLE_COMPUTER_USE", "true")
-    monkeypatch.setenv("DAVE_COMPUTER_USE_DRIVER", "unavailable")
-    router, client, _ = router_factory(tools=True)
+
+def test_an_unavailable_desktop_is_refused_in_plain_words(router_factory, monkeypatch):
+    _, client, _ = load_computer(router_factory, monkeypatch, driver="unavailable")
     with respx.mock(assert_all_called=False) as mock:
-        inventory(mock, vision=True)
+        inventory(mock)
         blocked = client.post("/computer/runs", headers=AUTH, json={
-            "prompt": "click", "node_id": "node-test", "model": VISION, "mode": "step",
-        })
+            "prompt": "click", "node_id": "node-test", "model": MODEL, "mode": "step"})
     assert blocked.status_code == 409
-    assert "not available" in blocked.json()["detail"].lower() or "disabled" in blocked.json()["detail"].lower()
+    assert "disabled" in blocked.json()["detail"].lower()
 
 
-def wait_status(client, run_id, wanted, timeout=8.0):
-    deadline = time.monotonic() + timeout
-    last = None
-    while time.monotonic() < deadline:
-        last = client.get(f"/computer/runs/{run_id}", headers=AUTH).json()
-        if last["status"] in wanted or last.get("harness_status") in wanted:
-            return last
+def test_only_one_run_holds_the_desktop(live):
+    session = live([reply(call("computer.key", ENTER))])
+    first = session.start(monitor=0)
+    session.wait(first, "waiting_approval")
+    refused = session.start(status=409, monitor=1)
+    assert "already" in refused["detail"]
+    assert session.get(first)["frame"]["monitor"] == 0
+    assert computer_use.RUNTIME.gate.stopped is False
+    session.post(f"/computer/runs/{first}/stop")
+    second = session.start()
+    assert session.wait(second, "completed")["history"] == []
+
+
+# Modes and approval --------------------------------------------------------------------------------
+
+def test_observe_run_captures_a_frame_and_completes(live):
+    session = live([reply(call("computer.screenshot", {})), ollama_chat_json("The mock desktop is idle.")])
+    run_id = session.start("observe")
+    final = session.wait(run_id, "completed")
+    assert final["summary"] == "The mock desktop is idle."
+    assert final["finished"] is True and final["can_continue"] is False
+    frame = session.client.get(f"/computer/runs/{run_id}/frame", headers=AUTH)
+    assert frame.content.startswith(b"\x89PNG")
+    assert any(event["kind"] == "frame" for event in session.events(run_id))
+
+
+def test_step_mode_asks_for_every_input_and_approval_runs_it(live):
+    session = live([reply(call("computer.click", CLICK), content="Open Notes.")])
+    run_id = session.start("step")
+    waiting = session.wait(run_id, "waiting_approval")
+    assert waiting["pending"]["tool_name"] == "computer.click" and session.actions == []
+    session.decide(run_id)
+    assert session.wait(run_id, "completed")["history"][0]["status"] == "done"
+    assert [item["action"] for item in session.actions] == ["click"]
+
+
+def test_live_auto_runs_a_routine_click_and_asks_before_send(live):
+    session = live([reply(call("computer.click", CLICK)), reply(call("computer.key", ENTER))])
+    run_id = session.start()
+    waiting = session.wait(run_id, "waiting_approval")
+    assert [item["action"] for item in session.actions] == ["click"]
+    assert waiting["pending"]["consequential"] is True
+    assert "Send" in waiting["pending"]["preview"]
+
+
+@pytest.mark.parametrize("arguments", [
+    {"x": 900, "y": 700, "target": "Send"},
+    {"x": 900, "y": 700, "target": "Send", "intent": "routine"},
+    {"x": 900, "y": 700, "target": "Pay now", "intent": "purchase"},
+])
+def test_live_auto_never_clicks_send_or_pay_by_itself(live, arguments):
+    session = live([reply(call("computer.click", arguments))])
+    session.wait(session.start(), "waiting_approval")
+    assert session.actions == []
+
+
+def test_live_auto_asks_when_the_real_control_is_not_what_the_model_said(live):
+    session = live([reply(call("computer.click", CLICK))])
+    computer_use.RUNTIME.driver.controls = [{"box": (0, 0, 1920, 1080), "name": "Send now", "role": "button"}]
+    waiting = session.wait(session.start(), "waiting_approval")
+    assert "Send now" in waiting["pending"]["preview"]
+    assert session.actions == []
+
+
+def test_approving_returns_at_once_instead_of_waiting_for_the_next_model_call(live):
+    session = live([reply(call("computer.click", CLICK))], delay=0.6)
+    run_id = session.start("step")
+    session.wait(run_id, "waiting_approval")
+    started = time.monotonic()
+    answer = session.decide(run_id)
+    assert time.monotonic() - started < 0.4
+    assert answer["status"] == "running" and answer["pending"] is None
+
+
+def test_rejecting_ends_the_run_with_a_reason_and_can_continue(live):
+    session = live([reply(call("computer.click", CLICK))])
+    run_id = session.start("step")
+    session.wait(run_id, "waiting_approval")
+    session.decide(run_id, "reject")
+    ended = session.wait(run_id, "approval_rejected")
+    assert ended["reason"] and ended["can_continue"] is True and session.actions == []
+
+
+def test_a_waiting_approval_is_announced_once(live):
+    session = live([reply(call("computer.key", ENTER))])
+    run_id = session.start()
+    session.wait(run_id, "waiting_approval")
+    time.sleep(0.5)
+    assert [event["kind"] for event in session.events(run_id)].count("approval") == 1
+
+
+def test_status_is_running_while_the_next_model_call_runs(live):
+    session = live([reply(call("computer.click", CLICK))], delay=0.4)
+    run_id = session.start()
+    seen = set()
+    while (state := session.get(run_id))["status"] != "completed":
+        seen.add(state["status"])
         time.sleep(0.02)
-    raise AssertionError(f"run stayed {last}")
+    assert seen == {"running"}
 
 
-def test_observe_run_captures_a_frame_and_completes(router_factory, monkeypatch):
-    _, client, _ = load_computer(router_factory, monkeypatch)
-    replies = [
-        ollama_chat_json("", message={"role": "assistant", "content": "", "tool_calls": [
-            {"id": "call_shot", "function": {"name": "computer.screenshot", "arguments": {}}},
-        ]}),
-        ollama_chat_json("The mock desktop is idle."),
-    ]
-
-    def chat(_request):
-        return replies.pop(0)
-
-    with respx.mock(assert_all_called=False) as mock, _persistent_loop(client):
-        inventory(mock)
-        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=chat)
-        created = client.post("/computer/runs", headers=AUTH, json={
-            "prompt": "Describe the screen", "node_id": "node-test", "model": VISION, "mode": "observe",
-        })
-        assert created.status_code == 200, created.text
-        run_id = created.json()["run_id"]
-        final = wait_status(client, run_id, {"completed"})
-        assert final["status"] == "completed"
-        frame = client.get(f"/computer/runs/{run_id}/frame", headers=AUTH)
-        assert frame.status_code == 200
-        assert frame.content.startswith(b"\x89PNG")
-        events = client.get(f"/computer/runs/{run_id}/events", headers=AUTH).json()["events"]
-        assert any(event["kind"] == "frame" for event in events)
-        assert final["history"]
+def test_typed_text_goes_to_the_app_and_not_to_davellm_after_approve(live):
+    session = live([reply(call("computer.type", {"text": "milk", "intent": "routine", "target": "Notes"}))])
+    driver = computer_use.RUNTIME.driver
+    driver.focused = "Notes"
+    run_id = session.start("step")
+    session.wait(run_id, "waiting_approval")
+    driver.focused = "Live · DaveLLM"
+    session.decide(run_id)
+    session.wait(run_id, "completed")
+    assert (driver.focused, driver.typed) == ("Notes", "milk")
 
 
-def test_step_mode_pauses_for_a_click_and_stop_is_immediate(router_factory, monkeypatch):
-    _, client, _ = load_computer(router_factory, monkeypatch)
-    replies = [
-        ollama_chat_json("", message={"role": "assistant", "content": "Click the idle area.", "tool_calls": [
-            {"id": "call_click", "function": {"name": "computer.click", "arguments": {"x": 40, "y": 50, "intent": "routine"}}},
-        ]}),
-        ollama_chat_json("Clicked."),
-    ]
+# One action for each screenshot -----------------------------------------------------------------
 
-    def chat(_request):
-        return replies.pop(0) if replies else ollama_chat_json("done")
-
-    with respx.mock(assert_all_called=False) as mock, _persistent_loop(client):
-        inventory(mock)
-        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=chat)
-        created = client.post("/computer/runs", headers=AUTH, json={
-            "prompt": "Click once", "node_id": "node-test", "model": VISION, "mode": "step",
-        })
-        assert created.status_code == 200, created.text
-        run_id = created.json()["run_id"]
-        pending = wait_status(client, run_id, {"waiting_approval", "approval_required"})
-        assert pending["pending"]["tool_name"] == "computer.click"
-        assert pending["pending"]["arguments"]["x"] == 40
-        stopped = client.post(f"/computer/runs/{run_id}/stop", headers=AUTH)
-        assert stopped.status_code == 200
-        assert stopped.json()["status"] == "stopped"
-        assert computer_use.RUNTIME.driver.actions == []
+def test_later_actions_in_one_reply_are_dropped_and_the_model_is_told(live):
+    session = live([reply(call("computer.click", CLICK), call("computer.click", {**CLICK, "x": 900}), call("computer.key", ENTER))])
+    session.wait(session.start(), "completed")
+    assert [(item["action"], item["x"]) for item in session.actions] == [("click", 960)]
+    assert "first" in session.requests[1]["messages"][-1]["content"]
 
 
-def test_live_auto_runs_a_routine_click_and_pauses_for_enter(router_factory, monkeypatch):
-    _, client, _ = load_computer(router_factory, monkeypatch)
-    replies = [
-        ollama_chat_json("", message={"role": "assistant", "content": "", "tool_calls": [
-            {"id": "call_click", "function": {"name": "computer.click", "arguments": {"x": 12, "y": 18, "intent": "routine"}}},
-        ]}),
-        ollama_chat_json("", message={"role": "assistant", "content": "", "tool_calls": [
-            {"id": "call_enter", "function": {"name": "computer.key", "arguments": {"keys": "Enter", "intent": "submit", "target": "Send"}}},
-        ]}),
-        ollama_chat_json("Waiting to send."),
-    ]
-
-    def chat(_request):
-        return replies.pop(0) if replies else ollama_chat_json("done")
-
-    with respx.mock(assert_all_called=False) as mock, _persistent_loop(client):
-        inventory(mock)
-        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=chat)
-        created = client.post("/computer/runs", headers=AUTH, json={
-            "prompt": "Click then send", "node_id": "node-test", "model": VISION, "mode": "live",
-        })
-        assert created.status_code == 200, created.text
-        run_id = created.json()["run_id"]
-        deadline = time.monotonic() + 8
-        pending = None
-        while time.monotonic() < deadline:
-            pending = client.get(f"/computer/runs/{run_id}", headers=AUTH).json()
-            call = pending.get("pending") or {}
-            if call.get("tool_name") == "computer.key":
-                break
-            time.sleep(0.02)
-        assert pending and pending.get("pending", {}).get("tool_name") == "computer.key"
-        assert pending["pending"]["consequential"] is True
-        assert "Send" in pending["pending"]["preview"]
-        assert any(action["action"] == "click" for action in computer_use.RUNTIME.driver.actions)
-        client.post(f"/computer/runs/{run_id}/stop", headers=AUTH)
+@pytest.mark.parametrize("sent, wanted", [
+    ({"x": "[915, 887]"}, (915, 887)), ({"x": "764, 83", "y": 105}, (764, 83)), ({"x": [69, 247], "y": [247, 69]}, (69, 247)),
+    ({"x": "[957, 26]", "y": 957}, (957, 26)), ({"x": "512", "y": "[300]"}, (512, 300)), ({"x": [100, 200, 300, 400]}, (200, 300)),
+    ({"x": 5, "y": 6}, (5, 6)),
+])
+def test_points_that_models_write_as_a_pair_are_understood(sent, wanted):
+    fixed = loop.repair_arguments("computer.click", sent)
+    assert (fixed["x"], fixed["y"]) == wanted
 
 
-def test_pause_and_resume_round_trip(router_factory, monkeypatch):
-    _, client, _ = load_computer(router_factory, monkeypatch)
-    replies = [
-        ollama_chat_json("", message={"role": "assistant", "content": "Click once.", "tool_calls": [
-            {"id": "call_click", "function": {"name": "computer.click", "arguments": {"x": 8, "y": 9, "intent": "routine"}}},
-        ]}),
-        ollama_chat_json("Paused and resumed."),
-    ]
+def test_a_point_that_cannot_be_read_is_left_for_the_schema_to_refuse():
+    assert loop.repair_arguments("computer.click", {"x": "left", "y": 4}) == {"x": "left", "y": 4}
 
-    def chat(_request):
-        return replies.pop(0) if replies else ollama_chat_json("done")
 
-    with respx.mock(assert_all_called=False) as mock, _persistent_loop(client):
-        inventory(mock)
-        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=chat)
-        created = client.post("/computer/runs", headers=AUTH, json={
-            "prompt": "Click once", "node_id": "node-test", "model": VISION, "mode": "step",
-        })
-        run_id = created.json()["run_id"]
-        wait_status(client, run_id, {"waiting_approval", "approval_required"})
-        paused = client.post(f"/computer/runs/{run_id}/pause", headers=AUTH).json()
-        assert paused["status"] == "paused"
-        resumed = client.post(f"/computer/runs/{run_id}/resume", headers=AUTH).json()
-        assert resumed["paused"] is False
-        client.post(f"/computer/runs/{run_id}/stop", headers=AUTH)
+def test_another_monitor_is_what_the_model_sees_next(live):
+    session = live([reply(call("computer.screenshot", {"monitor": 1}))])
+    run_id = session.start("observe")
+    assert session.wait(run_id, "completed")["frame"]["monitor"] == 1
+    assert "monitor 1" in session.requests[1]["messages"][-1]["content"]
+
+
+# Stop, pause and expiry -----------------------------------------------------------------------------
+
+def test_stop_needs_no_run_id_and_ends_whatever_is_running(live):
+    session = live([reply(call("computer.key", ENTER))])
+    run_id = session.start()
+    session.wait(run_id, "waiting_approval")
+    assert session.client.get("/computer/status", headers=AUTH).json()["active_run_id"] == run_id
+    assert session.post("/computer/stop") == {"stopped": [run_id]}
+    assert computer_use.RUNTIME.gate.stopped is True
+    assert session.get(run_id)["status"] == "stopped"
+    assert session.client.get("/computer/status", headers=AUTH).json()["active_run_id"] is None
+    assert session.post("/computer/stop") == {"stopped": []}
+
+
+def test_stop_during_a_model_call_is_immediate(live):
+    session = live([reply(call("computer.click", CLICK))], delay=0.8)
+    run_id = session.start()
+    time.sleep(0.1)
+    started = time.monotonic()
+    assert session.post(f"/computer/runs/{run_id}/stop")["status"] == "stopped"
+    assert time.monotonic() - started < 0.3
+    time.sleep(1.0)
+    assert session.actions == []
+
+
+def test_a_lapsed_approval_ends_the_run_and_stop_and_approve_still_answer(live, monkeypatch):
+    session = live([reply(call("computer.key", ENTER))])
+    monkeypatch.setattr(loop, "approval_seconds_left", lambda pending: 0.2)
+    run_id = session.start()
+    session.wait(run_id, "waiting_approval")
+    pending = session.get(run_id)["pending"]
+    ended = session.wait(run_id, "approval_expired")
+    assert "5 minutes" in ended["reason"] and ended["can_continue"] is True
+    body = {key: pending[key] for key in ("call_id", "digest", "definition_fingerprint", "permission", "nonce")}
+    session.post(f"/computer/runs/{run_id}/decisions", {**body, "decision": "approve"}, status=409)
+    session.post(f"/computer/runs/{run_id}/stop")
+    assert session.actions == []
+    session.wait(session.start(), "completed")
+
+
+def test_a_pause_longer_than_the_time_limit_does_not_end_the_run(live):
+    # Whatever was chosen before the pause is looked at again: you may have used the PC meanwhile.
+    session = live([reply(call("computer.click", CLICK)), reply(call("computer.click", CLICK))], delay=0.1)
+    run_id = session.start(total_wall_seconds=1.0)
+    session.post(f"/computer/runs/{run_id}/pause")
+    time.sleep(1.4)
+    assert session.get(run_id)["status"] == "paused"
+    assert session.actions == []
+    session.post(f"/computer/runs/{run_id}/resume")
+    session.wait(run_id, "completed")
+    assert session.actions and len(session.requests) >= 2
+
+
+def test_an_approval_that_lapses_during_a_pause_is_asked_again_after_resume(live, monkeypatch):
+    session = live([reply(call("computer.key", ENTER)), reply(call("computer.key", ENTER))])
+    waits = iter([0.2])
+    monkeypatch.setattr(loop, "approval_seconds_left", lambda pending: next(waits, 300.0))
+    run_id = session.start()
+    session.wait(run_id, "waiting_approval")
+    session.post(f"/computer/runs/{run_id}/pause")
+    time.sleep(0.4)
+    assert session.get(run_id)["status"] == "paused"
+    session.post(f"/computer/runs/{run_id}/resume")
+    session.wait(run_id, "waiting_approval")
+    assert len(session.requests) == 2, "the model should look again before it asks again"
+
+
+# Limits, failures and Continue -------------------------------------------------------------------------
+
+def test_there_is_no_step_or_time_limit_unless_you_set_one(live):
+    session = live([reply(call("computer.click", {**CLICK, "x": index})) for index in range(40)])
+    final = session.wait(session.start(), "completed", timeout=30)
+    assert len(session.actions) == 40 and len(final["history"]) == 40
+
+
+def test_a_run_at_its_step_limit_says_so_and_continues_the_same_run(live):
+    session = live([reply(call("computer.click", CLICK)), reply(call("computer.click", {**CLICK, "x": 100}))])
+    run_id = session.start(step_limit=1)
+    ended = session.wait(run_id, "step_limit")
+    assert "limit" in ended["reason"] and ended["can_continue"] is True
+    session.post(f"/computer/runs/{run_id}/continue")
+    session.wait(run_id, "step_limit")
+    session.post(f"/computer/runs/{run_id}/continue")
+    final = session.wait(run_id, "completed")
+    assert [item["screen_x"] for item in final["history"]] == [960, 192]
+    contents = [message["content"] for message in session.requests[-1]["messages"]]
+    assert any("Do the task" in text for text in contents), "a continued run still knows its task"
+
+
+def test_a_time_limit_ends_the_run_with_its_own_reason(live):
+    session = live([], delay=1.0)
+    run_id = session.start(total_wall_seconds=0.3)
+    assert "time limit" in session.wait(run_id, "time_limit")["reason"]
+
+
+def test_a_failed_model_call_says_what_happened(live):
+    session = live([httpx.Response(500, json={"error": "boom"})])
+    ended = session.wait(session.start(), "model_error")
+    assert ended["finished"] is True and "model" in ended["reason"].lower()
+
+
+def test_an_empty_answer_is_a_failure_not_a_success(live):
+    session = live([ollama_chat_json(""), ollama_chat_json("")])
+    assert "nothing" in session.wait(session.start(), "model_error")["reason"]
+
+
+def test_a_locked_screen_ends_the_run_with_that_reason(live):
+    session = live([])
+
+    def locked(_monitor=None):
+        raise computer_use.ComputerUseError(computer_use.SCREEN_UNAVAILABLE)
+
+    computer_use.RUNTIME.driver.capture = locked
+    assert session.wait(session.start(), "error")["reason"] == computer_use.SCREEN_UNAVAILABLE
+
+
+def test_an_earlier_run_keeps_its_own_record(live):
+    session = live([ollama_chat_json("Nothing to do."), reply(call("computer.click", CLICK))])
+    first = session.start(monitor=0)
+    session.wait(first, "completed")
+    second = session.start(monitor=1)
+    session.wait(second, "completed")
+    assert session.get(first)["history"] == [] and session.get(first)["frame"]["monitor"] == 0
+    assert len(session.get(second)["history"]) == 1
+
+
+def test_long_runs_keep_the_task_and_drop_the_oldest_steps():
+    messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "the task"}]
+    for index in range(50):
+        messages += [{"role": "assistant", "content": "", "tool_calls": [{"id": str(index)}]},
+                     {"role": "tool", "content": "x" * 400, "tool_call_id": str(index)}]
+    kept = loop.trim_history(messages, 5000)
+    assert kept[:2] == messages[:2] and kept[-1] == messages[-1]
+    assert kept[2]["role"] == "assistant", "a tool result never loses the call it answers"
+    assert len(json.dumps(kept)) < 7000
+
+
+# Click check ----------------------------------------------------------------------------------------------
+
+def aim(scale, offset=0):
+    """A model that points at the practice targets on the given scale, `offset` pixels to the right."""
+    width, height = loop.PRACTICE_SIZE
+
+    def answer(name):
+        x, y = loop.PRACTICE_TARGETS[name]
+        x += offset
+        point = (x * 1000 / width, y * 1000 / height) if scale == "grid" else (x, y)
+        return reply(call("computer.click", {"x": point[0], "y": point[1], "intent": "routine", "target": name}))
+
+    return [answer(name) for name in loop.PRACTICE_TARGETS]
+
+
+def test_an_accurate_model_is_checked_once_then_clicks_by_itself(live):
+    session = live([*aim("grid"), reply(call("computer.click", CLICK))], clicks="unchecked")
+    final = session.wait(session.start(), "completed")
+    assert final["click_check"] == {"space": "grid", "hits": 4, "targets": 4, "asks": False}
+    assert [item["action"] for item in session.actions] == ["click"]
+    count = len(session.requests)
+    session.wait(session.start(), "completed")
+    assert len(session.requests) == count + 1
+
+
+def test_a_model_that_answers_in_pixels_is_read_in_pixels(live):
+    session = live([*aim("scaled"), reply(call("computer.click", {**CLICK, "x": 640, "y": 360}))], clicks="unchecked")
+    final = session.wait(session.start(), "completed")
+    assert final["click_check"]["space"] == "scaled"
+    assert (session.actions[0]["x"], session.actions[0]["y"]) == (960, 540)
+
+
+def test_a_model_that_misses_asks_before_every_click(live):
+    session = live([*aim("grid", offset=120), reply(call("computer.click", CLICK))], clicks="unchecked")
+    run_id = session.start()
+    waiting = session.wait(run_id, "waiting_approval")
+    assert waiting["click_check"]["asks"] is True
+    assert "missed" in waiting["pending"]["preview"]
+    assert session.actions == []
+
+
+def test_stop_works_during_the_click_check(live):
+    session = live(aim("grid"), delay=0.4, clicks="unchecked")
+    run_id = session.start()
+    assert session.get(run_id)["status"] == "checking"
+    session.post("/computer/stop")
+    assert session.get(run_id)["status"] == "stopped"
+    time.sleep(0.6)
+    assert len(session.requests) <= 2 and session.actions == []
+
+
+def test_a_chat_tool_run_cannot_touch_the_desktop(router_factory, monkeypatch):
+    router, _, _ = load_computer(router_factory, monkeypatch)
+    answer = router.HARNESS_REGISTRY.get("computer.click").handler({"x": 1, "y": 1})
+    assert "Live view" in answer["error"]
+    assert computer_use.RUNTIME.driver.actions == []
+
+
+def test_dropping_onto_a_risky_control_asks(live):
+    session = live([reply(call("computer.drag", {"x": 100, "y": 100, "x2": 900, "y2": 900, "intent": "routine", "target": "notes.txt"}))])
+    computer_use.RUNTIME.driver.controls = [{"box": (1500, 800, 1920, 1080), "name": "Recycle Bin", "role": "list item"}]
+    assert "Recycle Bin" in session.wait(session.start(), "waiting_approval")["pending"]["preview"]
+
+
+def test_an_app_that_does_not_answer_is_asked_about(live, monkeypatch):
+    session = live([reply(call("computer.click", CLICK))])
+    monkeypatch.setattr(loop, "CONTROL_LOOKUP_SECONDS", 0.05)
+    monkeypatch.setattr(computer_use.RUNTIME.driver, "control_at", lambda x, y: time.sleep(0.4) or {"name": "", "role": ""})
+    assert "not answering" in session.wait(session.start(), "waiting_approval")["pending"]["preview"]
+
+
+def test_failing_actions_in_a_row_end_the_run_and_a_success_starts_the_count_again(live):
+    off = {**CLICK, "x": 4000}
+    session = live([reply(call("computer.click", item)) for item in (off, CLICK, off, off, CLICK)])
+    ended = session.wait(session.start(error_budget=2), "error_budget")
+    assert [item["status"] for item in ended["history"]] == ["failed", "done", "failed", "failed"]
+    assert "2 actions in a row" in ended["reason"]

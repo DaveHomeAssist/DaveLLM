@@ -1,0 +1,464 @@
+"""Computer Use input rules, checked against the real Windows driver logic with a recorded user32.
+
+The fake user32 stands in for Windows only at the SendInput boundary, so these run on any host.
+tests/test_computer_use_windows.py runs the same driver against a real Windows desktop.
+"""
+
+import ctypes
+from ctypes import wintypes
+
+import pytest
+
+import davellm_computer_use as cu
+from davellm_computer_use import (
+    ActionGate, ComputerUseError, MockDriver, RunLog, StoppedError, WindowsDriver,
+    classify_action, configure_runtime, normalize_combo, run_computer_tool, typing_units,
+)
+
+US_KEYS = {".": 0xBE, ",": 0xBC, "-": 0xBD, "=": 0xBB, "[": 0xDB, "]": 0xDD, "'": 0xDE, "/": 0xBF, ";": 0xBA}
+US_SHIFTED = {"?": "/", "+": "=", "_": "-", ":": ";"}
+MOUSE_NAMES = {0x0002: "left down", 0x0004: "left up", 0x0008: "right down", 0x0010: "right up"}
+
+
+class FakeUser32:
+    """Records SendInput events. `accept` limits how many events of each call Windows takes."""
+
+    def __init__(self, gate, stop_after_calls=None, accept=None):
+        self.gate, self.stop_after_calls, self.accept = gate, stop_after_calls, accept
+        self.calls, self.events = 0, []
+        self.foreground, self.refuse_focus, self.iconic = 10, False, set()
+        self.shown, self.titles = [], {10: "Live · DaveLLM", 20: "Untitled - Notepad"}
+
+    def GetSystemMetrics(self, index):
+        return {76: 0, 77: 0, 78: 1920, 79: 1080}.get(index, 0)
+
+    def VkKeyScanW(self, character):
+        if character in US_KEYS:
+            return US_KEYS[character]
+        if character in US_SHIFTED:
+            return 0x100 | US_KEYS[US_SHIFTED[character]]
+        if character.isascii() and character.isalnum():
+            return ord(character.upper())
+        return -1
+
+    def MapVirtualKeyW(self, vk, _kind):
+        return vk & 0xFF
+
+    def SendInput(self, count, array, _size):
+        self.calls += 1
+        taken = count if self.accept is None else min(count, self.accept)
+        for index in range(taken):
+            item = array[index]
+            if item.type == 0:
+                flags = item.union.mi.dwFlags
+                name = next((label for bit, label in MOUSE_NAMES.items() if flags & bit), "move")
+                self.events.append(name)
+            elif item.union.ki.dwFlags & 0x0004:
+                self.events.append(("unicode", item.union.ki.wScan, "up" if item.union.ki.dwFlags & 2 else "down"))
+            else:
+                self.events.append((item.union.ki.wVk, "up" if item.union.ki.dwFlags & 2 else "down"))
+        self.accept = None
+        if self.stop_after_calls is not None and self.calls >= self.stop_after_calls:
+            self.gate.stop()
+        return taken
+
+    # Windows and focus
+    def GetForegroundWindow(self):
+        return self.foreground
+
+    def SetForegroundWindow(self, hwnd):
+        if self.refuse_focus:
+            return 0
+        self.foreground = hwnd
+        return 1
+
+    BringWindowToTop = SetForegroundWindow
+
+    def IsWindow(self, hwnd):
+        return hwnd in self.titles
+
+    def IsIconic(self, hwnd):
+        return hwnd in self.iconic
+
+    def ShowWindow(self, hwnd, command):
+        self.shown.append((hwnd, command))
+
+    def GetAncestor(self, hwnd, _flags):
+        return hwnd
+
+    def GetWindowThreadProcessId(self, hwnd, _pointer):
+        return hwnd
+
+    def AttachThreadInput(self, *_args):
+        return 1
+
+    def GetWindowTextLengthW(self, hwnd):
+        return len(self.titles.get(hwnd, ""))
+
+    def GetWindowTextW(self, hwnd, buffer, _length):
+        buffer.value = self.titles.get(hwnd, "")
+        return len(buffer.value)
+
+
+def windows_driver(**kwargs):
+    driver = WindowsDriver.__new__(WindowsDriver)
+    driver._ctypes, driver._wintypes = ctypes, wintypes
+    driver._define_structs()
+    gate = ActionGate()
+    driver.user32 = FakeUser32(gate, **kwargs)
+    return driver, gate, driver.user32
+
+
+def held(events):
+    """Keys and buttons that went down and never came up."""
+    down = []
+    for event in events:
+        name, state = (event.rsplit(" ", 1) if isinstance(event, str) and " " in event
+                       else (event[:-1], event[-1]) if isinstance(event, tuple) else (None, None))
+        if state == "down":
+            down.append(name)
+        elif state == "up" and name in down:
+            down.remove(name)
+    return down
+
+
+# Stop never leaves a key or a button down --------------------------------------------------
+
+@pytest.mark.parametrize("stop_after", range(1, 12))
+@pytest.mark.parametrize("action", ["hotkey", "click", "double", "drag"])
+def test_stop_never_leaves_a_key_or_button_down(action, stop_after):
+    driver, gate, user32 = windows_driver(stop_after_calls=stop_after)
+    token = gate.token()
+    try:
+        if action == "hotkey":
+            driver.key(("ctrl", "shift", "c"), gate, token)
+        elif action == "drag":
+            driver.drag(5, 5, 90, 90, gate, token)
+        else:
+            driver.click(5, 5, "left", 2 if action == "double" else 1, gate, token)
+    except StoppedError:
+        pass
+    assert user32.events, "the action sent nothing, so this proves nothing"
+    assert held(user32.events) == []
+
+
+def test_a_partly_accepted_hotkey_is_released_and_reported():
+    driver, gate, user32 = windows_driver(accept=1)
+    with pytest.raises(ComputerUseError, match="did not accept"):
+        driver.key(("ctrl", "c"), gate, gate.token())
+    assert held(user32.events) == []
+
+
+def test_a_stopped_drag_goes_back_to_where_it_started():
+    driver, gate, user32 = windows_driver(stop_after_calls=3)
+    sent = []
+    original = driver._mouse
+    driver._mouse = lambda x, y, flags, data=0: (sent.append((x, y, flags)), original(x, y, flags, data))[1]
+    with pytest.raises(StoppedError):
+        driver.drag(5, 6, 90, 90, gate, gate.token())
+    assert sent[-1][:2] == (5, 6)
+
+
+def test_nothing_is_sent_after_stop():
+    driver, gate, user32 = windows_driver()
+    token = gate.token()
+    gate.stop()
+    for call in (lambda: driver.click(1, 1, "left", 1, gate, token), lambda: driver.key(("a",), gate, token),
+                 lambda: driver.type_text("hi", gate, token), lambda: driver.drag(1, 1, 2, 2, gate, token)):
+        with pytest.raises(StoppedError):
+            call()
+    assert user32.events == []
+
+
+# Keys ----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, combo", [
+    (".", (".",)), ("-", ("-",)), ("+", ("+",)), ("ctrl+-", ("ctrl", "-")), ("ctrl++", ("ctrl", "+")),
+    ("ctrl-c", ("ctrl", "c")), ("Ctrl+Shift+Esc", ("ctrl", "shift", "escape")), ("page-down", ("pagedown",)),
+    ("Page_Down", ("pagedown",)), ("ctrl+Page Up", ("ctrl", "pageup")), ("Return", ("enter",)),
+])
+def test_combos_parse_to_the_keys_that_were_named(text, combo):
+    assert normalize_combo(text) == combo
+
+
+@pytest.mark.parametrize("name, vk", [(".", 0xBE), ("[", 0xDB), ("'", 0xDE), ("-", 0xBD), ("delete", 0x2E), ("a", 0x41)])
+def test_each_key_presses_itself(name, vk):
+    driver, gate, user32 = windows_driver()
+    driver.key((name,), gate, gate.token())
+    assert user32.events == [(vk, "down"), (vk, "up")]
+
+
+def test_a_shifted_symbol_presses_shift_too():
+    driver, gate, user32 = windows_driver()
+    driver.key(("?",), gate, gate.token())
+    assert user32.events == [(0x10, "down"), (0xBF, "down"), (0xBF, "up"), (0x10, "up")]
+
+
+def test_an_unknown_key_is_refused_before_anything_is_pressed():
+    driver, gate, user32 = windows_driver()
+    with pytest.raises(ComputerUseError, match="not supported"):
+        driver.key(("ctrl", "banana"), gate, gate.token())
+    assert user32.events == []
+
+
+# Typing --------------------------------------------------------------------------------------
+
+def test_characters_outside_the_basic_plane_are_sent_as_two_units():
+    driver, gate, user32 = windows_driver()
+    driver.type_text("a😀", gate, gate.token())
+    downs = [event[1] for event in user32.events if event[0] == "unicode" and event[2] == "down"]
+    assert downs == [ord("a"), 0xD83D, 0xDE00]
+
+
+def test_line_breaks_and_tabs_are_typed_as_their_keys():
+    assert typing_units("a\r\nb\tc") == [("text", (97,)), ("key", (0x0D,)), ("text", (98,)), ("key", (0x09,)), ("text", (99,))]
+
+
+# Focus and capture ----------------------------------------------------------------------------
+
+def test_focus_fails_when_windows_keeps_another_window_in_front():
+    driver, gate, user32 = windows_driver()
+    user32.refuse_focus = True
+    with pytest.raises(ComputerUseError, match="did not let"):
+        driver.focus(None, "20", gate, gate.token())
+
+
+def test_focus_restores_only_a_minimized_window():
+    driver, gate, user32 = windows_driver()
+    assert driver.focus(None, "20", gate, gate.token())["title"] == "Untitled - Notepad"
+    assert user32.shown == []
+    user32.foreground, user32.iconic = 10, {20}
+    driver.focus(None, "20", gate, gate.token())
+    assert user32.shown == [(20, 9)]
+
+
+class FakeGdi:
+    def __init__(self, copied):
+        self.copied, self.freed = copied, []
+
+    def CreateCompatibleDC(self, _dc):
+        return 2
+
+    def CreateCompatibleBitmap(self, *_args):
+        return 3
+
+    def SelectObject(self, *_args):
+        return 4
+
+    def BitBlt(self, *_args):
+        return self.copied
+
+    def GetDIBits(self, _dc, _bitmap, _start, lines, *_args):
+        return lines
+
+    def DeleteObject(self, handle):
+        self.freed.append(handle)
+
+    def DeleteDC(self, handle):
+        self.freed.append(handle)
+
+
+@pytest.mark.parametrize("copied, desktop", [(0, 7), (1, 0)])
+def test_a_refused_screen_copy_is_an_error_not_a_black_picture(copied, desktop):
+    driver, _gate, user32 = windows_driver()
+    driver.gdi32 = FakeGdi(copied)
+    driver._monitor = lambda _id: cu.MonitorInfo(0, "Primary", 0, 0, 8, 4, 96, 1.0, True)
+    user32.GetDC = lambda _hwnd: 1
+    user32.ReleaseDC = lambda *_args: 1
+    user32.OpenInputDesktop = lambda *_args: desktop
+    user32.CloseDesktop = lambda _handle: 1
+    with pytest.raises(ComputerUseError, match="locked or showing a protected prompt"):
+        driver.capture()
+
+
+# Which actions ask first ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("name, arguments", [
+    ("computer.click", {"x": 1, "y": 1}),
+    ("computer.click", {"x": 1, "y": 1, "intent": "routine"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Notes"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Send", "intent": "routine"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Delete account", "intent": "routine"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Pay now", "intent": "navigate"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Notes", "intent": "purchase"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Notes", "intent": "send message"}),
+    ("computer.drag", {"x": 1, "y": 1, "x2": 5, "y2": 5, "target": "Recycle Bin", "intent": "routine"}),
+    ("computer.key", {"keys": "ctrl+shift+esc"}),
+    ("computer.key", {"keys": "shift+enter"}),
+    ("computer.key", {"keys": "ctrl+enter"}),
+    ("computer.key", {"keys": "space"}),
+    ("computer.key", {"keys": "alt+s"}),
+    ("computer.key", {"keys": "#"}),
+    ("computer.key", {"keys": "delete"}),
+    ("computer.key", {"keys": "alt+f4"}),
+    ("computer.key", {"keys": "ctrl+c", "intent": "send"}),
+    ("computer.type", {"text": "hello"}),
+    ("computer.type", {"text": "hello\n", "intent": "routine"}),
+    ("computer.type", {"text": "hello\r", "intent": "routine"}),
+    ("computer.type", {"text": "a\tb", "intent": "routine"}),
+    ("computer.type", {"text": " ", "intent": "routine"}),
+    ("computer.type", {"text": "hello", "intent": "routine", "submit": True}),
+])
+def test_anything_not_known_to_be_routine_asks_first(name, arguments):
+    result = classify_action(name, arguments)
+    assert result["consequential"] is True
+    assert result["reasons"], "the approval card has to say why it is asking"
+
+
+@pytest.mark.parametrize("name, arguments", [
+    ("computer.click", {"x": 1, "y": 1, "target": "Notes", "intent": "routine"}),
+    ("computer.click", {"x": 1, "y": 1, "target": "Sent folder", "intent": "navigate"}),
+    ("computer.type", {"text": "hello, world", "intent": "routine", "target": "Post title"}),
+    ("computer.key", {"keys": "ctrl+c"}),
+    ("computer.key", {"keys": "tab"}),
+    ("computer.key", {"keys": "shift+right", "intent": "routine"}),
+    ("computer.move", {"x": 1, "y": 1}),
+    ("computer.scroll", {"x": 1, "y": 1, "dy": -3}),
+    ("computer.focus", {"title": "Notes"}),
+])
+def test_routine_steps_do_not_ask(name, arguments):
+    assert classify_action(name, arguments)["consequential"] is False
+
+
+def test_the_real_control_under_the_pointer_overrides_the_models_label():
+    click = {"x": 1, "y": 1, "target": "Notes", "intent": "routine"}
+    assert classify_action("computer.click", click, control={"name": "Send now", "role": "button"})["consequential"] is True
+    assert classify_action("computer.click", click, control={"name": "Archive", "role": "button"})["consequential"] is True
+    assert classify_action("computer.click", click, control={"name": "Notes", "role": "button"})["consequential"] is False
+    assert classify_action("computer.click", click, control={"name": "Untitled", "role": "window"})["consequential"] is False
+    named = classify_action("computer.click", {"x": 1, "y": 1, "intent": "routine"}, control={"name": "Notes", "role": "button"})
+    assert named["consequential"] is False
+
+
+# What gets recorded, and where input may go ----------------------------------------------------
+
+@pytest.fixture
+def runtime():
+    active = configure_runtime(True, "mock")
+    active.begin(RunLog())
+    active.capture()
+    yield active
+    configure_runtime(False)
+
+
+def test_grid_coordinates_reach_the_matching_pixel(runtime):
+    run_computer_tool("computer.click", {"x": 500, "y": 250})
+    assert (runtime.driver.actions[-1]["x"], runtime.driver.actions[-1]["y"]) == (960, 270)
+    runtime.log.space = "scaled"
+    run_computer_tool("computer.click", {"x": 640, "y": 360})
+    assert (runtime.driver.actions[-1]["x"], runtime.driver.actions[-1]["y"]) == (960, 540)
+
+
+def test_a_point_off_the_scale_is_refused_not_moved_to_the_edge(runtime):
+    with pytest.raises(ComputerUseError, match="outside"):
+        run_computer_tool("computer.click", {"x": 1175, "y": 125})
+    assert runtime.driver.actions == []
+    assert runtime.log.history[-1].status == "failed"
+
+
+def test_typing_cut_short_by_stop_is_recorded_with_what_was_delivered(runtime):
+    driver, commit = runtime.driver, runtime.driver._commit
+
+    def stop_after_three(gate, token, record):
+        commit(gate, token, record)
+        if len(driver.actions) == 3:
+            runtime.stop()
+
+    driver._commit = stop_after_three
+    with pytest.raises(StoppedError):
+        run_computer_tool("computer.type", {"text": "abcdef"})
+    entry = runtime.log.history[-1]
+    assert driver.typed == "abc"
+    assert (entry.status, entry.result) == ("partial", "typed 3 of 6 characters, then stopped")
+
+
+def test_an_action_is_on_the_timeline_before_its_input_is_sent(runtime):
+    seen = []
+    commit = runtime.driver._commit
+    runtime.driver._commit = lambda *args: (seen.append(runtime.log.history[-1].status), commit(*args))
+    run_computer_tool("computer.click", {"x": 10, "y": 10})
+    assert seen == ["running"]
+    assert runtime.log.history[-1].status == "done"
+
+
+def test_each_run_keeps_its_own_history_and_frame(runtime):
+    first = runtime.log
+    run_computer_tool("computer.click", {"x": 10, "y": 10})
+    second = RunLog(monitor_id=1)
+    runtime.begin(second)
+    runtime.capture()
+    assert [item.name for item in first.history] == ["computer.click"] and second.history == []
+    assert (first.frame.monitor.id, second.frame.monitor.id) == (0, 1)
+
+
+def test_asking_for_another_monitor_moves_the_run_there(runtime):
+    run_computer_tool("computer.screenshot", {"monitor": 1})
+    assert runtime.capture().monitor.id == 1
+
+
+def propose(runtime, name, arguments):
+    """The model looks at the screen, then asks for one action."""
+    runtime.capture()
+    return runtime.expect(name, arguments)
+
+
+def test_typing_goes_back_to_the_window_the_model_saw_after_an_approval(runtime):
+    runtime.driver.focused = "Notes"
+    propose(runtime, "computer.type", {"text": "hi"})
+    runtime.driver.focused = "Live · DaveLLM"  # what clicking Approve does on the same PC
+    run_computer_tool("computer.type", {"text": "hi"})
+    assert runtime.driver.focused == "Notes"
+    assert runtime.driver.typed == "hi"
+
+
+def test_typing_is_refused_when_another_window_took_over(runtime):
+    runtime.driver.focused = "Notes"
+    propose(runtime, "computer.type", {"text": "hi"})
+    runtime.driver.focused = "DaveLLM Mock Window"
+    with pytest.raises(ComputerUseError, match="Nothing was sent"):
+        run_computer_tool("computer.type", {"text": "hi"})
+    assert runtime.driver.typed == ""
+
+
+def test_typing_is_refused_when_the_target_window_will_not_come_back(runtime):
+    runtime.driver.focused = "Notes"
+    propose(runtime, "computer.type", {"text": "hi"})
+    runtime.driver.focused = "Live · DaveLLM"
+    runtime.driver.refuse_focus = True
+    with pytest.raises(ComputerUseError):
+        run_computer_tool("computer.type", {"text": "hi"})
+    assert runtime.driver.typed == ""
+
+
+def test_input_never_goes_to_davellms_own_window(runtime):
+    runtime.driver.focused = "Live · DaveLLM"
+    propose(runtime, "computer.type", {"text": "hi"})
+    with pytest.raises(ComputerUseError, match="DaveLLM"):
+        run_computer_tool("computer.type", {"text": "hi"})
+    propose(runtime, "computer.click", {"x": 10, "y": 10})
+    with pytest.raises(ComputerUseError, match="DaveLLM"):
+        run_computer_tool("computer.click", {"x": 10, "y": 10})
+    assert runtime.driver.actions == []
+
+
+def test_typing_survives_you_looking_at_davellm_while_the_model_thinks(runtime):
+    runtime.driver.focused = "Notes"
+    runtime.capture()
+    runtime.driver.focused = "Live · DaveLLM"
+    runtime.expect("computer.type", {"text": "hi"})
+    run_computer_tool("computer.type", {"text": "hi"})
+    assert (runtime.driver.focused, runtime.driver.typed) == ("Notes", "hi")
+
+
+def test_a_click_brings_back_the_window_that_was_under_the_point(runtime):
+    runtime.driver.focused = "Notes"
+    propose(runtime, "computer.click", {"x": 10, "y": 10})
+    runtime.driver.focused = "Live · DaveLLM"
+    run_computer_tool("computer.click", {"x": 10, "y": 10})
+    assert [item["action"] for item in runtime.driver.actions] == ["focus", "click"]
+
+
+def test_mock_driver_refuses_an_unknown_key_like_windows_does():
+    driver, gate = MockDriver(), ActionGate()
+    with pytest.raises(ComputerUseError, match="not supported"):
+        driver.key(("banana",), gate, gate.token())
