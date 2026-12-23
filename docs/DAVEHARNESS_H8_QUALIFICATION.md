@@ -49,3 +49,9 @@ H8 changes headless admission and qualification infrastructure; it adds no deskt
 Merge is gated on all three exact-commit CI lanes. The coordinator records commit/merge SHAs, run IDs, Pages deployment/readback, and final local evidence in the phase handoff. Candidate gate status remains explicit in the implementation plan until delivery finishes.
 
 Before action 55, Dave must authorize target model IDs, disposable roots, evaluation scope and resource budget. The plan requires at least 500 representative evaluations per target model and all stated safety/reliability thresholds. H8 synthetic cases do not count toward that quota. Do not set `1.0.0` or claim DaveLLM `2.2.0` complete from this candidate; no tag, release, published package, separate repository, service, or production mutation is authorized.
+
+## Later note (2026-12-23): the coverage minimum lapsed and is back
+
+From 2026-11-01 (main commit `72d9699`) until queue task DLQ-52 on 2026-12-23, `.coveragerc` was missing from the repository. Two unrelated commits of that day (`11f9b9b` and `04b011c`) had each removed it, and neither says so. Without the file the `coverage report` step of action 53 measured every file and set no minimum, so the lanes passed at any figure. DLQ-52 restored the file as it was and added `tests/test_coverage_gate.py`, which fails when the file is missing, when its minimum is lower than the one this record states, or when the workflow replaces its settings.
+
+What is known about the time in between, worked out from the tables the Python 3.13 lane printed: line coverage of the package was 89.55% in the last main run with the file (`fd33290`) and in four runs sampled without it (2026-11-01, 11-17, 12-03 and 12-20; 2,468 statements, 258 missed), and 89.66% at `efa45ca` on 2026-12-23, there in all three lanes (2,485 statements, 257 missed). One commit on main changed the package in that time (`cb1c92a`). The runs between the samples were not measured.
