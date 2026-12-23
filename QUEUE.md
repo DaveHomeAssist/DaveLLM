@@ -34,11 +34,11 @@
 These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L items as open and not scheduled. The SHOT items are not in it yet, so whoever claims one adds its finding there with the fix. SHOT-2, L12 and L17 touch the same parts of `static/composer.js`, and SHOT-2 and L12 both change `chat_redo` in `app.py`: check who holds the others before starting, and keep each change small.
 
 - [ ] **SHOT-2**: Continue joins its text to the partial reply with no space
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:17+00:00`
+  - `lease_until:` `2026-12-23T09:53:17+00:00`
   - `branch_or_pr:` `none`
   - `source:` Screenshot of 2026-12-20, step 4: the finished reply reads "thenand a finished ending"
   - `depends_on:` none
