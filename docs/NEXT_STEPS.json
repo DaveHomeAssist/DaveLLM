@@ -899,7 +899,8 @@
       ],
       "sideFindings": "The plan's logs in the project workspace hold 68 side findings that were open or added while it ran: 11 from phase 1, 17 from phase 2, 31 from phase 3 and 9 from the live sessions of 2026-12-22. 9 were fixed or closed inside the plan. 25 are folded into tasks of the next window. 19 are decisions or travel with one. 1 waits on pull request #123. 3 are parked. 11 are notes that need nothing.",
       "nextWindow": "2026-12-23 to 2027-01-05, defined in the first three phases of this file and in QUEUE.md: 41 entries, of which 21 need no decision, 19 wait on Dave and 1 waits on pull request #123; 19 of the 41 are new (DLQ-53 to DLQ-71)",
-      "limits": "A review, not a test run. The live lines of the gates rest on the sessions of 2026-12-22. The next window is not started."
+      "limits": "A review, not a test run. The live lines of the gates rest on the sessions of 2026-12-22. The next window is not started.",
+      "mainCi": "The record of the review is aa580a2. Its own run (51274593370) passed on Python 3.13 and 3.14, and later pushes to main cancelled its 3.12 job twice. Run 51280488582 at ab805ca, which contains aa580a2, passed on Python 3.12, 3.13 and 3.14."
     },
     "queuePhaseA_20261223": {
       "checkedOn": "2026-12-23",
@@ -951,6 +952,20 @@
       ],
       "mainCi": "Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). d7e9491 had turned main red on all three versions: a page contract test looked up sendMessage by its whole first line. ab805ca repaired it.",
       "limits": "Before the push the router tests ran in a cloud workspace on a stand-in for FastAPI and respx, because the pinned packages were not installed there; five test files could not run on it. The pinned packages and the browser fixtures ran in CI only. No node, no model and no installed router was used."
+    },
+    "decisionAnswerInTestsL21_20261223": {
+      "checkedOn": "2026-12-23",
+      "authority": "Not a task of the next window, which waits for Dave's word. Main CI had failed at 5a28f3e, and the cause was the one second answer limit that DLQ-42 added. The session that delivered DLQ-42 entered the failure in QUEUE.md as L21, claimed it and repaired it. Tests and their fixture only: no product code, no decision item, no installed router.",
+      "scope": "tests/conftest.py gives every router from the fixture 30 seconds to answer a decision, one test in tests/test_agent_run_limits.py holds the fixture to it, and CLAUDE.md says so in the paragraph on approved work.",
+      "tasks": [
+        {
+          "id": "L21",
+          "commits": [
+            "7c4c9b11bdb83e7d81e19928bd8f886d1f2be754"
+          ]
+        }
+      ],
+      "limits": "The failure was seen once in CI. In the workspace it came back only with one scripted model step slowed on purpose, or with the limit forced down. What made the runner slow was not found. Other waits in the tests, such as the five seconds a run gets to settle, are unchanged."
     }
   },
   "shipped": [
@@ -1906,6 +1921,29 @@
       "next": "Not scheduled. Needs Dave's word; DLQ-48 reviews it for the next window."
     },
     {
+      "id": "L21",
+      "type": "bug",
+      "sev": "P2",
+      "title": "Resolved: tests that read a decision's answer no longer depend on the speed of the machine",
+      "detail": "Since DLQ-42 the router answers a decision after one second at the latest (DECISION_ANSWER_SECONDS), with the run as it is, and the page follows a run that answers as running. Many router tests read the next pause or the end of a run from that answer. When the approved work takes longer than a second, as on a slow CI runner, such a test fails although the router did what it should. 7c4c9b1: a router from the test fixture waits 30 seconds for approved work (TEST_DECISION_ANSWER_SECONDS in tests/conftest.py), and the tests of the limit itself keep their own, shorter times. The product is unchanged.",
+      "files": [
+        "tests/conftest.py (router_factory, TEST_DECISION_ANSWER_SECONDS)",
+        "tests/test_agent_run_limits.py",
+        "CLAUDE.md"
+      ],
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "A Notion approval test failed once on main when the approved work took longer than a second",
+          "detail": "Main CI run 51322282041 at 5a28f3e, a commit that changes data only: tests/test_notion_adversarial.py::test_r10_the_live_acceptance_sequence_end_to_end failed on Python 3.13 with a TypeError and passed on 3.12 and 3.14. The approved append was through, but the next pause was not reached when the answer left, so the answer held no pending call. The same job passed when it was run again with no change (second attempt of that run).",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by 7c4c9b1. A test of the fixture failed first. With the model step after the approval slowed to 1.3 seconds, the acceptance test failed on unchanged main (the decision answered as running after one second) and passed with the fix. In the workspace the whole Python suite ran with the fix on Python 3.13: 2,152 passed, 5 skipped and 1 failed, the git case of tests/test_daveharness_live_evaluation.py, which fails there without the fix too. The main CI result for the fix is in QUEUE.md, task L21. The runner's own delay was not measured."
+    },
+    {
       "id": "SHOT-1",
       "type": "bug",
       "sev": "P3",
@@ -2167,7 +2205,7 @@
     "L20 [Open, 2026-12-23, no task in this plan]: the installed router on the Mac runs four runtime packages at older versions than the ones CI tests (fastapi, starlette, uvicorn and python-multipart; no advisory is published for the versions it has). A install the pinned versions there together with the next authorized update and restart, after writing down the versions it has now (recommended: the host then runs what the checks ran); B leave the host as it is until a release is cut.",
     "R7 [Open, 2026-12-23, no task in this plan]: FastAPI's own documentation routes. /docs, /redoc and /openapi.json answer without a key, as /health does. They show the list of routes and their fields and no data, and /docs and /redoc load their scripts from a public CDN into a page of the router's own origin, the origin whose browser session keeps the API key. They are not static files, so the content security policy of DLQ-41 does not cover them, and it would break them. A turn the three routes off (recommended: the app does not use them, and the routes stay listed in the repository's documents); B keep them and require the key, which leaves /openapi.json usable for tools and the two pages unusable in a browser; C leave them as they are. Until Dave says, nothing changes.",
     "DL-FP-01 [Open, 2026-12-23, no task in this plan]: how to end the rule that nothing above the pinned tool handlers in app.py may gain or lose a line (brief: docs/briefs/DL-FP-01-tool-handler-module.md, DLQ-44). A move the 29 pinned functions into a module of their own and pin them again once; B make the DaveHarness fingerprint leave out the file name and line numbers of the code, about eight lines, after which the placement pins and the rule can go (recommended: it removes the cause, no fingerprint value is stored anywhere, no handler changes, and the existing suite passed with a trial of it); C leave the rule. With B there is a second choice: stay within 1.0.0-rc.1 with a dated line in the decision record, as the run state change of 2026-12-22 did (recommended), or name a second candidate. Nothing is built without an answer.",
-    "D15 [Open, 2026-12-23, from the review of the two week plan]: The roadmap file is 325 KB, over the limit of the project's own tool that reads it (P8). A: move the evidence of work finished before this window, unchanged, into a dated archive file beside it. B: raise the tool's limit. C: leave it. Recommended: A. Unblocks: DLQ-68.",
+    "D15 [Open, 2026-12-23, from the review of the two week plan]: The roadmap file was about 350 KB on 2026-12-23, over the limit of the project's own tool that reads it (P8). A: move the evidence of work finished before this window, unchanged, into a dated archive file beside it. B: raise the tool's limit. C: leave it. Recommended: A. Unblocks: DLQ-68.",
     "D16 [Open, 2026-12-23, from the review of the two week plan]: A weekly check of the dependencies for advisories, apart from the check on each push (R2). A: one scheduled workflow that fails on a high finding and changes nothing. B: no schedule. Recommended: A. Unblocks: DLQ-69.",
     "D17 [Open, 2026-12-23, from the review of the two week plan]: The coverage minimum for the tool harness is 85 percent and the package stands at 89.66 (R31). A: raise it to 88. B: keep 85. Recommended: A. Unblocks: one line in `.coveragerc` and a dated line in the H8 record.",
     "D18 [Open, 2026-12-23, from the review of the two week plan]: Whether a router on Windows is a target for the tools. The Windows launcher starts one with tools off. The optional tool pack runner and `file.edit` name file calls that Windows Python lacks or gained only in 3.13, and so do three wallboard scripts (Q15). DLQ-51 fixed the one in the run history, which runs either way. A: yes: fix or guard those calls and run the Python tests on a Windows runner in CI. B: not now, and the operations doc says which parts a Windows router must leave off. Recommended: B. Unblocks: a task of its own if A.",
