@@ -661,6 +661,9 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 /* Computer Use live execution */
 .live-view { display: flex; flex-direction: column; gap: 12px; }
 .live-heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.live-bar { position: sticky; top: 0; z-index: 5; padding: 8px 0; background: var(--bg); }
+.live-bar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.live-bar .live-stop { margin-left: auto; }
 .live-pill { border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .live-pill[data-status="running"], .live-pill[data-status="checking"] { color: var(--accent); border-color: var(--accent); }
 .live-pill[data-status="paused"], .live-pill[data-status="waiting_approval"] { color: var(--warning); border-color: var(--warning); }
@@ -691,7 +694,7 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .live-controls textarea, .live-controls select { width: 100%; }
 .live-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .live-stop { border-color: var(--danger); color: var(--danger); font-weight: 700; }
-.live-approval { margin-top: 10px; border: 1px solid var(--warning); border-radius: 10px; padding: 10px; }
+.live-approval { margin-top: 8px; background: var(--panel); border: 1px solid var(--warning); border-radius: 10px; padding: 10px; }
 .live-thought { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .live-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .live-timeline li { border: 1px solid var(--border); border-radius: 8px; padding: 8px; }

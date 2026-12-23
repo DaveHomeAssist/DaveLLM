@@ -122,6 +122,17 @@ test("opening the view attaches to the run that is already going", async () => {
     assert.equal(view.elements.livePause.disabled, false);
 });
 
+test("attaching to a run shows that run's mode and task", async () => {
+    const view = page({ "/computer/status": { ...READY, active_run_id: "run_1" }, "/computer/runs/run_1": { ...RUN, mode: "live", prompt: "Tidy the notes" } });
+    view.elements.liveMode.value = "step";
+    await view.context.refreshComputerUse();
+    assert.equal(view.elements.liveMode.value, "live");
+    assert.equal(view.elements.livePrompt.value, "Tidy the notes");
+    view.elements.livePrompt.value = "my next task";
+    await view.context.refreshLiveRun();
+    assert.equal(view.elements.livePrompt.value, "my next task");
+});
+
 test("the picture is fetched again only when there is a new one", async () => {
     const frame = { number: 4, scaled_width: 10, scaled_height: 10, physical_width: 10, physical_height: 10, dpi: 96, scale: 1, monitor: 0 };
     const routes = { "/computer/status": READY, "/computer/runs/run_1": { ...RUN, frame }, "/computer/runs/run_1/frame": {} };

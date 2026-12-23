@@ -212,6 +212,10 @@ function renderLiveSummary(run) {
 }
 
 function renderLiveRun(run) {
+    if (run.run_id !== liveRun?.run_id) {
+        liveEl("liveMode").value = run.mode;
+        liveEl("livePrompt").value ||= run.prompt || "";
+    }
     liveRun = run;
     const pill = liveEl("liveStatusPill");
     pill.dataset.status = run.status;

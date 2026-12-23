@@ -53,7 +53,7 @@ One run holds the desktop at a time. A second one is refused until the first end
 
 The model sees a screenshot at most 1280 pixels on its long edge and gives points from 0 to 1000 on each axis. DaveLLM maps them to physical pixels of the captured monitor, so 125%, 150% and 200% scaling stay aligned. A point off the scale is refused rather than moved to the edge.
 
-Before a model's first run that can click, DaveLLM shows it a drawn practice window and asks it to hit four small squares. That also finds models that answer in pixels. A model that misses any square asks before every click in Live Auto, and is measured again on its next run.
+Before a model's first run that can click, DaveLLM shows it a drawn practice window and asks it to hit four 24-pixel squares. Landing within 4 pixels of a square counts. That also finds models that answer in pixels. A model that misses any square asks before every click in Live Auto, and is measured again on its next run.
 
 Each reply gets one action, then a new screenshot. Input goes only to the window the model saw: after you approve, that window comes back to the front, and if another one is there instead, nothing is sent. DaveLLM never types into or clicks its own window.
 
@@ -79,7 +79,7 @@ Windows is the supported desktop. macOS and Linux say so in plain words and do n
 
 | Model | Squares hit | In Live Auto |
 |---|---|---|
-| `qwen3.6:35b-a3b-nvfp4` | 8 of 8 | Routine clicks run by themselves |
-| `qwen3.5:9b-nvfp4` | 0 of 16, up to 214 px off | Asks before every click |
+| `qwen3.6:35b-a3b-nvfp4` | 32 of 32, at most 14 px from the center | Routine clicks run by themselves |
+| `qwen3.5:9b-nvfp4` | 1 of 16, up to 214 px from the center | Asks before every click |
 
 Both finished a real three-step note task on a drawn desktop, with every click on the right control. The 9B model reads labelled buttons much better than plain squares, but one bad miss is enough to ask first.

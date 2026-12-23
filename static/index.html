@@ -479,7 +479,21 @@
             <h2 id="liveHeading">Live Computer Use</h2>
             <p>Tell DaveLLM what to do on this PC. In Live Auto, steps known to be routine run by themselves. Anything that may send, submit, delete, close or buy, and anything unclear, waits for your approval.</p>
         </div>
-        <span id="liveStatusPill" class="live-pill" data-status="idle">Idle</span>
+    </div>
+    <div class="live-bar">
+        <div class="live-bar-row">
+            <span id="liveStatusPill" class="live-pill" data-status="idle">Idle</span>
+            <span id="liveHotkey" class="live-note" hidden></span>
+            <button type="button" id="liveStop" class="live-stop">Emergency Stop</button>
+        </div>
+        <div id="liveApproval" class="live-approval" role="alert" hidden>
+            <h3>Approval required</h3>
+            <p id="liveApprovalPreview"></p>
+            <div class="live-buttons">
+                <button type="button" id="liveApprove" class="primary">Approve this action</button>
+                <button type="button" id="liveReject">Reject</button>
+            </div>
+        </div>
     </div>
     <div id="livePreflight" class="live-preflight" role="status">Checking Computer Use capability…</div>
     <p id="liveClickCheck" class="live-note" role="status" hidden></p>
@@ -521,16 +535,6 @@
                     <button type="button" id="liveContinue" hidden>Continue</button>
                     <button type="button" id="livePause" disabled>Pause</button>
                     <button type="button" id="liveResume" disabled>Resume</button>
-                    <button type="button" id="liveStop" class="live-stop">Emergency Stop</button>
-                </div>
-                <p id="liveHotkey" class="live-note" hidden></p>
-            </div>
-            <div id="liveApproval" class="live-approval" role="alert" hidden>
-                <h3>Approval required</h3>
-                <p id="liveApprovalPreview"></p>
-                <div class="live-buttons">
-                    <button type="button" id="liveApprove" class="primary">Approve this action</button>
-                    <button type="button" id="liveReject">Reject</button>
                 </div>
             </div>
         </section>

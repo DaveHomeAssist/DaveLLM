@@ -410,6 +410,7 @@ PRACTICE_COLORS = {
     "the green square": (24, 140, 60), "the black square": (20, 20, 20),
 }
 PRACTICE_REACH = 12  # half the side of a target, about half a small toolbar button
+PRACTICE_HIT = PRACTICE_REACH + 4  # good models land a pixel or two past the edge; weak ones nearly always miss by 28 or more
 
 
 def practice_png() -> bytes:
@@ -448,7 +449,7 @@ async def check_clicks(session: ComputerSession, ask: "AskModel", schemas: list[
         if len(across) != 1 or len(down) != 1:
             continue
         for space, scale_x, scale_y in (("grid", width / GRID, height / GRID), ("scaled", 1, 1)):
-            if abs(across[0] * scale_x - x) <= PRACTICE_REACH and abs(down[0] * scale_y - y) <= PRACTICE_REACH:
+            if abs(across[0] * scale_x - x) <= PRACTICE_HIT and abs(down[0] * scale_y - y) <= PRACTICE_HIT:
                 hits[space] += 1
     space = "scaled" if hits["scaled"] > hits["grid"] else "grid"
     return ClickCheck(space, hits[space], len(PRACTICE_TARGETS))

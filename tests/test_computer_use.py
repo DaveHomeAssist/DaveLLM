@@ -627,3 +627,10 @@ def test_failing_actions_in_a_row_end_the_run_and_a_success_starts_the_count_aga
     ended = session.wait(session.start(error_budget=2), "error_budget")
     assert [item["status"] for item in ended["history"]] == ["failed", "done", "failed", "failed"]
     assert "2 actions in a row" in ended["reason"]
+
+
+@pytest.mark.parametrize("offset, asks", [(14, False), (20, True)])
+def test_a_pixel_past_the_edge_of_a_practice_square_is_not_a_miss_but_twenty_is(live, offset, asks):
+    session = live(aim("grid", offset), clicks="unchecked")
+    run_id = session.start()
+    assert session.wait(run_id, "completed")["click_check"]["asks"] is asks
