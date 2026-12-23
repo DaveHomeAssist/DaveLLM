@@ -388,7 +388,7 @@ Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product chang
 - Tool-run events are appended, metadata only, to `run_journal.jsonl`. The Cluster view lists recent runs from `GET /monitoring/runs` and counts calls requested and calls run separately (DLQ-16, DLQ-25).
 - The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17). Among those nodes one that answers comes first and a `gpu` profile comes before a `cpu` profile (DLQ-38).
 - `static/app.js` is split into classic scripts that share globals and load in a fixed order (DLQ-18).
-- Edit on a past user message forks the conversation up to that message and puts the message in the composer; the original conversation is never changed (DLQ-19).
+- Edit on a past user message forks the conversation up to that message and puts the message in the composer; the original conversation is never changed (DLQ-19). Edit names the message by its place in the saved conversation and by its text, never by its place on the screen, so an attached image or an error line above it cannot move the cut; when the saved conversation no longer holds that text at that place, nothing is copied and the chat is loaded again (DLQ-55).
 - Ctrl or Cmd K opens a command palette, and each view has a hash route that Back and Forward follow (DLQ-20).
 - Each plain-chat ending except a Stop adds one row without text to the model scorecard behind `GET /monitoring/models` (DLQ-21). The Warm model button loads a listed model with plain chat's settings (DLQ-22).
 - Several `file.edit` calls from one model step are listed together for review; each still pauses for its own exact-call approval (DLQ-23).

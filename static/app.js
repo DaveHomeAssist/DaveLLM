@@ -1232,6 +1232,13 @@ async function loadConversationsFromBackend() {
     }
 }
 
+// DLQ-55: the router names a message by its place in the chat it keeps, and the page shows bubbles the
+// router does not keep (an attached image, an error line, a notice). So a message that comes from the
+// router carries that place as `routerIndex`, and a place on the screen is never sent to the router.
+function withRouterPlaces(messages) {
+    return (messages || []).map((message, index) => ({ ...message, routerIndex: index }));
+}
+
 /**
  * Load full conversation history from backend by ID.
  */
@@ -1246,7 +1253,7 @@ async function loadConversationHistory(cid) {
         
         state.conversations[cid] = {
             title: data.title,
-            messages: data.messages || [],
+            messages: withRouterPlaces(data.messages),
             toolActivity: data.tool_activity || {},
             created_at: data.created_at,
             updated_at: data.updated_at,

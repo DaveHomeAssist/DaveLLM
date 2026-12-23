@@ -189,6 +189,10 @@ async function sendPreparedMessage(resend = null) {
             throw new Error(httpErrorMessage(res.status, await res.text()));
         }
         accepted = true;
+        // DLQ-55: the answer's first bytes say where the router keeps the question. An attached image
+        // is no message of its own there, so only the question's text takes the place.
+        const place = Number(res.headers.get("X-Dave-Message-Index") ?? NaN);
+        if (effectivePrompt && Number.isInteger(place) && place >= 0) turn[0].routerIndex = place;
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -404,27 +408,64 @@ function redoActions(messages, index, streaming, toolTurn = false) {
 }
 
 // DLQ-19: any of your own past messages can be edited; images and messages still being written cannot.
-function canEditMessage(m, streaming) {
-    return !streaming && Boolean(m) && m.role === "user" && m.type !== "image_ref" && !m.isStreaming
+// DLQ-55: Edit names a message by the place the router keeps it at (`routerIndex`). An attached image
+// is no message of its own in the router's copy, so it offers no Edit. A question with no place (Stop
+// came before the router's answer) keeps Edit, and the press asks the router for it. A tool run's
+// question with no place offers none (`toolTurn`): the router keeps it only when the run is recorded,
+// and the chat is loaded again then. A message the router refused (`unsent`) keeps its own Edit, which
+// moves it back to the message box (L17).
+function canEditMessage(m, streaming, toolTurn = false) {
+    const text = !streaming && Boolean(m) && m.role === "user" && m.type !== "image_ref" && !m.isStreaming
         && typeof m.content === "string" && m.content.trim() !== "";
+    if (!text) return false;
+    if (m.unsent) return true;
+    return m.type !== "image" && (Number.isInteger(m.routerIndex) || !toolTurn);
 }
 
 // DLQ-19: Edit forks a copy of the chat up to that message, opens it, and puts the message in the
 // composer to change and send. The original chat is never changed.
-async function editAndResend(index) {
+// DLQ-55: the request names the message by its place in the router's copy and carries its text, which
+// the router checks; with no place it carries the text alone, which names the chat's last turn. If
+// the router keeps the chat differently, it refuses with 409 and the chat is loaded again. A question
+// this window had no place for is then looked up in the fresh copy and tried once more by its place. A
+// place this window was told is not tried again: the chat changed in another window, so the reader
+// sees it first and presses Edit once more. If the fresh copy holds no such question (the router never
+// took it, or the chat was cleared elsewhere), the words stay as a message that was not sent (L17).
+async function editAndResend(m) {
     const cid = state.sessionId;
     if (!cid || state.streaming || state.preparingMessage) return;
+    const fork = (place) => fetch(routerEndpoint(`/conversations/${encodeURIComponent(cid)}/fork`), {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ message_index: Number.isInteger(place) ? place : undefined, content: m.content }),
+    });
     try {
-        const res = await fetch(routerEndpoint(`/conversations/${encodeURIComponent(cid)}/fork`), {
-            method: "POST",
-            headers: authHeaders({ "Content-Type": "application/json" }),
-            body: JSON.stringify({ message_index: index }),
-        });
+        const placed = Number.isInteger(m.routerIndex);
+        let res = await fork(m.routerIndex);
+        if (res.status === 409) {
+            // A question with no place can only sit after the last place this window was told of.
+            const shown = state.conversations[cid]?.messages || [];
+            const told = placed ? -1 : shown.slice(0, Math.max(0, shown.indexOf(m)))
+                .reduce((last, other) => (Number.isInteger(other.routerIndex) ? Math.max(last, other.routerIndex) : last), -1);
+            if (!(await loadConversationHistory(cid))) throw new Error("this chat changed, and it could not be loaded again.");
+            const kept = state.conversations[cid].messages;
+            const found = kept.findIndex((other, place) => place > told && other.role === "user" && other.type !== "image_ref" && other.content === m.content);
+            if (found < 0) kept.push({ role: "user", content: m.content, timestamp: m.timestamp, unsent: true });
+            if (state.sessionId === cid) renderMessages();
+            if (found < 0) {
+                notifyConsole("Edit could not start, because the router does not hold this message. It stays here as not sent: press Send again, or Edit to change it first.", { failure: true });
+                return;
+            }
+            if (placed || (res = await fork(found)).status === 409) {
+                notifyConsole("Edit could not start, because this chat changed since it was loaded here. It is loaded again now. Press Edit once more.", { failure: true });
+                return;
+            }
+        }
         if (!res.ok) throw new Error(httpErrorMessage(res.status, await res.text()));
         const data = await res.json();
         const now = new Date().toISOString();
         state.conversations[data.conversation_id] = {
-            title: data.title, messages: data.messages || [], created_at: now, updated_at: now,
+            title: data.title, messages: withRouterPlaces(data.messages), created_at: now, updated_at: now,
             project_id: data.project_id || null, system_prompt: data.system_prompt || "",
         };
         await switchConversation(data.conversation_id);
@@ -947,7 +988,9 @@ function renderMessages() {
             messageActions.appendChild(noteButton);
         }
 
-        if (canEditMessage(m, state.streaming)) {
+        const runView = m.role === "user" ? toolRunView(convo, index, m) : null;
+        const redoModes = redoActions(convo.messages, index, state.streaming, Boolean(runView));
+        if (canEditMessage(m, state.streaming, Boolean(runView))) {
             const edit = document.createElement("button");
             edit.type = "button";
             edit.className = "message-action";
@@ -955,12 +998,11 @@ function renderMessages() {
             edit.append(uiElement("span", "message-action-label", "Edit"));
             edit.setAttribute("aria-label", m.unsent ? "Move this message back to the message box"
                 : "Edit this message and send it again in a copy of this chat");
-            edit.addEventListener("click", () => (m.unsent ? editUnsentQuestion(index) : editAndResend(index)));
+            edit.addEventListener("click", () => (m.unsent ? editUnsentQuestion(index) : editAndResend(m)));
             messageActions.appendChild(edit);
         }
 
-        const runView = m.role === "user" ? toolRunView(convo, index, m) : null;
-        for (const mode of redoActions(convo.messages, index, state.streaming, Boolean(runView))) {
+        for (const mode of redoModes) {
             const redo = document.createElement("button");
             redo.type = "button";
             redo.className = "message-action";

@@ -6945,7 +6945,10 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, {"model": preferred_model, "node_id": node.id})
             raise
     
-    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+    # DLQ-55: the answer's headers say where the question is kept, so Edit can name it by that place.
+    return StreamingResponse(
+        stream_generator(), media_type="text/event-stream", headers=message_place_headers(user_msg_idx),
+    )
 
 # ============================================================
 # DLQ-07: REGENERATE AND CONTINUE. DLQ-24: ASK AGAIN
@@ -7467,9 +7470,54 @@ def pick_auto_node_sync(
 
 import copy  # below the pinned handlers
 
+from pydantic import model_validator  # noqa: E402  (below the pinned handlers)
+
+# DLQ-55: the router names a message by its place in the chat it keeps. A page shows bubbles the
+# router does not keep (an attached image, an error line under a reply that never started), so a
+# place on the screen is no name. `/chat/stream` says where it keeps a question with the first bytes
+# of its answer, before the node is asked, so the page knows it whatever the reply does next.
+MESSAGE_INDEX_HEADER = "X-Dave-Message-Index"
+EDIT_TARGET_MOVED = "This chat no longer matches what is shown here. Load it again, then press Edit once more."
+
+
+def message_place_headers(index: int) -> Dict[str, str]:
+    """The place of a saved question, readable by a page on another allowed origin too."""
+    return {MESSAGE_INDEX_HEADER: str(index), "Access-Control-Expose-Headers": MESSAGE_INDEX_HEADER}
+
 
 class ConversationForkRequest(BaseModel):
-    message_index: int = Field(ge=0)
+    """The message to edit: its place in the saved chat, the text the page shows for it, or both."""
+
+    message_index: Optional[int] = Field(default=None, ge=0)
+    content: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _names_a_message(self):
+        if self.message_index is None and self.content is None:
+            raise ValueError("message_index or content is required")
+        return self
+
+
+def fork_target(messages: List[dict], req: ConversationForkRequest) -> int:
+    """DLQ-55: the index of the question a fork request names.
+
+    A request that carries the text is held to it. With a place, that place must hold exactly this
+    question. With no place, the chat's last turn must be this question, which is how Ask again finds
+    the question it answers; a page uses it for a question whose place it was never told. Anything
+    else means the page shows a chat the router does not hold that way, and answers 409, so a copy is
+    never cut where the reader did not mean. A request with a place alone keeps its DLQ-19 answers.
+    """
+    index = req.message_index if req.message_index is not None else last_chat_turn(messages)
+    held = messages[index] if index is not None and index < len(messages) else None
+    is_question = held is not None and held.get("role") == "user" and held.get("type") != IMAGE_REF_TYPE
+    if req.content is not None:
+        if not is_question or held.get("content") != req.content:
+            raise HTTPException(409, EDIT_TARGET_MOVED)
+    elif held is None:
+        raise HTTPException(400, "That message is not in this conversation")
+    elif not is_question:
+        raise HTTPException(400, "Only your own messages can be edited")
+    return index
 
 
 FORK_DROPPED_KEYS = ("summary", "last_summary_at", "last_context_budget", "tool_activity", "context_events")
@@ -7477,27 +7525,25 @@ FORK_DROPPED_KEYS = ("summary", "last_summary_at", "last_context_budget", "tool_
 
 @app.post("/conversations/{conversation_id}/fork")
 def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_id: str = Depends(get_current_user)):
-    """Copy the turns before user turn ``message_index`` into a new conversation and return that turn's text.
+    """Copy the turns before the question the request names into a new conversation and return its text.
 
     The original conversation is never changed. The fork keeps the original's project, instructions
     and system prompt, drops state that described the original (summary, tool activity, context
     budget), and records where it came from. The client puts ``draft`` in the composer to edit and send.
+    DLQ-55: ``fork_target`` finds the question and refuses a request the saved chat does not bear out.
     """
     assert_convo_owner(conversation_id, user_id)
     original = CONVERSATIONS[conversation_id]
     messages = original.get("messages", [])
-    if req.message_index >= len(messages):
-        raise HTTPException(400, "That message is not in this conversation")
-    edited = messages[req.message_index]
-    if edited.get("role") != "user" or edited.get("type") == IMAGE_REF_TYPE:
-        raise HTTPException(400, "Only your own messages can be edited")
+    index = fork_target(messages, req)
+    edited = messages[index]
     fork = {key: copy.deepcopy(value) for key, value in original.items() if key not in FORK_DROPPED_KEYS}
     now = datetime.now().isoformat()
     fork.update(
         title=f"{original.get('title') or DEFAULT_CONVO_TITLE} (edited)",
-        messages=copy.deepcopy(messages[:req.message_index]),
+        messages=copy.deepcopy(messages[:index]),
         created_at=now, updated_at=now,
-        forked_from={"conversation_id": conversation_id, "message_index": req.message_index},
+        forked_from={"conversation_id": conversation_id, "message_index": index},
     )
     cid = f"convo_{uuid.uuid4().hex}"
     CONVERSATIONS[cid] = fork
