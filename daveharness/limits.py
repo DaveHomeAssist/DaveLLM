@@ -28,8 +28,8 @@ DEFAULT_PAYLOAD_LIMITS = PayloadLimits()
 
 
 TEXT_CHUNK = 65_536
-TWO_BYTE_ESCAPES = '\\"\b\f\n\r\t'
-OTHER_CONTROLS = "".join(chr(code) for code in range(32) if chr(code) not in TWO_BYTE_ESCAPES)
+_TWO_BYTE_ESCAPES = '\\"\b\f\n\r\t'
+_OTHER_CONTROLS = "".join(chr(code) for code in range(32) if chr(code) not in _TWO_BYTE_ESCAPES)
 
 
 def _count_characters(value: str, size: int, ceiling: int, json_string: bool) -> int:
@@ -38,7 +38,7 @@ def _count_characters(value: str, size: int, ceiling: int, json_string: bool) ->
         code = ord(character)
         if 0xD800 <= code <= 0xDFFF:
             raise PayloadLimitError("invalid_unicode")
-        if json_string and character in TWO_BYTE_ESCAPES:
+        if json_string and character in _TWO_BYTE_ESCAPES:
             size += 2
         elif json_string and code < 32:
             size += 6
@@ -64,7 +64,7 @@ def text_bytes(value: str, ceiling: int, *, json_string: bool = False) -> int:
         except UnicodeEncodeError:
             total = ceiling + 1
         if json_string and total <= ceiling:
-            total += sum(map(chunk.count, TWO_BYTE_ESCAPES)) + 5 * sum(map(chunk.count, OTHER_CONTROLS))
+            total += sum(map(chunk.count, _TWO_BYTE_ESCAPES)) + 5 * sum(map(chunk.count, _OTHER_CONTROLS))
         size = total if total <= ceiling else _count_characters(chunk, size, ceiling, json_string)
     return size
 
