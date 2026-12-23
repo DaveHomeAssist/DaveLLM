@@ -7192,9 +7192,14 @@ async def pick_auto_node(
 ) -> NodeConfig:
     """Among nodes whose known inventory lists ``model_id``, the one likely to answer soonest.
 
-    Order: the model already in memory, then fewer of this router's requests in flight, then a
-    prompt within the node's profile limit (DL-ROUTE-02), then the selected node. Only nodes whose inventory is already known compete with the selected one,
-    so Auto never adds an inventory fetch, and the result still passes ``require_model_available``.
+    Order (DLQ-38): a node that answered the memory check (``/api/ps``) before one that did not,
+    then a ``gpu`` profile before a ``cpu`` profile, then the model already in memory, then fewer
+    of this router's requests in flight, then a prompt within the node's profile limit
+    (DL-ROUTE-02), then the selected node. A profile says what a node is and not that it is up,
+    so a ``cpu`` profile is set back only while a ``gpu`` node answered the memory check, and a
+    node with no ``compute`` in its profile is not moved by that step. Only nodes whose inventory
+    is already known compete with the selected one, so Auto never adds an inventory fetch, and
+    the result still passes ``require_model_available``.
     DLQ-33: a message with an explicit thinking setting competes only among nodes that would take
     that setting (``thinking_refusal``), so Auto never trades the setting for a faster node.
     """
@@ -7211,11 +7216,21 @@ async def pick_auto_node(
         ollama_loaded_models(node.url, timeout=NODE_PS_TIMEOUT) for node in candidates
     ))
 
+    def compute(node: NodeConfig) -> Optional[str]:
+        profile = NODE_PROFILES.get(node.id)
+        return profile.compute if profile is not None else None
+
+    gpu_answered = any(
+        loaded[position] is not None and compute(node) == "gpu" for position, node in enumerate(candidates)
+    )
+
     def rank(item):
         position, node = item
-        resident = loaded[position] is not None and model_is_loaded(model_id, loaded[position])
+        silent = loaded[position] is None
+        behind_gpu = gpu_answered and compute(node) == "cpu"
+        resident = not silent and model_is_loaded(model_id, loaded[position])
         over = prompt_size_check(NODE_PROFILES.get(node.id), model_id, prompt_tokens) is not None
-        return (not resident, NODE_ACTIVITY.in_flight(node.url), over, position)
+        return (silent, behind_gpu, not resident, NODE_ACTIVITY.in_flight(node.url), over, position)
 
     return min(enumerate(candidates), key=rank)[1]
 

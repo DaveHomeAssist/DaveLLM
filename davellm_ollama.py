@@ -506,9 +506,10 @@ class OllamaChatStream:
 async def ollama_loaded_models(node_url: str, *, timeout: float) -> Optional[frozenset[str]]:
     """Names of the models the node holds in memory (``GET /api/ps``); ``None`` when unknown.
 
-    DL-ROUTE-03: residency is only a hint for the UI, so every failure (unreachable,
-    slow, non-2xx, unexpected body) is ``None`` and nothing is raised. ``timeout`` is
-    the wall clock for the whole probe, not just each read.
+    DL-ROUTE-03: residency is a hint, so every failure (unreachable, slow, non-2xx,
+    unexpected body) is ``None`` and nothing is raised. ``timeout`` is the wall clock for
+    the whole probe, not just each read. The opt-in Auto node (DLQ-38) reads ``None`` as
+    "did not answer" and ranks that node behind every node that answered.
     """
     async def probe() -> Any:
         async with httpx.AsyncClient(timeout=timeout) as client:

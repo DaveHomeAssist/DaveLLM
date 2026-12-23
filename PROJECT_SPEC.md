@@ -224,7 +224,7 @@ There is no `/api` prefix.
 - Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record), and the legacy `/tools/agent/run` and `/tools/agent/resume`
 - Operations: `/feedback`, `/analytics/costs`, `/monitoring/health`, `/monitoring/models`, `/monitoring/runs`, `/monitoring/on-call`, `/search`, and the legacy `/models/download`
 
-There is no routing-decision endpoint. The normal chat send path uses the visible node and model selection. The only automatic choice is the opt-in Auto node, which may send a reply to another node that lists the selected model and never changes the model.
+There is no routing-decision endpoint. The normal chat send path uses the visible node and model selection. The only automatic choice is the opt-in Auto node, which may send a reply to another node that lists the selected model and never changes the model. Its order (DLQ-38): a node that answered the memory check before one that did not, a `gpu` profile before a `cpu` profile, the model in memory, fewer of this router's replies in flight, a prompt within the node's profile limit, and last the selected node.
 
 ## 8. Data and persistence
 
@@ -342,7 +342,7 @@ npm run install:macos
 npm run install:whisper:macos   # optional local dictation runtime
 ```
 
-The launcher is installed at `~/Applications/DaveLLM Launcher.app`, persists data under `~/Library/Application Support/DaveLLM`, and logs startup failures to `~/Library/Logs/DaveLLM/launcher.log`. Dominic and Walter are required launcher peers. Duncan is included only when online and its Ollama inventory responds within four seconds; Duncan unavailability must not block startup. On the Mac whose local host name is `Mickey`, its own Ollama is included as the loopback node `mickey` under the same four second check, and its unavailability must not block startup either.
+The launcher is installed at `~/Applications/DaveLLM Launcher.app`, persists data under `~/Library/Application Support/DaveLLM`, and logs startup failures to `~/Library/Logs/DaveLLM/launcher.log`. Dominic and Walter are required launcher peers. Duncan is included only when online and its Ollama inventory responds within four seconds; Duncan unavailability must not block startup. On the Mac whose local host name is `Mickey`, its own Ollama is included as the loopback node `mickey` under the same four second check, and its unavailability must not block startup either. Every node the launcher lists says in its profile whether it is a `cpu` or a `gpu` node (Dominic is the only `cpu` node), which the Auto node order uses (DLQ-38).
 
 The optional dictation installer adds `whisper-cpp` and a checksum-verified English `tiny.en` model outside the repository. ffmpeg is also required at runtime.
 
@@ -384,7 +384,7 @@ Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product chang
 - A run's wall budget stops while an approval waits, so only the pending call's 300-second expiry ends a paused run (DLQ-14, run-state contract version 2).
 - The Read-only pack tool mode sends a fixed set of installed read tools that need no approval with every message (DLQ-15).
 - Tool-run events are appended, metadata only, to `run_journal.jsonl`. The Cluster view lists recent runs from `GET /monitoring/runs` and counts calls requested and calls run separately (DLQ-16, DLQ-25).
-- The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17).
+- The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17). Among those nodes one that answers comes first and a `gpu` profile comes before a `cpu` profile (DLQ-38).
 - `static/app.js` is split into classic scripts that share globals and load in a fixed order (DLQ-18).
 - Edit on a past user message forks the conversation up to that message and puts the message in the composer; the original conversation is never changed (DLQ-19).
 - Ctrl or Cmd K opens a command palette, and each view has a hash route that Back and Forward follow (DLQ-20).

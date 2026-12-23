@@ -191,7 +191,14 @@ mock_curl() {
     nodes = json.loads(result.stdout)
     assert [node["id"] for node in nodes] == expected
     if "mickey" in expected:
-        assert nodes[-1] == {"id": "mickey", "name": "Mickey", "url": "http://127.0.0.1:11434"}
+        # DLQ-38: the local node says it answers on a GPU, so Auto node ranks it with the GPU nodes.
+        assert nodes[-1] == {
+            "id": "mickey", "name": "Mickey", "url": "http://127.0.0.1:11434", "profile": {"compute": "gpu"},
+        }
+    # Dominic is the only CPU node; every other node the launcher lists says gpu.
+    assert {node["id"]: node["profile"]["compute"] for node in nodes} == {
+        node_id: ("cpu" if node_id == "dominic" else "gpu") for node_id in expected
+    }
     if hostname == "Mickey":
         assert probe_log.read_text().splitlines() == [
             "--noproxy", "*", "--fail", "--silent", "--max-time", "4",
