@@ -5,7 +5,7 @@
   "tagline": "Electron desktop client and FastAPI router for chat across local Ollama nodes.",
   "shortDescription": "DaveLLM is a desktop chat app for models running on your own Ollama nodes. An Electron client talks to a FastAPI router, which finds the models on each configured node and streams replies through Ollama's native chat API. Conversations, projects, vector indexes, feedback, performance data and cost data stay on the router host. It also runs tools within set limits and with approval of each exact call, keeps project context (BRAIN), and generates images locally through ComfyUI. The built-in daveharness package (1.0.0-rc.1) provides the tool registry and the bounded run loop.",
   "targetAudience": "Dave, running local Ollama models across his own machines (the router Mac Mickey, walter, duncan and dominic).",
-  "status": "TBD",
+  "status": "beta",
   "version": "2.1.0 (no version cut since 2.1.0; no tags or releases)",
   "techStack": [
     "Python 3 (every direct package pinned to an exact version)",
@@ -35,9 +35,9 @@
     "Changes after 164365c have not run on an installed router"
   ],
   "pricing": {
-    "model": "TBD",
-    "price": "TBD",
-    "details": "TBD"
+    "model": "personal use",
+    "price": "Not for sale",
+    "details": "Local/personal desktop app."
   },
   "license": "All rights reserved (Copyright (c) 2026 Dave Robertson; not licensed for reuse, modification or redistribution)",
   "links": {
