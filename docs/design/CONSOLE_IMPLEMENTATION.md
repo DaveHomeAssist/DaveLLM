@@ -2,6 +2,56 @@
 
 The runtime in `static/` implements the supplied DaveLLM Redesign handoff with the existing FastAPI and Electron contracts. `docs/` remains the documentation site, not the application deployment.
 
+## Interface review fixes: December 22, 2026 (DLQ-36)
+
+The first interface review of the chat screen (October 16, 2026) named five first fixes. Each was
+rechecked against `main` before any change, and each choice below sits in its own commit so that
+one can be taken back without the others. They were made under the review's default option;
+Dave can overrule any of them.
+
+| Review item | State on `main` before | What changed | Commit |
+| --- | --- | --- | --- |
+| The action that applies project instructions again was an icon that read as refresh | Still true | A labeled button, Re-apply instructions. It acts on the open chat's own project and is off when that chat has none | `30df4c4` |
+| The project menu above the chat list filtered the list, set the project for new chats and left the open chat | Still true | The menu filters the list and does nothing else. The project a new chat starts in is set at the Project chip beside the message box, in the Projects view, by the palette's Open project and by Start chat in Project Home. A chat that opens outside the filter clears it | `30df4c4` |
+| The tool mode was not shown | Already fixed: the tool mode menu sits beside Tools since `72cf557` | Nothing | none |
+| Chats three to seven days old used the red that errors use | Still true | A neutral slate (`#3b4754` light, `#b4bcc6` dark), at least 4.5 to 1 against the panel and apart from the gray of the oldest band | `97d4193` |
+| Routing was shown three times, search had three controls, the template was set in two places | Still true | One home each. Search: the box above the chat list (`bdb2761`). Routing: the Node and Model chips beside the message box, where the Node chip carries the node's state (`2190d19`). Starting mode: the cards of an empty chat, with the Mode chip only in a short window that hides the cards (`da7966d`) | three |
+
+Also in this slice (`7f0e55a`): the five dialogs that had no accessible name take it from their
+own heading, the New project form starts with empty fields and saves trimmed text, and the page
+title names the open view.
+
+The October 7 brief above left sidebar project navigation as an open choice. Dave answered it on
+December 22, 2026: projects in the sidebar expand to show their chats. That is a later task
+(DLQ-50); until it lands, the menu above the list is the filter described here.
+
+### Phone and ultrawide pass (`2c7c7f6`)
+
+Measured on a loopback router with a stand-in node, in both themes, with and without touch.
+
+| What was measured | Before | After |
+| --- | --- | --- |
+| Controls under 44 px tall on a 390 px touch screen | Context chips 28 px, the Detailed and Compact switch 28 px, message actions 28 px, feedback buttons 32 px, the Connection details line 19 px | None. A control whose own rule sets a smaller height is named in the touch rule |
+| Page overflow in the four views | None at 1440x900, 390x844, 5120x1440, 844x390, 375x300 and 320x256. A wide window under 362 px tall overflowed in every view because of the side rail | None at any of them. The side rail keeps its four views and scrolls inside itself |
+| Actions under a question at 390 px | Each label broke inside a word | Whole buttons that wrap |
+| Jump to latest | A fixed distance from the panel edge: it covered Send in an empty chat at 375x667 and 360x640 and the Node chip in a long chat at 375 px and below | On the bottom edge of the message list at every measured size, and hidden in an empty chat |
+| The message box under 390 px wide | Its three buttons wrapped onto two rows | One row. The tool mode menu gives way first |
+| An empty chat at 320x568 | Slid under the top bar: the Node chip sat under Instructions | The chips and the message box are whole. The starting mode cards run past the panel edge and show their titles |
+| Chat column at 5120x1440 | 1,120 px in a 4,642 px chat panel, with a 360 px chat list and the context inspector closed | Unchanged |
+
+Still true after this pass, and left alone because none is a one rule fix:
+
+- At 5120x1440 the chat column uses 1,120 px of a 4,642 px panel while the inspector is closed.
+  What an ultrawide chat screen should show beside the column is a product choice.
+- On a 320 px wide touch screen the starting mode cards of an empty chat are cut by the panel edge.
+- A console notice has no timeout and can cover the message box at phone width. That was seen once on an installed router and was not part of this pass.
+- The skip link is 38 px tall. It shows only on keyboard focus.
+
+Evidence: `tests/browser_sidebar.cjs`, `tests/browser_console.cjs` and
+`tests/browser_workspace.cjs` hold the real page to the changes, and
+`tests/test_interface_review.mjs` holds the functions behind them. All of it ran against synthetic
+data on loopback. No installed host has shown these changes yet.
+
 ## Concurrent send preparation repair: October 27, 2026
 
 Claim one Send operation before attachment reads, conversation creation or budget requests yield. Previously a second press could pass the streaming guard while the first was awaiting preparation, producing duplicate requests and competing replies. The claim releases in `finally`, including rejected attachments and read failures, while the existing streaming and tool-approval guards remain. Focused Node regression tests reproduce two concurrent attachment reads before the repair and one afterward. No model invocation, tool activation, service change or inference qualification is part of this repair. Next: review the scoped PR; installed application acceptance remains separate.
@@ -52,7 +102,7 @@ context labels and verifies that the model control and Done remain reachable.
 
 ## Preserved requirements
 
-- Conversation age groups remain color coded: green under 24 hours, amber 1–3 days, red 3–7 days, gray over 7 days. Labels and elapsed times accompany the colors. No alternate palette proposal was applied.
+- Conversation age groups remain color coded: green under 24 hours, amber 1 to 3 days, a neutral slate 3 to 7 days, gray over 7 days. Labels and elapsed times accompany the colors. The 3 to 7 day band was red until December 22, 2026, when DLQ-36 changed that one color because red also marks errors; the other three are as first built.
 - Light and dark themes share layout and semantic tokens. Light is the first-run default.
 - Chat, Projects, Cluster, and Settings use a side rail on desktop and bottom navigation on phones. History and the Context/Run/Notepad inspector open on demand.
 - The chosen node and model remain explicit. Project attachment uses a separate confirmation action for the selected chat.

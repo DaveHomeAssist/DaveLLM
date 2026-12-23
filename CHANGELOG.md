@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 187 first-parent commits on `main` after the baseline, through [`1e51cdf`](https://github.com/DaveHomeAssist/DaveLLM/commit/1e51cdfc3b2857f1364bd135dcca12f8b783a0be) (2026-12-22). 127 of them are cited below. The other 60 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 195 first-parent commits on `main` after the baseline, through [`2c7c7f6`](https://github.com/DaveHomeAssist/DaveLLM/commit/2c7c7f65079eec2ad4d60a242d04be8cae668d7b) (2026-12-22). 134 of them are cited below. The other 61 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-65 added, 27 changed, 37 fixed, 6 removed.
+65 added, 32 changed, 39 fixed, 6 removed.
 
 ### Added
 
@@ -106,6 +106,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- The starting mode of a chat is set in one place, the cards of an empty chat. The chip beside the message box, now named Mode, shows only in a short window that hides the cards. [`da7966d`][da7966d] DLQ-36 2026-12-22
+- Where a message goes is shown in one place, the Node and Model chips beside the message box. The Node chip carries the node's state as a dot and a word, the top bar no longer repeats the node and the model, and an empty chat only says what is still missing. [`2190d19`][2190d19] DLQ-36 2026-12-22
+- Search has one home, the box above the chat list. Enter runs it, the command palette's Search conversations lands in it, and the top bar holds no second search button. [`bdb2761`][bdb2761] DLQ-36 2026-12-22
+- The project menu above the chat list filters the list and does nothing else. Choosing a project there no longer changes the project a new chat starts in, moves a chat or leaves the open chat, and a chat that opens outside the filter clears it. Re-apply instructions is a labeled button that acts on the open chat's own project and is off when that chat has none. The choice is kept in this browser as one project ID. [`30df4c4`][30df4c4] DLQ-36 2026-12-22
+- Chats last updated three to seven days ago show in a neutral color in the sidebar instead of the red that errors use. The other three age colors are unchanged. [`97d4193`][97d4193] DLQ-36 2026-12-22
 - `think` on `/chat`, `/chat/stream` and `/chat/redo` takes a boolean or a short level name, never a number, and is checked against the values the model lists before any node call or save. A value the model does not list answers 422 with one fixed message, and so does a named level when the router holds no list for the model. A boolean with no held list passes as before. With Auto node on, a message that carries a setting is not moved to a node that does not offer it. [`bae2e34`][bae2e34] DLQ-33 2026-12-22
 - Saved replies record the model and node that wrote them, and Regenerate and Continue reuse them while that node still lists the model. A finished run's ledger stays in the chat. [`61becdd`][61becdd] 2026-12-22
 - A refused send shows a plain sentence, and exception text stays out of replies. [`d6da969`][d6da969] DLQ-05 2026-12-20
@@ -147,6 +152,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- On a touch screen the context chips, the Detailed and Compact switch, the message actions, the feedback buttons and the Connection details line are 44 px tall like every other control. A wide window too short for the side rail no longer scrolls the page, the actions under a question wrap as whole buttons at phone width, and the message box keeps its buttons on one row there. Jump to latest sits on the bottom edge of the message list and is hidden in an empty chat, so it no longer covers Send or the Node chip on a phone. [`2c7c7f6`][2c7c7f6] DLQ-36 2026-12-22
+- Each dialog has an accessible name, taken from its own heading. The New project form starts with empty fields and saves trimmed text, and the page title names the open view. [`7f0e55a`][7f0e55a] DLQ-36 2026-12-22
 - A reply the node cuts off by closing the stream without its final line is kept marked incomplete with the reason, so Continue is offered. Until now it was saved as a complete reply. With no visible text nothing is saved, a Regenerate or Continue that ends that way keeps the earlier reply, and the model scorecard counts it as its own kind of failure. [`6b0e562`][6b0e562] DLQ-34 2026-12-22
 - A chat still called New Conversation is titled from its first user message wherever a chat path saves, so an error, a Stop, a redo or a recorded tool run leaves the same title a complete reply does. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
 - A reply stopped before its first visible word leaves no empty bubble. [`531fa44`][531fa44] DLQ-24 2026-12-22
@@ -333,6 +340,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 [bae2e34]: https://github.com/DaveHomeAssist/DaveLLM/commit/bae2e3445a76e8721fa8075ae71f0c3548dd5746
 [6b0e562]: https://github.com/DaveHomeAssist/DaveLLM/commit/6b0e5622903c2930a7dab15a581d0ceaf992e7b4
 [1e51cdf]: https://github.com/DaveHomeAssist/DaveLLM/commit/1e51cdfc3b2857f1364bd135dcca12f8b783a0be
+[7f0e55a]: https://github.com/DaveHomeAssist/DaveLLM/commit/7f0e55a644697399fa503db3015934ccf4c08927
+[97d4193]: https://github.com/DaveHomeAssist/DaveLLM/commit/97d4193af0af304c24d118883c3b46368eec4451
+[30df4c4]: https://github.com/DaveHomeAssist/DaveLLM/commit/30df4c48554ea4807d3d656ae4aa8f8b297d4fc1
+[bdb2761]: https://github.com/DaveHomeAssist/DaveLLM/commit/bdb2761f7f5f12bf9bfa6a1d9ff652d4460fa7c6
+[2190d19]: https://github.com/DaveHomeAssist/DaveLLM/commit/2190d19bed4b668770401efcc07267abb79a9533
+[da7966d]: https://github.com/DaveHomeAssist/DaveLLM/commit/da7966db624714ed9588443b26e2dc46d11ae5d3
+[2c7c7f6]: https://github.com/DaveHomeAssist/DaveLLM/commit/2c7c7f65079eec2ad4d60a242d04be8cae668d7b
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
