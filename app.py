@@ -2343,8 +2343,17 @@ HOST_RUN_BINDINGS: dict[str, HostRunBinding] = {}
 HOST_RUN_CONTEXT: ContextVar[HostRunBinding | None] = ContextVar(
     "davellm_harness_run", default=None,
 )
+# The work of the lifecycle runs: the start of a run, and since DLQ-42 the work that follows an
+# approval. A run that waits for an approval has no task. A new run is refused while
+# MAX_ACTIVE_HARNESS_RUNS tasks are active; a decision is never refused or held back for that,
+# so approving runs that waited while others work can pass the number.
 HOST_RUN_TASKS: set[asyncio.Task] = set()
 MAX_ACTIVE_HARNESS_RUNS = 4
+# DLQ-42: how long a decision waits for the approved work before it answers. Work that ends or
+# pauses again inside this time is in the answer; otherwise the answer says the run is running.
+DECISION_ANSWER_SECONDS = 1.0
+# DLQ-42: runs whose decision is being applied in this turn of the event loop.
+HOST_RUN_DECIDING: set[str] = set()
 MAX_HARNESS_INPUT_BYTES = 1_000_000
 MAX_HARNESS_MODEL_RESPONSE_BYTES = 1_000_000
 HARNESS_STORE_HEADROOM_BYTES = 4_000_000
@@ -4791,6 +4800,29 @@ async def _start_harness_run(request: RunRequest, binding: HostRunBinding) -> No
     _record_if_finished(request.run_id)
 
 
+async def _decide_harness_run(decision: ApprovalDecision, binding: HostRunBinding):
+    """Apply a decision and do the work that follows it, as a run task of its own (DLQ-42).
+
+    The first step of this task, before it first waits, is the harness's own check of the
+    decision, the spending of its nonce and the move out of `approval_required`. The approved call
+    and every later model step follow in the same task, which used to be the `/decisions` request.
+    """
+    token = HOST_RUN_CONTEXT.set(binding)
+    try:
+        decided = await HARNESS.decide(decision)
+    finally:
+        HOST_RUN_CONTEXT.reset(token)
+    _record_if_finished(decision.run_id)
+    return decided
+
+
+def _decided_work_ended(task: asyncio.Task) -> None:
+    """Free the task's place under the run cap, and leave a trace of a failure: the request may be gone."""
+    HOST_RUN_TASKS.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        record_error("tool_run_task", type(task.exception()).__name__)
+
+
 @app.post("/tools/agent/runs")
 async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_current_user)):
     if not TOOLS_ENABLED:
@@ -4955,6 +4987,10 @@ async def decide_agent_run(
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
     result, binding = _lifecycle_run(run_id, user_id)
+    if run_id in HOST_RUN_DECIDING:
+        # DLQ-42: another decision for this run is being applied in this turn of the event loop.
+        # This one gets the answer it would get a turn later, when the run has left the pause.
+        raise HTTPException(409, "Run has no pending approval")
     pending = result.snapshot.pending_call if result.snapshot else None
     if result.status == "approval_required" and pending is not None:
         if (await _expire_lapsed_approval(run_id, result, binding)).status != "approval_required":
@@ -4977,13 +5013,24 @@ async def decide_agent_run(
         decision_id=f"decision_{uuid.uuid4().hex}", decision=req.decision,
         issued_at=now, expires_at=pending.expires_at,
     )
-    token = HOST_RUN_CONTEXT.set(binding)
+    # DLQ-42: the approved work is a run task, as the start of a run is. It counts toward
+    # MAX_ACTIVE_HARNESS_RUNS, and it goes on when this request has been answered or has gone away.
+    HOST_RUN_DECIDING.add(run_id)
     try:
-        decided = await HARNESS.decide(decision)
+        task = asyncio.create_task(_decide_harness_run(decision, binding))
+        HOST_RUN_TASKS.add(task)
+        task.add_done_callback(_decided_work_ended)
+        await asyncio.sleep(0)  # the task's first step: the decision is applied or refused
     finally:
-        HOST_RUN_CONTEXT.reset(token)
-    _record_if_finished(run_id)
-    return _lifecycle_response(run_id, decided, binding)
+        HOST_RUN_DECIDING.discard(run_id)
+    if not task.done():
+        # asyncio.wait and never wait_for: a request that is cancelled must not cancel the work.
+        await asyncio.wait({task}, timeout=DECISION_ANSWER_SECONDS)
+    if task.done():
+        HOST_RUN_TASKS.discard(task)  # its done callback runs a turn later; the count is exact now
+        return _lifecycle_response(run_id, task.result(), binding)
+    result, _ = _lifecycle_run(run_id, user_id)
+    return _lifecycle_response(run_id, result, binding)
 
 
 @app.get("/tools/agent/runs/{run_id}/pending/notion-context")

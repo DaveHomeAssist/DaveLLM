@@ -332,7 +332,7 @@ The run pauses before anything is written. The approval card shows the path, how
 
 Before the run pauses, a [preflight](DAVEHARNESS_PREFLIGHT.md) runs the same checks against the file as it is now. An edit that cannot apply (a path that is not allowed, a missing or binary file, `old_text` not found or found a different number of times, `old_text` equal to `new_text`) is refused with the message the edit itself would give, as a tool error with termination `denied`, and no approval is asked for. The model sees the refusal and can retry.
 
-Approving runs exactly the arguments shown. The count is checked again when the edit runs, not when it was requested: if the file changed in the meantime so that `old_text` no longer occurs `expected_count` times, the edit is refused and nothing is written. Rejecting writes nothing and ends the run.
+Approving runs exactly the arguments shown. The count is checked again when the edit runs, not when it was requested: if the file changed in the meantime so that `old_text` no longer occurs `expected_count` times, the edit is refused and nothing is written. Rejecting writes nothing and ends the run. An approval is answered while the edit and the rest of the run go on: the card shows the run as running and then how it ended, and closing the page does not stop approved work.
 
 ### How the write works
 

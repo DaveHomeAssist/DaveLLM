@@ -157,3 +157,262 @@ async def test_step_limit_still_caps_provider_requests(router_factory):
                                      max_tokens=1024)
     assert len(route.calls) == 1 and final["status"] == "step_limit"
     assert final["limits"] == {"max_input_tokens": 4000, "total_wall_seconds": 180.0}
+
+
+# DLQ-42: the work that follows an approval --------------------------------------------------------
+
+DECISION_FIELDS = ("call_id", "digest", "definition_fingerprint", "permission", "nonce")
+
+
+class ApprovedWork:
+    """A fake node for runs that each write one file once approved, then keep the model busy.
+
+    A run's first model step asks to write the run's own file, which pauses the run for approval.
+    The step after the approved write holds until `release` is set, as a model that is still
+    answering does. `working` names the runs whose approved write ran and whose next step began.
+    """
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.release = asyncio.Event()
+        self.working = []
+
+    def target(self, name):
+        return self.folder / f"{name}.txt"
+
+    async def __call__(self, request):
+        messages = json.loads(request.content)["messages"]
+        name = next(item["content"] for item in reversed(messages) if item["role"] == "user")
+        if not any(item["role"] == "tool" for item in messages):
+            return httpx.Response(200, json={"message": {"role": "assistant", "content": "", "tool_calls": [
+                {"id": f"call_{name}", "function": {"name": "file.write", "arguments": {
+                    "path": str(self.target(name)), "content": "approved"}}},
+            ]}, "done": True})
+        self.working.append(name)
+        await self.release.wait()
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": f"Wrote {name}."}, "done": True})
+
+
+def lifecycle_client(router):
+    # One event loop for the requests and the run tasks, as under uvicorn. A request that is
+    # cancelled here cancels its handler, which is the most a server does when a client goes away.
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=router.app),
+                             base_url="http://router.test", headers=AUTH)
+
+
+def run_request(name, **overrides):
+    return {"messages": [{"role": "user", "content": name}], "node_id": "node-test", "model": MODEL,
+            "selected_tools": ["file.write"], **overrides}
+
+
+async def paused_run(router, client, name, **overrides):
+    created = await client.post("/tools/agent/runs", json=run_request(name, **overrides))
+    assert created.status_code == 200, created.text
+    run_id = created.json()["run_id"]
+    await asyncio.wait_for(asyncio.gather(*tuple(router.HOST_RUN_TASKS)), timeout=5)
+    paused = (await client.get(f"/tools/agent/runs/{run_id}")).json()
+    assert paused["status"] == "approval_required", paused["status"]
+    pending = paused["snapshot"]["pending_call"]
+    return run_id, {**{key: pending[key] for key in DECISION_FIELDS}, "decision": "approve"}
+
+
+async def until(condition, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "the condition did not come true in time"
+        await asyncio.sleep(0.01)
+
+
+async def finished(router, client, run_id):
+    await asyncio.wait_for(asyncio.gather(*tuple(router.HOST_RUN_TASKS)), timeout=5)
+    return (await client.get(f"/tools/agent/runs/{run_id}")).json()
+
+
+def approval_router(router_factory, tmp_path, answer_seconds):
+    router, _, _ = router_factory(tools=True, tool_roots=[str(tmp_path)])
+    router.MODEL_INVENTORY["node-test"] = {MODEL}
+    router.DECISION_ANSWER_SECONDS = answer_seconds
+    return router, ApprovedWork(tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_a_fifth_run_is_refused_while_four_approved_runs_are_still_working(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.05)
+    names = ["one", "two", "three", "four"]
+    assert len(names) == router.MAX_ACTIVE_HARNESS_RUNS
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            paused = [await paused_run(router, client, name) for name in names]
+            assert not router.HOST_RUN_TASKS, "a run that waits for approval does no work"
+            decisions = [asyncio.ensure_future(client.post(f"/tools/agent/runs/{run_id}/decisions", json=body))
+                         for run_id, body in paused]
+            try:
+                await until(lambda: sorted(node.working) == sorted(names))
+                fifth = await client.post("/tools/agent/runs", json=run_request("five"))
+                refused = fifth.status_code, fifth.json().get("detail")
+            finally:
+                node.release.set()
+                answers = await asyncio.wait_for(asyncio.gather(*decisions), timeout=5)
+            assert refused == (429, "Too many active tool runs"), "approved work was not counted"
+            assert [answer.status_code for answer in answers] == [200] * 4
+            final = [await finished(router, client, run_id) for run_id, _ in paused]
+            assert [item["status"] for item in final] == ["completed"] * 4
+            assert [node.target(name).read_text() for name in names] == ["approved"] * 4
+            # The work has ended, so there is room for a run again.
+            assert not router.HOST_RUN_TASKS
+            await paused_run(router, client, "six")
+
+
+@pytest.mark.asyncio
+async def test_a_decision_answers_with_the_run_state_while_the_approved_work_goes_on(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.05)
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "note")
+            paused_version = router.HARNESS.snapshot(run_id).snapshot.optimistic_version
+            try:
+                answer = await asyncio.wait_for(
+                    client.post(f"/tools/agent/runs/{run_id}/decisions", json=body), timeout=3)
+                assert answer.status_code == 200, answer.text
+                state = answer.json()
+                # The decision is applied and spent before the answer leaves; the work goes on behind it.
+                assert state["status"] == "running" and state["snapshot"]["pending_call"] is None
+                assert state["snapshot"]["executed_call_ids"] == [body["call_id"]]
+                assert len(state["snapshot"]["used_decision_ids"]) == 1
+                # The page tells an older answer from a newer one by this number, which only grows.
+                answered_version = state["snapshot"]["optimistic_version"]
+                assert type(answered_version) is int and answered_version > paused_version
+                assert len(router.HOST_RUN_TASKS) == 1, "the approved work is a run task"
+                replay = await client.post(f"/tools/agent/runs/{run_id}/decisions", json=body)
+                assert (replay.status_code, replay.json()["detail"]) == (409, "Run has no pending approval")
+                await until(lambda: node.working == ["note"])
+            finally:
+                node.release.set()
+            final = await finished(router, client, run_id)
+    assert final["status"] == "completed" and final["snapshot"]["last_content"] == "Wrote note."
+    assert final["snapshot"]["optimistic_version"] > answered_version
+    assert node.target("note").read_text() == "approved"
+    assert len(final["snapshot"]["used_decision_ids"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_decision_request_does_not_cancel_the_approved_work(router_factory, tmp_path):
+    # A long answer time keeps the request waiting, so the cancellation below reaches a live request.
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=30)
+    conversation_id = "conv_dropped_decision"
+    router.CONVERSATIONS[conversation_id] = {
+        "conversation_id": conversation_id, "user_id": "default", "title": "New Conversation", "messages": [],
+    }
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "note", conversation_id=conversation_id)
+            request = asyncio.ensure_future(client.post(f"/tools/agent/runs/{run_id}/decisions", json=body))
+            try:
+                await until(lambda: node.working == ["note"])
+                assert not request.done(), "the request was meant to be waiting when it is dropped"
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+                assert request.cancelled()
+            finally:
+                node.release.set()
+            final = await finished(router, client, run_id)
+    assert final["status"] == "completed", "the approved work ended with the request that started it"
+    assert node.target("note").read_text() == "approved"
+    # The router recorded the run itself: nobody was left to ask for it.
+    assert router.CONVERSATIONS[conversation_id]["messages"] == [
+        {"role": "user", "content": "note"}, {"role": "assistant", "content": "Wrote note."},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_stop_run_ends_approved_work_and_frees_its_place(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.05)
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "stopped")
+            try:
+                answer = await asyncio.wait_for(
+                    client.post(f"/tools/agent/runs/{run_id}/decisions", json=body), timeout=3)
+                assert answer.json()["status"] == "running"
+                await until(lambda: node.working == ["stopped"])
+                stopped = await asyncio.wait_for(client.post(f"/tools/agent/runs/{run_id}/cancel"), timeout=5)
+                assert stopped.status_code == 200, stopped.text
+                final = await finished(router, client, run_id)
+            finally:
+                node.release.set()
+            assert final["status"] == "cancelled", final["status"]
+            # The approved write ran before the stop; the model step after it did not finish.
+            assert node.target("stopped").read_text() == "approved"
+            assert final["snapshot"]["last_content"] in (None, "")
+            assert not router.HOST_RUN_TASKS
+            await paused_run(router, client, "next")
+
+
+@pytest.mark.asyncio
+async def test_two_decisions_at_once_apply_one_and_refuse_the_other(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.05)
+    node.release.set()
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "note")
+            # Called as functions, so both reach the route in the same turn of the event loop: the
+            # second passes the route's own checks before the first has been applied.
+            approve = router.LifecycleDecisionRequest(**body)
+            reject = router.LifecycleDecisionRequest(**{**body, "decision": "reject"})
+            first, second = await asyncio.gather(
+                router.decide_agent_run(run_id, approve, user_id="default"),
+                router.decide_agent_run(run_id, reject, user_id="default"),
+                return_exceptions=True,
+            )
+            assert isinstance(first, dict) and first["status"] in {"running", "completed"}, first
+            assert isinstance(second, router.HTTPException), second
+            assert (second.status_code, second.detail) == (409, "Run has no pending approval")
+            final = await finished(router, client, run_id)
+    assert final["status"] == "completed" and node.target("note").read_text() == "approved"
+    assert len(final["snapshot"]["used_decision_ids"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_decision_that_ends_or_pauses_the_run_at_once_answers_with_that_state(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=5)
+    node.release.set()
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "quick")
+            started = time.monotonic()
+            approved = await client.post(f"/tools/agent/runs/{run_id}/decisions", json=body)
+            assert approved.json()["status"] == "completed", "work that ends in the answer time is in the answer"
+            other_id, other = await paused_run(router, client, "refused")
+            rejected = await client.post(f"/tools/agent/runs/{other_id}/decisions",
+                                         json={**other, "decision": "reject"})
+            assert rejected.json()["status"] == rejected.json()["reason_code"] == "approval_rejected"
+            assert time.monotonic() - started < 4, "neither answer waited out the answer time"
+            assert not router.HOST_RUN_TASKS and not node.target("refused").exists()
+
+
+@pytest.mark.asyncio
+async def test_approved_work_that_fails_after_the_answer_leaves_a_trace_and_frees_its_place(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.01)
+    reached = asyncio.Event()
+
+    async def failing_decide(_decision):
+        await reached.wait()
+        raise RuntimeError("the run store refused the write")
+
+    with respx.mock(assert_all_called=False) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "note")
+            router.HARNESS.decide = failing_decide
+            answer = await asyncio.wait_for(
+                client.post(f"/tools/agent/runs/{run_id}/decisions", json=body), timeout=3)
+            assert answer.status_code == 200 and len(router.HOST_RUN_TASKS) == 1
+            reached.set()
+            await until(lambda: not router.HOST_RUN_TASKS)
+    assert [(item["event"], item["detail"]) for item in router.RECENT_ERRORS] == [("tool_run_task", "RuntimeError")]

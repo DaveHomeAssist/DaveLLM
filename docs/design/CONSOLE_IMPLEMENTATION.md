@@ -189,7 +189,7 @@ Model text is rendered with text nodes. Headings, bold text, inline code, and fe
 
 - Python regression suite: 757 passed, one skipped.
 - Node tests cover approval preview, stale run event isolation, and age boundaries.
-- Browser acceptance covers widths 390, 820, 1024, 1280, 1440, 1920, and 5120; both themes; inventory; project creation; streamed replies; exact approval rejection; draft retention; and credential cancellation. See `tests/browser_console.cjs` and the README instructions. Inference and approval responses are fixtures; project creation uses a disposable real backend.
+- Browser acceptance covers widths 390, 820, 1024, 1280, 1440, 1920, and 5120; both themes; inventory; project creation; streamed replies; exact approval rejection; an approval answered while the run goes on (answered first, answered late, and after the watch gave up); draft retention; and credential cancellation. See `tests/browser_console.cjs` and the README instructions. Inference and approval responses are fixtures; project creation uses a disposable real backend.
 - Native Electron startup verified the new shell, authenticated inventory, navigation, and credential isolation using disposable storage.
 - Physical phone keyboard behavior and live-model inference are not established by these checks.
 

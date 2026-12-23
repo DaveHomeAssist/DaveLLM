@@ -33,7 +33,14 @@ let runStatus = 'approval_required';
 // outside it. The waiting call comes from the fixture tests/test_queued_edit_review.py holds the router to.
 const waitingCalls = require('./fixtures/davellm/approval_pause_two_edits.json').pending_call.remaining_calls;
 const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, remaining_calls: waitingCalls, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
-const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
+// DLQ-42: the router numbers a run's snapshots (`optimistic_version`), and it answers an approval while
+// the approved work goes on. This router does the same for each run the page starts.
+let runName = 'run_design';
+let runVersion = 3;
+let heldAnswer = null;  // set: the answer to an approval waits for it
+let eventsDown = false;  // set: the run's event stream cannot be reached
+let onRunRead = null;  // set: called with a function that lets the next read of the run's state go on
+const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus, snapshot: { steps: 2, optimistic_version: runVersion, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
     const browser = await chromium.launch({
@@ -91,9 +98,20 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             }
             if (path === '/tools') return json({ tools: { 'file.edit': { description: 'Edit an existing file', permission: 'write_files' } } });
             if (path === '/tools/agent/runs' && route.request().method() === 'POST') { toolRunBody = route.request().postDataJSON(); return json(run()); }
-            if (path === '/tools/agent/runs/run_design') return json(run());
-            if (path.endsWith('/run_design/events')) return route.fulfill({ contentType: 'text/event-stream', body: '' });
-            if (path.endsWith('/run_design/decisions')) { decided = route.request().postDataJSON(); runStatus = 'approval_rejected'; return json(run()); }
+            if (path === `/tools/agent/runs/${runName}`) {
+                const state = run();
+                if (onRunRead) await new Promise((goOn) => { const told = onRunRead; onRunRead = null; told(goOn); });
+                return json(state);
+            }
+            if (path.endsWith(`/${runName}/events`)) return eventsDown ? route.abort() : route.fulfill({ contentType: 'text/event-stream', body: '' });
+            if (path.endsWith(`/${runName}/decisions`)) {
+                decided = route.request().postDataJSON();
+                runStatus = decided.decision === 'approve' ? 'running' : 'approval_rejected';
+                runVersion += 1;
+                const answer = run();
+                if (heldAnswer) await heldAnswer;
+                return json(answer);
+            }
             return route.continue();
         };
         await page.route(`${base}/**`, serve);
@@ -285,6 +303,64 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
         // Since 9020cc3 a tool run clears the composer on send (as browser_tool_picker.cjs pins);
         // recovery after a rejection is the run's "Edit request" action, not a kept draft.
+        // DLQ-42: the router answers an approval while the approved work goes on, so the answer says
+        // "running" and the run's watch shows how the run ends.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const card = page.locator('#runLedger');
+        const startRun = async (name, prompt) => {
+            runName = name; runStatus = 'approval_required'; runVersion = 3; decided = null;
+            await page.locator('#promptInput').fill(prompt);
+            await page.locator('#sendBtn').click();
+            await page.locator(`#runLedgerApproval[data-run-id="${name}"]`).getByRole('button', { name: 'Approve once', exact: true }).waitFor();
+        };
+        const cardShows = (status) => page.waitForFunction(
+            ([name, wanted]) => activeToolRunId === name && document.getElementById('runLedger').dataset.status === wanted,
+            [runName, status], { timeout: 10000 });
+        const within = (promise, what) => Promise.race([
+            promise, new Promise((_, fail) => setTimeout(() => fail(new Error(`Timed out: ${what}`)), 10000)),
+        ]);
+        await startRun('run_approved', 'Apply the next edit.');
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await cardShows('running');
+        assert.equal(decided.decision, 'approve');
+        assert.equal(decided.nonce, pending.nonce);
+        assert.equal(await page.locator('#runLedgerApproval').isHidden(), true);
+        assert.equal(await page.locator('#sendBtn').isDisabled(), true);
+        assert.equal(await page.locator('#runLedgerStop').isDisabled(), false);  // approved work can be stopped
+        runStatus = 'completed'; runVersion = 6;
+        await cardShows('completed');
+        await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
+        // An answer that reaches the page after the watch has drawn the end does not take the card back.
+        await startRun('run_late', 'Apply one more edit.');
+        let sendAnswer;
+        heldAnswer = new Promise((resolve) => { sendAnswer = resolve; });
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await within((async () => { while (decided?.decision !== 'approve') await new Promise((r) => setTimeout(r, 20)); })(), 'the approval reached the router');
+        runStatus = 'completed'; runVersion = 6;
+        await cardShows('completed');
+        await page.evaluate(() => toolRunWatcher);  // the watch has ended, with the end of the run drawn
+        // The page reads the run's state once more after the late answer. That read is held here, so the
+        // card is looked at with the answer in and nothing after it.
+        const readAfterAnswer = new Promise((resolve) => { onRunRead = resolve; });
+        sendAnswer();
+        heldAnswer = null;
+        const goOn = await within(readAfterAnswer, 'the page read the run again after the late answer');
+        assert.equal(await card.getAttribute('data-status'), 'completed');
+        assert.equal(await page.locator('#runLedgerStop').isDisabled(), true);
+        assert.equal(await page.locator('#sendBtn').isDisabled(), false);
+        goOn();
+        // A run whose watch had given up is followed again once its approval is answered.
+        eventsDown = true;
+        await startRun('run_unwatched', 'Apply the last edit.');
+        await page.locator('#runLedgerRetry').waitFor({ state: 'visible', timeout: 10000 });
+        assert.match(await page.locator('#runLedgerReason').innerText(), /Event connection lost/);
+        eventsDown = false;
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await cardShows('running');
+        await page.locator('#runLedgerRetry').waitFor({ state: 'hidden' });
+        runStatus = 'completed'; runVersion = 6;
+        await cardShows('completed');
+        await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
         // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide
         // window too short for the side rail, in both themes.
         for (const theme of ['light', 'dark']) {
@@ -419,6 +495,6 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice, 0 content security policy violations on three pages.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice, 0 content security policy violations on three pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

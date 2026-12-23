@@ -746,6 +746,7 @@
       "web.read",
       "web.search"
     ],
+    "decision_answer_seconds": 1.0,
     "harness_store": {
       "max_bytes": 268435456,
       "max_runs": 32,

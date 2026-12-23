@@ -282,3 +282,206 @@ test("a call awaiting approval and a thinking model show as active steps", () =>
     assert.equal(context.looksLikeTextToolCall('<tool_call>{"name": "file.list"}</tool_call>'), true);
     assert.equal(context.looksLikeTextToolCall("The <function=x> tag opens a call. That is all."), false);
 });
+
+// DLQ-42: the router answers a decision at once and the approved work goes on without the request.
+// The run card with an approval on it, in a page that keeps what a click would do.
+function approvalHarness({ watching = true } = {}) {
+    class Element {
+        constructor(tag) {
+            this.tag = tag;
+            this.textContent = "";
+            this.children = [];
+            this.dataset = {};
+            this.listeners = {};
+            this.classList = { add() {}, remove() {}, toggle() {} };
+        }
+        replaceChildren(...children) { this.children = children; }
+        prepend(...children) { this.children.unshift(...children); }
+        append(...children) { this.children.push(...children); }
+        appendChild(child) { this.children.push(child); }
+        addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
+        querySelectorAll(tag) { return this.children.filter((child) => child.tag === tag); }
+        focus() {}
+    }
+    const source = appSource();
+    const start = source.indexOf("function renderToolRun(run) {");
+    const end = source.indexOf("\nasync function attachNotionContext", start);
+    const context = {
+        activeToolRunId: "run_t20", toolRunState: { runId: "run_t20", cursor: 0, events: [] },
+        toolRunStreamAbort: watching ? { abort() {} } : null,
+        TERMINAL_TOOL_RUNS: new Set(["completed", "approval_rejected"]),
+        toolRunConversations: new Map(), notifyInBackground: () => {}, state: { sessionId: null },
+        approvalPreview: () => null, queuedEdits: () => [],
+        followed: [], answers: [],
+        document: { createElement: (tag) => new Element(tag) },
+        ...Object.fromEntries(["runLedger", "runLedgerStatus", "runLedgerReason", "runLedgerEvents",
+            "runLedgerTranscript", "runLedgerApproval", "runLedgerStop"].map((key) => [key, new Element("div")])),
+    };
+    context.setToolRunClosable = () => {};
+    context.followToolRun = (id) => { context.followed.push(id); };
+    // The decision request stays open until the test answers it, as a request on the wire does.
+    context.toolRunRequest = () => new Promise((resolve, reject) => { context.answers.push({ resolve, reject }); });
+    vm.createContext(context);
+    vm.runInContext(source.slice(start, end), context);
+    context.press = (label) => {
+        const actions = context.runLedgerApproval.children.find((child) => child.querySelectorAll("button").length);
+        return actions.querySelectorAll("button").find((button) => button.textContent === label).listeners.click[0]();
+    };
+    return context;
+}
+
+const waitingFor = (callId, version) => ({
+    run_id: "run_t20", status: "approval_required", reason_code: "approval_required", terminal_explanation: null,
+    snapshot: { optimistic_version: version, transcript: [], steps: 1, model_inflight: false, pending_call: {
+        call_id: callId, tool_name: "file.edit", permission: "write_files", arguments: { path: "notes.md" },
+        digest: "d".repeat(64), definition_fingerprint: "f".repeat(64), nonce: "n", remaining_calls: [],
+    } },
+});
+const working = (version) => ({
+    run_id: "run_t20", status: "running", reason_code: "running", terminal_explanation: null,
+    snapshot: { optimistic_version: version, transcript: [], steps: 1, model_inflight: true, pending_call: null },
+});
+
+test("DLQ-42: a decision's answer that is older than what the watch has drawn does not replace it", async () => {
+    const context = approvalHarness();
+    context.renderToolRun(waitingFor("call_first", 5));
+    const pressed = context.press("Approve once");
+    // The approved edit ran and the run paused at the next edit. The watch drew that pause before the
+    // answer to the decision, which the router sent while the edit was still running, was handled.
+    context.renderToolRun(waitingFor("call_second", 9));
+    context.answers[0].resolve(working(6));
+    await pressed;
+    assert.equal(context.runLedgerApproval.dataset.callId, "call_second", "the next approval stays on the card");
+    assert.equal(context.runLedgerStatus.textContent, "approval required");
+    assert.deepEqual(context.followed, [], "the watch is running, so nothing more is started");
+});
+
+test("DLQ-42: an answer that is newer than what is drawn is drawn at once", async () => {
+    const context = approvalHarness();
+    context.renderToolRun(waitingFor("call_first", 5));
+    const pressed = context.press("Approve once");
+    context.answers[0].resolve(waitingFor("call_second", 9));
+    await pressed;
+    assert.equal(context.runLedgerApproval.dataset.callId, "call_second");
+    // The same snapshot again, as Retry save draws it, is not held back.
+    context.runLedgerStatus.textContent = "";
+    context.renderToolRun(waitingFor("call_second", 9));
+    assert.equal(context.runLedgerStatus.textContent, "approval required");
+});
+
+test("DLQ-42: after a decision the run is followed again when its watch had given up", async () => {
+    const lost = approvalHarness({ watching: false });
+    lost.renderToolRun(waitingFor("call_first", 5));
+    const pressed = lost.press("Approve once");
+    lost.answers[0].resolve(working(6));
+    await pressed;
+    assert.equal(lost.runLedgerStatus.textContent, "running");
+    assert.deepEqual(lost.followed, ["run_t20"], "nothing else would show how the approved work ends");
+    // A rejection ends the run in the answer; the saved result still has to be fetched once.
+    const rejected = approvalHarness({ watching: false });
+    rejected.renderToolRun(waitingFor("call_first", 5));
+    const refused = rejected.press("Reject");
+    rejected.answers[0].resolve({ ...working(6), status: "approval_rejected", reason_code: "approval_rejected" });
+    await refused;
+    assert.deepEqual(rejected.followed, ["run_t20"]);
+    // A decision the router refused changes nothing: the buttons come back and no watch starts.
+    const failed = approvalHarness({ watching: false });
+    failed.renderToolRun(waitingFor("call_first", 5));
+    const again = failed.press("Approve once");
+    failed.answers[0].reject(new Error("Pending call changed"));
+    await again;
+    assert.equal(failed.runLedgerReason.textContent, "Pending call changed");
+    assert.deepEqual(failed.followed, []);
+    // The reader moved to another run while the request was out: its card is left alone.
+    const moved = approvalHarness({ watching: false });
+    moved.renderToolRun(waitingFor("call_first", 5));
+    const late = moved.press("Approve once");
+    moved.activeToolRunId = "run_other";
+    moved.answers[0].resolve(working(6));
+    await late;
+    assert.deepEqual(moved.followed, []);
+});
+
+function followHarness(refreshToolRun) {
+    const source = appSource();
+    const slice = (from, to) => {
+        const start = source.indexOf(from);
+        const end = source.indexOf(to, start);
+        assert.ok(start >= 0 && end > start, from);
+        return source.slice(start, end);
+    };
+    const context = {
+        activeToolRunId: "run_t20", toolRunWatcher: null, aborted: 0, watched: [], retry: [],
+        TERMINAL_TOOL_RUNS: new Set(["completed"]),
+        refreshToolRun,
+    };
+    context.toolRunStreamAbort = { abort() { context.aborted += 1; } };
+    context.runLedgerRetry = {
+        classList: { add: (name) => context.retry.push(`hide:${name}`), remove: (name) => context.retry.push(`show:${name}`) },
+        addEventListener(type, listener) { context.reconnect = listener; },
+    };
+    context.watchToolRun = async (id) => { context.watched.push(id); };
+    vm.createContext(context);
+    vm.runInContext([
+        slice("function followToolRun(id) {", "\n}\n") + "\n}",
+        slice("runLedgerRetry.addEventListener(\"click\"", "\n});\n") + "\n});",
+        "globalThis.watcher = () => toolRunWatcher;",
+    ].join("\n"), context);
+    return context;
+}
+
+test("DLQ-42: following a run again reads its state, then watches it unless it has ended", async () => {
+    const live = followHarness(async () => ({ status: "running" }));
+    live.followToolRun("run_t20");
+    await live.watcher();
+    assert.deepEqual([live.aborted, live.watched, live.retry], [1, ["run_t20"], ["hide:hidden"]]);
+    const ended = followHarness(async () => ({ status: "completed" }));
+    ended.followToolRun("run_t20");
+    await ended.watcher();
+    assert.deepEqual(ended.watched, [], "a run that has ended needs no watch");
+    const unreachable = followHarness(async () => { throw new Error("offline"); });
+    unreachable.followToolRun("run_t20");
+    await unreachable.watcher();
+    assert.deepEqual(unreachable.retry, ["hide:hidden", "show:hidden"], "Reconnect comes back when the router is out of reach");
+    // The Reconnect button is the same step, for the run on the card.
+    const button = followHarness(async () => ({ status: "running" }));
+    button.reconnect();
+    await button.watcher();
+    assert.deepEqual(button.watched, ["run_t20"]);
+    button.activeToolRunId = null;
+    button.reconnect();
+    assert.deepEqual(button.watched, ["run_t20"], "no run on the card, nothing to follow");
+});
+
+test("DLQ-42: a second watch on a run ends the first, so one decision and one Reconnect leave one watch", async () => {
+    const source = appSource();
+    const start = source.indexOf("async function watchToolRun(runId) {");
+    const end = source.indexOf("\nasync function startToolRun()", start);
+    const signals = [];
+    const context = {
+        activeToolRunId: "run_t20", toolRunState: { runId: "run_t20", cursor: 0, events: [] },
+        toolRunStreamAbort: null,
+        runLedgerRetry: { classList: { add() {}, remove() {} } }, runLedgerReason: { textContent: "" },
+        routerEndpoint: (path) => path, authHeaders: (headers) => headers,
+        refreshToolRun: async () => ({ status: "running" }),
+        TERMINAL_TOOL_RUNS: new Set(["completed"]),
+        AbortController, TextDecoder, setTimeout,
+        // A stream that stays open until its request is aborted, as the router's does for a live run.
+        fetch: async (_url, { signal }) => {
+            signals.push(signal);
+            return { ok: true, body: { getReader: () => ({
+                read: () => new Promise((resolve) => signal.addEventListener("abort", () => resolve({ done: true }))),
+            }) } };
+        },
+    };
+    vm.createContext(context);
+    vm.runInContext(`${source.slice(start, end)}\nglobalThis.watchToolRun = watchToolRun;`, context);
+    const first = context.watchToolRun("run_t20");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = context.watchToolRun("run_t20");
+    await first;  // the first watch ends by itself; before, both kept reading the same run
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(signals.map((signal) => signal.aborted), [true, false]);
+    context.toolRunStreamAbort.abort();
+    await second;
+});
