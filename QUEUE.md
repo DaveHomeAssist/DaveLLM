@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T21:54:23+00:00 | Tasks | Count |
+| Group at 2026-12-23T21:54:24+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-55, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 12 |
-| Held by an agent (`claimed`) | none | 0 |
+| Claimable now (`open`) | DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 11 |
+| Held by an agent (`claimed`) | DLQ-55 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
@@ -140,11 +140,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
 The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decision. Dave started them on 2026-12-23: his word is recorded in NEXT_STEPS.json (`evidence.windowStart_20261223`), and each is `open` here and can be claimed like a Phase A task. Two wait on other tasks of the window and stay `blocked` until those are done: DLQ-66 on DLQ-65, and DLQ-71, the review, on all the others. The order and the exit gates of the window are in the first three phases of NEXT_STEPS.json. DLQ-55 to DLQ-59 belong to its phase 2, the rest to its phase 3. The finding numbers in `source` (P, Q and R) name rows of the plan's logs, which are kept in the project workspace and not in this repository: each task's notes carry what is needed.
 
 - [ ] **DLQ-55**: Make Edit cut the chat at the message that was edited
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T21:54:24+00:00`
+  - `lease_until:` `2026-12-23T23:54:24+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding P2 of the plan phase 1 log
   - `depends_on:` none
