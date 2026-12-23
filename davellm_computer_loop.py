@@ -526,16 +526,18 @@ async def _look(session: ComputerSession) -> str:
     began, changed_at, still = time.monotonic(), None, False
     while acted is not None and not session.paused:
         now = time.monotonic()
-        if same and (named or now - began >= SETTLE_SECONDS):
-            break  # an app may need a moment to show what happened, but it had one
-        if not same:
+        if same:  # an app may need a moment to show what happened, unless it was already given time
+            left = 0.0 if named else began + SETTLE_SECONDS - now
+        else:
             changed_at = changed_at or now
-            if still or now - changed_at >= STILL_SECONDS:
-                break
-        await asyncio.sleep(SETTLE_LOOK_SECONDS)
+            left = 0.0 if still else changed_at + STILL_SECONDS - now
+        if left <= 0:
+            break
+        await asyncio.sleep(min(SETTLE_LOOK_SECONDS, left))
         last, look = look, await asyncio.to_thread(runtime.look)
         still = await asyncio.to_thread(runtime.same_screen, last, look)
-        same = before is not None and await asyncio.to_thread(runtime.same_screen, before, look)
+        if not still:  # a screen like the last one compares with `before` as that one did
+            same = before is not None and await asyncio.to_thread(runtime.same_screen, before, look)
     # Going back to the screen before that is no progress either: a menu that opens and closes, a blinking text cursor.
     seen = same or any([await asyncio.to_thread(runtime.same_screen, item, look) for item in session.looks[:-1]])
     if not seen:
@@ -580,7 +582,7 @@ async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict],
         f"{note}Screenshot {session.step}, monitor {frame.monitor.id}. "
         f"{CLOSE_UP.format(whole=whole) if frame.region else ''}{NEXT_STEP}"
     )
-    sent = [*trim_history(messages, session.history_chars), _picture(frame.png, text)]
+    sent = [*trim_history(messages, session.history_chars), _picture(await asyncio.to_thread(lambda: frame.png), text)]
     result = await ask(sent, schemas)
     message = result.get("message") if isinstance(result.get("message"), dict) else {}
     wrote_call = wrote_tool_call_as_text(result)

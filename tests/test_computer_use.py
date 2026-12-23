@@ -113,6 +113,8 @@ class Live:
 def live(router_factory, monkeypatch):
     """Start with `live(replies, ...)`; every run is stopped before the client closes."""
     opened = []
+    # The made-up desktop changes at once. Tests of the waiting itself set their own pace.
+    monkeypatch.setattr(loop, "SETTLE_LOOK_SECONDS", 0.02)
 
     def begin(replies=(), delay=0.0, **kwargs):
         router, client, _ = load_computer(router_factory, monkeypatch, **kwargs)
@@ -861,6 +863,7 @@ def test_without_a_named_result_the_picture_waits_until_the_screen_stops_changin
 
     screen_shows(monkeypatch, draw)
     monkeypatch.setattr(loop, "STILL_SECONDS", 5.0)
+    monkeypatch.setattr(loop, "SETTLE_LOOK_SECONDS", 0.2)
     final = session.wait(session.start(), "completed")
     picture = np.frombuffer(loop.get_session(final["run_id"]).log.frame.rgb, dtype=np.uint8).reshape(720, 1280, 3)
     assert picture[350, 915, 0] == 250

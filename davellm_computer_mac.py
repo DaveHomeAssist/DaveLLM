@@ -25,7 +25,7 @@ import numpy as np
 
 from davellm_computer_use import (
     CLICKABLE_ROLES, OWN_WINDOW, VIRTUAL_KEYS, VISION_MAX_EDGE, WINDOW_LIST_LIMIT, ActionGate, ComputerDriver,
-    ComputerUseError, Frame, KeyRules, MonitorInfo, closeup_size, encode_png, typing_units,
+    ComputerUseError, Frame, KeyRules, MonitorInfo, closeup_size, typing_units,
 )
 
 LOCKED = "This Mac's screen is locked, so nothing can be seen or controlled."
@@ -188,7 +188,7 @@ class MacDriver(ComputerDriver):
             width, height = closeup_size(across, down, monitor.scale)  # a Retina display has more pixels than points
         with self._capture_lock:
             rgb = self.api.screenshot((monitor.origin_x + left, monitor.origin_y + top, across, down), width, height)
-        return Frame(monitor, across, down, width, height, encode_png(rgb, width, height), time.time(), rgb, region)
+        return Frame(monitor, across, down, width, height, b"", time.time(), rgb, region)
 
     # Windows and controls -------------------------------------------------------------------
 

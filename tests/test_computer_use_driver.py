@@ -666,3 +666,13 @@ def test_enlarging_never_makes_a_close_up_cost_the_model_more_than_a_screenshot(
     across, down = cu.closeup_size(width, height, scale)
     assert across * down <= 1280 * 800 and max(across, down) <= 1280
     assert across % (width * scale) == 0 and across >= width * scale
+
+
+def test_only_a_picture_that_is_used_is_encoded(runtime, monkeypatch):
+    """A wait takes several screenshots to compare; encoding each one costs more than comparing it."""
+    encoded, encode = [], cu.encode_png
+    monkeypatch.setattr(cu, "encode_png", lambda *args: encoded.append(1) or encode(*args))
+    frames = [runtime.look().frame for _ in range(3)]
+    assert encoded == []
+    assert frames[-1].png.startswith(b"\x89PNG") and frames[-1].png is frames[-1].png
+    assert len(encoded) == 1

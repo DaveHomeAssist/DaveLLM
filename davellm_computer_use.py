@@ -155,10 +155,16 @@ class Frame:
     physical_height: int
     scaled_width: int
     scaled_height: int
-    png: bytes
+    encoded: bytes  # the PNG once somebody asked for it: most looks are only compared
     captured_at: float
     rgb: bytes = b""
     region: tuple[int, int, int, int] | None = None  # left, top, width, height on the monitor, for a close-up
+
+    @property
+    def png(self) -> bytes:
+        if not self.encoded and self.rgb:
+            self.encoded = encode_png(self.rgb, self.scaled_width, self.scaled_height)
+        return self.encoded
 
     @property
     def left(self) -> int:
@@ -726,7 +732,7 @@ def _frame(monitor: MonitorInfo, rgb: bytes, region: tuple[int, int, int, int] |
     """A picture for the model from the real pixels of a monitor, or of one region of it."""
     width, height = region[2:] if region else (monitor.width, monitor.height)
     scaled, sw, sh = (closeup_rgb if region else scale_rgb)(rgb, width, height)
-    return Frame(monitor, width, height, sw, sh, encode_png(scaled, sw, sh), time.time(), scaled, region)
+    return Frame(monitor, width, height, sw, sh, b"", time.time(), scaled, region)
 
 
 class MockDriver(ComputerDriver):
