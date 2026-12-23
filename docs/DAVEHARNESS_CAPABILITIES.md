@@ -1864,6 +1864,7 @@ Public constants each module defines, including the fixed refusal messages.
 | `MODES` | `["observe", "step", "live"]` |
 | `NEXT_STEP` | `Points run from 0 to 1000 across and 0 to 1000 down. Reply with the next action, or a short final summary.` |
 | `PAUSED_NOTE` | `Not sent: the user paused the run first. Look at the new screenshot before choosing again.` |
+| `PRACTICE_HIT` | `16` |
 | `PRACTICE_REACH` | `12` |
 | `PRACTICE_SIZE` | `[1280, 720]` |
 | `SESSION_EVENT_LIMIT` | `400` |
