@@ -103,7 +103,7 @@ def wait_jobs(client, headers, ids, timeout=600, watch=None):
     raise TimeoutError("image jobs did not finish")
 
 
-def upgrades(client, headers, c, out, timings, router, data_dir, live=True):
+def upgrades(client, headers, c, out, timings, router, data_dir, live=True, stub=None):
     """Checks for the ten image upgrades (gallery ... favorites)."""
     import base64
     from davellm_image_export import png_size as _png_size, text_chunks
@@ -218,7 +218,10 @@ def upgrades(client, headers, c, out, timings, router, data_dir, live=True):
         (out / "U5-inpaint-source.png").write_bytes(upload)
         c.check("U5 inpaint manifest records the mask", len(inp.json()["manifest"]["source"].get("mask_sha256", "")) == 64)
 
-    # 8. Queue: cancel a running job (interrupts ComfyUI) and a queued one.
+    # 8. Queue: cancel a running job (interrupts ComfyUI) and a queued one. The stub answers at once,
+    # so its first job could finish before the cancel arrives; for these three jobs it takes a second.
+    if stub is not None:
+        stub.delay = 1.0
     sub = client.post("/image/jobs", headers=headers, json={"prompt": "a busy night market, wide shot", "seed": 808,
                                                             "count": 3, "width": 1024, "height": 1024})
     ids = [j["id"] for j in sub.json().get("jobs", [])]
@@ -229,6 +232,8 @@ def upgrades(client, headers, c, out, timings, router, data_dir, live=True):
     client.post(f"/image/jobs/{ids[2]}/cancel", headers=headers)
     client.post(f"/image/jobs/{ids[0]}/cancel", headers=headers)
     jobs = wait_jobs(client, headers, ids)
+    if stub is not None:
+        stub.delay = 0.0
     c.check("U8 queue reports positions 0/1/2", positions == [0, 1, 2], f"{positions}")
     c.check("U8 cancel stops a running job and drops a queued one",
             [jobs[i]["status"] for i in ids] == ["cancelled", "done", "cancelled"], f"{[jobs[i]['status'] for i in ids]}")
@@ -374,7 +379,7 @@ def run(args) -> int:
                 "prompt": "a red bicycle", "structured_prompt": "a blue bicycle", "prompt_behavior": "suggest", "approved": True})
             c.check("suggest mode never sends a rewrite", suggest.status_code == 422)
 
-            upgrades(client, headers, c, out, timings, router, data_dir, live=not args.stub)
+            upgrades(client, headers, c, out, timings, router, data_dir, live=not args.stub, stub=fake)
 
             library = client.get("/image/library", headers=headers).json()["images"]
             victim = library[-1]["id"]
