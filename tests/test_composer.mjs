@@ -378,7 +378,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
         STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
+    load(["sendMessage", "sendPreparedMessage", "clearComposerAttachments", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
         "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"], context);
     vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
@@ -574,6 +574,99 @@ test("a message the router refuses or never receives is marked unsent; an accept
     await failedLater.context.sendMessage();
     assert.equal(question(failedLater.state).unsent, undefined);
     assert.equal(failedLater.state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+// L17. Found live on 2026-12-22: a question the router refused before streaming left an empty composer
+// and nothing to press, so the reader had to type it again.
+const resendContext = (options) => {
+    const made = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        ...options,
+    });
+    made.context.httpErrorMessage = (status) => `refused ${status}`;
+    load(["unsentTurn", "resendQuestion"], made.context);
+    return made;
+};
+const refusedOnce = (failure) => {
+    let calls = 0;
+    return async () => {
+        calls += 1;
+        return calls === 1 ? failure() : doneStream();
+    };
+};
+const shown = (state) => state.conversations.c1.messages.map((m) => [m.role, m.content]);
+
+for (const [name, failure] of [
+    ["refused with 429", () => ({ ok: false, status: 429, text: async () => "" })],
+    ["that never reached the router", () => { throw new Error("Failed to fetch"); }],
+]) {
+    test(`L17: a question ${name} is sent again as it was, once, and a newer draft stays`, async () => {
+        const { context, state, chatRequests } = resendContext({ streamFetch: refusedOnce(failure) });
+        await context.sendMessage();
+        assert.equal(shown(state).length, 2);  // the question and the error
+        context.promptInput.value = "A draft typed meanwhile";
+        await context.resendQuestion(0);
+        assert.deepEqual(chatRequests.map((r) => r.prompt), ["Hello there", "Hello there"]);
+        assert.deepEqual(shown(state), [["user", "Hello there"], ["assistant", "Hi"]]);
+        assert.equal(state.conversations.c1.messages[0].unsent, undefined, "the router holds it now");
+        assert.equal(context.promptInput.value, "A draft typed meanwhile");
+    });
+}
+
+test("L17: attached images are sent again with their question, and newly attached ones stay", async () => {
+    const { context, state, chatRequests } = resendContext({
+        streamFetch: refusedOnce(() => ({ ok: false, status: 429, text: async () => "" })),
+    });
+    state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
+    await context.sendMessage();
+    assert.deepEqual([...state.pendingImages], [], "the images left the composer with the question");
+    state.pendingImages = [{ image_url: "data:image/png;base64,BBBB" }];
+    await context.resendQuestion(1);  // the action sits on the last bubble of the turn
+    assert.deepEqual(chatRequests.map((r) => r.images), [["data:image/png;base64,AAAA"], ["data:image/png;base64,AAAA"]]);
+    assert.deepEqual(shown(state), [["user", "Hello there"], ["user", "data:image/png;base64,AAAA"], ["assistant", "Hi"]]);
+    assert.deepEqual(state.pendingImages.map((i) => i.image_url), ["data:image/png;base64,BBBB"]);
+});
+
+test("L17: a question refused again can be sent again, and one that cannot start is not lost", async () => {
+    const { context, state, chatRequests, notices } = resendContext({
+        streamFetch: async () => ({ ok: false, status: 413, text: async () => "" }),
+    });
+    await context.sendMessage();
+    await context.resendQuestion(0);
+    assert.equal(chatRequests.length, 2);
+    assert.deepEqual(shown(state), [["user", "Hello there"], ["error", "❌ Error: refused 413"]]);
+    assert.equal(state.conversations.c1.messages[0].unsent, true);
+
+    state.selectedNode = null;  // nothing to send it to: the question and its error stay
+    await context.resendQuestion(0);
+    assert.equal(chatRequests.length, 2);
+    assert.equal(shown(state).length, 2);
+    assert.match(notices.at(-1), /Select a node/);
+});
+
+test("L17: Edit on a refused question moves it back into an empty composer, and never over a draft", async () => {
+    const { context, state, chatRequests, notices } = resendContext({
+        streamFetch: async () => ({ ok: false, status: 413, text: async () => "" }),
+    });
+    Object.assign(context, { resizeComposer: () => {}, persistSessionDraft: () => {} });
+    context.promptInput.focus = () => {};
+    load(["editUnsentQuestion"], context);
+    state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
+    await context.sendMessage();
+
+    context.promptInput.value = "Another draft";
+    context.editUnsentQuestion(0);
+    assert.equal(context.promptInput.value, "Another draft");
+    assert.equal(shown(state).length, 3, "the question, its image and the error stay");
+    assert.match(notices.at(-1), /draft/);
+
+    context.promptInput.value = "";
+    context.editUnsentQuestion(0);
+    assert.equal(context.promptInput.value, "Hello there");
+    assert.deepEqual(state.pendingImages.map((i) => i.image_url), ["data:image/png;base64,AAAA"]);
+    assert.equal(context.imageStatus.textContent, "1 image attached");
+    assert.deepEqual(shown(state), []);
+    assert.equal(chatRequests.length, 1, "the router is not asked");
 });
 
 test("Stop after some text still keeps it, marked stopped", async () => {

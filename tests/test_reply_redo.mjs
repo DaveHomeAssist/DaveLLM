@@ -72,8 +72,11 @@ test("Ask again is not offered while a reply streams, on an earlier or answered 
 
 test("Ask again is not offered on a message the router never accepted", () => {
     // The router holds no such question, so asking it again could only fail.
-    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, false)], []);
-    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }, { role: "error", content: "❌ Error: x" }], 0, false)], []);
+    // L17: one it refused, or never received, can only be sent again; `answer` needs the router's copy.
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, false)], ["resend"]);
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }, { role: "error", content: "❌ Error: x" }], 0, false)], ["resend"]);
+    assert.deepEqual([...context.redoActions([{ role: "user", type: "image", content: "data:image/png;base64,AAAA", unsent: true }], 0, false)], ["resend"]);
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, true)], []);
 });
 
 test("Ask again is offered only on a text question, because images are not kept to send again", () => {

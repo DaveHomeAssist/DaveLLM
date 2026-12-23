@@ -13,7 +13,8 @@ async function attachedFilePromptText() {
     return { text: `\n\n[Attached file: ${file.name}]\n${await file.text()}` };
 }
 
-async function sendMessage() {
+// L17: `resend` is a question the router refused (`unsentTurn`), sent again in place of the composer's draft.
+async function sendMessage(resend = null) {
     if (approvalBusy) { notifyConsole("Finish or stop the active tool run before sending. Your draft is preserved."); return; }
     // One reply at a time: a second stream would interleave with the first and lose its Stop button.
     if (state.streaming) { notifyConsole("A reply is still being written. Press Stop to end it, or wait for it to finish. Your draft is kept."); return; }
@@ -21,23 +22,25 @@ async function sendMessage() {
     // Claim the send before attachment reads, conversation creation or budget requests yield.
     state.preparingMessage = true;
     try {
-        await sendPreparedMessage();
+        await sendPreparedMessage(resend);
     } finally {
         state.preparingMessage = false;
     }
 }
 
-async function sendPreparedMessage() {
-    const prompt = promptInput.value.trim();
-    const attached = await attachedFilePromptText();
+async function sendPreparedMessage(resend = null) {
+    const prompt = resend ? resend.text : promptInput.value.trim();
+    // A question sent again already holds the text of its file and its support line.
+    const attached = resend ? { text: "" } : await attachedFilePromptText();
     if (attached.tooLarge) {
         notifyConsole("Attached file is too large (max 1MB for inline include).");
         return;
     }
     const attachedFileText = attached.text;
     const basePrompt = `${prompt}${attachedFileText}`;
-    if (!basePrompt.trim() && state.pendingImages.length === 0) return;
-    const effectivePrompt = window.DavePrompt.buildDisplayedPrompt(
+    const images = resend ? resend.images : state.pendingImages;
+    if (!basePrompt.trim() && images.length === 0) return;
+    const effectivePrompt = resend ? prompt : window.DavePrompt.buildDisplayedPrompt(
         prompt,
         attachedFileText,
         Boolean(supportFlag && supportFlag.checked),
@@ -82,9 +85,10 @@ async function sendPreparedMessage() {
     }
 
     const selectedMeta = getSelectedModelMeta();
-    if (state.pendingImages.length > 0 && selectedMeta && !selectedMeta.vision) {
+    if (images.length > 0 && selectedMeta && !selectedMeta.vision) {
         const proceed = confirm("Selected model is marked text-only. Send anyway (images may be ignored)?");
         if (!proceed) {
+            if (resend) return;  // its images stay with it in the chat
             state.pendingImages = [];
             imageStatus.textContent = "Images cleared (text-only model selected)";
             imageInput.value = "";
@@ -113,7 +117,7 @@ async function sendPreparedMessage() {
         "templateCounts",
         templateSelect?.value || "general"
     );
-    if (supportFlag?.checked && selectedProjectId) {
+    if (!resend && supportFlag?.checked && selectedProjectId) {
         anticipationRecord = window.DaveAnticipation.incrementUsage(
             anticipationRecord,
             "supportCountsByProject",
@@ -123,26 +127,24 @@ async function sendPreparedMessage() {
     writeAnticipationRecord(anticipationRecord);
     updateAnticipationPreferences();
 
-    promptInput.value = "";
-    promptInput.style.height = "auto";
-    schedulePromptSizeCheck();  // the draft is gone; clears the size line
-    sessionStorage.removeItem(DRAFT_SESSION_KEY);
-    state.lastPredictionUndo = null;
-    undoPredictionBtn?.classList.add("hidden");
+    if (resend) {
+        // The new turn takes the place of the refused one and its error line.
+        convo.messages = convo.messages.filter((m) => !resend.messages.includes(m));
+    } else {
+        promptInput.value = "";
+        promptInput.style.height = "auto";
+        schedulePromptSizeCheck();  // the draft is gone; clears the size line
+        sessionStorage.removeItem(DRAFT_SESSION_KEY);
+        state.lastPredictionUndo = null;
+        undoPredictionBtn?.classList.add("hidden");
+        clearComposerAttachments();  // the message holds them from here
+    }
 
     const now = Date.now();
 
-    const question = effectivePrompt ? { role: "user", content: effectivePrompt, timestamp: now } : null;
-    if (question) convo.messages.push(question);
-
-    state.pendingImages.forEach(img => {
-        convo.messages.push({
-            role: "user",
-            type: "image",
-            content: img.image_url,
-            timestamp: now
-        });
-    });
+    const turn = effectivePrompt ? [{ role: "user", content: effectivePrompt, timestamp: now }] : [];
+    images.forEach((img) => turn.push({ role: "user", type: "image", content: img.image_url, timestamp: now }));
+    convo.messages.push(...turn);
 
     state.autoScroll = true;
     renderMessages();
@@ -176,19 +178,10 @@ async function sendPreparedMessage() {
                 node_policy: nodeAutoEnabled() ? "auto" : undefined,
                 think: thinkField(getSelectedModelMeta()),  // DLQ-33: the Thinking control's choice, or nothing
                 project_id: convo.project_id ?? undefined,
-                images: state.pendingImages.map(i => i.image_url)
+                images: images.map(i => i.image_url)
             })
         });
 
-        // Clear pending images (UI + state)
-        state.pendingImages = [];
-        imageStatus.textContent = "";
-        imageInput.value = "";
-        if (fileInput) {
-            fileInput.value = "";
-            if (fileStatus) fileStatus.textContent = "";
-        }
-        if (audioStatus) audioStatus.textContent = "";
         // Remove image-only placeholder messages from convo (optional)
         convo.messages = convo.messages.filter(m => m.type !== "image" || m.role !== "user" || m.content);
 
@@ -285,7 +278,8 @@ async function sendPreparedMessage() {
             console.error("Chat error:", err);
             endReplyWithError(streamingMsg, err.message);
             // A message the router refused or never received is not in its copy of the chat.
-            if (!accepted && question) question.unsent = true;
+            // L17: it stays in the chat with its images, and offers Send again and Edit.
+            if (!accepted) turn.forEach((m) => { m.unsent = true; });
         }
         streamingMsg.isStreaming = false;
         renderMessages();
@@ -303,6 +297,60 @@ async function sendPreparedMessage() {
         schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history
         if (accepted) refreshConversationTitle(cid);  // the router saved the message, and its title
     }
+}
+
+function clearComposerAttachments() {
+    state.pendingImages = [];
+    imageStatus.textContent = "";
+    imageInput.value = "";
+    if (fileInput) {
+        fileInput.value = "";
+        if (fileStatus) fileStatus.textContent = "";
+    }
+    if (audioStatus) audioStatus.textContent = "";
+}
+
+// L17: the refused message at `index` as it was sent: its text, its images, and every bubble it left
+// in the chat, the error line under it included. Two refused messages in a row stay apart, because
+// each has its own error line.
+function unsentTurn(messages, index) {
+    if (!messages[index]?.unsent) return null;
+    let start = index;
+    let end = index;
+    while (messages[start - 1]?.unsent) start -= 1;
+    while (messages[end + 1]?.unsent) end += 1;
+    const parts = messages.slice(start, end + 1);
+    const error = messages[end + 1]?.role === "error" ? [messages[end + 1]] : [];
+    return {
+        text: parts.find((m) => m.type !== "image")?.content || "",
+        images: parts.filter((m) => m.type === "image").map((m) => ({ image_url: m.content })),
+        messages: [...parts, ...error],
+    };
+}
+
+// Send again: the same message goes out once more, and the composer's draft is not touched.
+async function resendQuestion(index) {
+    const turn = unsentTurn(currentConversation()?.messages || [], index);
+    if (turn) await sendMessage(turn);
+}
+
+// Edit on a refused message: the router holds no copy to fork, so the message goes back into the composer.
+function editUnsentQuestion(index) {
+    const convo = currentConversation();
+    const turn = unsentTurn(convo?.messages || [], index);
+    if (!turn || state.streaming || state.preparingMessage) return;
+    if (promptInput.value.trim() || state.pendingImages.length) {
+        notifyConsole("Your draft is still in the composer. Send or clear it before editing this message.");
+        return;
+    }
+    convo.messages = convo.messages.filter((m) => !turn.messages.includes(m));
+    state.pendingImages = turn.images;
+    if (turn.images.length) imageStatus.textContent = `${turn.images.length} image${turn.images.length > 1 ? "s" : ""} attached`;
+    promptInput.value = turn.text;
+    resizeComposer();
+    persistSessionDraft();
+    renderMessages();
+    promptInput.focus();
 }
 
 // DLQ-25: the router titles a chat when it saves the first message, whatever happens to the reply.
@@ -326,18 +374,19 @@ async function refreshConversationTitle(cid) {
     }
 }
 
-const REDO_LABELS = { regenerate: "Regenerate", continue: "Continue", answer: "Ask again" };
+const REDO_LABELS = { regenerate: "Regenerate", continue: "Continue", answer: "Ask again", resend: "Send again" };
 const REDO_HINTS = {
     regenerate: "Regenerate this reply with the selected node and model",
     continue: "Continue this incomplete reply",
     answer: "Ask this message again with the selected node and model",
+    resend: "Send this message again; the router did not take it",
 };
 
 // DLQ-07: which redo actions the message at `index` offers. Only the last chat turn has any. A
 // finished reply can be regenerated; Continue also needs it to be incomplete.
 // DLQ-24: a question left without a reply can be asked again. It must be plain text, because
-// attached images are not kept to send again; one the router holds, so not a message it refused
-// (`unsent`); and not a tool run's question (`toolTurn`), which recovers through that run's actions.
+// attached images are not kept to send again; one the router holds, because a message it refused
+// (`unsent`) offers Send again instead (L17); and not a tool run's question (`toolTurn`), which recovers through that run's actions.
 function redoActions(messages, index, streaming, toolTurn = false) {
     if (streaming) return [];
     const isTurn = (m) => (m.role === "user" || m.role === "assistant") && m.type !== "image_ref";
@@ -346,8 +395,10 @@ function redoActions(messages, index, streaming, toolTurn = false) {
     const m = messages[index];
     if (index !== last || !m || m.isStreaming) return [];
     if (m.role === "user") {
+        if (toolTurn) return [];
+        if (m.unsent) return ["resend"];
         const plainText = !m.type && typeof m.content === "string" && m.content.trim() !== "";
-        return plainText && !m.unsent && !toolTurn ? ["answer"] : [];
+        return plainText ? ["answer"] : [];
     }
     return m.incomplete ? ["regenerate", "continue"] : ["regenerate"];
 }
@@ -893,8 +944,9 @@ function renderMessages() {
             edit.className = "message-action";
             setLucideIcon(edit, "pencil");
             edit.append(uiElement("span", "message-action-label", "Edit"));
-            edit.setAttribute("aria-label", "Edit this message and send it again in a copy of this chat");
-            edit.addEventListener("click", () => editAndResend(index));
+            edit.setAttribute("aria-label", m.unsent ? "Move this message back to the message box"
+                : "Edit this message and send it again in a copy of this chat");
+            edit.addEventListener("click", () => (m.unsent ? editUnsentQuestion(index) : editAndResend(index)));
             messageActions.appendChild(edit);
         }
 
@@ -905,7 +957,7 @@ function renderMessages() {
             redo.className = "message-action";
             redo.textContent = REDO_LABELS[mode];
             redo.setAttribute("aria-label", REDO_HINTS[mode]);
-            redo.addEventListener("click", () => redoReply(mode));
+            redo.addEventListener("click", () => (mode === "resend" ? resendQuestion(index) : redoReply(mode)));
             messageActions.appendChild(redo);
         }
 
