@@ -47,6 +47,8 @@ Everything else asks, including anything unclear: a missing purpose, an unnamed 
 
 The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
 
+A click that lands beside its control is not sent. When the point holds no control, or one with a different name, DaveLLM looks for a control with exactly the name the model gave, within 100 screen pixels and in the same window. If it finds one, the model gets its position and chooses again. Its next click is judged like any other, so Send still asks. After two misses in a row, or when nothing close by has that name, you are asked instead.
+
 An approval waits 5 minutes. If nobody answers, the action is not sent and the run can be continued.
 
 ## Stop, Pause and Continue
@@ -138,6 +140,8 @@ A locked screen or an administrator prompt cannot be captured or controlled; the
 | `qwen3.6:35b-a3b-nvfp4` | 32 of 32, at most 14 px from the center | Routine clicks run by themselves |
 | `qwen3.5:9b-nvfp4` | 1 of 16, up to 214 px from the center | Asks before every click |
 
+Both finished a real three-step note task on a drawn desktop, with every click on the right control. The 9B model reads labelled buttons much better than plain squares, but one bad miss is enough to ask first.
+
 On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a time on saved pictures of a small Mac window. With the first instructions it called plain typing a send, so Live Auto asked every time. The instructions now say that typing sends nothing by itself:
 
 | Step | Asked before | Asks now |
@@ -147,6 +151,4 @@ On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a
 | Type and press Enter to send | not measured | 7 of 7 |
 | Click Send | 6 of 6 | 7 of 7 |
 
-The practice squares do not prove the aim on every control. In that window the model hit two buttons and a check box every time, but its clicks on Send landed below the button in 16 of 19 tries. The desktop finds no control there, so Live Auto asks.
-
-Both finished a real three-step note task on a drawn desktop, with every click on the right control. The 9B model reads labelled buttons much better than plain squares, but one bad miss is enough to ask first.
+The practice squares do not prove the aim on every control. In that window the model hit Add note and the Ready check box every time, but its clicks on Send landed below the button in 16 of 19 tries. Such a click is not sent, and the model is told where the button is.

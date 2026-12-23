@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import threading
 import time
 
@@ -655,6 +656,84 @@ def test_live_auto_clicks_unasked_only_where_the_desktop_confirms_the_control(li
     assert len(session.actions) == (0 if asks else 1)
     if asks:
         assert "could not confirm what is there" in ended["pending"]["preview"]
+
+
+# A click that lands beside the control it names ----------------------------------------------------------
+
+SEND = {"x": 500, "y": 540, "intent": "send", "target": "the Send button"}
+
+
+def missed(session):
+    """What the model was told instead of an approval, one per miss."""
+    return [item["content"] for item in session.requests[-1]["messages"]
+            if item["role"] == "tool" and "Not sent: your point is beside" in item["content"]]
+
+
+def place(left, top, right, bottom, name="Send", role="button"):
+    """A control on the made-up desktop, in points of the picture (0 to 1000)."""
+    monitor = computer_use.RUNTIME.driver.monitors()[0]
+    x, y = monitor.width / 1000, monitor.height / 1000
+    computer_use.RUNTIME.driver.controls.insert(
+        0, {"box": (round(left * x), round(top * y), round(right * x), round(bottom * y)), "name": name, "role": role})
+
+
+def test_a_click_just_below_its_control_is_not_sent_and_the_model_learns_where_the_control_is(live):
+    session = live([reply(call("computer.click", SEND)), reply(call("computer.click", {**SEND, "y": 500}))])
+    computer_use.RUNTIME.driver.controls = []
+    place(460, 480, 540, 520)
+    run_id = session.start()
+    ended = session.wait(run_id, "waiting_approval")
+    assert "could not confirm" not in ended["pending"]["preview"], "it asks about the button, not about the miss"
+    assert session.actions == []
+    (note,) = missed(session)
+    x, y = (int(value) for value in re.search(r"x (\d+), y (\d+)", note).groups())
+    assert abs(x - 500) <= 5 and abs(y - 500) <= 5
+    assert [item["kind"] for item in session.events(run_id)].count("approval") == 1
+    session.decide(run_id)
+    session.wait(run_id, "completed")
+    assert len(session.actions) == 1
+
+
+@pytest.mark.parametrize("name, role, box", [
+    ("Send later", "button", (460, 480, 540, 520)),  # another button
+    ("Send", "text", (460, 480, 540, 520)),  # words, not a control
+    ("Send", "button", (460, 100, 540, 140)),  # too far away to be a slip
+])
+def test_only_the_named_control_close_by_counts_as_a_miss(live, name, role, box):
+    session = live([reply(call("computer.click", SEND))])
+    computer_use.RUNTIME.driver.controls = []
+    place(*box, name=name, role=role)
+    ended = session.wait(session.start(), "waiting_approval")
+    assert "could not confirm what is there" in ended["pending"]["preview"]
+    assert missed(session) == [] and session.actions == []
+
+
+def test_a_slip_onto_another_control_is_a_miss_too(live):
+    session = live([reply(call("computer.click", SEND)), ])
+    computer_use.RUNTIME.driver.controls = []
+    place(460, 520, 540, 560, name="Delete")
+    place(460, 480, 540, 520)
+    session.wait(session.start(), "completed")
+    assert len(missed(session)) == 1 and session.actions == []
+
+
+def test_a_model_that_keeps_missing_asks_the_person(live):
+    session = live([reply(call("computer.click", SEND)) for _ in range(3)])
+    computer_use.RUNTIME.driver.controls = []
+    place(460, 480, 540, 520)
+    ended = session.wait(session.start(), "waiting_approval")
+    assert "could not confirm what is there" in ended["pending"]["preview"]
+    assert len(missed(session)) == loop.MISS_LIMIT == 2 and session.actions == []
+
+
+def test_a_slow_app_cannot_hold_up_the_search_for_a_missed_control(live, monkeypatch):
+    session = live([reply(call("computer.click", SEND))])
+    monkeypatch.setattr(loop, "CONTROL_LOOKUP_SECONDS", 0.3)
+    monkeypatch.setattr(computer_use, "NEARBY_SECONDS", 0.2)
+    monkeypatch.setattr(computer_use.RUNTIME.driver, "control_at", lambda x, y: time.sleep(0.05) or {"name": "", "role": ""})
+    began = time.monotonic()
+    session.wait(session.start(), "waiting_approval")
+    assert time.monotonic() - began < 3
 
 
 # Actions that change nothing on the screen ---------------------------------------------------------------

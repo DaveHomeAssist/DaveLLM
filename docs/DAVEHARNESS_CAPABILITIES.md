@@ -1874,6 +1874,9 @@ Public constants each module defines, including the fixed refusal messages.
 | `LABEL_ROLES` | `["button", "check box", "graphic", "link", "list item", "menu item", "radio button", "tab", "text", "tree item"]` |
 | `MIN_ZOOM_EDGE` | `128` |
 | `NAME_NOISE` | `["a", "an", "button", "icon", "in", "item", "link", "menu", "of", "on", "option", "tab", "the", "to"]` |
+| `NEARBY_REACH` | `100` |
+| `NEARBY_SECONDS` | `1.0` |
+| `NEARBY_STEP` | `8` |
 | `OBSERVE_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.zoom"]` |
 | `OWN_WINDOW_REFUSED` | `That is DaveLLM's own window, so nothing was sent. Focus the app you mean first, or choose a point outside DaveLLM.` |
 | `POINT_TOOLS` | `["computer.click", "computer.drag", "computer.move", "computer.scroll"]` |
@@ -1902,6 +1905,8 @@ Public constants each module defines, including the fixed refusal messages.
 | `FIRST_ACTION_ONLY` | `Only the first action in your last reply was carried out. Choose the next one from this screenshot. ` |
 | `INTERRUPTED_NOTE` | `Interrupted before it finished. Look at the new screenshot to see what happened.` |
 | `KEPT_SESSIONS` | `32` |
+| `MISSED_NOTE` | `Not sent: your point is beside the control you named. The desktop finds “{target}” with its middle at x {x}, y {y} on that screenshot. Look at the new screenshot, then aim there if that is the control you want.` |
+| `MISS_LIMIT` | `2` |
 | `MODES` | `["observe", "step", "live"]` |
 | `NEXT_STEP` | `Points run from 0 to 1000 across and 0 to 1000 down. Reply with the next action, or a short final summary.` |
 | `NOTHING_CHANGED` | `Nothing on the screen changed after your last action. Copying, saving and moving the pointer can look like that. Otherwise it had no effect: do not repeat it. Try another control or another way, or say that you cannot go on. ` |

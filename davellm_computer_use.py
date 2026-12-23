@@ -515,6 +515,23 @@ def _names_differ(target: str, label: str) -> bool:
     )
 
 
+def bears_name(target: str, control: Mapping[str, str]) -> bool:
+    """Whether this is a real control with exactly the name the model gave, give or take words like "button"."""
+    def words(value: str) -> list[str]:
+        return [word for word in re.findall(r"\w+", value.lower()) if word not in NAME_NOISE]
+
+    wanted = words(target)
+    return bool(wanted) and control.get("role") in CLICKABLE_ROLES and wanted == words(str(control.get("name") or ""))
+
+
+def missed_its_target(target: str, control: Mapping[str, str]) -> bool:
+    """Whether a click named one control and points at another, or at nothing the desktop can name."""
+    label, role = str(control.get("name") or "").strip(), str(control.get("role") or "")
+    if role in CLICKABLE_ROLES:
+        return bool(label) and _names_differ(target, label)
+    return role != "text field" and (role not in LABEL_ROLES or not label)
+
+
 def classify_action(
     name: str, arguments: Mapping[str, Any] | None, control: Mapping[str, str] | None = None,
     reasons: Sequence[str] = (), keys: KeyRules = WINDOWS_KEYS,
@@ -1441,6 +1458,12 @@ def _expected(window: Mapping[str, Any], by_point: bool) -> ExpectedWindow:
     return ExpectedWindow(str(window.get("id") or ""), str(window.get("title") or ""), by_point)
 
 
+def _around() -> list[tuple[int, int]]:
+    """Steps away from a missed click, nearest first. Finer up and down, where controls are thin."""
+    across, down = range(-96, NEARBY_REACH, 32), range(-96, NEARBY_REACH, 12)
+    return sorted(((dx, dy) for dx in across for dy in down if (dx, dy) != (0, 0)), key=lambda step: step[0] ** 2 + step[1] ** 2)
+
+
 class ComputerRuntime:
     """Process-wide driver and stop gate, plus the log of the run that holds the desktop now."""
 
@@ -1640,6 +1663,38 @@ class ComputerRuntime:
         log.expected = _expected(window, by_point)
         return control
 
+    def nearby(self, arguments: Mapping[str, Any]) -> tuple[int, int] | None:
+        """Where the control a missed click names really is, on the scale of the picture the click was read on.
+
+        Read only. It looks around the point within `NEARBY_REACH`, in the same window, for at most `NEARBY_SECONDS`.
+        """
+        target, deadline = str(arguments.get("target") or ""), time.monotonic() + NEARBY_SECONDS
+        try:
+            frame, (x, y) = self.frame_for(arguments), self.point(arguments)
+            window = self.driver.window_at(x, y).get("id")
+
+            def there(across: int, down: int) -> bool:
+                return time.monotonic() < deadline and bears_name(target, self.driver.control_at(across, down))
+
+            found = next(((x + dx, y + dy) for dx, dy in _around() if there(x + dx, y + dy)), None)
+            if found is None or self.driver.window_at(*found).get("id") != window:
+                return None
+
+            def edge(dx: int, dy: int) -> int:
+                """How far the control goes on in one direction."""
+                far = 0
+                while far < NEARBY_REACH and there(found[0] + (far + NEARBY_STEP) * dx, found[1] + (far + NEARBY_STEP) * dy):
+                    far += NEARBY_STEP
+                return far
+
+            middle = (found[0] + (edge(1, 0) - edge(-1, 0)) // 2, found[1] + (edge(0, 1) - edge(0, -1)) // 2)
+        except (ComputerUseError, KeyError, TypeError, ValueError):
+            return None
+        width, height = (GRID, GRID) if self.log.space == "grid" else (frame.scaled_width, frame.scaled_height)
+        across = round((middle[0] - frame.left) * width / max(1, frame.physical_width))
+        down = round((middle[1] - frame.top) * height / max(1, frame.physical_height))
+        return (across, down) if 0 <= across <= width and 0 <= down <= height else None
+
     def return_to_expected(self, token: int, point: tuple[int, int] | None) -> None:
         """Input goes to the window the model saw. An approval click puts DaveLLM in front, so undo that first."""
         expected, self.log.expected = self.log.expected, None
@@ -1667,6 +1722,9 @@ class ComputerRuntime:
         return action
 
 
+NEARBY_REACH = 100  # screen pixels (points on a Mac) around a missed click in which its control is looked for
+NEARBY_STEP = 8
+NEARBY_SECONDS = 1.0
 POINT_TOOLS = frozenset({"computer.move", "computer.click", "computer.drag", "computer.scroll"})
 KEYBOARD_TOOLS = frozenset({"computer.type", "computer.key"})
 RUNTIME = ComputerRuntime(UnavailableDriver("Computer Use is off"))

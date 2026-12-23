@@ -39,6 +39,7 @@ SETTLE_SECONDS = 1.0  # how long an app gets to show what an action did before t
 SETTLE_LOOK_SECONDS = 0.2
 STILL_SECONDS = 1.0  # how long a screen that did change gets to finish changing
 EXPECT_SECONDS = 5.0  # how long the result an action was meant to have gets to appear
+MISS_LIMIT = 2  # clicks in a row that landed beside their control before the person is asked instead
 CLICKING_TOOLS = frozenset({"computer.click", "computer.drag"})
 
 SYSTEM_PROMPT = (
@@ -84,6 +85,10 @@ OPEN_CALL_NOTES = {
     "approval_rejected": "Not sent: the user said no to this action. Do not repeat it; choose another way or stop.",
     "approval_expired": "Not sent: nobody approved it in time. Look at the new screenshot before choosing again.",
 }
+MISSED_NOTE = (
+    "Not sent: your point is beside the control you named. The desktop finds “{target}” with its middle at x {x}, y {y} "
+    "on that screenshot. Look at the new screenshot, then aim there if that is the control you want."
+)
 INTERRUPTED_NOTE = "Interrupted before it finished. Look at the new screenshot to see what happened."
 
 
@@ -150,6 +155,7 @@ class ComputerSession:
     looks: list[Look] = field(default_factory=list)  # the last two different screens
     looked_at: int = 0  # how much of the history had happened at the last look
     unchanged: int = 0  # actions in a row that led to nothing new on the screen
+    misses: int = 0  # clicks in a row that landed beside the control they named
     ending: SessionEnded | None = None
     task: asyncio.Task | None = None
     harness: Harness | None = None
@@ -617,13 +623,39 @@ async def _describe(session: ComputerSession, name: str, arguments: dict[str, An
         reasons.append(f"this model missed {check.targets - check.hits} of {check.targets} practice clicks")
     view = classify_action(name, arguments, control, reasons, computer_use.RUNTIME.driver.keys)
     session.log.described = view
-    return view
+    return {**view, "control": control}
+
+
+class Missed(str):
+    """An answer that sends a click back to the model, with where its control really is."""
+
+
+async def _missed(session: ComputerSession, arguments: dict[str, Any], control: dict[str, str] | None) -> str:
+    """What to tell the model when its click is beside the control it names, or nothing to go on as usual.
+
+    Only a control with that very name close by proves a slip. Without one, the person is asked as before.
+    """
+    target = str(arguments.get("target") or "").strip()
+    if session.misses >= MISS_LIMIT or not target or not control or not computer_use.missed_its_target(target, control):
+        return ""
+    try:
+        place = await asyncio.wait_for(asyncio.to_thread(computer_use.RUNTIME.nearby, arguments), CONTROL_LOOKUP_SECONDS)
+    except asyncio.TimeoutError:
+        return ""
+    return MISSED_NOTE.format(target=target[:80], x=place[0], y=place[1]) if place else ""
 
 
 async def _answer(session: ComputerSession, pending: Any) -> str:
-    """approve, reject, expired, or look_again when the run was paused in between."""
+    """approve, reject, expired, look_again when the run was paused in between, or what to tell a click that missed."""
     arguments = pending.arguments if isinstance(pending.arguments, dict) else {}
     view = await _describe(session, pending.tool_name, arguments)
+    if pending.tool_name == "computer.click" and not session.paused:
+        note = await _missed(session, arguments, view["control"])
+        if note:
+            session.misses += 1
+            emit(session, "missed", tool=pending.tool_name, preview=view["summary"])
+            return Missed(note)
+    session.misses = 0
     deadline = time.monotonic() + approval_seconds_left(pending)
     if not session.paused:
         if session.mode == "live" and not view["consequential"]:
@@ -715,6 +747,8 @@ async def _run_from(session: ComputerSession, messages: list[dict], registry: An
         answer = await _answer(session, pending)
         if answer == "look_again":
             return close_open_calls(result.snapshot.transcript, PAUSED_NOTE)
+        if isinstance(answer, Missed):
+            return close_open_calls(result.snapshot.transcript, answer)
         if answer == "expired":
             raise SessionEnded("approval_expired", APPROVAL_EXPIRED)
         result = await harness.decide(ApprovalDecision(
