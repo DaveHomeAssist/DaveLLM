@@ -2163,7 +2163,8 @@ def computer_tool_definitions() -> List[ToolDefinition]:
         "x": {"type": "number", "description": "Across, from 0 at the left edge of the screenshot to 1000 at the right."},
         "y": {"type": "number", "description": "Down, from 0 at the top edge of the screenshot to 1000 at the bottom."},
         "intent": {"type": ["string", "null"],
-                   "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other."},
+                   "description": "What this one action does by itself: routine, navigate, send, submit, delete, close, "
+                                  "purchase, admin or other. Typing text is routine unless submit is true."},
         "target": {"type": ["string", "null"], "description": "The visible name of the control or window."},
         "screenshot": {"type": ["integer", "null"], "minimum": 1,
                        "description": "Only after a close-up: the number of the whole screenshot this point is from."},
@@ -2271,7 +2272,9 @@ def computer_tool_definitions() -> List[ToolDefinition]:
         ),
         ToolDefinition(
             name="computer.type",
-            description="Type text into the focused window. Set submit true to press Enter afterwards. Always set intent.",
+            description="Type text into the focused window. This only enters the text and sends nothing, so its intent is "
+                        "routine, however long the text is. Set submit true to press Enter afterwards; then the intent is "
+                        "submit or send.",
             parameters={"type": "object", "properties": {
                 "text": {"type": "string", "minLength": 1, "maxLength": 2000},
                 "submit": {"type": ["boolean", "null"]},

@@ -113,7 +113,7 @@ On a Mac (`davellm_computer_mac.py`):
 - Shortcuts use Cmd, and the list that runs unasked is its own. Cmd+D asks because it is Don't Save, and Cmd+O and Cmd+Down ask because they open whatever is selected.
 - Letter and symbol shortcuts need a US keyboard layout, since macOS counts key positions. Typed text works on any layout.
 - Points are display points, not Retina pixels.
-- Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. A whole Live run with a model has not been tested on a Mac.
+- Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. One Live run with a model was tried the same day: it read tiny text from a close-up and asked before Send, but ended before it typed anything, for the reason under Measured models. A whole task with a model on a Mac is still unproven.
 
 A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
 
@@ -137,5 +137,16 @@ A locked screen or an administrator prompt cannot be captured or controlled; the
 |---|---|---|
 | `qwen3.6:35b-a3b-nvfp4` | 32 of 32, at most 14 px from the center | Routine clicks run by themselves |
 | `qwen3.5:9b-nvfp4` | 1 of 16, up to 214 px from the center | Asks before every click |
+
+On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a time on saved pictures of a small Mac window. With the first instructions it called plain typing a send, so Live Auto asked every time. The instructions now say that typing sends nothing by itself:
+
+| Step | Asked before | Asks now |
+|---|---|---|
+| Type into a field, short or long | 12 of 12 | 0 of 14 |
+| Type a message without sending it | not measured | 0 of 7 |
+| Type and press Enter to send | not measured | 7 of 7 |
+| Click Send | 6 of 6 | 7 of 7 |
+
+The practice squares do not prove the aim on every control. In that window the model hit two buttons and a check box every time, but its clicks on Send landed below the button in 16 of 19 tries. The desktop finds no control there, so Live Auto asks.
 
 Both finished a real three-step note task on a drawn desktop, with every click on the right control. The 9B model reads labelled buttons much better than plain squares, but one bad miss is enough to ask first.

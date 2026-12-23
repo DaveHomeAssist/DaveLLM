@@ -360,7 +360,7 @@ Click a point on the screenshot. Always set target and intent.
 |---|---|---|---|---|
 | `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 | `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 | `button` | string or null | no | enum `["left", "right", null]` | — |
@@ -377,7 +377,7 @@ Drag from x, y to x2, y2 on the screenshot. Always set target and intent.
 |---|---|---|---|---|
 | `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 | `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 | `x2` | number | yes | — | Where to drop, across, from 0 to 1000. |
@@ -393,7 +393,7 @@ Focus a window by title or id from computer.windows.
 |---|---|---|---|---|
 | `title` | string or null | no | maxLength `200` | — |
 | `id` | string or null | no | maxLength `40` | — |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 
 ### computer.key
@@ -403,7 +403,7 @@ Press a key or a combination such as tab, ctrl+c or page-down.
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `keys` | string | yes | maxLength `80`, minLength `1` | — |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 | `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
 | `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
@@ -416,7 +416,7 @@ Move the pointer to a point on the screenshot.
 |---|---|---|---|---|
 | `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 | `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 
@@ -436,7 +436,7 @@ Scroll at a point on the screenshot. A negative dy scrolls down.
 |---|---|---|---|---|
 | `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 | `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 | `dx` | integer or null | no | maximum `20`, minimum `-20` | — |
@@ -444,13 +444,13 @@ Scroll at a point on the screenshot. A negative dy scrolls down.
 
 ### computer.type
 
-Type text into the focused window. Set submit true to press Enter afterwards. Always set intent.
+Type text into the focused window. This only enters the text and sends nothing, so its intent is routine, however long the text is. Set submit true to press Enter afterwards; then the intent is submit or send.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `text` | string | yes | maxLength `2000`, minLength `1` | — |
 | `submit` | boolean or null | no | — | — |
-| `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
+| `intent` | string or null | no | — | What this one action does by itself: routine, navigate, send, submit, delete, close, purchase, admin or other. Typing text is routine unless submit is true. |
 | `target` | string or null | no | — | The visible name of the control or window. |
 | `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
 | `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
@@ -1915,6 +1915,6 @@ Public constants each module defines, including the fixed refusal messages.
 | `SETTLE_SECONDS` | `1.0` |
 | `STILL_SECONDS` | `1.0` |
 | `STOP_COUNT` | `0` |
-| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. When a step should open, close or bring up a window, name that window in expect_window or expect_gone; the next screenshot then waits for it. When something is too small to read, look at that part with computer.zoom. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.` |
+| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what this one action does by itself: routine or navigate for ordinary steps, which includes typing into a field and ticking a box, and send, submit, delete, close, purchase or admin for an action that itself sends, submits, deletes, closes, buys or changes settings. When a step should open, close or bring up a window, name that window in expect_window or expect_gone; the next screenshot then waits for it. When something is too small to read, look at that part with computer.zoom. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.` |
 | `TEN_YEARS` | `315360000.0` |
 | `UNLIMITED` | `9223372036854775807` |

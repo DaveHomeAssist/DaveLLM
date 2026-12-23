@@ -1011,3 +1011,13 @@ def test_the_history_leaves_room_for_the_tool_list_and_a_picture(live):
     picture = 1280 * 800 // (28 * 28)
     history = loop.get_session(run_id).history_chars // 3
     assert tools + picture + history + 2048 <= session.router.chat_num_ctx(MODEL)
+
+
+def test_the_model_is_told_that_typing_sends_nothing_by_itself(router_factory, monkeypatch):
+    """Without this, qwen3.6 labelled plain typing "send" and Live Auto asked before every word (12 of 12 tries)."""
+    router, _client, _ = load_computer(router_factory, monkeypatch)
+    tools = {item["function"]["name"]: item["function"] for item in router.HARNESS_REGISTRY.model_schemas()}
+    typing = tools["computer.type"]
+    assert "sends nothing" in typing["description"]
+    assert "routine unless submit is true" in typing["parameters"]["properties"]["intent"]["description"]
+    assert "includes typing into a field" in loop.system_prompt()
