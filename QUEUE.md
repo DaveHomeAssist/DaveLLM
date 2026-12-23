@@ -21,14 +21,14 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T08:05:08+00:00 | Tasks | Count |
+| Group at 2026-12-23T08:47:10+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | none | 0 |
-| Held by an agent (`claimed`) | SHOT-2, L17, L13, SHOT-1, L12, L16, L15 | 7 |
+| Held by an agent (`claimed`) | none | 0 |
 | Claimable once Dave starts the window | DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71 | 14 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
-| Done | DLQ-48 | 1 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15 | 8 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -38,89 +38,89 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L items as open and not scheduled. The SHOT items are not in it yet, so whoever claims one adds its finding there with the fix. SHOT-2, L12 and L17 touch the same parts of `static/composer.js`, and SHOT-2 and L12 both change `chat_redo` in `app.py`: check who holds the others before starting, and keep each change small. Since the review of 2026-12-23 all seven are scheduled in the next window, phase 2, of NEXT_STEPS.json.
 
-- [ ] **SHOT-2**: Continue joins its text to the partial reply with no space
-  - `status:` `claimed`
+- [x] **SHOT-2**: Continue joins its text to the partial reply with no space
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:53:17+00:00`
-  - `lease_until:` `2026-12-23T09:53:17+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `4c96008`
   - `source:` Screenshot of 2026-12-20, step 4: the finished reply reads "thenand a finished ending"
   - `depends_on:` none
   - `done_when:` A partial reply that ends on a whole word and a continuation that starts with a letter are joined with one space, in the live bubble and in the saved reply alike. Text that already has a space, a line break or punctuation at the join is unchanged. The rule for a reply cut inside a word is written down and tested. Tests in `tests/test_reply_redo.py` and `tests/test_reply_redo.mjs` failed first.
-  - `notes:` Still present at `6c304cf`, by reading the code; not reproduced in a browser. `chat_redo` in `app.py` saves `prefix + full_response`, and the redo stream in `static/composer.js` appends each token to the earlier text. The join has not changed since DLQ-07 (`9bf72dd`). The screenshot came from a stub node whose text had no leading space. A real model often sends that space itself, and how often is not known. A space added blindly would split a word the stream was cut inside, and the text alone cannot always tell the two apart. The router and the page must use one rule.
+  - `notes:` The router decides the join, so page and saved reply share one rule. Tests in `tests/test_reply_redo.py` failed first; the page test only holds that the page adds no rule of its own. Limit: where the text cannot show whether the reply was cut after a word or inside one, nothing is added. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **L17**: A question the router refuses cannot be sent again and its draft is cleared
-  - `status:` `claimed`
+- [x] **L17**: A question the router refuses cannot be sent again and its draft is cleared
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:31:21+00:00`
-  - `lease_until:` `2026-12-23T09:31:21+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `d7e9491`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L17
   - `depends_on:` none
   - `done_when:` After the router refuses a send before streaming (for example 413 or 429), or cannot be reached, the reader can send the same text again without typing it. The question is not shown or saved twice, and a draft typed meanwhile is not overwritten. A test in `tests/test_composer.mjs` failed first.
-  - `notes:` Rechecked at `6c304cf`: the composer is emptied before the request, the catch branch only sets `question.unsent = true`, and the reply actions offer nothing for an unsent question. Attached images are cleared as well, so say what happens to them.
+  - `notes:` Send again and Edit on a refused question; its images go with it and a newer draft is kept. Broke a page contract test on main, repaired by `ab805ca`. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **L13**: A tool run ends as model error when the model calls a tool that was not selected
-  - `status:` `claimed`
+- [x] **L13**: A tool run ends as model error when the model calls a tool that was not selected
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:53:16+00:00`
-  - `lease_until:` `2026-12-23T09:53:16+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `cd940e7`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L13 (second case; DLQ-32 fixed the first)
   - `depends_on:` none
   - `done_when:` A run that ends because the model called a tool that was not offered carries its own reason code and one fixed message, shown in the chat and in the saved summary in place of the general model error. The message holds no model text and no argument. The call is still refused and nothing runs. Router and `static/run-ledger.js` tests failed first.
-  - `notes:` Rechecked at `6c304cf`: `_invoke_harness_model_once` in `app.py` raises `Model called a tool that was not selected`, and nothing turns that into a reason a reader can act on. That this caused the run seen live is likely and not confirmed. DLQ-32 (`23b1499`) is the pattern to follow: a usage status, then a labelled report in `_lifecycle_response`.
+  - `notes:` Reason code `tool_not_offered` with one fixed message. Router and page tests failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **SHOT-1**: Opening Sources pushes the reply's actions out of view
-  - `status:` `claimed`
+- [x] **SHOT-1**: Opening Sources pushes the reply's actions out of view
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:31:21+00:00`
-  - `lease_until:` `2026-12-23T09:31:21+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `c277e73`
   - `source:` Screenshot of 2026-12-20, step 1: the Copy, Add to notepad and Regenerate row is cut off above Suggested next
   - `depends_on:` none
   - `done_when:` With the reader at the bottom of the chat, opening Sources on the last reply leaves its whole action row in view at 1280x800 and 390x844. Opening Sources on an older reply does not move the reader. Jump to latest shows exactly when the end of the chat is out of view. `tests/browser_console.cjs` checks all three.
-  - `notes:` Still present at `6c304cf`, by reading the code; not reproduced in a browser. The row is not hidden behind the Suggested next strip: `.response` is the scrolling part and `.chat-footer` sits below it. Opening the `details` element makes the chat taller, no code listens for its `toggle` event, and so the row ends up below the visible part until the reader scrolls. `updateScrollBottomButton` does not run either, so Jump to latest does not appear. More bottom padding would not fix it. See `replySourcesView` in `static/composer.js` and `followLatest` in `static/app.js`.
+  - `notes:` Unit tests failed first. The two sizes and Jump to latest are checked by `tests/browser_console.cjs`, in CI only. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **L12**: Regenerate, Continue and Ask again never show Thinking
-  - `status:` `claimed`
+- [x] **L12**: Regenerate, Continue and Ask again never show Thinking
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:53:17+00:00`
-  - `lease_until:` `2026-12-23T09:53:17+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `c0ee12d`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L12
   - `depends_on:` none
   - `done_when:` `POST /chat/redo` sends the `thinking` status once, when the model reasons before its first visible text, exactly as `/chat/stream` does, and the reply shows it. Other events keep their order. A router test failed first.
-  - `notes:` Rechecked at `6c304cf`: only the generator of `/chat/stream` sends `status: thinking`; `redo_generator` never reads `chunk.thinking`. The page already handles the status in its redo stream.
+  - `notes:` Router tests for the three modes failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **L16**: The console notice never goes away by itself and covers the composer at phone width
-  - `status:` `claimed`
+- [x] **L16**: The console notice never goes away by itself and covers the composer at phone width
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:31:22+00:00`
-  - `lease_until:` `2026-12-23T09:31:22+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `c7425ce`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L16
   - `depends_on:` none
   - `done_when:` At 390x844 and 375x667 a notice covers no composer control. A notice that only informs closes by itself after a fixed time, but not while it has focus or the pointer, and it can still be dismissed. One that reports a failure stays until dismissed. Unit and browser checks cover this.
-  - `notes:` Rechecked at `6c304cf`: `notifyConsole` in `static/console.js` sets no timer, and `.console-notice` in `static/style.css` is fixed 80px above the bottom edge on small screens. Open pull request #123 changes both files, so keep the change small.
+  - `notes:` Unit tests failed first. The two phone sizes are checked by `tests/browser_console.cjs`, in CI only. On wider screens the notice still sits at the bottom edge while it shows. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **L15**: An approval that runs out is applied only when the run is next read
-  - `status:` `claimed`
+- [x] **L15**: An approval that runs out is applied only when the run is next read
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:queue-phase-a`
   - `claimed_at:` `2026-12-23T07:53:17+00:00`
-  - `lease_until:` `2026-12-23T09:53:17+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `f5c866d`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L15
   - `depends_on:` none
   - `done_when:` A run whose approval lapses ends as `run_expired` within a few seconds of the 300 second limit with no request touching it, and its end time says so. A decision that arrives in time still wins, and a shutdown leaves no timer behind. Router tests failed first.
-  - `notes:` Rechecked at `6c304cf`: `_expire_lapsed_approval` in `app.py` is called only from request handlers. Read the DLQ-14 and DLQ-42 rules in CLAUDE.md first. New `app.py` code goes below the pinned tool handlers.
+  - `notes:` One timer for each paused run. Router tests failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
 ## Phase A2: Defined by the review, claimable once Dave starts the window
 
