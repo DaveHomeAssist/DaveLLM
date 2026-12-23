@@ -231,7 +231,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             const list = document.getElementById('responseBox');
             const [box, row] = [list, [...list.querySelectorAll('.message-assistant .message-actions')].at(-1)].map((el) => el.getBoundingClientRect());
             return {
-                top: Math.round(list.scrollTop), rowInView: row.height > 0 && row.top >= box.top - 1 && row.bottom <= box.bottom + 1,
+                rowInView: row.height > 0 && row.top >= box.top - 1 && row.bottom <= box.bottom + 1,
                 endInView: list.scrollHeight - list.scrollTop - list.clientHeight <= 40,
                 jump: document.getElementById('scrollBottomBtn').classList.contains('visible'),
             };
@@ -249,17 +249,24 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             assert.deepEqual([seen.rowInView, seen.endInView, seen.jump], [true, true, false], `${at}: Sources of the last reply`);
             await press(last);
             await settled();
-            const before = await chatView();
-            assert.deepEqual([before.endInView, before.jump], [true, false], `${at}: Sources closed again`);
+            seen = await chatView();
+            assert.deepEqual([seen.endInView, seen.jump], [true, false], `${at}: Sources closed again`);
+            // The reader has to see an older reply to open its Sources. What they look at must stay put,
+            // so this measures where the line sits in the window; the browser may correct scrollTop itself.
+            const lineTop = () => older.locator('summary').evaluate((summary) => Math.round(summary.getBoundingClientRect().top));
+            await older.evaluate((sources) => sources.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await settled();
+            const [line, before] = [await lineTop(), await chatView()];
             await press(older);
             await settled();
             seen = await chatView();
-            assert.equal(seen.top, before.top, `${at}: Sources of an older reply moved the reader`);
+            assert.ok(Math.abs(await lineTop() - line) <= 1, `${at}: Sources of an older reply moved the reader`);
             assert.deepEqual([seen.endInView, seen.jump], [false, true], `${at}: Sources of an older reply`);
             await press(older);
             await settled();
             seen = await chatView();
-            assert.deepEqual([seen.endInView, seen.jump], [true, false], `${at}: Sources of an older reply closed again`);
+            assert.ok(Math.abs(await lineTop() - line) <= 1, `${at}: closing them moved the reader`);
+            assert.deepEqual([seen.endInView, seen.jump], [before.endInView, !before.endInView], `${at}: Sources of an older reply closed again`);
         }
         // L16: on a phone a notice covers no control of the composer or the chips above it, and one that
         // only informs closes by itself. tests/test_console.mjs holds the pointer, the focus and a failure.
