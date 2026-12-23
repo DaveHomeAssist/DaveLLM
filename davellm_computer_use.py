@@ -95,7 +95,7 @@ VIRTUAL_KEYS = {
 EXTENDED_KEYS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B})
 # The page sets its title to the open view, so this matches the app and a browser tab, not a file named DaveLLM.
 TASKBAR_CLASSES = frozenset({"Shell_TrayWnd", "Shell_SecondaryTrayWnd"})
-CHANGE_TILE = 16  # changed pixels are looked up one to a tile of this many screenshot pixels
+CHANGE_TILE = 16  # changed pixels are looked up in tiles of this many screenshot pixels
 OWN_WINDOW = re.compile(r"^(Chat|Projects|Cluster|Live|Settings) · DaveLLM\b")
 
 
@@ -1385,12 +1385,22 @@ class ComputerRuntime:
         if old.rgb == new.rgb:
             return True
         first, second = (np.frombuffer(frame.rgb, dtype=np.uint8).reshape(*size, 3) for frame in (old, new))
-        down, across = np.nonzero((first != second).any(axis=2))
-        tiles = down // CHANGE_TILE * size[1] + across // CHANGE_TILE
-        return all(
-            self.driver.redraws_by_itself(*map_point(across[index] + 0.5, down[index] + 0.5, new, "scaled"))
-            for index in np.unique(tiles, return_index=True)[1]
-        )
+        changed = (first != second).any(axis=2)
+
+        def by_itself(across: int, down: int) -> bool:
+            return self.driver.redraws_by_itself(*map_point(across + 0.5, down + 0.5, new, "scaled"))
+
+        down, across = np.nonzero(changed)
+        for tile in np.unique(down // CHANGE_TILE * size[1] + across // CHANGE_TILE):
+            top, left = (int(part) * CHANGE_TILE for part in divmod(tile, size[1]))
+            bottom, right = min(top + CHANGE_TILE, size[0]), min(left + CHANGE_TILE, size[1])
+            if all(by_itself(x, y) for x in (left, right - 1) for y in (top, bottom - 1)):
+                continue  # the whole tile lies in a window that redraws by itself
+            # A window edge crosses this tile, so each changed pixel is looked up.
+            rows, columns = np.nonzero(changed[top:bottom, left:right])
+            if not all(by_itself(left + int(x), top + int(y)) for x, y in zip(columns, rows)):
+                return False
+        return True
 
     def require_frame(self) -> Frame:
         return self.log.frame or self.capture()

@@ -776,3 +776,16 @@ def test_resume_starts_the_count_again(live, monkeypatch):
     session.post(f"/computer/runs/{run_id}/resume")
     session.wait(run_id, "no_progress")
     assert len(session.actions) == sent + 5
+
+
+def test_a_change_right_beside_davellms_window_still_counts(live, monkeypatch):
+    """A check mark in the app touches a redrawing DaveLLM window: neither may hide the other."""
+    session = live([reply(call("computer.click", {**CLICK, "x": 900}))])
+    # Both boxes meet at x = 900, inside one comparison tile, and DaveLLM's own pixels come first in it.
+    driver = screen_shows(monkeypatch, lambda driver: [
+        ((880, 100, 900, 112), 30 + 50 * len(driver.actions)), ((900, 104, 908, 112), 90 + 50 * len(driver.actions)),
+    ])
+    monkeypatch.setattr(driver, "window_at", lambda x, y: {"id": "9", "title": "Live · DaveLLM"} if x < 1350 else driver.active_window())
+    final = session.wait(session.start(), "completed")
+    assert [item["status"] for item in final["history"]] == ["done"]
+    assert QUIET not in told(session)[1]
