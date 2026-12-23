@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 211 first-parent commits on `main` after the baseline, through [`9170363`](https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a) (2026-12-23). 141 of them are cited below. The other 70 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 215 first-parent commits on `main` after the baseline, through [`3114f60`](https://github.com/DaveHomeAssist/DaveLLM/commit/3114f6068d3f88e69ee5bc8fd13b712f02952438) (2026-12-23). 143 of them are cited below. The other 72 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 38 changed, 44 fixed, 7 removed.
+66 added, 40 changed, 46 fixed, 7 removed.
 
 ### Added
 
@@ -131,6 +131,10 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Tool runs reserve room for the tool descriptions they send and count tool calls in the budget. A run that cannot fit the context window is refused with 413 before any model call. [`e579f1f`][e579f1f] [#71][pr71] 2026-10-07
 - Invalid Notion writes are refused before an approval is asked for. [`abe9f27`][abe9f27] [#56][pr56] 2026-10-04
 
+#### Images
+
+- Enhance prompt uses only the model that is set. With no model in `DAVE_IMAGE_ENHANCE_MODEL` it says so and asks no model, where it took the first installed model by name, which could be one too large to share the GPU with the image generator. A host whose launcher sets the model, as the Windows launcher does, sees no change. [`3114f60`][3114f60] DLQ-43 2026-12-23
+
 #### Nodes, transport and launcher
 
 - The order Auto node ranks nodes in. Among the nodes that list the model, one that answers the memory check comes before one that does not, then one whose profile says `gpu` before one whose profile says `cpu`, then the model already in memory, fewer replies in flight, a prompt within the node's limit and last the selected node. Before, a CPU node that held the model in memory took the reply while GPU nodes listed the same model. A node with no `compute` in its profile is not moved by the GPU step. Manual selection is unchanged and stays the default. [`f126b9b`][f126b9b] DLQ-38 2026-12-23
@@ -146,6 +150,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- The router accepts a ComfyUI address only on its own machine. Prompts, source images and results pass through ComfyUI, and `DAVE_COMFY_URL` was used as given. It now has to be an `http` or `https` address whose host is `localhost` or a loopback IP, and no name is looked up. With any other address the router still starts: it logs one line, answers `POST /image/generate`, `POST /image/jobs` and `POST /image/{id}/quality` with 503 and a message that names the setting, gives the same reason in `GET /image/status`, and never contacts that address. Chat and the saved image library work as before. `DAVE_COMFY_ALLOW_REMOTE=true` allows another host and logs one line that says so. [`3114f60`][3114f60] DLQ-43 2026-12-23
 - The page is sent with a content security policy. Scripts, styles and connections come from the page's own origin only, images also from `data:` and `blob:` addresses made in the page, and the page holds no frame, plugin or base element, cannot be framed by another page and posts forms only to its own origin. The browser refuses an inline script, an inline style and a request to another host, so text that reaches the page cannot run as code or send anything out. The page needed no change to fit. Every file of the page carries the policy, and so does the answer to a revalidation (304), so a browser that kept the page from before gets the policy on its next load. An image in a message that is an address on another host is no longer loaded; uploads and generated images show as before. API routes keep their own headers, and FastAPI's own documentation pages are not part of the page and carry no policy. A test holds the header on every kind of file and reads the pages and scripts for what the policy refuses, and the eight browser fixtures fail on any violation. [`b83f999`][b83f999] DLQ-41 2026-12-23
 - The desktop window sets `sandbox: true`. Electron has sandboxed a window like this one by default since version 20, so nothing changes in use; the setting no longer depends on that default, and a test holds it. The preload still gives the page the API base, the desktop mark and the focus call, and nothing else, which a browser fixture now checks with the real preload in a sandboxed window. [`b83f999`][b83f999] DLQ-41 2026-12-23
 - Every Python package the repository names is pinned to one exact version, the one the checks pass with on Python 3.12, 3.13 and 3.14: 8 for the router, 7 test and check tools and 2 optional runner libraries. Until now 11 of them had no version and 2 had a range, so an upstream release could change what an install gets, or turn the checks red, with no commit. A test fails when a line has no exact version and when the tests run on other versions than the pinned ones, and [docs/OPERATIONS.md](docs/OPERATIONS.md) (Dependency pins) says when and how to raise a pin. Packages that the pinned ones bring with them still follow their own releases, and each CI run lists them. A host keeps the versions it has until someone installs the files there again. [`89ae3fb`][89ae3fb] 2026-12-23
@@ -208,6 +213,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Images
 
+- An image manifest's `model.workflow_version` names the graph that made the image. Text to image on the Turbo noise schedule, added on 2026-11-24, was saved under the labels of the regular sampler graph (`sdxl-turbo-draft-v2`, `sdxl-turbo-quality-v2`). It now has labels of its own, `sdxl-turbo-draft-v3` and `sdxl-turbo-quality-v3`, and a test holds every label to its graph. In manifests saved in between, `settings.scheduler` `auto` with ten steps or fewer on the SDXL Turbo checkpoint marks the Turbo schedule. Older manifests are read as they are. [`3114f60`][3114f60] DLQ-43 2026-12-23
+- `python scripts/check_image_generation.py --stub` no longer fails now and then at its cancel step. The stub generator answered at once, so the job to cancel could already be finished. [`2c6528b`][2c6528b] 2026-12-23
 - Reading the image library no longer deletes files. Retention runs only through `POST /image/prune`. [`c7ebb51`][c7ebb51] DLQ-09 2026-12-20
 
 #### Launcher and operations
@@ -367,6 +374,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 [89ae3fb]: https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f
 [b83f999]: https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c
 [9170363]: https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a
+[2c6528b]: https://github.com/DaveHomeAssist/DaveLLM/commit/2c6528b9a05b4f2d9104d79771ed7870fa695177
+[3114f60]: https://github.com/DaveHomeAssist/DaveLLM/commit/3114f6068d3f88e69ee5bc8fd13b712f02952438
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
