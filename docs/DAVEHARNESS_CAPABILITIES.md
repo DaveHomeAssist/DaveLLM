@@ -1598,6 +1598,15 @@ Public constants each module defines, including the fixed refusal messages.
 | `EVENT_KINDS` | `["approval_decision", "approval_required", "budget_stop", "cancellation_requested", "created", "model_result", "model_start", "parse_repair", "policy_decision", "run_started", "sink_failed", "terminal", "tool_result", "tool_start", "truncated"]` |
 | `EVENT_VERSION` | `1` |
 
+### daveharness.limits
+
+| Name | Value |
+|---|---|
+| `OTHER_CONTROLS` | ` ` |
+| `TEXT_CHUNK` | `65536` |
+| `TWO_BYTE_ESCAPES` | `\"
+	` |
+
 ### daveharness.policy
 
 | Name | Value |

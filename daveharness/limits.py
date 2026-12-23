@@ -27,16 +27,18 @@ class PayloadLimits:
 DEFAULT_PAYLOAD_LIMITS = PayloadLimits()
 
 
-def text_bytes(value: str, ceiling: int, *, json_string: bool = False) -> int:
-    """Count bytes without first allocating an encoded copy of a large string."""
-    size = 2 if json_string else 0
-    if len(value) + size > ceiling:
-        raise PayloadLimitError("payload_bytes")
+TEXT_CHUNK = 65_536
+TWO_BYTE_ESCAPES = '\\"\b\f\n\r\t'
+OTHER_CONTROLS = "".join(chr(code) for code in range(32) if chr(code) not in TWO_BYTE_ESCAPES)
+
+
+def _count_characters(value: str, size: int, ceiling: int, json_string: bool) -> int:
+    """Add one character at a time, so the first one over a limit decides the error."""
     for character in value:
         code = ord(character)
         if 0xD800 <= code <= 0xDFFF:
             raise PayloadLimitError("invalid_unicode")
-        if json_string and (character in '\\"' or character in '\b\f\n\r\t'):
+        if json_string and character in TWO_BYTE_ESCAPES:
             size += 2
         elif json_string and code < 32:
             size += 6
@@ -44,6 +46,26 @@ def text_bytes(value: str, ceiling: int, *, json_string: bool = False) -> int:
             size += 1 if code < 128 else 2 if code < 2048 else 3 if code < 65536 else 4
         if size > ceiling:
             raise PayloadLimitError("payload_bytes")
+    return size
+
+
+def text_bytes(value: str, ceiling: int, *, json_string: bool = False) -> int:
+    """Count bytes without first allocating an encoded copy of a large string.
+
+    Whole chunks are counted at once. A chunk that breaks a limit is counted again by character for its error.
+    """
+    size = 2 if json_string else 0
+    if len(value) + size > ceiling:
+        raise PayloadLimitError("payload_bytes")
+    for start in range(0, len(value), TEXT_CHUNK):
+        chunk = value[start:start + TEXT_CHUNK]
+        try:
+            total = size + (len(chunk) if chunk.isascii() else len(chunk.encode("utf-8")))
+        except UnicodeEncodeError:
+            total = ceiling + 1
+        if json_string and total <= ceiling:
+            total += sum(map(chunk.count, TWO_BYTE_ESCAPES)) + 5 * sum(map(chunk.count, OTHER_CONTROLS))
+        size = total if total <= ceiling else _count_characters(chunk, size, ceiling, json_string)
     return size
 
 

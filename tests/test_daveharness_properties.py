@@ -1,6 +1,7 @@
 """Reproducible generated contracts, normalization, schemas and transitions."""
 
 import json
+import random
 
 from hypothesis import given, settings, strategies as st
 import pytest
@@ -10,6 +11,7 @@ from daveharness import (
     decode_contract, encode_contract, parse_tool_calls, transition_run,
     validate_json_schema, SchemaValidationError,
 )
+from daveharness import limits
 from daveharness.limits import validate_payload
 
 
@@ -72,3 +74,34 @@ def test_generated_terminal_transitions_are_immutable(terminal, target):
             transition_run(ended, target, updated_at=STAMP)
     with pytest.raises(ValueError, match="terminal"):
         transition_run(ended, terminal, updated_at=STAMP, steps=ended.steps + 1)
+
+
+def test_counting_text_in_chunks_gives_the_same_sizes_and_errors_as_one_character_at_a_time(monkeypatch):
+    def outcome(count, *arguments):
+        try:
+            return count(*arguments)
+        except limits.PayloadLimitError as exc:
+            return str(exc)
+
+    def by_character(value, ceiling, json_string):
+        size = 2 if json_string else 0
+        if len(value) + size > ceiling:
+            raise limits.PayloadLimitError("payload_bytes")
+        return limits._count_characters(value, size, ceiling, json_string)
+
+    monkeypatch.setattr(limits, "TEXT_CHUNK", 7)
+    source = random.Random(20261223)
+    alphabet = ["a", "b", '"', "\\", "\n", "\t", "\b", "\f", "\r", "\0", "\x1f", "\x7f", "é", "€", "😀", "\ud800"]
+    for _ in range(5_000):
+        value = "".join(source.choices(alphabet, weights=[20, 20] + [1] * 13 + [0.2], k=source.randrange(40)))
+        ceiling, json_string = source.randrange(1, 90), source.random() < 0.5
+        assert outcome(lambda: limits.text_bytes(value, ceiling, json_string=json_string)) == outcome(
+            by_character, value, ceiling, json_string), (value, ceiling, json_string)
+        if "\ud800" not in value:
+            assert limits.text_bytes(value, 10_000, json_string=True) == len(json.dumps(value, ensure_ascii=False).encode())
+
+
+def test_ordinary_text_is_not_counted_one_character_at_a_time(monkeypatch):
+    """Every step of a run measures its whole history, so a loop over each character made long runs crawl."""
+    monkeypatch.setattr(limits, "_count_characters", lambda *_: pytest.fail("counted one by one"))
+    assert limits.text_bytes('She said "é"\n' * 50_000, 10_000_000, json_string=True) == 17 * 50_000 + 2
