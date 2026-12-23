@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 209 first-parent commits on `main` after the baseline, through [`b83f999`](https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c) (2026-12-23). 140 of them are cited below. The other 69 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 211 first-parent commits on `main` after the baseline, through [`9170363`](https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a) (2026-12-23). 141 of them are cited below. The other 70 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 37 changed, 43 fixed, 7 removed.
+66 added, 38 changed, 44 fixed, 7 removed.
 
 ### Added
 
@@ -121,6 +121,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- An approval is answered while the approved work goes on. `POST /tools/agent/runs/{run_id}/decisions` used to stay open until the run ended or paused again. It now answers within about a second with the run as it is, which is `running` while the work goes on, and the run's events and state show how it ends. Work that ends or pauses again inside that second is in the answer as before, so the next edit of a step still shows at once. Approved work goes on when the page that approved it goes away. The run card follows the run after an approval, never goes back to an older state than the one it shows, and keeps one watch on a run. [`9170363`][9170363] DLQ-42 2026-12-23
 - The folder map a tool run starts with also names the Markdown files one folder further down, inside its existing size limits, and `file.read_lines`, `md.outline`, `md.section` and `file.edit` tell the model to take a path from `file.search` or `file.list` instead of guessing it. [`1e51cdf`][1e51cdf] DLQ-35 2026-12-22
 - A tool run on a model that cannot use tools is refused before any node call. When Ollama's capability list for the model is known and has no `tools` entry, both run routes answer 422 with one fixed message, and the app turns the tool modes off for that model and sends the draft as plain chat. When the list is unknown and the node refuses the run, the chat and the saved summary read the same message in place of the general model error advice. [`23b1499`][23b1499] DLQ-32 2026-12-22
 - A run's wall budget stops while an approval waits. Only the pending call's 300 second expiry ends a paused run. [`cb1c92a`][cb1c92a] DLQ-14 2026-12-22
@@ -180,6 +181,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- A fifth tool run is refused while four runs are working, the work that follows an approval included. That work ran inside the approval request and was not counted, so more than four runs could use the nodes at once. A run that waits for an approval holds no place, and an approval is never refused for capacity, so approving runs that waited while four others work can still pass four. [`9170363`][9170363] DLQ-42 2026-12-23
 - The optional PDF library of the runner is `pypdf` 7.4.2. The 6 line it was held to has no release with the fix for CVE-2026-150312, a crafted PDF that makes the reader use too much memory; the fix came in 7.2.0. `pdf.read` gives the same text and page counts on both lines for the test pages. [`89ae3fb`][89ae3fb] 2026-12-23
 - Run history on a router whose Python has no `O_NOFOLLOW`, as on Windows. The run journal named that flag directly, so there no run was recorded, the count of failed writes stayed at 0 and the Cluster run list answered with an error, while the tool runs themselves went on. The journal now refuses a symlink in place of its file by itself on such a platform, writes the same bytes everywhere, and counts every failed write. Checked by taking the flag away in tests; no Windows machine has run it. [`210baac`][210baac] DLQ-51 2026-12-23
 - The approval card shows the `file.edit` calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read `queued_calls`, which is empty while a run waits for approval; the waiting calls are on the pending call. [`2e741be`][2e741be] DLQ-49 2026-12-22
@@ -364,6 +366,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [210baac]: https://github.com/DaveHomeAssist/DaveLLM/commit/210baacd7c48e2da9061c0585757e732f5b62e72
 [89ae3fb]: https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f
 [b83f999]: https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c
+[9170363]: https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
