@@ -22,14 +22,14 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T22:58:16+00:00 | Tasks | Count |
+| Group at 2026-12-23T23:13:29+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 9 |
-| Held by an agent (`claimed`) | DLQ-60, DLQ-61 | 2 |
+| Held by an agent (`claimed`) | DLQ-61 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22 | 11 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60 | 12 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -211,17 +211,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` Each of the four has a test that failed first. For the image case the page either sends the image again or says before the press that the image is not sent, and the choice is written down.
   - `notes:` Four small things the redo paths do differently from a normal send: Regenerate on a reply to a question with an image asks with the text only; a redo writes no cost row and no performance row; a redo that streams while its chat is cleared writes to the old message list; a copy made by Edit from an untitled chat keeps the name "New Conversation (edited)". Files: `app.py` (`chat_redo`, the fork route), `static/composer.js`, `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: The redo tests, then the check list.
 
-- [ ] **DLQ-60**: Take the node address out of the public operations doc
-  - `status:` `claimed`
+- [x] **DLQ-60**: Take the node address out of the public operations doc
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T22:41:44+00:00`
-  - `lease_until:` `2026-12-24T00:41:44+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `9d18441`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R3 of the plan phase 3 log
   - `depends_on:` none
   - `done_when:` The sample shows a placeholder. A hygiene test fails on any address in that range in a tracked file outside the tests, and it failed first. The line stays in Git history, which is Dave's call like the sample files of D1.
-  - `notes:` `docs/OPERATIONS.md` shows a sample command with an address in the tailnet range beside a node's name. It is the only such address in a tracked file. Whether it is a real one was not checked, and it does not need to be. Files: `docs/OPERATIONS.md`, `tests/test_repository_hygiene.py`. Verify: The hygiene tests.
+  - `notes:` `docs/OPERATIONS.md` shows a sample command with an address in the tailnet range beside a node's name. It is the only such address in a tracked file. Whether it is a real one was not checked, and it does not need to be. Files: `docs/OPERATIONS.md`, `tests/test_repository_hygiene.py`. Verify: The hygiene tests. Holder, 2026-12-23T23:13:29+00:00: done. `9d18441` (record `dabda1b`) shows the placeholder `<ollama-host>` in the sample command of `docs/OPERATIONS.md`, and `tests/test_repository_hygiene.py` now fails on an address from the tailnet range in any tracked file outside `tests/`, naming the file and the line only. The test failed first and named that one line; no other tracked file held such an address. The tests keep made up addresses, and the range's own name is allowed. CI run 51458502733 at `dabda1b` passed on Python 3.12, 3.13 and 3.14: 2,169 passed and 4 skipped each, 266 Node tests, and the browser fixtures on 3.14. Left as it is: the old line stays in Git history, which is Dave's call; the rule covers the IPv4 range only, not a tailnet's IPv6 prefix or machine names (none was in a tracked file on 2026-12-23).
 
 - [ ] **DLQ-61**: Offer the search tools together with a Markdown pick in Auto tool mode
   - `status:` `claimed`
