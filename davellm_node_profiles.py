@@ -17,6 +17,11 @@ advisory. DaveLLM never reroutes a request, because the user picks the node and 
 a prompt over the limit still goes to that node, and the router tells the UI why the
 reply will be slow.
 
+The one exception is the opt-in Auto node (DLQ-17), which reads a profile in two places
+(``pick_auto_node`` in ``app.py``): ``compute`` puts a ``gpu`` node before a ``cpu`` node
+(DLQ-38), and a prompt over the limit counts against a node late in the order. A node with
+no ``compute`` is neither.
+
 A malformed profile is dropped with a warning and the node stays registered.
 
 ``NodeActivity`` (DL-ROUTE-04) counts the requests the router has in flight on each node.

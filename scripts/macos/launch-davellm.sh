@@ -103,13 +103,16 @@ mickey_node="null"
 if [[ "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" == "Mickey" ]]; then
     mickey_url="http://127.0.0.1:11434"
     if /usr/bin/curl --noproxy '*' --fail --silent --max-time 4 "${mickey_url}/api/tags" >/dev/null 2>&1; then
-        mickey_node="$($JQ_BIN -cn --arg url "$mickey_url" '{id: "mickey", name: "Mickey", url: $url}')"
+        mickey_node="$($JQ_BIN -cn --arg url "$mickey_url" \
+            '{id: "mickey", name: "Mickey", url: $url, profile: {compute: "gpu"}}')"
     else
         print -u2 -- "DaveLLM launcher: optional node unavailable: mickey"
     fi
 fi
 # Capability profiles (DL-ROUTE-01, measured 2026-09-25): prompt sizes each node reads in reasonable
-# time. Dominic is CPU-only; gpt-oss:120b on Duncan reads prompts slowly. Advisory: nothing is rerouted.
+# time. Dominic is CPU-only; gpt-oss:120b on Duncan reads prompts slowly. The limits are advisory.
+# DLQ-38: compute also ranks nodes for the opt-in Auto node, which takes a gpu node before a cpu
+# node, so every node here says which it is. Without Auto nothing is rerouted.
 nodes_json="$($JQ_BIN -cn \
     --arg dominic_url "http://${dominic_ip}:11434" \
     --arg walter_url "http://${walter_ip}:11434" \

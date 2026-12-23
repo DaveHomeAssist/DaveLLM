@@ -269,7 +269,7 @@
                 <button id="warmModelBtn" class="text-btn" type="button" title="Load this model on its node now, so the first reply starts sooner">Warm model</button>
                 <span id="modelLoadState" class="model-load-state" aria-live="polite"></span>
             </div>
-            <label class="node-auto-row" title="Off: replies always go to the node you picked. On: each reply goes to whichever node that lists this model can answer soonest (model in memory, fewer replies running), and says which one it used.">
+            <label class="node-auto-row" title="Off: replies always go to the node you picked. On: each reply goes to a node that lists this model and answers, a GPU node before a CPU node, then one with the model in memory, then one with fewer replies running, and says which one it used.">
                 <input id="nodeAutoToggle" type="checkbox" /> Auto node for this model
             </label>
 <section class="cluster-monitor">
