@@ -975,6 +975,7 @@ async function loadProjects() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         projects = data.projects || [];
+        forgetMissingProjectRows();
         if (projectSelect) {
             // DLQ-36: the menu is the chat list's filter. It marks the filtered project, never the
             // project of the next chat, and it holds no action.
@@ -1395,20 +1396,72 @@ function setConvoProjectFilter(projectId) {
     renderConversationList();
 }
 
-// A chat that opens is in the list: a filter that would hide it is cleared. The caller renders.
+// A chat that opens is in the list: the row of its project opens, and a filter that would hide it is
+// cleared. The caller renders.
 function revealConversation(cid) {
     const convo = state.conversations[cid];
-    if (!convo || !convoProjectFilter || convo.project_id === convoProjectFilter) return;
+    if (!convo) return;
+    showProjectRowOf(cid);
+    if (!convoProjectFilter || convo.project_id === convoProjectFilter) return;
     convoProjectFilter = "";
     storeSetting(CONVO_PROJECT_FILTER_KEY, "");
     if (projectSelect) projectSelect.value = convoProjectFilter;
 }
-const unreadConversations = new Set((() => {
+
+// A list of IDs kept in this browser. Anything else found there is dropped.
+function storedIds(key) {
     try {
-        const saved = JSON.parse(localStorage.getItem(UNREAD_CONVOS_KEY) || "[]");
+        const saved = JSON.parse(localStorage.getItem(key) || "[]");
         return Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : [];
     } catch (_) { return []; }
-})());
+}
+
+// DLQ-50: with every chat shown, each project is a row that opens to show its chats. Which rows are
+// open is kept in this browser as project IDs and nothing else.
+const OPEN_PROJECT_ROWS_KEY = "dave_open_project_rows";
+const openProjectRows = new Set(storedIds(OPEN_PROJECT_ROWS_KEY));
+
+function setProjectRowOpen(projectId, open) {
+    if (openProjectRows.has(projectId) === open) return;
+    if (open) openProjectRows.add(projectId);
+    else openProjectRows.delete(projectId);
+    storeSetting(OPEN_PROJECT_ROWS_KEY, JSON.stringify([...openProjectRows]));
+}
+
+// Opening or closing a row changes what the list shows and nothing else: no chat moves, the open
+// chat stays open, and the list filter and the project of the next chat stay as they are.
+function toggleProjectRow(projectId) {
+    setProjectRowOpen(projectId, !openProjectRows.has(projectId));
+    renderConversationList();
+}
+
+// The row of the project a chat is in opens, so the chat shows in the list. The caller renders.
+function showProjectRowOf(cid) {
+    const projectId = state.conversations[cid]?.project_id;
+    if (projects.some((item) => item.project_id === projectId)) setProjectRowOpen(projectId, true);
+}
+
+// A project that is gone leaves no open row behind in this browser.
+function forgetMissingProjectRows() {
+    const missing = [...openProjectRows].filter((id) => !projects.some((item) => item.project_id === id));
+    if (!missing.length) return;
+    missing.forEach((id) => openProjectRows.delete(id));
+    storeSetting(OPEN_PROJECT_ROWS_KEY, JSON.stringify([...openProjectRows]));
+}
+
+// What the chat list holds, in order. With the filter on one project it is that project's chats.
+// With every chat shown, each project is a row that holds its chats, and the chats in no project
+// follow by themselves. A chat whose project is not in the project list stays with those, so no chat
+// can drop out of the list.
+function conversationListLayout(sorted, projectFilter, projectList) {
+    if (projectFilter) return { rows: [], loose: sorted };
+    const held = new Map(projectList.map((project) => [project.project_id, []]));
+    const loose = [];
+    for (const entry of sorted) (held.get(entry[1].project_id) || loose).push(entry);
+    return { rows: projectList.map((project) => ({ project, chats: held.get(project.project_id) })), loose };
+}
+
+const unreadConversations = new Set(storedIds(UNREAD_CONVOS_KEY));
 
 function saveUnreadConversations() {
     storeSetting(UNREAD_CONVOS_KEY, JSON.stringify([...unreadConversations]));
@@ -1458,142 +1511,204 @@ function getSortedConversations() {
     return items.sort(compare);
 }
 
+// One chat of the list: its title, age, preview and actions. A press opens the chat.
+function conversationRow(cid, convo, age) {
+    const unread = unreadConversations.has(cid);
+    const writing = state.streaming && state.streamingConversationId === cid;
+    const div = document.createElement("div");
+    div.className = `convo-item age-${age.band}`;
+    div.setAttribute("role", "button");
+    div.tabIndex = 0;
+    div.setAttribute("aria-label", `Open conversation ${convo.title}${unread ? " (unread reply)" : ""}${writing ? " (reply in progress)" : ""}`);
+    if (cid === state.sessionId) div.classList.add("active-convo");
+    if (unread) div.classList.add("unread");
+
+    const titleContainer = document.createElement("div");
+    titleContainer.className = "convo-title-container";
+    titleContainer.style.display = "flex";
+    titleContainer.style.alignItems = "center";
+    titleContainer.style.flex = "1";
+    titleContainer.style.minWidth = "0";
+
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "convo-title";
+    titleSpan.textContent = convo.title;
+    titleSpan.style.flex = "1";
+    titleSpan.style.overflow = "hidden";
+    titleSpan.style.textOverflow = "ellipsis";
+    titleSpan.style.whiteSpace = "nowrap";
+
+    if (unread) {
+        const dot = uiElement("span", "unread-dot");
+        dot.setAttribute("aria-hidden", "true");
+        titleContainer.appendChild(dot);
+    }
+    titleContainer.appendChild(titleSpan);
+    if (writing) titleContainer.appendChild(uiElement("span", "convo-writing", "Writing…"));
+    const time = uiElement("span", "convo-age", age.text);
+    time.title = convo.updated_at || convo.created_at || "Date unavailable";
+    titleContainer.appendChild(time);
+
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "convo-actions";
+    actionsDiv.style.gap = "4px";
+    actionsDiv.style.alignItems = "center";
+    actionsDiv.style.flexShrink = "0";
+
+    const renameBtn = document.createElement("button");
+    renameBtn.className = "action-icon";
+    setLucideIcon(renameBtn, "pencil");
+    renameBtn.title = "Rename conversation";
+    renameBtn.setAttribute("aria-label", `Rename ${convo.title}`);
+    renameBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (state.renaming) return;
+        renameConversation(cid, div);
+    };
+    actionsDiv.appendChild(renameBtn);
+
+    const clearBtn = document.createElement("button");
+    clearBtn.className = "action-icon";
+    setLucideIcon(clearBtn, "trash-2");
+    clearBtn.title = "Clear messages";
+    clearBtn.setAttribute("aria-label", `Clear messages in ${convo.title}`);
+    clearBtn.onclick = (e) => {
+        e.stopPropagation();
+        clearConversation(cid);
+    };
+    actionsDiv.appendChild(clearBtn);
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.className = "action-icon";
+    setLucideIcon(deleteBtn, "x");
+    deleteBtn.title = "Delete conversation";
+    deleteBtn.setAttribute("aria-label", `Delete ${convo.title}`);
+    deleteBtn.onclick = (e) => {
+        e.stopPropagation();
+        deleteConversation(cid, div);
+    };
+    actionsDiv.appendChild(deleteBtn);
+
+    const exportBtn = document.createElement("button");
+    exportBtn.className = "action-icon";
+    setLucideIcon(exportBtn, "download");
+    exportBtn.title = "Export conversation (markdown)";
+    exportBtn.setAttribute("aria-label", `Export ${convo.title} as markdown`);
+    exportBtn.onclick = async (e) => {
+        e.stopPropagation();
+        await exportConversation(cid, convo.title);
+    };
+    actionsDiv.appendChild(exportBtn);
+
+    div.appendChild(titleContainer);
+    const preview = (convo.messages || []).filter((message) => ["user", "assistant"].includes(message.role)).at(-1);
+    const previewText = typeof preview?.content === "string" ? preview.content : convo.last_message;
+    div.appendChild(uiElement("p", "convo-preview", previewText ? plainPreview(previewText) : "No messages yet"));
+    div.appendChild(actionsDiv);
+
+    div.addEventListener("click", async (e) => {
+        if (state.renaming || e.target.classList.contains("action-icon")) {
+            e.stopPropagation();
+            return;
+        }
+        await switchConversation(cid);
+    });
+
+    div.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (state.renaming) return;
+        renameConversation(cid, div);
+    });
+
+    div.addEventListener("keydown", async (event) => {
+        if (event.target !== div || !["Enter", " "].includes(event.key)) return;
+        event.preventDefault();
+        await switchConversation(cid);
+    });
+
+    return div;
+}
+
+// DLQ-50: one project of the list. The button opens and closes the project's chats and says which
+// of the two it is. It shows how many chats the project holds, a mark for unread replies inside it
+// and, while it is closed, that a reply is being written inside it.
+function projectRow(project, chats) {
+    const open = openProjectRows.has(project.project_id);
+    const unread = chats.filter(([cid]) => unreadConversations.has(cid)).length;
+    const writing = !open && chats.some(([cid]) => state.streaming && state.streamingConversationId === cid);
+    const group = uiElement("div", "project-group");
+    const toggle = uiElement("button", "project-toggle");
+    toggle.type = "button";
+    toggle.dataset.projectId = project.project_id;
+    toggle.setAttribute("aria-expanded", String(open));
+    const count = chats.length === 1 ? "1 chat" : `${chats.length || "no"} chats`;
+    const unreadText = unread ? `, ${unread} unread ${unread === 1 ? "reply" : "replies"}` : "";
+    toggle.setAttribute("aria-label", `${project.name}, ${count}${unreadText}${writing ? ", reply in progress" : ""}`);
+    toggle.title = open ? "Hide the chats of this project" : "Show the chats of this project";
+    const icon = uiElement("span", "project-toggle-icon");
+    setLucideIcon(icon, "chevron-down");
+    toggle.append(icon);
+    if (unread) {
+        toggle.classList.add("unread");
+        const dot = uiElement("span", "unread-dot");
+        dot.setAttribute("aria-hidden", "true");
+        toggle.append(dot);
+    }
+    toggle.append(uiElement("span", "project-toggle-name", project.name));
+    if (writing) toggle.append(uiElement("span", "convo-writing", "Writing…"));
+    toggle.append(uiElement("span", "project-toggle-count", String(chats.length)));
+    toggle.addEventListener("click", () => toggleProjectRow(project.project_id));
+    group.append(toggle);
+    if (open) {
+        const list = uiElement("div", "project-chats");
+        list.setAttribute("role", "group");
+        list.setAttribute("aria-label", `Chats in ${project.name}`);
+        if (!chats.length) list.append(uiElement("p", "project-empty", "No chats in this project yet."));
+        chats.forEach(([cid, convo]) => list.append(conversationRow(cid, convo, conversationAge(convo))));
+        group.append(list);
+    }
+    return group;
+}
+
+// The focus goes back to a row without scrolling the list to it: the reader may have scrolled on.
+function focusProjectRow(projectId) {
+    Array.from(convoList.querySelectorAll(".project-toggle")).find((toggle) => toggle.dataset.projectId === projectId)?.focus({ preventScroll: true });
+}
+
 function renderConversationList() {
     if (state.renaming) {
         console.log("⏸️ Skipping render during rename");
         return;
     }
 
+    // The list is built again each time, so a project row that has the keyboard focus is found
+    // again afterwards. Without that a press on a row, or a reply that ends, would drop the focus.
+    const active = document.activeElement;
+    const focusedRow = active?.classList?.contains("project-toggle") ? active.dataset.projectId : null;
+
     convoList.replaceChildren();
     convoList.classList.toggle("compact", convoDensity === "compact");
 
-    const sorted = getSortedConversations();
     const grouped = CONVO_SORTS[convoSort]?.grouped;
+    const { rows, loose } = conversationListLayout(getSortedConversations(), convoProjectFilter, projects);
+
+    // DLQ-50: the projects come first, each a row that opens to show its chats. The chats in no
+    // project follow as before, under their age headings or, in a sort that draws none, a heading.
+    if (rows.length) convoList.appendChild(uiElement("h3", "list-heading", "Projects"));
+    rows.forEach(({ project, chats }) => convoList.appendChild(projectRow(project, chats)));
+    if (rows.length && loose.length && !grouped) convoList.appendChild(uiElement("h3", "list-heading", "No project"));
 
     let previousBand = null;
-    sorted.forEach(([cid, convo]) => {
+    loose.forEach(([cid, convo]) => {
         const age = conversationAge(convo);
-        const unread = unreadConversations.has(cid);
-        const writing = state.streaming && state.streamingConversationId === cid;
         if (grouped && age.band !== previousBand) {
-            const heading = uiElement("h3", `age-heading age-${age.band}`, age.label);
-            convoList.appendChild(heading);
+            convoList.appendChild(uiElement("h3", `age-heading age-${age.band}`, age.label));
             previousBand = age.band;
         }
-        const div = document.createElement("div");
-        div.className = `convo-item age-${age.band}`;
-        div.setAttribute("role", "button");
-        div.tabIndex = 0;
-        div.setAttribute("aria-label", `Open conversation ${convo.title}${unread ? " (unread reply)" : ""}${writing ? " (reply in progress)" : ""}`);
-        if (cid === state.sessionId) div.classList.add("active-convo");
-        if (unread) div.classList.add("unread");
-
-        const titleContainer = document.createElement("div");
-        titleContainer.className = "convo-title-container";
-        titleContainer.style.display = "flex";
-        titleContainer.style.alignItems = "center";
-        titleContainer.style.flex = "1";
-        titleContainer.style.minWidth = "0";
-
-        const titleSpan = document.createElement("span");
-        titleSpan.className = "convo-title";
-        titleSpan.textContent = convo.title;
-        titleSpan.style.flex = "1";
-        titleSpan.style.overflow = "hidden";
-        titleSpan.style.textOverflow = "ellipsis";
-        titleSpan.style.whiteSpace = "nowrap";
-
-        if (unread) {
-            const dot = uiElement("span", "unread-dot");
-            dot.setAttribute("aria-hidden", "true");
-            titleContainer.appendChild(dot);
-        }
-        titleContainer.appendChild(titleSpan);
-        if (writing) titleContainer.appendChild(uiElement("span", "convo-writing", "Writing…"));
-        const time = uiElement("span", "convo-age", age.text);
-        time.title = convo.updated_at || convo.created_at || "Date unavailable";
-        titleContainer.appendChild(time);
-
-        const actionsDiv = document.createElement("div");
-        actionsDiv.className = "convo-actions";
-        actionsDiv.style.gap = "4px";
-        actionsDiv.style.alignItems = "center";
-        actionsDiv.style.flexShrink = "0";
-
-        const renameBtn = document.createElement("button");
-        renameBtn.className = "action-icon";
-        setLucideIcon(renameBtn, "pencil");
-        renameBtn.title = "Rename conversation";
-        renameBtn.setAttribute("aria-label", `Rename ${convo.title}`);
-        renameBtn.onclick = (e) => {
-            e.stopPropagation();
-            if (state.renaming) return;
-            renameConversation(cid, div);
-        };
-        actionsDiv.appendChild(renameBtn);
-
-        const clearBtn = document.createElement("button");
-        clearBtn.className = "action-icon";
-        setLucideIcon(clearBtn, "trash-2");
-        clearBtn.title = "Clear messages";
-        clearBtn.setAttribute("aria-label", `Clear messages in ${convo.title}`);
-        clearBtn.onclick = (e) => {
-            e.stopPropagation();
-            clearConversation(cid);
-        };
-        actionsDiv.appendChild(clearBtn);
-
-        const deleteBtn = document.createElement("button");
-        deleteBtn.className = "action-icon";
-        setLucideIcon(deleteBtn, "x");
-        deleteBtn.title = "Delete conversation";
-        deleteBtn.setAttribute("aria-label", `Delete ${convo.title}`);
-        deleteBtn.onclick = (e) => {
-            e.stopPropagation();
-            deleteConversation(cid, div);
-        };
-        actionsDiv.appendChild(deleteBtn);
-
-        const exportBtn = document.createElement("button");
-        exportBtn.className = "action-icon";
-        setLucideIcon(exportBtn, "download");
-        exportBtn.title = "Export conversation (markdown)";
-        exportBtn.setAttribute("aria-label", `Export ${convo.title} as markdown`);
-        exportBtn.onclick = async (e) => {
-            e.stopPropagation();
-            await exportConversation(cid, convo.title);
-        };
-        actionsDiv.appendChild(exportBtn);
-
-        div.appendChild(titleContainer);
-        const preview = (convo.messages || []).filter((message) => ["user", "assistant"].includes(message.role)).at(-1);
-        const previewText = typeof preview?.content === "string" ? preview.content : convo.last_message;
-        div.appendChild(uiElement("p", "convo-preview", previewText ? plainPreview(previewText) : "No messages yet"));
-        div.appendChild(actionsDiv);
-
-        div.addEventListener("click", async (e) => {
-            if (state.renaming || e.target.classList.contains("action-icon")) {
-                e.stopPropagation();
-                return;
-            }
-            await switchConversation(cid);
-        });
-
-        div.addEventListener("dblclick", (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            if (state.renaming) return;
-            renameConversation(cid, div);
-        });
-
-        div.addEventListener("keydown", async (event) => {
-            if (event.target !== div || !["Enter", " "].includes(event.key)) return;
-            event.preventDefault();
-            await switchConversation(cid);
-        });
-
-        convoList.appendChild(div);
+        convoList.appendChild(conversationRow(cid, convo, age));
     });
+    if (focusedRow) focusProjectRow(focusedRow);
 }
 
 let switchSequence = 0;
@@ -2471,6 +2586,7 @@ async function toggleActiveChatProject() {
         conversation.project_id = data.project_id;
         conversation.system_prompt = data.system_prompt;
         renderProjectAttachmentState();
+        showProjectRowOf(state.sessionId);
         renderConversationList();
         updateContextStrip();
     } catch (error) {

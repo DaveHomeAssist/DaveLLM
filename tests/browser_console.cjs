@@ -355,6 +355,17 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             .map((control) => `${control.tagName.toLowerCase()}${control.id ? `#${control.id}` : ''} "${(control.textContent || control.getAttribute('aria-label') || '').trim().slice(0, 24)}" ${Math.round(control.getBoundingClientRect().height)}px`));
         await phone.evaluate(() => setMobileTab('history'));
         assert.deepEqual(await shortControls(), [], 'the chat list on a touch screen');
+        // DLQ-50: the project made above is a row of that list, and a press opens it. Open or closed it is
+        // as tall as every other control.
+        const projectRow = phone.locator('#convoList .project-toggle').filter({ hasText: projectName });
+        for (const expanded of ['false', 'true']) {
+            assert.equal(await projectRow.getAttribute('aria-expanded'), expanded);
+            const rowBox = await projectRow.boundingBox();
+            assert.ok(rowBox.height >= 43.5 && rowBox.y > 0 && rowBox.y + rowBox.height < 844, `a project row is ${rowBox.height}px tall on a touch screen`);
+            if (expanded === 'false') await projectRow.click();
+        }
+        assert.equal(await phone.locator('#convoList .project-chats').innerText(), 'No chats in this project yet.');
+        assert.deepEqual(await shortControls(), [], 'the chat list with an open project on a touch screen');
         await phone.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
         await phone.locator('.message-assistant').first().waitFor();
         await phone.evaluate(() => showHistory(false));
