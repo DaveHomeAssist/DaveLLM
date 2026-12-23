@@ -70,11 +70,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `notes:` Rechecked at `6c304cf`: `_invoke_harness_model_once` in `app.py` raises `Model called a tool that was not selected`, and nothing turns that into a reason a reader can act on. That this caused the run seen live is likely and not confirmed. DLQ-32 (`23b1499`) is the pattern to follow: a usage status, then a labelled report in `_lifecycle_response`.
 
 - [ ] **SHOT-1**: Opening Sources pushes the reply's actions out of view
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:31:21+00:00`
+  - `lease_until:` `2026-12-23T09:31:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` Screenshot of 2026-12-20, step 1: the Copy, Add to notepad and Regenerate row is cut off above Suggested next
   - `depends_on:` none
