@@ -7016,12 +7016,53 @@ def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
     return last_chat_turn(messages) == index and messages[index] is question
 
 
+# SHOT-2: where Continue joins the new text to the partial reply. The router decides, before it sends
+# the first piece, so the live reply and the saved one cannot differ: the page only appends.
+#
+# A space, a line break or punctuation on either side of the join is left as it is. Between two
+# letters the text alone does not say whether the reply was cut after a word or inside one. A node
+# passes the model's text on as written, with the space, so there a missing space means "inside a
+# word", with two exceptions that get one space: both sides are words by the evidence below and the
+# two together are not, or the model reasoned first, because Ollama trims the text after that. When
+# the evidence is missing the halves stay together, since a space would split a word for good.
+COMMON_WORDS = frozenset("""
+    a about after again all also always am an and any are as at back be been before below best both but by
+    can could did do does done down each end even every few first for from full get give go good had half
+    has have he her here him his how i if in is it its just keep last left let like long made make many may
+    me more most much must my need never new next no not now of off old on once one only open or other our
+    out over own part per place put right run said same see set she should side so some start still such
+    take than that the their them then there these they this those time to too turn two under until up us
+    use used very was way we well were what when where which while who will with work would you your
+    another anyone anything became become because cannot everyone everything however into itself maybe
+    myself nobody nothing onto otherwise ourselves outside setup someone something sometimes somewhere
+    themselves therefore today together upon whatever whenever wherever whether within without
+""".split())
+LAST_WORD = re.compile(r"(?:^|[\s(\[\"'*\u201c\u2018])([^\W\d_]+)\Z")
+WHOLE_WORD = re.compile(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*")
+
+
+def continuation_gap(partial: str, continuation: str, reasoned: bool) -> str:
+    """One space or nothing: what belongs between a partial reply and the text that continues it."""
+    last, first = LAST_WORD.search(partial), WHOLE_WORD.match(continuation)
+    if last is None or first is None or partial.count("```") % 2:
+        return ""
+    left, right = last[1].lower(), first[0].lower()
+    if max(left + right) >= "\u0590":  # a script this rule does not know, many of them without spaces
+        return ""
+    used = {word.lower() for word in WHOLE_WORD.findall(partial[:last.start(1)]) if len(word) > 2}
+    words = COMMON_WORDS | used
+    if left + right in words:
+        return ""
+    return " " if reasoned or (left in words and right in words) else ""
+
+
 @app.post("/chat/redo")
 async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str = Depends(get_current_user)):
     """Stream a new version of the last reply. The earlier reply stays until the new one completes.
 
     ``regenerate`` asks again without the last reply; ``continue`` sends an incomplete reply as the
-    assistant prefix and joins what follows to it. Errors, Stop and empty replies change nothing.
+    assistant prefix and joins what follows to it (`continuation_gap`). Errors, Stop and empty
+    replies change nothing.
 
     DLQ-24: ``answer`` replies to a last question that has no reply (the reader stopped it, or the
     node failed, before any text). The question is already saved, so none is added. It ends the way
@@ -7078,6 +7119,8 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
 
     async def redo_generator():
         full_response = ""
+        # Continue after a word: the first word that follows is held until it is whole.
+        opening = "" if LAST_WORD.search(prefix) else None
         thinking_sent = False
         tool_calls: List[dict] = []
         start_time = time.time()
@@ -7102,11 +7145,18 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                     if chunk.thinking and not thinking_sent and first_token_at is None:  # L12: as in chat_stream
                         thinking_sent = True
                         yield f"data: {json.dumps({'status': 'thinking', 'done': False})}\n\n"
-                    if chunk.content:
-                        if first_token_at is None:
-                            first_token_at = time.time()
-                        full_response += chunk.content
-                        yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
+                    text = chunk.content
+                    if text and first_token_at is None:
+                        first_token_at = time.time()
+                    if opening is not None and (text or chunk.done):
+                        opening += text
+                        if opening.isalpha() and len(opening) < 24 and not chunk.done:
+                            continue
+                        text = continuation_gap(prefix, opening, thinking_sent) + opening
+                        opening = None
+                    if text:
+                        full_response += text
+                        yield f"data: {json.dumps({'token': text, 'done': False})}\n\n"
                 stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
                 done_reason = stream.done_reason
                 if not stream.completed:  # DLQ-34: no final line, so this is not a whole reply

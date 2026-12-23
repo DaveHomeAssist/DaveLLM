@@ -395,6 +395,65 @@ def test_ask_again_saves_nothing_when_the_node_ends_before_any_text(router_facto
     assert saved(router, cid) == [ASKED]  # the question still has no reply, so it can be asked again
 
 
+# SHOT-2: where Continue joins the new text to the partial reply ------------------------------------
+
+def _continued(router, client, partial, *lines):
+    """Continue ``partial`` with these node lines: the text the page shows, and the text that is saved."""
+    cid = _conversation(router, client, [ASKED, {"role": "assistant", "content": partial, "incomplete": True, "error": "x"}])
+    with respx.mock(assert_all_called=True) as mock:
+        response, route = _redo(client, mock, cid, "continue", ndjson(*lines, line("", done=True)))
+    assert response.status_code == 200, response.text
+    assert json.loads(route.calls.last.request.content)["messages"][-1]["content"] == partial
+    shown = partial + "".join(e.get("token", "") for e in events(response.text))
+    assert saved(router, cid)[-1]["content"] == shown, "the live bubble and the saved reply differ"
+    return shown
+
+
+@pytest.mark.parametrize("partial, lines, joined", [
+    # Seen on 2026-12-20: "then" and "and a finished ending" became "thenand a finished ending".
+    ("A first half then", [line("and a finished ending")], "A first half then and a finished ending"),
+    ("A first half then", [line("an"), line("d a"), line(" finished ending")], "A first half then and a finished ending"),
+    ("A first half then", [line("and")], "A first half then and"),
+    # A word the reply has already used counts as a whole word too.
+    ("Patch the dimmer, then test the dimmer", [line("and the desk")], "Patch the dimmer, then test the dimmer and the desk"),
+    # A space, a line break or punctuation at the join: nothing is added or taken away.
+    ("A first half then", [line(" and more")], "A first half then and more"),
+    ("A first half then ", [line("and more")], "A first half then and more"),
+    ("A first half then\n", [line("and more")], "A first half then\nand more"),
+    ("A first half then", [line(", and more")], "A first half then, and more"),
+    ("A first half.", [line("And more")], "A first half.And more"),
+    ("Channel 1", [line("0 is the key")], "Channel 10 is the key"),
+])
+def test_continue_joins_whole_words_with_one_space(router_factory, partial, lines, joined):
+    router, client, _ = router_factory()
+    assert _continued(router, client, partial, *lines) == joined
+
+
+@pytest.mark.parametrize("partial, lines, joined", [
+    # The text cannot prove that the word was whole, and a node that sends its text as the model wrote
+    # it leaves the space out only inside a word, so the two parts stay together.
+    ("The rig will contin", [line("ue to work")], "The rig will continue to work"),
+    ("Aim it at the", [line("atre wall")], "Aim it at theatre wall"),
+    # Both halves are words, and so is the whole.
+    ("Walk in", [line("to the house")], "Walk into the house"),
+    ("Focus the backlight, then the back", [line("light again")], "Focus the backlight, then the backlight again"),
+    # Code is never touched.
+    ("```\nfor the", [line("and = 1")], "```\nfor theand = 1"),
+    # Scripts written without spaces.
+    ("\u4f60\u597d", [line("\u4e16\u754c")], "\u4f60\u597d\u4e16\u754c"),
+])
+def test_continue_does_not_split_a_word_the_reply_was_cut_inside(router_factory, partial, lines, joined):
+    router, client, _ = router_factory()
+    assert _continued(router, client, partial, *lines) == joined
+
+
+def test_continue_adds_the_space_the_node_drops_after_the_model_reasoned(router_factory):
+    # Ollama trims the text that follows a model's reasoning, so there the missing space says nothing.
+    router, client, _ = router_factory()
+    assert _continued(router, client, "The lamps ran", thought("hm"), line("quickly out")) == "The lamps ran quickly out"
+    assert _continued(router, client, "The rig, continued: contin", thought("hm"), line("ued")) == "The rig, continued: continued"
+
+
 # L12: Thinking while a redo reasons ---------------------------------------------------------------
 
 @pytest.mark.parametrize("mode, history", [

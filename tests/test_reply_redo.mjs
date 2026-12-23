@@ -312,3 +312,10 @@ test("Ask again that keeps only part of a reply asks the router for the chat's t
     assert.deepEqual(reloaded, [], "the partial reply and its error stay as this window shows them");
     assert.equal(messages().at(-1).content, "Half an");
 });
+
+test("SHOT-2: Continue shows the router's text as it came, so the join is the router's alone", () => {
+    // `continuation_gap` in app.py puts the space into the first token. A second rule here would add another.
+    const body = extract("redoReply");
+    assert.match(body, /content: mode === "continue" \? String\(previous\?\.content \|\| ""\) : ""/);
+    assert.match(body, /if \(data\.token\) \{ draft\.content \+= data\.token;/);
+});
