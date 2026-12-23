@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 203 first-parent commits on `main` after the baseline, through [`76adf7f`](https://github.com/DaveHomeAssist/DaveLLM/commit/76adf7fd5a12cddcabd771e03b3312f1f6274145) (2026-12-23). 137 of them are cited below. The other 66 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 241 first-parent commits on `main` after the baseline, through [`54dbce9`](https://github.com/DaveHomeAssist/DaveLLM/commit/54dbce93c94f896cba886917f6813696406dcfa4) (2026-12-23). 150 of them are cited below. The other 91 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 34 changed, 40 fixed, 7 removed.
+66 added, 40 changed, 53 fixed, 7 removed.
 
 ### Added
 
@@ -121,6 +121,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- An approval is answered while the approved work goes on. `POST /tools/agent/runs/{run_id}/decisions` used to stay open until the run ended or paused again. It now answers within about a second with the run as it is, which is `running` while the work goes on, and the run's events and state show how it ends. Work that ends or pauses again inside that second is in the answer as before, so the next edit of a step still shows at once. Approved work goes on when the page that approved it goes away. The run card follows the run after an approval, never goes back to an older state than the one it shows, and keeps one watch on a run. [`9170363`][9170363] DLQ-42 2026-12-23
 - The folder map a tool run starts with also names the Markdown files one folder further down, inside its existing size limits, and `file.read_lines`, `md.outline`, `md.section` and `file.edit` tell the model to take a path from `file.search` or `file.list` instead of guessing it. [`1e51cdf`][1e51cdf] DLQ-35 2026-12-22
 - A tool run on a model that cannot use tools is refused before any node call. When Ollama's capability list for the model is known and has no `tools` entry, both run routes answer 422 with one fixed message, and the app turns the tool modes off for that model and sends the draft as plain chat. When the list is unknown and the node refuses the run, the chat and the saved summary read the same message in place of the general model error advice. [`23b1499`][23b1499] DLQ-32 2026-12-22
 - A run's wall budget stops while an approval waits. Only the pending call's 300 second expiry ends a paused run. [`cb1c92a`][cb1c92a] DLQ-14 2026-12-22
@@ -129,6 +130,10 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Tool runs read more like chat: a context message with the date and a folder map, an error budget of four, at most one nudge for each step, and runs that answer without tools are shown. [`5f88b5e`][5f88b5e] [#90][pr90] 2026-10-15
 - Tool runs reserve room for the tool descriptions they send and count tool calls in the budget. A run that cannot fit the context window is refused with 413 before any model call. [`e579f1f`][e579f1f] [#71][pr71] 2026-10-07
 - Invalid Notion writes are refused before an approval is asked for. [`abe9f27`][abe9f27] [#56][pr56] 2026-10-04
+
+#### Images
+
+- Enhance prompt uses only the model that is set. With no model in `DAVE_IMAGE_ENHANCE_MODEL` it says so and asks no model, where it took the first installed model by name, which could be one too large to share the GPU with the image generator. A host whose launcher sets the model, as the Windows launcher does, sees no change. [`3114f60`][3114f60] DLQ-43 2026-12-23
 
 #### Nodes, transport and launcher
 
@@ -145,6 +150,10 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- The router accepts a ComfyUI address only on its own machine. Prompts, source images and results pass through ComfyUI, and `DAVE_COMFY_URL` was used as given. It now has to be an `http` or `https` address whose host is `localhost` or a loopback IP, and no name is looked up. With any other address the router still starts: it logs one line, answers `POST /image/generate`, `POST /image/jobs` and `POST /image/{id}/quality` with 503 and a message that names the setting, gives the same reason in `GET /image/status`, and never contacts that address. Chat and the saved image library work as before. `DAVE_COMFY_ALLOW_REMOTE=true` allows another host and logs one line that says so. [`3114f60`][3114f60] DLQ-43 2026-12-23
+- The page is sent with a content security policy. Scripts, styles and connections come from the page's own origin only, images also from `data:` and `blob:` addresses made in the page, and the page holds no frame, plugin or base element, cannot be framed by another page and posts forms only to its own origin. The browser refuses an inline script, an inline style and a request to another host, so text that reaches the page cannot run as code or send anything out. The page needed no change to fit. Every file of the page carries the policy, and so does the answer to a revalidation (304), so a browser that kept the page from before gets the policy on its next load. An image in a message that is an address on another host is no longer loaded; uploads and generated images show as before. API routes keep their own headers, and FastAPI's own documentation pages are not part of the page and carry no policy. A test holds the header on every kind of file and reads the pages and scripts for what the policy refuses, and the eight browser fixtures fail on any violation. [`b83f999`][b83f999] DLQ-41 2026-12-23
+- The desktop window sets `sandbox: true`. Electron has sandboxed a window like this one by default since version 20, so nothing changes in use; the setting no longer depends on that default, and a test holds it. The preload still gives the page the API base, the desktop mark and the focus call, and nothing else, which a browser fixture now checks with the real preload in a sandboxed window. [`b83f999`][b83f999] DLQ-41 2026-12-23
+- Every Python package the repository names is pinned to one exact version, the one the checks pass with on Python 3.12, 3.13 and 3.14: 8 for the router, 7 test and check tools and 2 optional runner libraries. Until now 11 of them had no version and 2 had a range, so an upstream release could change what an install gets, or turn the checks red, with no commit. A test fails when a line has no exact version and when the tests run on other versions than the pinned ones, and [docs/OPERATIONS.md](docs/OPERATIONS.md) (Dependency pins) says when and how to raise a pin. Packages that the pinned ones bring with them still follow their own releases, and each CI run lists them. A host keeps the versions it has until someone installs the files there again. [`89ae3fb`][89ae3fb] 2026-12-23
 - Git ignores every runtime data file and the image store, and a test fails when one of them is tracked or no longer ignored. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - Sidebar search sends its terms in a POST body (`POST /search`) instead of the URL. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
 - Memory lookup sends its query in a POST body (`POST /conversations/{conversation_id}/memories`) instead of the URL. [`ce663a9`][ce663a9] [#88][pr88] 2026-10-15
@@ -155,6 +164,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Continue puts one space between the partial reply and the new text where both are whole words, in the live reply and the saved one. A word the reply was cut inside is put back together, and where the text cannot show which it was, nothing is added. [`4c96008`][4c96008] SHOT-2 2026-12-23
+- Regenerate, Continue and Ask again show Thinking while the model reasons before its first visible word. [`c0ee12d`][c0ee12d] L12 2026-12-23
+- A notice that only informs closes by itself after eight seconds, but not under the pointer or the focus. One that reports a failure stays until it is dismissed. At phone width a notice no longer covers the composer. [`c7425ce`][c7425ce] L16 2026-12-23
+- Opening Sources on the last reply keeps the reply's actions in view, and Jump to latest shows whenever the end of the chat is out of view. [`c277e73`][c277e73] SHOT-1 2026-12-23
+- A question the router refuses, or that never reaches it, can be sent again with its images or moved back to the message box. A draft typed meanwhile is kept. [`d7e9491`][d7e9491] L17 2026-12-23
 - Cancelling the API key dialog in a browser now shows a notice that a key is required. The sentence used to be written to a line nobody could see. [`6319f63`][6319f63] DLQ-37 2026-12-23
 - On a touch screen the context chips, the Detailed and Compact switch, the message actions, the feedback buttons and the Connection details line are 44 px tall like every other control. A wide window too short for the side rail no longer scrolls the page, the actions under a question wrap as whole buttons at phone width, and the message box keeps its buttons on one row there. Jump to latest sits on the bottom edge of the message list and is hidden in an empty chat, so it no longer covers Send or the Node chip on a phone. [`2c7c7f6`][2c7c7f6] DLQ-36 2026-12-22
 - Each dialog has an accessible name, taken from its own heading. The New project form starts with empty fields and saves trimmed text, and the page title names the open view. [`7f0e55a`][7f0e55a] DLQ-36 2026-12-22
@@ -177,6 +191,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- A run whose approval nobody answers ends when the 300 seconds are over. It used to end when something next read it. [`f5c866d`][f5c866d] L15 2026-12-23
+- A tool run that ends because the model called a tool that was not offered says so, in the run, the chat and the saved summary. [`cd940e7`][cd940e7] L13 2026-12-23
+- A fifth tool run is refused while four runs are working, the work that follows an approval included. That work ran inside the approval request and was not counted, so more than four runs could use the nodes at once. A run that waits for an approval holds no place, and an approval is never refused for capacity, so approving runs that waited while four others work can still pass four. [`9170363`][9170363] DLQ-42 2026-12-23
+- The optional PDF library of the runner is `pypdf` 7.4.2. The 6 line it was held to has no release with the fix for CVE-2026-150312, a crafted PDF that makes the reader use too much memory; the fix came in 7.2.0. `pdf.read` gives the same text and page counts on both lines for the test pages. [`89ae3fb`][89ae3fb] 2026-12-23
+- Run history on a router whose Python has no `O_NOFOLLOW`, as on Windows. The run journal named that flag directly, so there no run was recorded, the count of failed writes stayed at 0 and the Cluster run list answered with an error, while the tool runs themselves went on. The journal now refuses a symlink in place of its file by itself on such a platform, writes the same bytes everywhere, and counts every failed write. Checked by taking the flag away in tests; no Windows machine has run it. [`210baac`][210baac] DLQ-51 2026-12-23
 - The approval card shows the `file.edit` calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read `queued_calls`, which is empty while a run waits for approval; the waiting calls are on the pending call. [`2e741be`][2e741be] DLQ-49 2026-12-22
 - The Cluster run list counts calls requested and calls run separately, so a rejected call no longer reads as 0 tool calls. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
 - A run whose approval lapsed ends as expired. [`40af59d`][40af59d] DLQ-03 2026-12-20
@@ -201,10 +220,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Images
 
+- An image manifest's `model.workflow_version` names the graph that made the image. Text to image on the Turbo noise schedule, added on 2026-11-24, was saved under the labels of the regular sampler graph (`sdxl-turbo-draft-v2`, `sdxl-turbo-quality-v2`). It now has labels of its own, `sdxl-turbo-draft-v3` and `sdxl-turbo-quality-v3`, and a test holds every label to its graph. In manifests saved in between, `settings.scheduler` `auto` with ten steps or fewer on the SDXL Turbo checkpoint marks the Turbo schedule. Older manifests are read as they are. [`3114f60`][3114f60] DLQ-43 2026-12-23
+- `python scripts/check_image_generation.py --stub` no longer fails now and then at its cancel step. The stub generator answered at once, so the job to cancel could already be finished. [`2c6528b`][2c6528b] 2026-12-23
 - Reading the image library no longer deletes files. Retention runs only through `POST /image/prune`. [`c7ebb51`][c7ebb51] DLQ-09 2026-12-20
 
 #### Launcher and operations
 
+- The Node lockfile moves the transitive package `semver` to 7.8.6, which clears the one finding `npm audit` reported (moderate, a slow regular expression in range parsing). [`89ae3fb`][89ae3fb] 2026-12-23
 - `node_status_monitor.py` parses status samples without silently dropping nodes. [`7e4a1f3`][7e4a1f3] [#100][pr100] 2026-10-28
 - The macOS launcher wrapper exits after it hands off to the desktop app, and overlapping detached launches are guarded before the backend starts. [`f10897f`][f10897f] [#94][pr94] 2026-10-17
 
@@ -355,6 +377,19 @@ All user visible changes to DaveLLM since version 2.1.0.
 [6319f63]: https://github.com/DaveHomeAssist/DaveLLM/commit/6319f631adf620008f484ff89d2a817a5bc385f6
 [f126b9b]: https://github.com/DaveHomeAssist/DaveLLM/commit/f126b9b4d5e84d61168ceea76955c489e1e51e0f
 [76adf7f]: https://github.com/DaveHomeAssist/DaveLLM/commit/76adf7fd5a12cddcabd771e03b3312f1f6274145
+[210baac]: https://github.com/DaveHomeAssist/DaveLLM/commit/210baacd7c48e2da9061c0585757e732f5b62e72
+[89ae3fb]: https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f
+[b83f999]: https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c
+[9170363]: https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a
+[2c6528b]: https://github.com/DaveHomeAssist/DaveLLM/commit/2c6528b9a05b4f2d9104d79771ed7870fa695177
+[3114f60]: https://github.com/DaveHomeAssist/DaveLLM/commit/3114f6068d3f88e69ee5bc8fd13b712f02952438
+[d7e9491]: https://github.com/DaveHomeAssist/DaveLLM/commit/d7e94917cc50c2d74b2641cf1b3d49a4cf1dd64b
+[c277e73]: https://github.com/DaveHomeAssist/DaveLLM/commit/c277e73e06ae872b6b0ce3e266c5f3cd0e9c879a
+[c7425ce]: https://github.com/DaveHomeAssist/DaveLLM/commit/c7425ce9b6855b2733123915642bc1272e56d405
+[cd940e7]: https://github.com/DaveHomeAssist/DaveLLM/commit/cd940e74aa924297db76dda3ac391ff22e6d27ad
+[f5c866d]: https://github.com/DaveHomeAssist/DaveLLM/commit/f5c866df650c34d3f76412d03da0f9969b8cabdc
+[c0ee12d]: https://github.com/DaveHomeAssist/DaveLLM/commit/c0ee12d1780872abe662a0452f43ab2eccf24ab9
+[4c96008]: https://github.com/DaveHomeAssist/DaveLLM/commit/4c96008b72c8f6a820ec8be1a0c2edfb4f52b496
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7

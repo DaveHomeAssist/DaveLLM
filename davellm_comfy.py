@@ -28,6 +28,7 @@ so DaveLLM's delete and purge controls are authoritative.
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import os
 import random
@@ -42,6 +43,10 @@ from urllib.parse import urlparse
 
 import requests
 
+# One label names one graph, and every saved manifest carries the label of the graph that made its
+# image (model.workflow_version). A graph that changes gets a new label here; an old label stays for
+# as long as its graph can still be built. tests/test_comfy_image_generation.py pins each label to
+# its graph, so a change to a graph shows there.
 WORKFLOW_VERSIONS = {
     ("txt2img", False): "sdxl-turbo-draft-v2",
     ("txt2img", True): "sdxl-turbo-quality-v2",
@@ -50,8 +55,11 @@ WORKFLOW_VERSIONS = {
     ("inpaint", False): "sdxl-turbo-inpaint-v1",
     ("inpaint", True): "sdxl-turbo-inpaint-quality-v1",
 }
-DRAFT_WORKFLOW_VERSION = WORKFLOW_VERSIONS[("txt2img", False)]
-QUALITY_WORKFLOW_VERSION = WORKFLOW_VERSIONS[("txt2img", True)]
+# DLQ-43: the Turbo noise schedule graph of 2026-11-24 (uses_turbo_schedule). Until these labels it
+# was saved under the two v2 labels above; such a manifest has settings.scheduler "auto".
+TURBO_SCHEDULE_WORKFLOW_VERSIONS = {False: "sdxl-turbo-draft-v3", True: "sdxl-turbo-quality-v3"}
+TURBO_CHECKPOINT = "sd_xl_turbo_1.0_fp16.safetensors"
+TURBO_SCHEDULE_MAX_STEPS = 10  # SDTurboScheduler exposes ten distilled timesteps
 MODES = ("txt2img", "img2img", "inpaint")
 THUMB_SIDE = 256
 SUPPORTED_SAMPLERS = ("euler", "euler_ancestral", "dpmpp_2m", "dpmpp_sde")
@@ -92,10 +100,6 @@ class ImageSpec:
     source_image: Optional[str] = None
     mask_image: Optional[str] = None
 
-    @property
-    def workflow_version(self) -> str:
-        return WORKFLOW_VERSIONS[(self.mode, bool(self.quality))]
-
     def total_steps(self) -> int:
         return self.steps + (self.quality.steps if self.quality else 0)
 
@@ -111,6 +115,50 @@ class ImageSpec:
         if self.mode == "txt2img":
             data.pop("strength")
         return data
+
+
+def uses_turbo_schedule(spec: ImageSpec, checkpoint: str) -> bool:
+    """True when the first pass samples on SDTurboScheduler's distilled timesteps.
+
+    A named scheduler, a longer run, another checkpoint and the partial-denoise editing passes keep
+    the regular sampler. ``build_workflow`` and ``workflow_version`` both ask here, so a graph and
+    its label cannot part ways over this choice.
+    """
+    return (spec.scheduler == "auto" and spec.mode == "txt2img"
+            and spec.steps <= TURBO_SCHEDULE_MAX_STEPS and checkpoint == TURBO_CHECKPOINT)
+
+
+def workflow_version(spec: ImageSpec, checkpoint: str) -> str:
+    """The label of the graph that ``build_workflow(spec, checkpoint)`` returns."""
+    if uses_turbo_schedule(spec, checkpoint):
+        return TURBO_SCHEDULE_WORKFLOW_VERSIONS[bool(spec.quality)]
+    return WORKFLOW_VERSIONS[(spec.mode, bool(spec.quality))]
+
+
+def is_loopback_url(base_url: str) -> bool:
+    """True for an http(s) address whose host is this machine's loopback, judged from its text alone.
+
+    The host has to be the exact name ``localhost`` or an IP literal in 127.0.0.0/8 or ``::1``. No
+    name is looked up: one that resolves to loopback today can point elsewhere tomorrow. An address
+    with a user part or a port that cannot be read is not accepted either, because the two URL
+    parsers this client relies on (urllib for the websocket, requests for HTTP) could read two
+    different hosts from it. Other spellings of a loopback address, such as an IPv4 address mapped
+    into IPv6, are left out so that the answer is the same on every Python version.
+    """
+    try:
+        parsed = urlparse(base_url)
+        host, _port = parsed.hostname or "", parsed.port  # .port raises on one that cannot be read
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not host or "@" in parsed.netloc:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback and getattr(address, "ipv4_mapped", None) is None
 
 
 def _round64(value: float) -> int:
@@ -171,10 +219,8 @@ def build_workflow(spec: ImageSpec, checkpoint: str) -> dict[str, Any]:
         graph["19"] = {"class_type": "ImageToMask", "inputs": {"image": ["18", 0], "channel": "red"}}
         graph["16"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["13", 0], "mask": ["19", 0]}}
         graph["3"]["inputs"]["latent_image"] = ["16", 0]
-    # SDTurboScheduler exposes ten distilled timesteps. Keep longer runs and
-    # partial-denoise editing passes on their existing regular schedule.
-    if (spec.scheduler == "auto" and spec.mode == "txt2img" and spec.steps <= 10
-            and checkpoint == "sd_xl_turbo_1.0_fp16.safetensors"):
+    # Longer runs and partial-denoise editing passes stay on their regular schedule.
+    if uses_turbo_schedule(spec, checkpoint):
         graph["22"] = {"class_type": "SDTurboScheduler", "inputs": {
             "model": ["4", 0], "steps": spec.steps, "denoise": 1.0}}
         graph["23"] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": spec.sampler}}

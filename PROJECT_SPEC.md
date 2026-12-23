@@ -220,7 +220,7 @@ There is no `/api` prefix.
 - Conversations and instructions: `/conversations/...` (including `fork`, `images`, `memories` and `export`), `/instructions/global`
 - Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad
 - Local transcription: `/audio/transcribe`
-- Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI
+- Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI; an address on another host is refused at start unless `DAVE_COMFY_ALLOW_REMOTE` is set
 - Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record), and the legacy `/tools/agent/run` and `/tools/agent/resume`
 - Operations: `/feedback`, `/analytics/costs`, `/monitoring/health`, `/monitoring/models`, `/monitoring/runs`, `/monitoring/on-call`, `/search`, and the legacy `/models/download`
 
@@ -261,6 +261,8 @@ Conversation JSON and core project metadata remain compatibility stores. A full 
 10. `web.fetch` must accept only credential-free public HTTP/HTTPS targets, validate DNS and every redirect target, stop after five redirects, and read no more than 1 MB.
 11. `shell.exec` requires the tools flag, a second shell flag, per-run approval, no shell interpolation, and the fixed command allowlist: `echo`, `date`, `pwd`, `ls`, `wc`, `head`, and `tail`.
 12. Runtime data, secrets, prompts, and user files must not be committed or published through GitHub Pages.
+13. Every file served from `static/`, including a 304, must carry the content security policy held in `app.py` (`STATIC_CONTENT_SECURITY_POLICY`): scripts, styles and connections from the page's own origin only, images from that origin, `data:` and `blob:`, and no frames, plugins, base changes or framing by another page. The pages and scripts must stay inside it. API routes keep their own headers.
+14. The desktop window must be sandboxed and context isolated, without Node integration, and its preload must load nothing but `electron`.
 
 ## 10. Configuration contract
 
@@ -365,7 +367,7 @@ A DaveLLM release is acceptable only when all applicable checks below pass:
 7. For cluster claims, live node status, live model inventory, a visible model response, and persistence reload are verified separately from router health.
 8. The exact commit is pushed, required GitHub Actions complete, and the Pages artifact is verified when documentation changes.
 
-Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and seven browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
+Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the DaveHarness package line coverage minimum (`.coveragerc`), the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and seven browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
 
 ## 14. Current implementation snapshot
 
@@ -381,7 +383,7 @@ Updated 2026-12-22 from `main` (plan items DLQ-49 and DLQ-31 to DLQ-35). These a
 Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product change `7e47d41`). These are repository facts. Twelve of the 23 first-queue items were also seen working once on the installed router with real nodes on 2026-12-22; `docs/NEXT_STEPS.json` lists them under `evidence.liveAcceptance20261222`. DLQ-24 and DLQ-25 have no live result yet:
 
 - A notification appears for a pending approval, a finished tool run or a finished streamed reply only while the app is hidden or unfocused, with a Settings toggle that is on by default; it carries a fixed phrase and the chat title, never message text (DLQ-13).
-- A run's wall budget stops while an approval waits, so only the pending call's 300-second expiry ends a paused run (DLQ-14, run-state contract version 2).
+- A run's wall budget stops while an approval waits, so only the pending call's 300-second expiry ends a paused run (DLQ-14, run-state contract version 2). The work that follows an approval counts toward the four runs that may work at once, and the approval is answered while that work goes on (DLQ-42).
 - The Read-only pack tool mode sends a fixed set of installed read tools that need no approval with every message (DLQ-15).
 - Tool-run events are appended, metadata only, to `run_journal.jsonl`. The Cluster view lists recent runs from `GET /monitoring/runs` and counts calls requested and calls run separately (DLQ-16, DLQ-25).
 - The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17). Among those nodes one that answers comes first and a `gpu` profile comes before a `cpu` profile (DLQ-38).

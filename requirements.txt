@@ -1,8 +1,10 @@
-fastapi
-uvicorn
-requests
-python-multipart
-numpy
-pydantic
-httpx
-starlette
+# Runtime packages of the router. Each line names one exact version, the one CI passes with.
+# How and when to raise a pin: docs/OPERATIONS.md, "Dependency pins". tests/test_dependency_pins.py holds the rule.
+fastapi==0.168.4
+uvicorn==0.58.0
+requests==2.34.2
+python-multipart==0.0.37
+numpy==2.5.5
+pydantic==2.14.4
+httpx==0.29.0
+starlette==1.11.2

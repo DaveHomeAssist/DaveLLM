@@ -17,6 +17,7 @@ from test_agent_lifecycle_api import AUTH, new_run, settled
 from test_tool_ux import call, conversation, reply
 
 REFUSAL_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "node_refused_tools.json"
+NOT_OFFERED_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "tool_not_offered.json"
 TOOLS_MODEL, PLAIN_MODEL, UNDESCRIBED_MODEL = "tools-model:latest", "plain-model:latest", "undescribed:latest"
 SHOW = {
     TOOLS_MODEL: httpx.Response(200, json={"capabilities": ["completion", "tools"]}),
@@ -210,3 +211,43 @@ def test_a_later_inventory_that_lists_tools_lifts_the_refusal(tool_router, monke
     created = new_run(client, model=PLAIN_MODEL)
     assert created.status_code == 200, created.text
     assert settled(client, created.json()["run_id"])["status"] == "completed"
+
+
+# L13, second case: the model called a tool that was not offered -----------------------------------
+
+def test_a_call_to_a_tool_that_was_not_offered_ends_the_run_with_its_own_reason(tool_router):
+    router, client, mock = tool_router
+    chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=reply(
+        tool_calls=[call("call_private", "calc.eval", {"expression": "secret argument"})]))
+    conversation_id = conversation(client)
+    final = settled(client, new_run(
+        client, model=TOOLS_MODEL, selected_tools=["system.info"], conversation_id=conversation_id).json()["run_id"])
+    fixture = json.loads(NOT_OFFERED_FIXTURE.read_text(encoding="utf-8"))
+    assert {key: final[key] for key in fixture["run"]} == fixture["run"]
+    assert final["terminal_explanation"]["message"] == router.TOOL_NOT_OFFERED
+    assert final["model_usage"][-1]["status"] == "tool_not_offered"
+    # Refused: nothing ran, and the router did not ask again.
+    assert final["snapshot"]["executed_call_ids"] == [] and chat.call_count == 1
+    shown = client.get(f"/conversations/{conversation_id}", headers=AUTH).json()
+    assert shown["tool_activity"]["0"] == fixture["saved_activity"]
+    assert [message["role"] for message in shown["messages"]] == ["user"]
+    # Neither the name the model chose nor its argument is in what is shown or saved.
+    for told in (final["terminal_explanation"], shown["tool_activity"]):
+        assert "calc.eval" not in json.dumps(told) and "secret argument" not in json.dumps(told)
+
+
+def test_the_reason_keeps_the_calls_that_ran_before_it(tool_router):
+    router, client, mock = tool_router
+    mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+        reply(tool_calls=[call("call_info", "system.info", {})]),
+        reply(tool_calls=[call("call_calc", "calc.eval", {"expression": "1+1"})]),
+    ])
+    conversation_id = conversation(client)
+    final = settled(client, new_run(
+        client, model=TOOLS_MODEL, selected_tools=["system.info"], conversation_id=conversation_id).json()["run_id"])
+    assert final["status"] == "model_error"
+    assert final["terminal_explanation"]["reason_code"] == "tool_not_offered"
+    assert final["snapshot"]["executed_call_ids"] == ["call_info"]
+    saved = router.load_conversations()[conversation_id]["tool_activity"]["0"]
+    assert [step["name"] for step in saved["calls"]] == ["system.info"]
+    assert saved["reason_code"] == "tool_not_offered"

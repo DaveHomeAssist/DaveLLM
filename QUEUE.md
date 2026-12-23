@@ -1,0 +1,579 @@
+# DaveLLM Queue (`DaveHomeAssist/DaveLLM`)
+
+> **How to Claim (Codex, Claude and the Grok bots):** these steps are complete. No other file is needed to follow them.
+>
+> 1. **Sync.** `git fetch origin && git pull --rebase origin main`, then read this file again. Read [CLAUDE.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CLAUDE.md) and [AGENTS.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/AGENTS.md) before the first claim.
+> 2. **Pick.** Take the highest priority `open` task (P1 before P2 before P3) whose `depends_on` is `none` or done. Never pick a `blocked` task. A `claimed` task can be taken over only when its `lease_until` passed more than 15 minutes ago and its owner has pushed no commit for it in the last 30 minutes.
+> 3. **Claim.** In that task only, set `status: claimed`, `claimed_by: <agent>:<host or bot>`, `claimed_at: <now>` and `lease_until: <now + 2 hours>`, as ISO 8601 times with an offset. Commit this file alone as `queue: claim <ID> (<agent>) [skip ci]` and push to `main`. The claim holds once the push is accepted.
+> 4. **If the push is rejected,** fetch, rebase and read the task again. If someone else holds it now, drop your claim commit and pick another task. Never force push, and never overwrite an active claim.
+> 5. **Work.** Recheck the lines the task cites first, because main moves quickly. Work on a branch or in a worktree of your own. For a code change, write the failing test first and run the check list in CLAUDE.md. Renew `lease_until` with another claim commit before it runs out.
+> 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A push that starts a CI run cancels the run in progress on `main`, because the workflow cancels in progress runs of the same branch: before you push code, wait until no run is in progress there. If a later push cancelled your run, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
+> 7. **Close.** Tick the box, set `status: done`, put the commit in `branch_or_pr` and the evidence in `notes`, and push `queue: complete <ID> (<agent>) [skip ci]`. Record the result in [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) and, for a change a user can see, in [CHANGELOG.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md). If you cannot finish, set `status: open` with what you learned, or `status: blocked` with the exact blocker, and clear the claim fields.
+>
+> **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D19, L18, L20, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, cut a release, or merge pull request #123. Also never spend money, send anything outside the repository, or start subagents.
+
+**Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. If they disagree on who is working on it, this file wins.
+
+- **Window:** Wed Dec 23, 2026 to Tue Jan 5, 2027
+- **Baseline:** `main` at `6c304cf`, read 2026-12-23T06:51:09+00:00
+- **Reviewed:** 2026-12-23T08:05:08+00:00 at `aa580a2` (DLQ-48). The next window is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), and this file is in line with it. Nothing of the window is started: the fourteen tasks the review added that need no decision are `blocked` until Dave starts it
+- **Scope:** what is still open. DLQ-01 to DLQ-29, DLQ-31 to DLQ-38, DLQ-40 to DLQ-44 and DLQ-49 to DLQ-52 are delivered (DLQ-13 without its live check, DLQ-26 without its Notion part) and are not listed again.
+- **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
+- **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
+
+| Group at 2026-12-23T08:47:10+00:00 | Tasks | Count |
+|---|---|---|
+| Claimable now (`open`) | none | 0 |
+| Held by an agent (`claimed`) | none | 0 |
+| Claimable once Dave starts the window | DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71 | 14 |
+| Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
+| Waiting on pull request #123 | DL-14 | 1 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15 | 8 |
+
+The table is a snapshot of that time. Each task's own `status` line is what counts.
+
+---
+
+## Phase A: Claimable now
+
+These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L items as open and not scheduled. The SHOT items are not in it yet, so whoever claims one adds its finding there with the fix. SHOT-2, L12 and L17 touch the same parts of `static/composer.js`, and SHOT-2 and L12 both change `chat_redo` in `app.py`: check who holds the others before starting, and keep each change small. Since the review of 2026-12-23 all seven are scheduled in the next window, phase 2, of NEXT_STEPS.json.
+
+- [x] **SHOT-2**: Continue joins its text to the partial reply with no space
+  - `status:` `done`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:17+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `4c96008`
+  - `source:` Screenshot of 2026-12-20, step 4: the finished reply reads "thenand a finished ending"
+  - `depends_on:` none
+  - `done_when:` A partial reply that ends on a whole word and a continuation that starts with a letter are joined with one space, in the live bubble and in the saved reply alike. Text that already has a space, a line break or punctuation at the join is unchanged. The rule for a reply cut inside a word is written down and tested. Tests in `tests/test_reply_redo.py` and `tests/test_reply_redo.mjs` failed first.
+  - `notes:` The router decides the join, so page and saved reply share one rule. Tests in `tests/test_reply_redo.py` failed first; the page test only holds that the page adds no rule of its own. Limit: where the text cannot show whether the reply was cut after a word or inside one, nothing is added. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+- [x] **L17**: A question the router refuses cannot be sent again and its draft is cleared
+  - `status:` `done`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:31:21+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `d7e9491`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L17
+  - `depends_on:` none
+  - `done_when:` After the router refuses a send before streaming (for example 413 or 429), or cannot be reached, the reader can send the same text again without typing it. The question is not shown or saved twice, and a draft typed meanwhile is not overwritten. A test in `tests/test_composer.mjs` failed first.
+  - `notes:` Send again and Edit on a refused question; its images go with it and a newer draft is kept. Broke a page contract test on main, repaired by `ab805ca`. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+- [x] **L13**: A tool run ends as model error when the model calls a tool that was not selected
+  - `status:` `done`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:16+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `cd940e7`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L13 (second case; DLQ-32 fixed the first)
+  - `depends_on:` none
+  - `done_when:` A run that ends because the model called a tool that was not offered carries its own reason code and one fixed message, shown in the chat and in the saved summary in place of the general model error. The message holds no model text and no argument. The call is still refused and nothing runs. Router and `static/run-ledger.js` tests failed first.
+  - `notes:` Reason code `tool_not_offered` with one fixed message. Router and page tests failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+- [x] **SHOT-1**: Opening Sources pushes the reply's actions out of view
+  - `status:` `done`
+  - `priority:` `P3`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:31:21+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `c277e73`
+  - `source:` Screenshot of 2026-12-20, step 1: the Copy, Add to notepad and Regenerate row is cut off above Suggested next
+  - `depends_on:` none
+  - `done_when:` With the reader at the bottom of the chat, opening Sources on the last reply leaves its whole action row in view at 1280x800 and 390x844. Opening Sources on an older reply does not move the reader. Jump to latest shows exactly when the end of the chat is out of view. `tests/browser_console.cjs` checks all three.
+  - `notes:` Unit tests failed first. The two sizes and Jump to latest are checked by `tests/browser_console.cjs`, in CI only. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+- [x] **L12**: Regenerate, Continue and Ask again never show Thinking
+  - `status:` `done`
+  - `priority:` `P3`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:17+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `c0ee12d`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L12
+  - `depends_on:` none
+  - `done_when:` `POST /chat/redo` sends the `thinking` status once, when the model reasons before its first visible text, exactly as `/chat/stream` does, and the reply shows it. Other events keep their order. A router test failed first.
+  - `notes:` Router tests for the three modes failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+- [x] **L16**: The console notice never goes away by itself and covers the composer at phone width
+  - `status:` `done`
+  - `priority:` `P3`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:31:22+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `c7425ce`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L16
+  - `depends_on:` none
+  - `done_when:` At 390x844 and 375x667 a notice covers no composer control. A notice that only informs closes by itself after a fixed time, but not while it has focus or the pointer, and it can still be dismissed. One that reports a failure stays until dismissed. Unit and browser checks cover this.
+  - `notes:` Unit tests failed first. The two phone sizes are checked by `tests/browser_console.cjs`, in CI only. On wider screens the notice still sits at the bottom edge while it shows. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+- [x] **L15**: An approval that runs out is applied only when the run is next read
+  - `status:` `done`
+  - `priority:` `P3`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:17+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `f5c866d`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L15
+  - `depends_on:` none
+  - `done_when:` A run whose approval lapses ends as `run_expired` within a few seconds of the 300 second limit with no request touching it, and its end time says so. A decision that arrives in time still wins, and a shutdown leaves no timer behind. Router tests failed first.
+  - `notes:` One timer for each paused run. Router tests failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
+
+## Phase A2: Defined by the review, claimable once Dave starts the window
+
+The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decision. They are `blocked` only until Dave starts the window: his word is recorded in NEXT_STEPS.json first, then each is set to `open` here and can be claimed like a Phase A task. The order and the exit gates of the window are in the first three phases of NEXT_STEPS.json. DLQ-55 to DLQ-59 belong to its phase 2, the rest to its phase 3. The finding numbers in `source` (P, Q and R) name rows of the plan's logs, which are kept in the project workspace and not in this repository: each task's notes carry what is needed.
+
+- [ ] **DLQ-55**: Make Edit cut the chat at the message that was edited
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding P2 of the plan phase 1 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` Edit names the message in a way that does not depend on what the page shows, and the copy ends just before that message when an image bubble or an error bubble sits before it. A message the router does not hold offers no Edit. Tests failed first.
+  - `notes:` Edit sends the position of a message on the screen. A bubble the router does not hold shifts that position: an image sent in a chat that already has a title, or an error shown with no reply text. Until the chat is opened again, Edit on a later message can answer 400 or open a copy cut at the wrong place. Files: `static/composer.js` (the fork call), `app.py` (`POST /conversations/{id}/fork`, below the pinned handlers), `tests/test_edit_resend.mjs`, the fork tests. Verify: The node and router tests for Edit, then the check list.
+
+- [ ] **DLQ-56**: End a tool run whose task failed
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding R12 of the plan phase 3 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23); then L15 first (same part of `app.py`)
+  - `done_when:` A run whose task raised ends in a terminal state with one fixed message and a reason code, is recorded like any other ended run, and leaves the error's type name in the recent errors. No message holds exception text. Tests failed first.
+  - `notes:` A run whose task fails with an error of its own stays `running` in the router's memory until the store drops it an hour later. Approved work leaves a line in the recent errors since DLQ-42; the start of a run leaves nothing. Seen only in a test with a failure put in on purpose. Files: `app.py` (`create_agent_run` and the task callbacks, below the pinned handlers), `tests/test_agent_run_limits.py`. Verify: The run limit and lifecycle tests, then the check list.
+
+- [ ] **DLQ-57**: Keep the keyboard focus on a chat row when the list is drawn again
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding Q12 of the plan phase 2 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` The focused chat row, or the control inside it that had the focus, has it again after a redraw. Tests failed first.
+  - `notes:` A chat row that has the keyboard focus loses it when the list is drawn again, for example when a reply starts or ends. DLQ-50 keeps the focus for project rows only. Files: `static/app.js` (`renderConversationList`), `tests/test_sidebar_projects.mjs`, `tests/browser_sidebar.cjs`. Verify: The sidebar node tests and the sidebar browser fixture.
+
+- [ ] **DLQ-58**: Make the output limit message name only what the app offers
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); what is left of finding L3
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` The message a reader sees names a step the app offers for the model that answered: the Thinking control when the model lists a lower setting, otherwise a plain statement that the reply hit its limit. The router's error string for other clients is unchanged or changed in one place with its tests. Tests failed first.
+  - `notes:` When a model spends its whole output limit on thinking, the router answers "Disable thinking or increase max_tokens". The app has no control for the limit, and some models list thinking levels with no off value. Files: `app.py` (the message, below the pinned handlers), `static/composer.js`, the contract tests that pin the message. Verify: The contract tests and `tests/test_thinking_control.mjs`.
+
+- [ ] **DLQ-59**: Close four gaps of Regenerate, Continue and Ask again
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); findings P4 to P7 of the plan phase 1 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23); then SHOT-2, L12 and L17 first (same functions)
+  - `done_when:` Each of the four has a test that failed first. For the image case the page either sends the image again or says before the press that the image is not sent, and the choice is written down.
+  - `notes:` Four small things the redo paths do differently from a normal send: Regenerate on a reply to a question with an image asks with the text only; a redo writes no cost row and no performance row; a redo that streams while its chat is cleared writes to the old message list; a copy made by Edit from an untitled chat keeps the name "New Conversation (edited)". Files: `app.py` (`chat_redo`, the fork route), `static/composer.js`, `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: The redo tests, then the check list.
+
+- [ ] **DLQ-60**: Take the node address out of the public operations doc
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R3 of the plan phase 3 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` The sample shows a placeholder. A hygiene test fails on any address in that range in a tracked file outside the tests, and it failed first. The line stays in Git history, which is Dave's call like the sample files of D1.
+  - `notes:` `docs/OPERATIONS.md` shows a sample command with an address in the tailnet range beside a node's name. It is the only such address in a tracked file. Whether it is a real one was not checked, and it does not need to be. Files: `docs/OPERATIONS.md`, `tests/test_repository_hygiene.py`. Verify: The hygiene tests.
+
+- [ ] **DLQ-61**: Offer the search tools together with a Markdown pick in Auto tool mode
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding Q6 of the plan phase 2 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` A draft that selects `md.outline` or `md.section` and names no path also offers `file.search` and `file.list`, filtered as today to installed tools that need no approval. A draft that names a path offers what it offers today. Tests failed first.
+  - `notes:` In the app's Auto tool mode a request such as "outline of the setup guide" selects only `md.outline`, so the model cannot look for the file first. The deeper folder map of DLQ-35 helps only two folders down. Files: `static/tool-routing.js`, its tests. Verify: The tool routing tests and the tool picker browser fixture.
+
+- [ ] **DLQ-62**: Add the three missing response headers to static files
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R8 of the plan phase 3 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` Every file the static mount sends, and every 304, carries the three headers with fixed values. API routes are unchanged. Tests failed first, and the seven browser fixtures still pass.
+  - `notes:` No answer of the router carries `X-Content-Type-Options`, `Referrer-Policy` or `Permissions-Policy`. The security policy of DLQ-41 does not replace them. Files: `app.py` (`RevalidatedStaticFiles`, below the pinned handlers), `tests/test_static_policy.py`, `CLAUDE.md`. Verify: The static policy tests and the browser fixtures.
+
+- [ ] **DLQ-63**: CI upkeep: current action versions, and the browser install in a step of its own
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R5 and P11
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` The four actions are on their current major versions, read from their release pages on the day. The browser install has a step and a time limit of its own. No check is dropped and the coverage commands are unchanged. One CI run shows 0 deprecation notices from the actions.
+  - `notes:` The four GitHub actions the workflow uses target a Node version GitHub has deprecated and print a notice on each run. One step installs the browser and runs three fixtures under a single five minute limit, so a slow download fails the job before a fixture starts. That happened once, on 12-22. Files: `.github/workflows/ci.yml`, `tests/test_coverage_gate.py` only if a command line moves. Verify: Main CI on the three Python versions, read back.
+
+- [ ] **DLQ-64**: Bring the spec's browser storage rule in line with the app
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding Q11 of the plan phase 2 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` The section lists every key the scripts write to lasting storage and keeps the rule that none holds message text, names of attachments, addresses or the key. A test compares the list with the scripts, and it failed first.
+  - `notes:` `PROJECT_SPEC.md` section 8 allows only the suggestion preferences in the browser's lasting storage. The app keeps more than a dozen other settings there (the theme, the sort, the open project rows and others), each built on a decided task. None is meant to hold message content. Files: `PROJECT_SPEC.md`, a documentation contract test. Verify: The documentation contract tests.
+
+- [ ] **DLQ-65**: Hold the image dialog and a saved run in browser fixtures
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R15, R17 and R24 of the plan phase 3 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` A fixture opens the image dialog and reads both refusal messages on the real page. The console fixture shows one run that saved. One route test pins the order of the two Enhance refusals. Each was seen failing first.
+  - `notes:` No browser fixture opens the image dialog, so its two refusal messages are held only by route tests. The console fixture has no route for saving a run, so it never shows a run that saved. No test holds which refusal Enhance gives when the node is unknown and no model is set. Files: `tests/browser_console.cjs` or a fixture of its own with the policy watch, `tests/test_comfy_image_generation.py`. Verify: The fixtures on Python 3.14 in CI.
+
+- [ ] **DLQ-66**: Say in the image dialog what is off before a press
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R18 of the plan phase 3 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23); then DLQ-65 first
+  - `done_when:` Opening the dialog reads the status once. Generate and Enhance say why they are not available before a press, in the router's own fixed words. Tests failed first.
+  - `notes:` The page reads `/image/status` nowhere. That image generation is off, or that Enhance has no model, reaches a reader only after a press on Generate or Enhance. After its next update the router Mac will be in exactly that state. Files: `static/image-dialog.js`, `static/image-tools.js`, their tests. Verify: `tests/test_image_tools.mjs` and the fixture of DLQ-65.
+
+- [ ] **DLQ-67**: Find out what the desktop shell contacts at start
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R10 of the plan phase 3 log
+  - `depends_on:` Dave starts the next window (asked 2026-12-23)
+  - `done_when:` The fixture records every host the shell asks for at start. Each is either switched off with a documented Electron setting or listed in the operations doc with its reason. The window settings of DLQ-41 are unchanged.
+  - `notes:` In the Electron fixture the desktop shell tried to reach an update host of the browser engine at start. It comes from the engine inside Electron and not from DaveLLM code. What an installed desktop app does was not seen. Files: `desktop/main.js`, `tests/browser_navigation.cjs`, `docs/OPERATIONS.md`. Verify: The navigation fixture and `tests/test_desktop_lifecycle.mjs`.
+
+- [ ] **DLQ-71**: Review the window and define the next
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); review of 2026-12-23
+  - `depends_on:` Dave starts the next window (asked 2026-12-23); then every other task of the window is done, moved or dropped
+  - `done_when:` Each task is marked done, moved or dropped with its evidence; the three exit gates are reported with numbers; the next window is defined in the same form.
+  - `notes:` This window is a dated snapshot, like the last one. Files: `docs/NEXT_STEPS.json`, `QUEUE.md`. Verify: Readback of each file and main CI at the closing commit.
+
+---
+
+## Phase B: Held by an agent
+
+- [x] **DLQ-48**: Review the two weeks and define the next window
+  - `status:` `done`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T06:58:40+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `aa580a2`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), plan phase 3 and `nextStep`
+  - `depends_on:` none; tasks still blocked at review time are answered or deferred in writing
+  - `done_when:` Each gated item is answered or deferred in writing in NEXT_STEPS.json, the next window is defined there, and this file is brought in line with it.
+  - `notes:` Entered by the author of this file, not by the holder: the Claude session that delivers the plan has committed to `main` task by task up to the baseline and names DLQ-48 as its next step. The lease is an estimate. If it runs out and step 2 allows a takeover, treat the task as open. Holder, 2026-12-23T06:58:40+00:00: claim confirmed and lease renewed. The review is in work; its result goes to NEXT_STEPS.json first, and this file follows it. Holder, 2026-12-23T08:05:08+00:00: done. NEXT_STEPS.json at `aa580a2` holds the review (`evidence.planReview_20261223`: 23 of 29 plan tasks done, 2 done in part, 4 moved on their decisions, none dropped, and the three exit gates with numbers) and the next window (its first three phases, 41 entries). Main CI: the run for that commit (51274593370) passed on Python 3.13 and 3.14, and later pushes to `main` cancelled its 3.12 job twice. Run 51280488582 at `ab805ca`, which contains `aa580a2`, passed on Python 3.12, 3.13 and 3.14. Deferred in writing: DLQ-30 (D4), DLQ-45 (D7), DLQ-46 (D8), DLQ-47 (D9), and the second parts of DLQ-29 (as DLQ-13) and DLQ-39. This file was brought in line in the commit that closes the task: the group table, Phase A2, five entries added to Phase C, D15 to D19 in the list of decisions no agent acts on, and one rule in step 6 about pushes that cancel a CI run.
+
+Also owned elsewhere, and not a task here: **pull request [#123](https://github.com/DaveHomeAssist/DaveLLM/pull/123)** (Computer Use, branch `cursor/computer-use-live-agent-f09a`). Other sessions hold it, and it waits on a live test on a Windows PC. Do not push to it, merge it or rebase it.
+
+---
+
+## Phase C: Waiting on Dave
+
+No agent claims these. When Dave answers, record the answer in NEXT_STEPS.json first, then set the task to `open` here.
+
+- [ ] **DLQ-39**: Finish the live pass of plan phase 2 on Mickey
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `nextStep` and `evidence.liveSession2_20261222`
+  - `depends_on:` Dave enters the key in the app on the Mac (L19), and the Mac is free
+  - `done_when:` In the signed in app: the capability marks match what each node reports, a tool run on a model without tool support is refused, the Thinking control is recorded off and on with the time to the first word, and the sidebar project rows and the interface changes are seen. Results are in NEXT_STEPS.json.
+  - `notes:` The first half is done: Mickey runs `164365c` and the ten request probe has its baseline (9 passed, 0 failed, 1 skipped).
+
+- [ ] **DLQ-13**: See the background notifications work
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), plan phase 1 gate
+  - `depends_on:` Dave's own check at the Mac: put the app in the background and let a reply finish
+  - `done_when:` Dave has seen a notification for a finished reply or a waiting approval, and the result is recorded.
+  - `notes:` Built in `d91a6bd`. A browser pane cannot show it, so no agent can close this.
+
+- [ ] **DLQ-30**: Cut the next release
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D4
+  - `depends_on:` D4: cut a release now (and is it 2.2.0 or 3.0.0), or stay on 2.1.0 with the changelog unreleased
+  - `done_when:` The version, the dated changelog and the tag exist and agree, and CI is green on the tagged commit.
+  - `notes:` The recommendation on record is to cut one after the plan phase 1 gate. That gate also needs DLQ-13.
+
+- [ ] **DLQ-45**: Retire the old run and download routes and the old node names
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D7
+  - `depends_on:` D7: retire `/tools/agent/run`, `/tools/agent/resume`, `/models/download` and the old node names in the cluster scripts, yes or no
+  - `done_when:` The routes and names are gone with their tests and documents, the changelog says so, and CI is green.
+  - `notes:` Recommended on record: retire them.
+
+- [ ] **DLQ-46**: Prune the side branches
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D8
+  - `depends_on:` D8: tag each tip as `archive/<name>` and delete the branch, yes or no
+  - `done_when:` Each approved branch has its archive tag and is gone, read back from GitHub.
+  - `notes:` With commits that are not on `main` at the baseline: `claude/tool-preflight` (1), `codex/improve-fastapi-router-for-llama.cpp` (2), `codex/wallboard-publisher-1030` (4), `codex/wallboard-server-1030` (6), `davellm/self-edit` (1), `fix/vision-thinking-budget` (1). The branch of pull request #123 is not part of this.
+
+- [ ] **DLQ-47**: Run the first Prompt Lab Library Test on Walter
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D9
+  - `depends_on:` D9: allow the test on Walter, with a dry run first, yes or no
+  - `done_when:` A dry run and one real run are recorded with their scores (DL-EVAL-01 milestone 3).
+  - `notes:` It loads a model on Walter.
+
+- [ ] **DLQ-26**: Bring the private project records up to date
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D10
+  - `depends_on:` D10: Dave says to use Notion for this
+  - `done_when:` The private records match `main` and were read back.
+  - `notes:` The repository part was delivered in `619b855`.
+
+- [ ] **D11**: Delete the sixteen demo chats on the router Mac
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D11
+  - `depends_on:` D11: delete them, yes or no
+  - `done_when:` The sixteen chats named in the live session evidence are gone and no other chat changed.
+  - `notes:` Permanent. Recommended on record: delete them.
+
+- [ ] **D12**: Rotate the old launcher log
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D12 / DL-LOG-01
+  - `depends_on:` D12: rotate the log in the next live session, or keep it
+  - `done_when:` The old log is handled as Dave chose, and the new one holds no message text or search terms.
+  - `notes:` The old log still holds text written before `#88` and `#91`.
+
+- [ ] **L18**: Decide what the router Mac does when required peers are missing at a start
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision L18
+  - `depends_on:` L18: A keep the retry and add a check mode, B start with the nodes that answer, C leave it
+  - `done_when:` The chosen behavior is built with launcher tests, and docs/OPERATIONS.md matches it.
+  - `notes:` Recommended on record: A.
+
+- [ ] **L20**: Bring the router Mac's packages to the pinned versions
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision L20
+  - `depends_on:` L20: install them with the next authorized update, or wait for a release
+  - `done_when:` The installed versions match requirements.txt, the earlier ones are written down, and the health check answers after the restart.
+  - `notes:` Recommended on record: with the next authorized update. The checks before a restart are in docs/OPERATIONS.md.
+
+- [ ] **R7**: Close FastAPI's own documentation routes
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision R7
+  - `depends_on:` R7: A turn `/docs`, `/redoc` and `/openapi.json` off, B require the key, C leave them
+  - `done_when:` The three routes behave as Dave chose, and a contract test holds it.
+  - `notes:` Recommended on record: A.
+
+- [ ] **DL-FP-01**: End the line rule for the pinned tool handlers
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision DL-FP-01, [brief](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/briefs/DL-FP-01-tool-handler-module.md)
+  - `depends_on:` DL-FP-01: A move the handlers, B leave the position out of the fingerprint, C keep the rule. With B, also whether it stays within 1.0.0-rc.1
+  - `done_when:` The chosen option is on `main` with its tests, the records it touches are updated, and CI is green.
+  - `notes:` Recommended on record: B, within 1.0.0-rc.1.
+
+- [ ] **L14**: Find out why Walter's first reply after a model load took 158 seconds
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L14
+  - `depends_on:` Dave allows one model load on Walter for a measurement
+  - `done_when:` The time from load to first token is measured cold and warm, with a cause or a written unknown.
+  - `notes:` Seen once. Duncan loaded the same model in 8 seconds.
+
+Added by the review of 2026-12-23. Two more decisions it opened have no task yet and are in NEXT_STEPS.json only: D17 (raise the coverage minimum for the tool harness from 85 to 88) and D18 (whether a router on Windows is a target for the tools).
+
+- [ ] **DLQ-53**: Close Dave's interface test: take in its findings and remove the test copy
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); Dave's request of 2026-12-22
+  - `depends_on:` Dave writes that his interface test is finished
+  - `done_when:` Each finding he reports is recorded as a task, a decision or a note with its reason. The second router is stopped and only its own folder is removed. The installed router answers its health check afterwards and its checkout is unchanged.
+  - `notes:` A second router runs beside the installed one on the router Mac for Dave's own interface test. What he finds is the first outside look at the app since the first queue, and the copy must go when he is done. Files: No repository file until a finding becomes a task. The roadmap file takes the findings. Verify: Readback from the router Mac: process list, health check, checkout state. The session that set the second router up does this one (`claude:plan-session`). No other agent stops or removes anything on the Mac.
+
+- [ ] **DLQ-54**: Live session 3: bring the router Mac to current main and see plan phase 3 there
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); review of 2026-12-23
+  - `depends_on:` DLQ-39, then Dave's go for one update and one restart of the installed router. It takes his answers on L20 and on the model for Enhance prompt with it
+  - `done_when:` The installed router runs current main and answers its health check. Each static response carries the security policy and the app opens with 0 policy violations in its console. The eight runtime packages are compared with the pins and the result is written down. Enhance prompt says what it will do there. Results are in the roadmap file.
+  - `notes:` The installed router runs the commit of the evening of 12-22. Nothing of plan phase 3 has run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
+
+- [ ] **DLQ-68**: Slim the roadmap file
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding P8 of the plan phase 1 log
+  - `depends_on:` D15: move the evidence of work finished before this window into a dated archive file (recommended), raise the tool's limit, or leave it
+  - `done_when:` As Dave chooses. With A: evidence of work finished before this window moves unchanged into a dated archive file, the roadmap file links it, and `nextsteps.read` returns the roadmap file.
+  - `notes:` `docs/NEXT_STEPS.json` is 341 KB since the review of 2026-12-23. The project's own `nextsteps.read` tool refuses it, and every agent that follows the claim file reads it first. Its evidence section alone is 152 KB. Files: `docs/NEXT_STEPS.json`, a new dated archive file beside it, the tests that read the roadmap. Verify: The documentation contract tests and one `nextsteps.read` call in a test.
+
+- [ ] **DLQ-69**: Check the dependencies for advisories each week
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R2 and Q7
+  - `depends_on:` D16: one scheduled workflow that fails on a high finding and changes nothing (recommended), or no schedule. DLQ-63 first (same folder)
+  - `done_when:` As Dave chooses. With A: one scheduled workflow runs `pip-audit` on the three requirement files and `npm audit`, fails on a high finding, and changes nothing by itself.
+  - `notes:` Advisories are checked only when someone pushes. GitHub's own alerts cannot be read by an agent session, and one alert of 12-22 is still unread. Files: A new workflow file under `.github/workflows/`, `docs/OPERATIONS.md`. Verify: One manual run of the workflow, read back.
+
+- [ ] **DLQ-70**: Second round of interface fixes
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); interface review of 2026-10-16, findings Q1, Q8, Q9, DL-10
+  - `depends_on:` D19: which of the ten recorded points to build, picked after Dave's own interface test (DLQ-53)
+  - `done_when:` Each point Dave picks is built with a test that failed first; each point he drops is closed in the roadmap file.
+  - `notes:` Ten interface points are recorded and not decided, and Dave's own test will add to them: titles cut at 30 characters on the router; the approval card leads with permission and call IDs; the avatar looks like a control; "Model is text-only" reads as no tools; Warm model and Auto node sit apart from the model picker; nothing outside the Cluster view shows that a model has failures; tool runs send no Thinking setting; the output limit has no control; an ultrawide window leaves about 3,500 px unused; the starting mode cards are cut at 320 px. Files: `static/`, `app.py` for the title length, the browser fixtures. Verify: The browser fixtures at 390, 1440 and 5120 px.
+
+---
+
+## Phase D: Waiting on other work
+
+- [ ] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding DL-14 (the rest of it is DLQ-30 and DLQ-46)
+  - `depends_on:` pull request #123, which edits the same line, is merged or closed
+  - `done_when:` The line in CLAUDE.md names the same files as the JavaScript syntax check in CI.
+  - `notes:` Missing at the baseline: `static/console.js`, `static/on-call.js` and `static/wallboard.js`. A note under the list names them meanwhile.
+
+---
+
+## Parked, not in this queue
+
+Each of these starts only on Dave's word. [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) holds the detail.
+
+- H9 live qualification with D-006 and DL-03: needs a token budget and a time window
+- Wallboard install on Dominic (DL-DISPLAY-01): needs the hardware
+- Live image checks on Walter (DLQ-09, DLQ-10): need a ComfyUI session
+- Notion token in Keychain, and unread marks that follow Dave across devices (DL-UI-01 B)
+- Moving all conversations to SQLite
+- The ultrawide chat column (DL-10) and what is left of the interface review (DL-UI-REVIEW-01): product choices, listed as the ten points of DLQ-70 and picked under D19
+- Three notes from plan phase 3 that no failure forces: image step progress with an https or port-less ComfyUI address, SQLite connections that tests leave open when warnings are errors, and a ComfyUI on another host that is reached without credentials when the override allows it

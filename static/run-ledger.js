@@ -365,6 +365,14 @@ function showToolRunNotice(message) {
 
 function renderToolRun(run) {
     if (run.run_id !== activeToolRunId) return;
+    // DLQ-42: the router answers a decision while the approved work goes on, so that answer can
+    // reach the page after the watch has drawn a later state. A run's snapshots are numbered, and
+    // the card never goes back to an older one.
+    const version = run.snapshot?.optimistic_version;
+    if (Number.isInteger(version)) {
+        if (version < toolRunState.shownVersion) return;
+        toolRunState.shownVersion = version;
+    }
     runLedger.classList.remove("hidden");
     setToolRunClosable(TERMINAL_TOOL_RUNS.has(run.status));
     const snapshot = run.snapshot || {};
@@ -460,7 +468,11 @@ function renderToolRun(run) {
                         `/tools/agent/runs/${run.run_id}/decisions`,
                         { method: "POST", body: JSON.stringify({ ...exact, decision }) }
                     );
-                    if (activeToolRunId === run.run_id) renderToolRun(decided);
+                    if (activeToolRunId !== run.run_id) return;
+                    renderToolRun(decided);
+                    // DLQ-42: the approved work goes on without this request, and the run's watch
+                    // shows how it ends. A watch that had given up is started again.
+                    if (!toolRunStreamAbort) followToolRun(run.run_id);
                 } catch (error) {
                     if (activeToolRunId !== run.run_id) return;
                     runLedgerReason.textContent = error.message;
@@ -493,10 +505,11 @@ function renderToolRun(run) {
     }
 }
 
-// DLQ-32: the router's fixed message for a run the node refused because the model cannot use tools.
-// A run's harness report and the activity saved with the chat carry it in the same two fields.
+// The router's fixed message for a run the node refused because the model cannot use tools (DLQ-32),
+// or that ended because the model called a tool that was not offered (L13). A run's harness report
+// and the activity saved with the chat carry it in the same two fields.
 function runCause(report) {
-    return report?.reason_code === "model_without_tools" && typeof report.message === "string" ? report.message : "";
+    return ["model_without_tools", "tool_not_offered"].includes(report?.reason_code) && typeof report.message === "string" ? report.message : "";
 }
 
 function liveRunCause(run) {
@@ -777,9 +790,22 @@ async function recordToolRun(run) {
     }
 }
 
+// Read the run's state once, which also saves a run that has ended, then watch it until it ends.
+// The Reconnect button and a decision whose watch had given up (DLQ-42) both come here.
+function followToolRun(id) {
+    toolRunStreamAbort?.abort();
+    runLedgerRetry.classList.add("hidden");
+    toolRunWatcher = refreshToolRun(id).then(run => {
+        if (run && !TERMINAL_TOOL_RUNS.has(run.status)) return watchToolRun(id);
+    }).catch(() => {
+        if (id === activeToolRunId) runLedgerRetry.classList.remove("hidden");
+    });
+}
+
 async function watchToolRun(runId) {
     const runState = toolRunState;
     const abort = new AbortController();
+    toolRunStreamAbort?.abort();  // one watch at a time, whoever started the last one
     toolRunStreamAbort = abort;
     let failures = 0;
     runLedgerRetry.classList.add("hidden");
@@ -939,16 +965,7 @@ clearToolsBtn.addEventListener("click", () => {
     renderToolPicker(toolSearch.value);
 });
 runLedgerRetry.addEventListener("click", () => {
-    if (activeToolRunId) {
-        toolRunStreamAbort?.abort();
-        const id = activeToolRunId;
-        runLedgerRetry.classList.add("hidden");
-        toolRunWatcher = refreshToolRun(id).then(run => {
-            if (run && !TERMINAL_TOOL_RUNS.has(run.status)) return watchToolRun(id);
-        }).catch(() => {
-            if (id === activeToolRunId) runLedgerRetry.classList.remove("hidden");
-        });
-    }
+    if (activeToolRunId) followToolRun(activeToolRunId);
 });
 runLedgerStop.addEventListener("click", async () => {
     if (!activeToolRunId) return;

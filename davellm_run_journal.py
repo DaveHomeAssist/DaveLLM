@@ -4,11 +4,16 @@ DaveHarness emits `RunEvent`s that carry identifiers, kinds, statuses, reason co
 timings, never arguments, results, message text or approval nonces. This sink appends each event
 as one JSON line under the data folder, rotates the file at a size cap, and never raises into the
 run. The journal is history only: nothing reads it back to restore or resume a run.
+
+The journal opens its own file and never one a symlink in its place points to. Where Python has
+O_NOFOLLOW the system refuses the link. Where it has not (Windows, DLQ-51), `_open_journal` does
+the refusing itself.
 """
 from __future__ import annotations
 
 import json
 import os
+import stat
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Set
@@ -19,6 +24,33 @@ JOURNAL_NAME = "run_journal.jsonl"
 JOURNAL_MAX_BYTES = 2 * 1024 * 1024
 RECENT_RUNS_LIMIT = 20
 _TERMINAL_KINDS = frozenset({"terminal"})
+# Windows Python has no O_NOFOLLOW, and opens a file in text mode unless O_BINARY is given.
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_BINARY = getattr(os, "O_BINARY", 0)
+_LINK_REFUSED = "the journal path is a symlink"
+
+
+def _open_journal(path: Path, flags: int) -> int:
+    """Open the file at `path` itself, never the one a symlink there points to.
+
+    Without O_NOFOLLOW a link is refused before the open, and the opened file is compared with
+    the path afterwards, so a link put there between the two gets no line and is not read. An
+    open that creates the file can still leave an empty file where such a link points.
+    """
+    flags |= _O_BINARY
+    if _O_NOFOLLOW:
+        return os.open(path, flags | _O_NOFOLLOW, 0o600)
+    if os.path.islink(path):
+        raise PermissionError(_LINK_REFUSED)
+    fd = os.open(path, flags, 0o600)
+    try:
+        current = os.lstat(path)
+        if stat.S_ISLNK(current.st_mode) or not os.path.samestat(os.fstat(fd), current):
+            raise PermissionError(_LINK_REFUSED)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
 class RunJournal:
@@ -49,19 +81,19 @@ class RunJournal:
                     size = 0
                 if size and size + len(line) > self.max_bytes:
                     os.replace(self.path, self.rotated)
-                fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+                fd = _open_journal(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
                 try:
                     os.write(fd, line)
                 finally:
                     os.close(fd)
-        except (OSError, TypeError, ValueError):
-            # History must never stop or alter a run.
+        except Exception:
+            # History must never stop or alter a run, whatever went wrong, and every miss is counted.
             self.failures += 1
 
 
 def _events(path: Path, max_bytes: int) -> List[RunEvent]:
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = _open_journal(path, os.O_RDONLY)
     except OSError:
         return []
     try:

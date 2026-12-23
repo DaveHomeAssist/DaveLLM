@@ -43,3 +43,49 @@ test("no sources means no row", () => {
     assert.equal(context.replySourcesView(null), null);
     assert.equal(context.replySourcesView({ brain_revision: null, files: [], artifacts: [] }), null);
 });
+
+// SHOT-1. Seen on 2026-12-20: opening Sources on the last reply pushed its action row below the visible
+// part of the chat, and Jump to latest did not show. The box below stands in for the message list; the
+// real page is measured in tests/browser_console.cjs.
+function chatBox({ scrollTop, autoScroll }) {
+    const replies = [{ name: "older" }, { name: "last" }];
+    const box = {
+        clientHeight: 500, scrollHeight: 1000, scrollTop,
+        querySelectorAll: (selector) => { assert.equal(selector, ".message-assistant"); return replies; },
+    };
+    const button = { shown: null, classList: { toggle: (name, on) => { assert.equal(name, "visible"); button.shown = on; } } };
+    const chat = { responseBox: box, scrollBottomBtn: button, state: { autoScroll }, FOLLOW_THRESHOLD_PX: 40 };
+    vm.createContext(chat);
+    const names = ["distanceFromBottom", "updateScrollBottomButton", "followLatest", "sourcesToggled"];
+    vm.runInContext(`${names.map(extract).join("\n")}\nglobalThis.sourcesToggled = sourcesToggled;`, chat);
+    return { chat, box, button, older: replies[0], last: replies[1] };
+}
+
+test("SHOT-1: a reader at the end of the chat stays there when the last reply's Sources open", () => {
+    const { chat, box, last } = chatBox({ scrollTop: 500, autoScroll: true });
+    box.scrollHeight += 200;  // the open list
+    chat.sourcesToggled(last);
+    assert.equal(box.scrollTop, box.scrollHeight);
+    assert.equal(chat.state.autoScroll, true);
+});
+
+test("SHOT-1: a reader who scrolled up is not moved, and Jump to latest says the end is out of view", () => {
+    const { chat, box, button, last } = chatBox({ scrollTop: 300, autoScroll: false });
+    box.scrollHeight += 200;
+    chat.sourcesToggled(last);
+    assert.equal(box.scrollTop, 300);
+    assert.equal(button.shown, true);
+});
+
+test("SHOT-1: an older reply's Sources never move the reader, and closing them brings the end back", () => {
+    const { chat, box, button, older } = chatBox({ scrollTop: 500, autoScroll: true });
+    box.scrollHeight += 200;
+    chat.sourcesToggled(older);
+    assert.equal(box.scrollTop, 500);
+    assert.equal(button.shown, true);
+    assert.equal(chat.state.autoScroll, false, "the next redraw must not jump to the end either");
+    box.scrollHeight -= 200;
+    chat.sourcesToggled(older);
+    assert.equal(button.shown, false);
+    assert.equal(chat.state.autoScroll, true);
+});

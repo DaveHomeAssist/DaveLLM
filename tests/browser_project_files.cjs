@@ -4,6 +4,7 @@
 // No model inference or installed desktop state is used.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { watchPolicy } = require("./policy_watch.cjs");
 const base = process.env.PROJECT_FILES_URL || "http://127.0.0.1:18879";
 const auth = { "X-API-Key": "project-files-fixture" };
 (async () => {
@@ -16,6 +17,7 @@ const auth = { "X-API-Key": "project-files-fixture" };
         assert.equal(created.status(), 200);
         const project = await created.json();
         await context.addInitScript(() => sessionStorage.setItem("dave_api_key_session", "project-files-fixture"));
+        const policy = await watchPolicy(context);  // DLQ-41
         const page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
@@ -71,7 +73,8 @@ const auth = { "X-API-Key": "project-files-fixture" };
         });
         assert.ok((await page.locator("#runLedgerApproval").innerText()).includes("Output folder: /tmp/project-output"));
         assert.deepEqual(errors, []);
-        console.log("PASS: project folder save/readback, reopen, invalid-save preservation, keyboard focus, 10 theme/viewport checks");
+        await policy.check(page, "project files fixture");
+        console.log("PASS: project folder save/readback, reopen, invalid-save preservation, keyboard focus, 10 theme/viewport checks, 0 content security policy violations");
     } finally {
         await browser.close();
     }

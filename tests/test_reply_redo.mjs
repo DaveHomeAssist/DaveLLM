@@ -72,8 +72,11 @@ test("Ask again is not offered while a reply streams, on an earlier or answered 
 
 test("Ask again is not offered on a message the router never accepted", () => {
     // The router holds no such question, so asking it again could only fail.
-    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, false)], []);
-    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }, { role: "error", content: "❌ Error: x" }], 0, false)], []);
+    // L17: one it refused, or never received, can only be sent again; `answer` needs the router's copy.
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, false)], ["resend"]);
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }, { role: "error", content: "❌ Error: x" }], 0, false)], ["resend"]);
+    assert.deepEqual([...context.redoActions([{ role: "user", type: "image", content: "data:image/png;base64,AAAA", unsent: true }], 0, false)], ["resend"]);
+    assert.deepEqual([...context.redoActions([{ ...asked, unsent: true }], 0, true)], []);
 });
 
 test("Ask again is offered only on a text question, because images are not kept to send again", () => {
@@ -308,4 +311,11 @@ test("Ask again that keeps only part of a reply asks the router for the chat's t
     assert.deepEqual(warnings, []);
     assert.deepEqual(reloaded, [], "the partial reply and its error stay as this window shows them");
     assert.equal(messages().at(-1).content, "Half an");
+});
+
+test("SHOT-2: Continue shows the router's text as it came, so the join is the router's alone", () => {
+    // `continuation_gap` in app.py puts the space into the first token. A second rule here would add another.
+    const body = extract("redoReply");
+    assert.match(body, /content: mode === "continue" \? String\(previous\?\.content \|\| ""\) : ""/);
+    assert.match(body, /if \(data\.token\) \{ draft\.content \+= data\.token;/);
 });

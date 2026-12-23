@@ -6,6 +6,7 @@ import "../static/tool-routing.js";
 import { appSource } from "./app_source.mjs";
 
 // What the routes return for a run the node refused for missing tool support (held by tests/test_tool_capable_models.py).
+const NOT_OFFERED = JSON.parse(readFileSync(new URL("./fixtures/davellm/tool_not_offered.json", import.meta.url), "utf8"));
 const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8"));
 // What the routes send for a reply the node ended without its final line (held by tests/test_stream_persistence.py).
 const EARLY_END = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
@@ -164,19 +165,21 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
     assert.match(restored.children[1].children[0].textContent, /file.write · not run/);
 });
 
-test("DLQ-32: a run the node refused for missing tool support keeps its cause when archived and after a reload", () => {
+for (const [name, RUN] of [["DLQ-32: a run the node refused for missing tool support", REFUSED],
+    ["L13: a run that called a tool that was not offered", NOT_OFFERED]]) {
+test(`${name} keeps its cause when archived and after a reload`, () => {
     const inlineRuns = new Map();
     const sourceList = { querySelector: () => null, cloneNode: () => ({ removeAttribute() {} }) };
-    const cause = REFUSED.saved_activity.message;
+    const cause = RUN.saved_activity.message;
     const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
         inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
         runLedgerReason: { textContent: cause },  // what the run card shows for this run
         document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
     });
-    context.archiveToolActivity({ run_id: "run_1", snapshot: { transcript: [] }, ...REFUSED.run },
+    context.archiveToolActivity({ run_id: "run_1", snapshot: { transcript: [] }, ...RUN.run },
         { conversationId: "a", index: 0, prompt: "list the files" });
     const archived = inlineRuns.get('["a",0]').details;
-    const reloaded = context.savedActivity(REFUSED.saved_activity, "list the files");
+    const reloaded = context.savedActivity(RUN.saved_activity, "list the files");
     for (const view of [archived, reloaded]) {
         const lines = view.children.map((child) => child.textContent);
         assert.equal(view.open, true);
@@ -190,6 +193,7 @@ test("DLQ-32: a run the node refused for missing tool support keeps its cause wh
     const plain = context.savedActivity({ status: "model_error", calls: [] }, "list the files");
     assert.equal(plain.children.at(-2).textContent, "The model could not finish. Check the selected node and model.");
 });
+}
 
 test("a finished run's card closes and clears; a live run's card stays", () => {
     const context = ledgerContext({ activeToolRunId: "run_1", toolRunState: { runId: "run_1", cursor: 5, events: [{}] } });
@@ -378,7 +382,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
         STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
+    load(["sendMessage", "sendPreparedMessage", "clearComposerAttachments", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
         "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"], context);
     vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
@@ -574,6 +578,99 @@ test("a message the router refuses or never receives is marked unsent; an accept
     await failedLater.context.sendMessage();
     assert.equal(question(failedLater.state).unsent, undefined);
     assert.equal(failedLater.state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+// L17. Found live on 2026-12-22: a question the router refused before streaming left an empty composer
+// and nothing to press, so the reader had to type it again.
+const resendContext = (options) => {
+    const made = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Chat", messages: [] }; },
+        ...options,
+    });
+    made.context.httpErrorMessage = (status) => `refused ${status}`;
+    load(["unsentTurn", "resendQuestion"], made.context);
+    return made;
+};
+const refusedOnce = (failure) => {
+    let calls = 0;
+    return async () => {
+        calls += 1;
+        return calls === 1 ? failure() : doneStream();
+    };
+};
+const shown = (state) => state.conversations.c1.messages.map((m) => [m.role, m.content]);
+
+for (const [name, failure] of [
+    ["refused with 429", () => ({ ok: false, status: 429, text: async () => "" })],
+    ["that never reached the router", () => { throw new Error("Failed to fetch"); }],
+]) {
+    test(`L17: a question ${name} is sent again as it was, once, and a newer draft stays`, async () => {
+        const { context, state, chatRequests } = resendContext({ streamFetch: refusedOnce(failure) });
+        await context.sendMessage();
+        assert.equal(shown(state).length, 2);  // the question and the error
+        context.promptInput.value = "A draft typed meanwhile";
+        await context.resendQuestion(0);
+        assert.deepEqual(chatRequests.map((r) => r.prompt), ["Hello there", "Hello there"]);
+        assert.deepEqual(shown(state), [["user", "Hello there"], ["assistant", "Hi"]]);
+        assert.equal(state.conversations.c1.messages[0].unsent, undefined, "the router holds it now");
+        assert.equal(context.promptInput.value, "A draft typed meanwhile");
+    });
+}
+
+test("L17: attached images are sent again with their question, and newly attached ones stay", async () => {
+    const { context, state, chatRequests } = resendContext({
+        streamFetch: refusedOnce(() => ({ ok: false, status: 429, text: async () => "" })),
+    });
+    state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
+    await context.sendMessage();
+    assert.deepEqual([...state.pendingImages], [], "the images left the composer with the question");
+    state.pendingImages = [{ image_url: "data:image/png;base64,BBBB" }];
+    await context.resendQuestion(1);  // the action sits on the last bubble of the turn
+    assert.deepEqual(chatRequests.map((r) => r.images), [["data:image/png;base64,AAAA"], ["data:image/png;base64,AAAA"]]);
+    assert.deepEqual(shown(state), [["user", "Hello there"], ["user", "data:image/png;base64,AAAA"], ["assistant", "Hi"]]);
+    assert.deepEqual(state.pendingImages.map((i) => i.image_url), ["data:image/png;base64,BBBB"]);
+});
+
+test("L17: a question refused again can be sent again, and one that cannot start is not lost", async () => {
+    const { context, state, chatRequests, notices } = resendContext({
+        streamFetch: async () => ({ ok: false, status: 413, text: async () => "" }),
+    });
+    await context.sendMessage();
+    await context.resendQuestion(0);
+    assert.equal(chatRequests.length, 2);
+    assert.deepEqual(shown(state), [["user", "Hello there"], ["error", "❌ Error: refused 413"]]);
+    assert.equal(state.conversations.c1.messages[0].unsent, true);
+
+    state.selectedNode = null;  // nothing to send it to: the question and its error stay
+    await context.resendQuestion(0);
+    assert.equal(chatRequests.length, 2);
+    assert.equal(shown(state).length, 2);
+    assert.match(notices.at(-1), /Select a node/);
+});
+
+test("L17: Edit on a refused question moves it back into an empty composer, and never over a draft", async () => {
+    const { context, state, chatRequests, notices } = resendContext({
+        streamFetch: async () => ({ ok: false, status: 413, text: async () => "" }),
+    });
+    Object.assign(context, { resizeComposer: () => {}, persistSessionDraft: () => {} });
+    context.promptInput.focus = () => {};
+    load(["editUnsentQuestion"], context);
+    state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
+    await context.sendMessage();
+
+    context.promptInput.value = "Another draft";
+    context.editUnsentQuestion(0);
+    assert.equal(context.promptInput.value, "Another draft");
+    assert.equal(shown(state).length, 3, "the question, its image and the error stay");
+    assert.match(notices.at(-1), /draft/);
+
+    context.promptInput.value = "";
+    context.editUnsentQuestion(0);
+    assert.equal(context.promptInput.value, "Hello there");
+    assert.deepEqual(state.pendingImages.map((i) => i.image_url), ["data:image/png;base64,AAAA"]);
+    assert.equal(context.imageStatus.textContent, "1 image attached");
+    assert.deepEqual(shown(state), []);
+    assert.equal(chatRequests.length, 1, "the router is not asked");
 });
 
 test("Stop after some text still keeps it, marked stopped", async () => {

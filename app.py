@@ -2498,8 +2498,17 @@ HOST_RUN_BINDINGS: dict[str, HostRunBinding] = {}
 HOST_RUN_CONTEXT: ContextVar[HostRunBinding | None] = ContextVar(
     "davellm_harness_run", default=None,
 )
+# The work of the lifecycle runs: the start of a run, and since DLQ-42 the work that follows an
+# approval. A run that waits for an approval has no task. A new run is refused while
+# MAX_ACTIVE_HARNESS_RUNS tasks are active; a decision is never refused or held back for that,
+# so approving runs that waited while others work can pass the number.
 HOST_RUN_TASKS: set[asyncio.Task] = set()
 MAX_ACTIVE_HARNESS_RUNS = 4
+# DLQ-42: how long a decision waits for the approved work before it answers. Work that ends or
+# pauses again inside this time is in the answer; otherwise the answer says the run is running.
+DECISION_ANSWER_SECONDS = 1.0
+# DLQ-42: runs whose decision is being applied in this turn of the event loop.
+HOST_RUN_DECIDING: set[str] = set()
 MAX_HARNESS_INPUT_BYTES = 1_000_000
 MAX_HARNESS_MODEL_RESPONSE_BYTES = 1_000_000
 HARNESS_STORE_HEADROOM_BYTES = 4_000_000
@@ -2595,7 +2604,7 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) 
             for call in result.get("message", {}).get("tool_calls", [])
         }
         if any(name not in allowed for name in called):
-            raise RuntimeError("Model called a tool that was not selected")
+            _refuse_tool_not_offered(usage)
     return result
 
 
@@ -3466,17 +3475,39 @@ from davellm_comfy import (
     SUPPORTED_SCHEDULERS,
     data_url as image_data_url,
     generate as comfy_generate,
+    is_loopback_url as comfy_is_loopback_url,
     new_seed as new_image_seed,
     status as comfy_status,
     upload_image as comfy_upload_image,
+    workflow_version as comfy_workflow_version,
 )  # noqa: E402
 import base64  # noqa: E402
+import logging  # noqa: E402
 import davellm_image_export as image_export
 import davellm_image_policy as image_policy
 import davellm_image_presets as image_presets
 from davellm_image_jobs import JobNotFound, JobQueue, QueueFull
 from davellm_image_store import ImageNotFound, ImageStore, parse_retention_days
+# DLQ-43: prompts, source images and results pass through ComfyUI, so its address has to be on this
+# machine. Any other address is refused when the router starts: one log line, the address is dropped
+# so that no later code can reach it, the image routes answer IMAGE_GENERATOR_NOT_LOCAL, and the rest
+# of the router is as it was. DAVE_COMFY_ALLOW_REMOTE is the named way to allow another host.
+IMAGE_GENERATOR_NOT_LOCAL = (
+    "Image generation is off: DAVE_COMFY_URL must be an http address on localhost or a loopback IP, "
+    "such as http://127.0.0.1:8188. Set DAVE_COMFY_ALLOW_REMOTE=true to send prompts and images to "
+    "another host."
+)
 COMFY_URL = os.getenv("DAVE_COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
+COMFY_REFUSAL: Optional[str] = None
+if not comfy_is_loopback_url(COMFY_URL):
+    if _env_flag("DAVE_COMFY_ALLOW_REMOTE"):
+        logging.getLogger("dave_llm").warning(
+            "DAVE_COMFY_ALLOW_REMOTE is set and DAVE_COMFY_URL is not a loopback address: prompts, "
+            "source images and results leave this machine."
+        )
+    else:
+        COMFY_URL, COMFY_REFUSAL = "", IMAGE_GENERATOR_NOT_LOCAL
+        logging.getLogger("dave_llm").warning(COMFY_REFUSAL)
 COMFY_CHECKPOINT = os.getenv("DAVE_COMFY_CHECKPOINT", "sd_xl_turbo_1.0_fp16.safetensors")
 # Generated images stay on this host: <DAVE_DATA_DIR>/images unless DAVE_IMAGE_DIR moves them.
 IMAGE_STORE = ImageStore(
@@ -3484,9 +3515,14 @@ IMAGE_STORE = ImageStore(
     parse_retention_days(os.getenv("DAVE_IMAGE_RETENTION_DAYS")),
 )
 IMAGE_LIMITS = image_policy.load_limits()
-# Text model used by Enhance prompt. Unset picks the first installed model alphabetically,
-# which can be a model too large to share the GPU with ComfyUI, so set it on GPU hosts.
+# Text model used by Enhance prompt. DLQ-43: with none set here or in the request, Enhance answers
+# IMAGE_ENHANCE_NO_MODEL and asks no node. It used to take the first installed model by name, which
+# can be one too large to share the GPU with ComfyUI.
 IMAGE_ENHANCE_MODEL = (os.getenv("DAVE_IMAGE_ENHANCE_MODEL") or "").strip() or None
+IMAGE_ENHANCE_NO_MODEL = (
+    "Enhance prompt has no model set. Set DAVE_IMAGE_ENHANCE_MODEL to a text model that fits beside "
+    "the image generator, then restart the router."
+)
 # One worker thread: at most one image job on the GPU at a time.
 IMAGE_QUEUE = JobQueue(max_queued=16, cancelled_error=ComfyCancelled)
 IMAGE_PRESETS = image_presets.PresetStore(BASE_DIR / "image_presets.json")
@@ -4864,6 +4900,47 @@ async def _expire_lapsed_approval(run_id: str, result, binding):
     return HARNESS.snapshot(run_id)
 
 
+# L15: one timer for each run that waits for an approval, so the run ends when the approval runs out
+# and not when a request next reads it. A decision needs nothing from it: the timer finds the run out
+# of the pause and stops.
+APPROVAL_TIMERS: dict[str, asyncio.Task] = {}
+# The longest sleep between two looks at the clock. A computer that slept stops the event loop's
+# clock but not the approval's, so one long sleep would end the run late by as much.
+APPROVAL_TIMER_STEP_SECONDS = 5.0
+
+
+async def _end_unanswered_approval(run_id: str, binding: HostRunBinding) -> None:
+    while True:
+        result = HARNESS.snapshot(run_id)
+        pending = result.snapshot.pending_call if result.snapshot else None
+        if result.status != "approval_required" or pending is None:
+            return
+        left = (datetime.fromisoformat(pending.expires_at) - datetime.now(timezone.utc)).total_seconds()
+        if left <= 0:
+            await _expire_lapsed_approval(run_id, result, binding)
+            return
+        await asyncio.sleep(min(left, APPROVAL_TIMER_STEP_SECONDS))
+
+
+def _time_approval(run_id: str, binding: HostRunBinding) -> None:
+    """Start the timer of a run that has just paused. A run that paused before may still have its own."""
+    if HARNESS.snapshot(run_id).status != "approval_required":
+        return
+    running = APPROVAL_TIMERS.get(run_id)
+    if running is not None and not running.done():
+        return
+    timer = asyncio.create_task(_end_unanswered_approval(run_id, binding))
+    APPROVAL_TIMERS[run_id] = timer
+    timer.add_done_callback(lambda task: _approval_timer_ended(run_id, task))
+
+
+def _approval_timer_ended(run_id: str, task: asyncio.Task) -> None:
+    if APPROVAL_TIMERS.get(run_id) is task:
+        del APPROVAL_TIMERS[run_id]
+    if not task.cancelled() and task.exception() is not None:
+        record_error("approval_timer", type(task.exception()).__name__)
+
+
 def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     """Explain an error-budget stop without changing the run or asking the model."""
     if snapshot is None or snapshot["status"] != "error_budget":
@@ -4896,10 +4973,31 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     }
 
 
-def _refused_for_tools(result, binding: HostRunBinding) -> bool:
-    """DLQ-32: the model's capabilities were unknown, the run went to the node, and the node refused."""
-    return bool(result.status in TERMINAL_RUN_STATUSES and binding.model_usage
-                and binding.model_usage[-1]["status"] == "tools_unsupported")
+# L13: fixed text, so neither the name the model chose nor its argument is in it.
+TOOL_NOT_OFFERED = (
+    "The model called a tool that was not offered for this message, so the run stopped. That call did "
+    "not run. Turn on the tool it needs, or send the message as plain chat."
+)
+
+
+def _refuse_tool_not_offered(usage: dict) -> None:
+    """End the run's model step before the call reaches the registry, and leave its reason in the usage."""
+    usage["status"] = "tool_not_offered"
+    raise RuntimeError("Model called a tool that was not selected")
+
+
+def _run_cause(result, binding: HostRunBinding) -> dict | None:
+    """Why a run ended as `model_error`, where the router knows more than that (DLQ-32, L13).
+
+    The last model request holds it: the node refused tools for a model whose capabilities were
+    unknown, or the model called a tool that was not offered.
+    """
+    if result.status not in TERMINAL_RUN_STATUSES or not binding.model_usage:
+        return None
+    return {
+        "tools_unsupported": {"reason_code": "model_without_tools", "message": MODEL_WITHOUT_TOOLS},
+        "tool_not_offered": {"reason_code": "tool_not_offered", "message": TOOL_NOT_OFFERED},
+    }.get(binding.model_usage[-1]["status"])
 
 
 def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
@@ -4913,11 +5011,8 @@ def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
                        "This is a harness report, not a model-generated answer.",
             "tool_errors": [],
         }
-    elif _refused_for_tools(result, binding):
-        explanation = {
-            "source": "harness", "reason_code": "model_without_tools",
-            "message": MODEL_WITHOUT_TOOLS, "tool_errors": [],
-        }
+    elif cause := _run_cause(result, binding):
+        explanation = {"source": "harness", **cause, "tool_errors": []}
     return {
         "run_id": run_id,
         "status": result.status,
@@ -4944,6 +5039,31 @@ async def _start_harness_run(request: RunRequest, binding: HostRunBinding) -> No
     finally:
         HOST_RUN_CONTEXT.reset(token)
     _record_if_finished(request.run_id)
+    _time_approval(request.run_id, binding)
+
+
+async def _decide_harness_run(decision: ApprovalDecision, binding: HostRunBinding):
+    """Apply a decision and do the work that follows it, as a run task of its own (DLQ-42).
+
+    The first step of this task, before it first waits, is the harness's own check of the
+    decision, the spending of its nonce and the move out of `approval_required`. The approved call
+    and every later model step follow in the same task, which used to be the `/decisions` request.
+    """
+    token = HOST_RUN_CONTEXT.set(binding)
+    try:
+        decided = await HARNESS.decide(decision)
+    finally:
+        HOST_RUN_CONTEXT.reset(token)
+    _record_if_finished(decision.run_id)
+    _time_approval(decision.run_id, binding)
+    return decided
+
+
+def _decided_work_ended(task: asyncio.Task) -> None:
+    """Free the task's place under the run cap, and leave a trace of a failure: the request may be gone."""
+    HOST_RUN_TASKS.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        record_error("tool_run_task", type(task.exception()).__name__)
 
 
 @app.post("/tools/agent/runs")
@@ -5110,6 +5230,10 @@ async def decide_agent_run(
     if not TOOLS_ENABLED:
         raise HTTPException(403, "Tools are disabled")
     result, binding = _lifecycle_run(run_id, user_id)
+    if run_id in HOST_RUN_DECIDING:
+        # DLQ-42: another decision for this run is being applied in this turn of the event loop.
+        # This one gets the answer it would get a turn later, when the run has left the pause.
+        raise HTTPException(409, "Run has no pending approval")
     pending = result.snapshot.pending_call if result.snapshot else None
     if result.status == "approval_required" and pending is not None:
         if (await _expire_lapsed_approval(run_id, result, binding)).status != "approval_required":
@@ -5132,13 +5256,24 @@ async def decide_agent_run(
         decision_id=f"decision_{uuid.uuid4().hex}", decision=req.decision,
         issued_at=now, expires_at=pending.expires_at,
     )
-    token = HOST_RUN_CONTEXT.set(binding)
+    # DLQ-42: the approved work is a run task, as the start of a run is. It counts toward
+    # MAX_ACTIVE_HARNESS_RUNS, and it goes on when this request has been answered or has gone away.
+    HOST_RUN_DECIDING.add(run_id)
     try:
-        decided = await HARNESS.decide(decision)
+        task = asyncio.create_task(_decide_harness_run(decision, binding))
+        HOST_RUN_TASKS.add(task)
+        task.add_done_callback(_decided_work_ended)
+        await asyncio.sleep(0)  # the task's first step: the decision is applied or refused
     finally:
-        HOST_RUN_CONTEXT.reset(token)
-    _record_if_finished(run_id)
-    return _lifecycle_response(run_id, decided, binding)
+        HOST_RUN_DECIDING.discard(run_id)
+    if not task.done():
+        # asyncio.wait and never wait_for: a request that is cancelled must not cancel the work.
+        await asyncio.wait({task}, timeout=DECISION_ANSWER_SECONDS)
+    if task.done():
+        HOST_RUN_TASKS.discard(task)  # its done callback runs a turn later; the count is exact now
+        return _lifecycle_response(run_id, task.result(), binding)
+    result, _ = _lifecycle_run(run_id, user_id)
+    return _lifecycle_response(run_id, result, binding)
 
 
 @app.get("/tools/agent/runs/{run_id}/pending/notion-context")
@@ -5263,9 +5398,8 @@ def _record_run(run_id: str, result, binding) -> dict:
     # Keep display metadata out of model history and commit it with the answer.
     updated = dict(conversation, messages=messages + added, updated_at=datetime.now().isoformat())
     activity = saved_tool_activity(snapshot, result.status)
-    if _refused_for_tools(result, binding):
-        # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
-        activity.update(reason_code="model_without_tools", message=MODEL_WITHOUT_TOOLS)
+    # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
+    activity.update(_run_cause(result, binding) or {})
     updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
     title_from_first_message(updated)
     save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
@@ -5778,7 +5912,7 @@ def _run_image(spec: ImageSpec, *, manifest: dict, save: bool, sources: Optional
     model_info = {
         "generator": "ComfyUI",
         "checkpoint": COMFY_CHECKPOINT,
-        "workflow_version": spec.workflow_version,
+        "workflow_version": comfy_workflow_version(spec, COMFY_CHECKPOINT),
         "comfyui_version": comfy_status(COMFY_URL).get("comfyui_version"),
     }
     record = {
@@ -5860,8 +5994,15 @@ def _job_runner(spec: ImageSpec, manifest: dict, save: bool, sources: dict):
     return run
 
 
+def _require_generator() -> None:
+    """Refuse image work while the configured generator address is refused (DLQ-43)."""
+    if COMFY_REFUSAL:
+        raise HTTPException(503, COMFY_REFUSAL)
+
+
 def _plan_generation(req: "ImageGenerateRequest"):
     """Policy, hardware and input checks. Returns (error response | None, specs, manifest, save, sources)."""
+    _require_generator()  # before any question about the prompt or the size
     decision = image_policy.decide(
         original=req.prompt, structured=req.structured_prompt,
         prompt_behavior=req.prompt_behavior, approval_mode=req.approval_mode, approved=req.approved,
@@ -5914,6 +6055,7 @@ def _plan_generation(req: "ImageGenerateRequest"):
 
 
 def _submit(specs, manifest, save, sources, kind: str) -> list[dict]:
+    _require_generator()  # every image job is queued here, so none is queued for a refused generator
     jobs = []
     try:
         for index, spec in enumerate(specs):
@@ -5951,8 +6093,9 @@ async def _wait_for_job(job_id: str) -> dict:
 @app.get("/image/status")
 def image_status(_auth=Depends(require_api_key)):
     # DLQ-09: reads delete nothing. Retention runs on save, at startup and on POST /image/prune.
+    generator = {"available": False, "reason": COMFY_REFUSAL} if COMFY_REFUSAL else comfy_status(COMFY_URL)
     return {
-        **comfy_status(COMFY_URL),
+        **generator,
         "checkpoint": COMFY_CHECKPOINT,
         "limits": IMAGE_LIMITS.as_dict(),
         "defaults": {
@@ -5971,20 +6114,20 @@ def image_status(_auth=Depends(require_api_key)):
 @app.post("/image/enhance")
 def image_enhance(req: ImageEnhanceRequest, _auth=Depends(require_api_key)):
     """Opt-in LLM rewrite (design 5B). Never generates an image by itself."""
+    wanted = req.model or IMAGE_ENHANCE_MODEL
+    if not wanted:
+        raise HTTPException(503, IMAGE_ENHANCE_NO_MODEL)
     try:
         node = get_node_by_id(req.node_id) if req.node_id else None
     except HTTPException:
         raise
-    wanted = req.model or IMAGE_ENHANCE_MODEL
     candidates = [
         (n, m) for n in ([node] if node else NODE_CONFIGS)
         for m in sorted(MODEL_INVENTORY.get(n.id, set()))
-        if not wanted or m == wanted
+        if m == wanted
     ]
-    if wanted and not candidates:
-        raise HTTPException(503, f"Enhancement model {wanted!r} is not installed on any connected node")
     if not candidates:
-        raise HTTPException(503, "No local text model is available to enhance the prompt")
+        raise HTTPException(503, f"Enhancement model {wanted!r} is not installed on any connected node")
     target, model_id = candidates[0]
     try:
         with NODE_ACTIVITY.track(target.url):
@@ -6250,6 +6393,7 @@ async def image_quality(image_id: str, req: ImageQualityRequest, _auth=Depends(r
     source that is not kept, so their quality pass refines the saved draft
     itself (image to image at the larger size, ``denoise = quality.denoise``).
     """
+    _require_generator()
     try:
         parent = IMAGE_STORE.manifest(image_id)
     except ImageNotFound as exc:
@@ -7027,12 +7171,53 @@ def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
     return last_chat_turn(messages) == index and messages[index] is question
 
 
+# SHOT-2: where Continue joins the new text to the partial reply. The router decides, before it sends
+# the first piece, so the live reply and the saved one cannot differ: the page only appends.
+#
+# A space, a line break or punctuation on either side of the join is left as it is. Between two
+# letters the text alone does not say whether the reply was cut after a word or inside one. A node
+# passes the model's text on as written, with the space, so there a missing space means "inside a
+# word", with two exceptions that get one space: both sides are words by the evidence below and the
+# two together are not, or the model reasoned first, because Ollama trims the text after that. When
+# the evidence is missing the halves stay together, since a space would split a word for good.
+COMMON_WORDS = frozenset("""
+    a about after again all also always am an and any are as at back be been before below best both but by
+    can could did do does done down each end even every few first for from full get give go good had half
+    has have he her here him his how i if in is it its just keep last left let like long made make many may
+    me more most much must my need never new next no not now of off old on once one only open or other our
+    out over own part per place put right run said same see set she should side so some start still such
+    take than that the their them then there these they this those time to too turn two under until up us
+    use used very was way we well were what when where which while who will with work would you your
+    another anyone anything became become because cannot everyone everything however into itself maybe
+    myself nobody nothing onto otherwise ourselves outside setup someone something sometimes somewhere
+    themselves therefore today together upon whatever whenever wherever whether within without
+""".split())
+LAST_WORD = re.compile(r"(?:^|[\s(\[\"'*\u201c\u2018])([^\W\d_]+)\Z")
+WHOLE_WORD = re.compile(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*")
+
+
+def continuation_gap(partial: str, continuation: str, reasoned: bool) -> str:
+    """One space or nothing: what belongs between a partial reply and the text that continues it."""
+    last, first = LAST_WORD.search(partial), WHOLE_WORD.match(continuation)
+    if last is None or first is None or partial.count("```") % 2:
+        return ""
+    left, right = last[1].lower(), first[0].lower()
+    if max(left + right) >= "\u0590":  # a script this rule does not know, many of them without spaces
+        return ""
+    used = {word.lower() for word in WHOLE_WORD.findall(partial[:last.start(1)]) if len(word) > 2}
+    words = COMMON_WORDS | used
+    if left + right in words:
+        return ""
+    return " " if reasoned or (left in words and right in words) else ""
+
+
 @app.post("/chat/redo")
 async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str = Depends(get_current_user)):
     """Stream a new version of the last reply. The earlier reply stays until the new one completes.
 
     ``regenerate`` asks again without the last reply; ``continue`` sends an incomplete reply as the
-    assistant prefix and joins what follows to it. Errors, Stop and empty replies change nothing.
+    assistant prefix and joins what follows to it (`continuation_gap`). Errors, Stop and empty
+    replies change nothing.
 
     DLQ-24: ``answer`` replies to a last question that has no reply (the reader stopped it, or the
     node failed, before any text). The question is already saved, so none is added. It ends the way
@@ -7089,6 +7274,9 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
 
     async def redo_generator():
         full_response = ""
+        # Continue after a word: the first word that follows is held until it is whole.
+        opening = "" if LAST_WORD.search(prefix) else None
+        thinking_sent = False
         tool_calls: List[dict] = []
         start_time = time.time()
         first_token_at = None
@@ -7109,11 +7297,21 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             ) as stream:
                 async for chunk in stream:
                     tool_calls.extend(chunk.tool_calls)
-                    if chunk.content:
-                        if first_token_at is None:
-                            first_token_at = time.time()
-                        full_response += chunk.content
-                        yield f"data: {json.dumps({'token': chunk.content, 'done': False})}\n\n"
+                    if chunk.thinking and not thinking_sent and first_token_at is None:  # L12: as in chat_stream
+                        thinking_sent = True
+                        yield f"data: {json.dumps({'status': 'thinking', 'done': False})}\n\n"
+                    text = chunk.content
+                    if text and first_token_at is None:
+                        first_token_at = time.time()
+                    if opening is not None and (text or chunk.done):
+                        opening += text
+                        if opening.isalpha() and len(opening) < 24 and not chunk.done:
+                            continue
+                        text = continuation_gap(prefix, opening, thinking_sent) + opening
+                        opening = None
+                    if text:
+                        full_response += text
+                        yield f"data: {json.dumps({'token': text, 'done': False})}\n\n"
                 stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
                 done_reason = stream.done_reason
                 if not stream.completed:  # DLQ-34: no final line, so this is not a whole reply
@@ -7255,17 +7453,38 @@ def export_conversation(conversation_id: str, format: str = "markdown", user_id:
 # STATIC FILES
 # ============================================================
 
+# DLQ-41: the content security policy of the page. Scripts, styles and connections come from the
+# page's own origin only, images also from data: and blob: URLs (attachment previews and generated
+# images), and the page holds no frame, plugin or <base>, cannot be framed, and posts forms only to
+# its own origin. An inline script, an inline style, a style attribute in markup, eval() and a request
+# to another host are refused by the browser, so text that reaches the page cannot run as code or
+# send anything out. It does not stop a script the router itself serves, and it is no reason to build
+# page content from strings: appendMarkdown and the approval preview keep building DOM nodes.
+# tests/static_policy.cjs reads these lines for the browser fixtures, so keep this exact form: one
+# quoted piece a line, four spaces in, nothing else inside the parentheses.
+STATIC_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; "
+    "frame-ancestors 'none'; form-action 'self'"
+)
+
+
 class RevalidatedStaticFiles(StaticFiles):
     """Static bundle that browsers revalidate on every load.
 
     index.html loads its scripts and styles by fixed URLs, so heuristic freshness
     kept an old app.js running against a newer router. `no-cache` keeps the
     ETag/Last-Modified 304 path; API routes set their own headers.
+
+    DLQ-41: every file it sends carries the content security policy above. The 304
+    answer carries it too, because a browser adds a 304's headers to the copy it
+    kept, and that copy may be older than the policy.
     """
 
     def file_response(self, *args, **kwargs) -> Response:
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
+        response.headers["Content-Security-Policy"] = STATIC_CONTENT_SECURITY_POLICY
         return response
 
 
@@ -7731,6 +7950,10 @@ async def startup_event():
 async def shutdown_event():
     """Save conversations on shutdown."""
     computer_loop.stop_active_session()
+    timers = tuple(APPROVAL_TIMERS.values())
+    for timer in timers:
+        timer.cancel()
+    await asyncio.gather(*timers, return_exceptions=True)
     for run_id in tuple(HOST_RUN_BINDINGS):
         if HARNESS.snapshot(run_id).status not in TERMINAL_RUN_STATUSES:
             await HARNESS.cancel(run_id)

@@ -410,7 +410,7 @@ def test_chat_ui_rename_streaming_scroll_and_sidebar_contracts():
     assert "convo.title = oldTitle;" in rename
     assert rename.count("if (settled) return;") == 2
 
-    send = app_source.split("async function sendMessage() {", 1)[1].split("function renderEmptyChatState()", 1)[0]
+    send = app_source.split("async function sendMessage(", 1)[1].split("function renderEmptyChatState()", 1)[0]
     assert "if (state.streaming) { notifyConsole(" in send
     assert "conversation_id: cid," in send
     assert "await loadConversationHistory(cid);" in send

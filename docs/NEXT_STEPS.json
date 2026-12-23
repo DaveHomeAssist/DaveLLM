@@ -5,10 +5,10 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "First agent queue (DLQ-01 to DLQ-23), plan phase 1 tasks DLQ-24 to DLQ-28 and DLQ-49, and plan phase 2 tasks DLQ-31 to DLQ-38 and DLQ-50 on main; live session 1 (DLQ-29) run on Mickey at 6fe0d26 and the DLQ-49 fix shown live on Mickey at 055e775; plan phase 2 started 2026-12-22 and has no live result yet; last product change 76adf7f (DLQ-50, sidebar projects open to show their chats); later commits change records only (2026-12-23 UTC)",
+  "head": "The two week plan (2026-12-22 to 2027-01-04) is reviewed and closed (DLQ-48, 2026-12-23 UTC). Of its 29 tasks, 23 are done on main (DLQ-24 to DLQ-28, DLQ-31 to DLQ-38, DLQ-40 to DLQ-44, DLQ-48 to DLQ-52), two are done in part with the rest moved (DLQ-29: the live session ran, Dave's own notification check is open; DLQ-39: the router Mac is updated and the tool probe has its baseline, the signed in checks are open) and four are moved whole because their decision is open (DLQ-30 on D4, DLQ-45 on D7, DLQ-46 on D8, DLQ-47 on D9). None is dropped. The first agent queue (DLQ-01 to DLQ-23) was done before it. Last product change 3114f60 (DLQ-43, image generation settings); the commits after it change records, a brief, what CI checks (8abe2c7, DLQ-52) and the claim file QUEUE.md, which another session added at 52588e5 and which owns who holds a task now. The installed router on Mickey runs 164365c and so none of plan phase 3. The next window (2026-12-23 to 2027-01-05) is defined in the first three phases below and in QUEUE.md and is not started; it waits on Dave's word (2026-12-23 UTC)",
   "lastActivity": "2026-12-23",
   "status": "amber",
-  "statusReason": "The first agent queue (DLQ-01 to DLQ-23), six tasks of plan phase 1 (DLQ-24 to DLQ-28 and DLQ-49) and nine of the ten tasks of plan phase 2 (DLQ-31 to DLQ-38 and DLQ-50) are on main. DLQ-24, DLQ-25, DLQ-49, DLQ-31 to DLQ-38 and DLQ-50 changed the product and came with tests (last product change 76adf7f); DLQ-26 and DLQ-28 changed documentation only; DLQ-27 (e6a2b12) stopped tracking three sample data files at the repository root, which remain in its history, and made Git ignore the runtime data. CHANGELOG.md drafts every user visible change since 2.1.0, and no version has been cut. Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41, 5540c1d, 619b855, 6fe0d26, 215eba5, d5c44be, 055e775, 917dbbd, e927857, c59ef5b, 6ea4fdf, b15e1f1, a86b826, 7f635e3, 69c4004 and ae5d7d9; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself; for d5c44be, which carries 2e741be, the 3.14 job passed on a re-run after its first attempt timed out while installing the browser, before any fixture started. At 9208c2a, which carries DLQ-37, the 3.12 and 3.13 jobs passed and the 3.14 job failed in tests/browser_tool_picker.cjs: the fixture waited for a run status that the page shows for 20 to 55 milliseconds with the fixture's instant answers, and looked past it. The same miss was reproduced at 7f635e3, the commit before DLQ-37, so the change did not cause it; 69c4004 makes the fixture hold the save answer until it has read the status, and main CI passed there. The run at 7594485, the records commit that carries DLQ-38, was cancelled in its 3.12 job when another session pushed ae5d7d9, a record of pull request #123 in this file, 13 minutes later; its 3.13 and 3.14 jobs had passed, and the run at ae5d7d9, which contains both commits, passed on all three versions on the first attempt. Dave approved D1, D2 and D3 on 2026-12-22, and live session 1 (DLQ-29) ran that day on the router Mac (Mickey) at 6fe0d26 with real nodes. The three defects of the earlier passes (an empty reply after an early Stop, a chat left untitled, a misleading tool call count) hold fixed there, and DLQ-03, 05, 06 and 11 were shown, along with DLQ-14 with approvals granted inside a scratch folder and Auto node across two GPU nodes. One new defect was found: the list of queued edits (DLQ-23) never appeared in a real run, because the app read a field the router leaves empty while a run waits for approval. DLQ-49 (2e741be) fixes it: the app reads the waiting calls from the pending call, a test takes that pause from the router, and the console browser fixture and a loopback run of the real router and page show the list. Dave approved D14 the same day; Mickey was updated to 055e775 and the fix was shown live there: with two file.edit calls in one model step, the first approval card listed the second edit under \"1 more edit next in this step\" with no controls in that list, each edit asked for its own approval, and both were written inside the scratch folder (evidence.liveRecheckDlq49_20261222). The restart for that update left the router down for about ten minutes: the Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher could not find them and exited on every launchd retry until Dave switched it back (L18). Seventeen of the 23 queue items have now been seen working on Mickey; DLQ-09, 10 and 13 still need a live result, and DLQ-04, 08 and 12 have nothing to show live. The plan phase 1 gate is not met: DLQ-13 has no live result, and it is Dave's own check at the Mac. Dave started plan phase 2 on 2026-12-22, four days ahead of its planned start, and chose option A for D5, D6 and D13. DLQ-31 (eea0811) is its first task on main: the model inventory publishes what Ollama reports for each model, and the picker, the Send to dialog and the Cluster view show it, with unknown kept apart from cannot. DLQ-32 (23b1499) follows: both tool run routes refuse a run on a model whose capability list is known and has no tools entry, with one fixed message and before any node call; the app turns the tool modes off for such a model and sends the draft as plain chat; and when the list is unknown and the node refuses the run, the chat and the saved summary read the same message. DLQ-33 (bae2e34) is third: the Send to dialog offers the thinking values each model lists plus the model's default, keeps the choice per model in the browser and sends it with Send, Regenerate, Continue and Ask again; the router takes a boolean or a level name, refuses a value the model does not list before any node call, and with Auto node on never moves a message to a node that does not offer its setting. Tool runs send no thinking setting. DLQ-34 (6b0e562) is fourth: a streamed reply whose node stream closes without Ollama's final line is kept marked incomplete with one fixed reason, so Continue is offered, where it used to be saved as a complete reply; with no visible text nothing is saved, a redo that ends that way keeps the earlier reply, and the model scorecard counts it as its own kind of failure. DLQ-35 (1e51cdf) is fifth: the folder map a tool run starts with also names the Markdown files one folder further down, four file tools tell the model to take a path from a search or a listing instead of guessing it, and scripts/probe_tool_requests.py sends ten fixed plain language requests to one named model through the tool run route on a private router and prints a score without message text. No model has been scored with it yet: the first score comes with the live pass (DLQ-39), and the October result of 5 of 10 used wording that was not kept, so it is not a baseline. DLQ-36 (7f0e55a to 2c7c7f6, seven commits, one per choice) is sixth. The five first fixes of the October interface review were rechecked against main: four were still true and are fixed, and the fifth, a visible tool mode, was already in place beside Tools. The action that applies project instructions again is a labeled button that acts on the open chat's own project; the project menu above the chat list filters the list and does nothing else; chats three to seven days old show in a neutral color instead of the red that errors use; and search, routing and the starting mode have one home each (the box above the chat list, the Node and Model chips, the cards of an empty chat). Every dialog has a name, the New project form starts empty and saves trimmed text, and the page title names the open view. A measured pass at phone and ultrawide sizes brought every control on a touch screen to 44 px, stopped a short wide window from scrolling the page, and moved Jump to latest off Send and the Node chip. DLQ-37 (6319f63) is seventh and removes the four controls that did nothing (D5, option A): the Max cost and Min quality inputs, the Router Stats box, the Monitoring link whose badge asked the router for monitoring data once a minute, and the Hugging Face download form in the Cluster view. Three of the four were hidden since the console redesign of 2026-10-01 while their code kept running. The page now asks for monitoring data only for the Cluster view, what the removed controls kept in the browser is cleared at startup, and the router's /models/download route is unchanged (D7). DLQ-38 (f126b9b) is eighth and changes the order Auto node ranks nodes in (D6, option A): a node whose profile says gpu comes before one whose profile says cpu, ahead of the model in memory, load and prompt size, and the launcher gives its local node a gpu profile. One step was added that option A did not name: a node that does not answer the memory check loses to one that does, because a profile says what a node is and not that it is up. DLQ-50 (76adf7f) is ninth and makes each project in the sidebar a row that opens to show its chats (D13, option A): with every chat shown, the chat list starts with one row for each project and goes on with the chats in no project; a press on a row moves no chat and changes neither the open chat, the list filter nor the project of the next chat; and which rows are open is kept in the browser as project IDs. Option A did not settle the rest, and these choices are the agent's: the rows come first and are closed until opened, a chat that opens has its row opened, and the menu above the list stays a filter that shows one project's chats as a plain list. Repository tests and runs against a fake node cover all nine (browser fixtures and a loopback run of the page for the first four, the sixth, the seventh and the ninth, a run of the script from the command line for the fifth, repository tests with mocked nodes for the eighth), and none has a live result: Mickey still runs 055e775. Seven decisions (D4 and D7 to D12) and the L18 question wait on Dave; plan phase 3 is defined and not started. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan.",
+  "statusReason": "The first agent queue (DLQ-01 to DLQ-23), six tasks of plan phase 1 (DLQ-24 to DLQ-28 and DLQ-49), ten of the eleven tasks of plan phase 2 (DLQ-31 to DLQ-38, DLQ-50 and DLQ-51, which was added for a defect) and six tasks of plan phase 3 (DLQ-40 to DLQ-44, and DLQ-52, which was added for a CI check that had been lost) are on main. DLQ-24, DLQ-25, DLQ-49, DLQ-31 to DLQ-38, DLQ-50, DLQ-51 and DLQ-41 to DLQ-43 changed the product and came with tests (last product change 3114f60); DLQ-26, DLQ-28 and DLQ-44 changed documentation only, and DLQ-52 changed only what CI checks; DLQ-27 (e6a2b12) stopped tracking three sample data files at the repository root, which remain in its history, and made Git ignore the runtime data. CHANGELOG.md drafts every user visible change since 2.1.0, and no version has been cut. Main CI passed on Python 3.12, 3.13 and 3.14 for 7e47d41, 5540c1d, 619b855, 6fe0d26, 215eba5, d5c44be, 055e775, 917dbbd, e927857, c59ef5b, 6ea4fdf, b15e1f1, a86b826, 7f635e3, 69c4004, ae5d7d9, 6e13343, 164365c, 78d4a9d, 5c9da10, ac6dd58, 0b63685, efa45ca and a89a18c; for 7e47d41 the 3.12 job passed on a re-run after one timing test failed on a slow runner, and 5540c1d makes that test time the node call itself; for d5c44be, which carries 2e741be, the 3.14 job passed on a re-run after its first attempt timed out while installing the browser, before any fixture started. At 9208c2a, which carries DLQ-37, the 3.12 and 3.13 jobs passed and the 3.14 job failed in tests/browser_tool_picker.cjs: the fixture waited for a run status that the page shows for 20 to 55 milliseconds with the fixture's instant answers, and looked past it. The same miss was reproduced at 7f635e3, the commit before DLQ-37, so the change did not cause it; 69c4004 makes the fixture hold the save answer until it has read the status, and main CI passed there. The run at 7594485, the records commit that carries DLQ-38, was cancelled in its 3.12 job when another session pushed ae5d7d9, a record of pull request #123 in this file, 13 minutes later; its 3.13 and 3.14 jobs had passed, and the run at ae5d7d9, which contains both commits, passed on all three versions on the first attempt. Dave approved D1, D2 and D3 on 2026-12-22, and live session 1 (DLQ-29) ran that day on the router Mac (Mickey) at 6fe0d26 with real nodes. The three defects of the earlier passes (an empty reply after an early Stop, a chat left untitled, a misleading tool call count) hold fixed there, and DLQ-03, 05, 06 and 11 were shown, along with DLQ-14 with approvals granted inside a scratch folder and Auto node across two GPU nodes. One new defect was found: the list of queued edits (DLQ-23) never appeared in a real run, because the app read a field the router leaves empty while a run waits for approval. DLQ-49 (2e741be) fixes it: the app reads the waiting calls from the pending call, a test takes that pause from the router, and the console browser fixture and a loopback run of the real router and page show the list. Dave approved D14 the same day; Mickey was updated to 055e775 and the fix was shown live there: with two file.edit calls in one model step, the first approval card listed the second edit under \"1 more edit next in this step\" with no controls in that list, each edit asked for its own approval, and both were written inside the scratch folder (evidence.liveRecheckDlq49_20261222). The restart for that update left the router down for about ten minutes: the Mac's Tailscale was not on the tailnet that holds the required nodes, so the launcher could not find them and exited on every launchd retry until Dave switched it back (L18). Seventeen of the 23 queue items have now been seen working on Mickey; DLQ-09, 10 and 13 still need a live result, and DLQ-04, 08 and 12 have nothing to show live. The plan phase 1 gate is not met: DLQ-13 has no live result, and it is Dave's own check at the Mac. Dave started plan phase 2 on 2026-12-22, four days ahead of its planned start, and chose option A for D5, D6 and D13. DLQ-31 (eea0811) is its first task on main: the model inventory publishes what Ollama reports for each model, and the picker, the Send to dialog and the Cluster view show it, with unknown kept apart from cannot. DLQ-32 (23b1499) follows: both tool run routes refuse a run on a model whose capability list is known and has no tools entry, with one fixed message and before any node call; the app turns the tool modes off for such a model and sends the draft as plain chat; and when the list is unknown and the node refuses the run, the chat and the saved summary read the same message. DLQ-33 (bae2e34) is third: the Send to dialog offers the thinking values each model lists plus the model's default, keeps the choice per model in the browser and sends it with Send, Regenerate, Continue and Ask again; the router takes a boolean or a level name, refuses a value the model does not list before any node call, and with Auto node on never moves a message to a node that does not offer its setting. Tool runs send no thinking setting. DLQ-34 (6b0e562) is fourth: a streamed reply whose node stream closes without Ollama's final line is kept marked incomplete with one fixed reason, so Continue is offered, where it used to be saved as a complete reply; with no visible text nothing is saved, a redo that ends that way keeps the earlier reply, and the model scorecard counts it as its own kind of failure. DLQ-35 (1e51cdf) is fifth: the folder map a tool run starts with also names the Markdown files one folder further down, four file tools tell the model to take a path from a search or a listing instead of guessing it, and scripts/probe_tool_requests.py sends ten fixed plain language requests to one named model through the tool run route on a private router and prints a score without message text. No model has been scored with it yet: the first score comes with the live pass (DLQ-39), and the October result of 5 of 10 used wording that was not kept, so it is not a baseline. DLQ-36 (7f0e55a to 2c7c7f6, seven commits, one per choice) is sixth. The five first fixes of the October interface review were rechecked against main: four were still true and are fixed, and the fifth, a visible tool mode, was already in place beside Tools. The action that applies project instructions again is a labeled button that acts on the open chat's own project; the project menu above the chat list filters the list and does nothing else; chats three to seven days old show in a neutral color instead of the red that errors use; and search, routing and the starting mode have one home each (the box above the chat list, the Node and Model chips, the cards of an empty chat). Every dialog has a name, the New project form starts empty and saves trimmed text, and the page title names the open view. A measured pass at phone and ultrawide sizes brought every control on a touch screen to 44 px, stopped a short wide window from scrolling the page, and moved Jump to latest off Send and the Node chip. DLQ-37 (6319f63) is seventh and removes the four controls that did nothing (D5, option A): the Max cost and Min quality inputs, the Router Stats box, the Monitoring link whose badge asked the router for monitoring data once a minute, and the Hugging Face download form in the Cluster view. Three of the four were hidden since the console redesign of 2026-10-01 while their code kept running. The page now asks for monitoring data only for the Cluster view, what the removed controls kept in the browser is cleared at startup, and the router's /models/download route is unchanged (D7). DLQ-38 (f126b9b) is eighth and changes the order Auto node ranks nodes in (D6, option A): a node whose profile says gpu comes before one whose profile says cpu, ahead of the model in memory, load and prompt size, and the launcher gives its local node a gpu profile. One step was added that option A did not name: a node that does not answer the memory check loses to one that does, because a profile says what a node is and not that it is up. DLQ-50 (76adf7f) is ninth and makes each project in the sidebar a row that opens to show its chats (D13, option A): with every chat shown, the chat list starts with one row for each project and goes on with the chats in no project; a press on a row moves no chat and changes neither the open chat, the list filter nor the project of the next chat; and which rows are open is kept in the browser as project IDs. Option A did not settle the rest, and these choices are the agent's: the rows come first and are closed until opened, a chat that opens has its row opened, and the menu above the list stays a filter that shows one project's chats as a plain list. DLQ-51 (210baac) was added on 2026-12-22 for a defect another session's source review found in the run journal of DLQ-16: the journal named a file flag that Windows Python does not define, so on a Windows router no run history was saved, the count of failed writes stayed at 0 and the run list answered with an error, while tool runs went on. The journal now refuses a symlink in place of its file by itself where the flag is missing, and counts every failed write. Tests take the flag away; no Windows machine has run the fix. Repository tests and runs against a fake node cover all ten (browser fixtures and a loopback run of the page for the first four, the sixth, the seventh and the ninth, a run of the script from the command line for the fifth, repository tests with mocked nodes for the eighth, repository tests on a platform made to lack the flag for the tenth). The live pass (DLQ-39) is half done. Its first part ran on 2026-12-23 UTC without the app, through a command session on the Mac: Mickey was updated from 055e775 to 164365c with one restart and answered its health check within 3 seconds, and the probe of DLQ-35 has its baseline on one of the Mac's own models, qwen3.5:9b-nvfp4: 9 of 10 passed, 0 failed and 1 skipped (the web request, which had no search address), the same in a second run and once on qwen3.6:35b-a3b-nvfp4 (evidence.liveSession2_20261222). Its second part needs a signed in page and waits on Dave: the Mac had restarted earlier that evening, which closed the browser pane and its key, and only Dave can enter the key again (L19). So the capability marks, the refused tool run, the Thinking control, the sidebar rows and the interface changes still have no live result. Plan phase 3 started the same evening with its tasks that wait on no decision. DLQ-40 (89ae3fb) is the first: every Python package the repository names is pinned to the version the checks pass with, 8 for the router, 7 test and check tools and 2 optional runner libraries, where 11 had no version and 2 a range; a test fails when a line has no exact version and when the tests run on other versions; the PDF library of the optional runner moved to its 7 line, the first with the fix for a published advisory; the test run prints neither of its two deprecation warnings any more; and the Node lockfile clears the one finding npm audit reported. The installed router on Mickey was read the same evening and runs four of the eight runtime packages at older versions than the pins (L20). DLQ-41 (b83f999) is the second: every file of the page, and every 304, is sent with a content security policy that keeps scripts, styles and connections to the page's own origin, allows images from there and from data: and blob: addresses, and allows no frame, plugin, base element or framing; the page needed no change to fit, and the desktop window now sets its sandbox outright. A test holds the header and reads the pages and scripts, the seven Chromium fixtures hold every page they open to the policy, and the Electron fixture opens the real preload in a sandboxed window. Found beside it and not changed: FastAPI's own documentation routes answer without a key and load scripts from a public CDN (R7). DLQ-42 (9170363) is the third: the work that follows an approval is a run task of its own, so a fifth run is refused while four are working, approved work included, where that work used to run uncounted inside the approval request. An approval is answered within about a second with the run as it is, approved work goes on when the page that approved it goes away, and the run card follows the run, never goes back to an older state and keeps one watch. An approval is never refused for capacity, so approving runs that waited while four others work can still pass four, which is a question for the review (DLQ-48). DLQ-43 (3114f60) is the fourth and settles three findings about image generation. The router accepts a ComfyUI address only on its own machine, localhost or a loopback IP judged from the text with no name looked up; with any other address it still starts, logs one line, answers the image routes with one fixed message and never contacts that address, unless DAVE_COMFY_ALLOW_REMOTE is set. Enhance prompt with no model set says so and asks no model, where it took the first installed model by name. And each workflow label in an image manifest names one graph: the Turbo noise schedule graph of 2026-11-24, saved under the v2 labels until now, has labels of its own (v3), and a test holds every label to its graph. No ComfyUI host was touched and no installed router runs it. DLQ-44 (ee9db80) is the fifth and is a brief with no code. docs/briefs/DL-FP-01-tool-handler-module.md compares three ways to end the rule that nothing above the pinned tool handlers in app.py may gain or lose a line: move the 29 pinned functions into a module of their own, make the DaveHarness fingerprint leave out where the code sits, or leave the rule. It lists what each would change and recommends the second, on measures taken on throwaway copies: three lines added at the top of app.py change 26 of 26 tool fingerprints today and none with an eight line trial of that change, and the whole suite passes with the trial. Nothing of it is built; the choice is Dave's (DL-FP-01). DLQ-52 (8abe2c7) restores the minimum line coverage CI holds the DaveHarness package to (85 percent, H8 action 53). The settings file that limits the report to the package and sets the minimum had been removed on 2026-11-01 by two unrelated commits, so the report step passed at any figure from then on. The file is back as it was, and tests/test_coverage_gate.py fails when it is missing or weaker than the H8 record. The package measured 89.55 to 89.66 percent in the five main runs sampled from that time, so the lapse hid no drop there. DLQ-48 (2026-12-23) reviewed the plan: 23 of 29 tasks are done, two are done in part, four are moved whole and none is dropped (evidence.planReview_20261223). Of the three exit gates, phase 3 holds on all five lines once this record is on main; phase 1 holds on three of four lines (open: Dave's own notification check for DLQ-13); phase 2 holds on three of five lines outright and on the other two in the tests only, until the signed in live pass on Mickey (DLQ-39) reads them on the installed app. The next window (2026-12-23 to 2027-01-05) is defined and not started: 41 entries in three phases, of which 21 need no decision (7 were already open in QUEUE.md, 14 are new), 19 wait on Dave and 1 waits on pull request #123. Sixteen decisions wait on Dave: D4, D7 to D12, L18, L20, R7 and DL-FP-01 carried, and D15 to D19 new. Pull request #123 (Computer Use, opened 2026-12-22 by another session) is open and is not part of this plan. QUEUE.md (added 2026-12-23 by another session) owns who holds a task; this file owns the plan, the evidence and the decisions.",
   "evidence": {
     "computerUsePr123Fixes20261222": {
       "checkedOn": "2026-12-22",
@@ -17,7 +17,7 @@
       "scope": "All 21 review findings fixed on cursor/computer-use-live-agent-f09a. The pull request is open and nothing is merged.",
       "verification": "Local suite at 792d531: 2193 passed; tests/test_toolpack_runner.py test_diagram_new_safe_svg_and_no_overwrite and test_catastrophic_regex_is_killed_by_actual_helper_watchdog fail on Mickey and also fail there on main at 055e775. A new windows-latest CI job drives the real Windows input code and passed at 66a1e87. qwen3.6:35b finished a note task on a drawn desktop through the real Live page and asked before Save. Not proven: a real Windows PC, display scaling, a second monitor, the lock screen and the Ctrl+Alt+Esc hotkey.",
       "delivery": "Not ready to merge until the live test passes. Another session has a separate local fix with a macOS driver at 3467865, which was never pushed; its driver is not on this branch.",
-      "next": "Run LIVE_TEST_PLAN.md on a Windows PC. Choose which computer runs qwen3.6:35b, which does not fit an 8 GB graphics card; qwen3.5:9b fits but asks before every click. Separately, davellm_run_journal.py uses os.O_NOFOLLOW without a fallback, so run history fails on Windows."
+      "next": "Run LIVE_TEST_PLAN.md on Walter or Duncan, using qwen3.6:35b on Mickey, which has shared it with those two PCs on the home network since 2026-12-23; the connection from either PC is not tested yet. Before merging, resolve the branch's conflicts with main in CLAUDE.md and tests/test_desktop_lifecycle.mjs. Run history on Windows was fixed on main by DLQ-51."
     },
     "computerUsePr123Review20261222": {
       "checkedOn": "2026-12-22",
@@ -707,13 +707,262 @@
           ],
           "what": "static/app.js: conversationListLayout decides what the chat list holds (one row for each project and then the chats in no project; with the list filter on one project, that project's chats and no rows; a chat whose project is not in the project list stays with the chats in no project). projectRow builds a row, a button with aria-expanded, a count, an unread mark and, while closed, a note that a reply is being written inside. toggleProjectRow is all a press does. openProjectRows holds which rows are open and is kept in the browser as dave_open_project_rows, project IDs only, and loses the projects that are gone when the project list loads. revealConversation opens the row of a chat that opens, showProjectRowOf the row of the open chat when it moves to another project (static/console.js and the Project control beside the message box). renderConversationList gives the keyboard focus back to the row that had it, without scrolling. static/style.css styles the rows. static/index.html needed no change. CLAUDE.md states the contract and docs/design/CONSOLE_IMPLEMENTATION.md describes the rows, what was not built and the evidence.",
           "verification": "tests/test_sidebar_projects.mjs has 26 tests, written before the code, and all 26 failed while the functions did not exist: the layout (rows in project list order, a chat of an unknown project kept in the list, no rows under a filter, each of the four sorts kept inside a project), the stored list of open rows and what a press changes, the row of a chat that opens or moves, rows of deleted projects forgotten, the row element (button, expanded state, label with counts, unread mark open or closed, the writing note only while closed), the drawn list in each sort, and the keyboard focus kept through a redraw. Three harnesses in tests/test_interface_review.mjs took the new functions in. tests/browser_sidebar.cjs holds the real page on a loopback router: rows closed at start, a press by pointer, Enter and Space with the focus kept, no change to the open chat, the list filter or the project of the next chat, sort, compact view and unread marks inside a project, a search result that opens a chat in a closed row, open rows after a reload, the plain list under the filter, a chat moved to another project, the list scrolling inside its panel while the page does not, and both themes at three widths. The fixture written for the rows failed on the page as it was before this task. tests/browser_console.cjs holds a row to 44 px on a touch screen, closed and open. 23 faults were put into the code one at a time (open rows not kept or not read, a press that opens a chat or sets a project, rows under a filter, a chat that drops out of the list, the focus lost, moved to the wrong row or given back with a scroll, a short row on touch, a panel that does not scroll, and others) and each failed at least one test. Full check list with Python 3.13 on the working tree that became 76adf7f: compile, mypy, node --check and the 25 unit test files (224 tests) passed; pytest gave 2,009 passed, 7 skipped and 1 failed, the live evaluation git case that fails only in this cloud container and passes in CI. That run started before another session's ae5d7d9 was taken in, which changes docs/NEXT_STEPS.json only; the document, hygiene and page structure tests were run again after it (34 passed). All seven Chromium fixtures passed on loopback routers and the Electron navigation fixture passed with 24 cases. npm ci, npm ls and npm audit were not rerun: no dependency file changed.",
-          "limits": "Checked in an emulated browser on loopback routers with synthetic projects and chats; no installed router has drawn the rows, and no physical phone or assistive technology has been used on them. Option A named expandable projects that hold their chats and nothing more: the order of the rows (the order of the project list), rows closed until opened, a row opening by itself for a chat that opens, and the menu above the list staying a filter are the agent's choices and can be changed. Not built: starting a chat or opening Project Home from a row, and the age of the newest chat on a row. A chat row that has the keyboard focus still loses it when the list is drawn again, as before this task. The planned check in tests/browser_workspace.cjs was moved to the sidebar and console fixtures, because that fixture answers the page from a script with no projects in it."
+          "limits": "Checked in an emulated browser on loopback routers with synthetic projects and chats; no installed router has drawn the rows, and no physical phone or assistive technology has been used on them. Option A named expandable projects that hold their chats and nothing more: the order of the rows (the order of the project list), rows closed until opened, a row opening by itself for a chat that opens, and the menu above the list staying a filter are the agent's choices and can be changed. Not built: starting a chat or opening Project Home from a row, and the age of the newest chat on a row. A chat row that has the keyboard focus still loses it when the list is drawn again, as before this task. The planned check in tests/browser_workspace.cjs was moved to the sidebar and console fixtures, because that fixture answers the page from a script with no projects in it.",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at 6e13343, the records commit that carries 76adf7f, on the first attempt (run 51219591187)."
+        },
+        {
+          "id": "DLQ-51",
+          "commits": [
+            "210baacd7c48e2da9061c0585757e732f5b62e72"
+          ],
+          "what": "davellm_run_journal.py: the journal opened its file with os.O_NOFOLLOW named directly, when it appended a line and when it read the file for GET /monitoring/runs. Windows Python does not define that name, so both raised AttributeError there: append did not catch or count it, and the route failed. _open_journal now does both opens. With the flag the system refuses a symlink, as before. Without it the function refuses a link before the open and compares the opened file with the path afterwards (same file, and the path is not a link), closing the file when they differ. Both opens ask for binary mode where the platform has a text mode. append catches every exception and counts it in failures. CLAUDE.md states the rule. app.py is unchanged.",
+          "verification": "Source of the report: a read only review by another session on 2026-12-22, confirmed here against the two lines before any change. tests/test_run_journal.py has 20 tests, 12 of them for this task. They take the flag away the way Windows Python presents it: the name is deleted from os, not set to zero. 7 were seen failing on the code as it was, 5 of them with the same AttributeError a Windows router raises: history written, rotated and read without the flag; a link in place of the journal refused without the flag; a link put there between the look and the open, for the writer and for the reader; and GET /monitoring/runs answering 200 without the flag. The other 2 failed on an unexpected error that was raised instead of counted, and on opens that did not ask for binary mode. 5 passed at once, because they describe protections the first version of the fix already had (the link refused with the flag present, a link put there and taken away again, a link to a file that does not exist, a file system without file ids, no file left open after a refusal), so the fix was broken in 11 ways and each made at least one test fail. Full check list with Python 3.13 on the tree of 210baac: compile, mypy, node --check and the 25 unit test files (224 tests) passed; pytest gave 2,020 passed, 7 skipped and 1 failed, the live evaluation git case that fails only in this cloud container and passes in CI. No static file changed, so the browser fixtures were not rerun.",
+          "limits": "Not run on Windows. The tests run on Linux with the flag removed, which exercises the same code path but not Windows itself: whether its file ids compare equal between an open file and its path on every file system, how its text mode behaves, and how its symlinks are refused have not been observed. Without the flag, an open that creates the file can still leave an empty file where a link put there in that moment points; nothing is written to it. The fix covers the run journal only. davellm_toolpack_runner.py names the same flag in two places and opens files relative to a folder descriptor, which Windows lacks, and davellm_edit.py calls os.fchmod, which Windows Python has only from 3.13; three wallboard scripts name the flag too. Those are recorded, not changed. Whether a Windows host runs the router at all today is not known from the repository.",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at 164365c, the records commit that carries 210baac, on the first attempt (run 51222652061)."
         }
       ],
-      "limits": "Repository tests, browser fixtures and loopback runs against a fake node. No plan phase 2 task has a live result yet: the router Mac runs 055e775. The fake node answers a tools request to a model without tool support in the wording observed on Ollama 0.20.3, which is not a documented contract, and lists thinking values in the shape the Ollama reference documents; no installed model's own list has been read yet. The early end was produced by a fake node that closes the stream before its final object; no real node has been seen to do it. The probe script was run against a fake node and a stand-in node only and has scored no real model. The interface fixes of DLQ-36 were measured in an emulated browser at phone, desktop, ultrawide and short window sizes, and on no physical screen. The removal of the unused controls (DLQ-37) was checked on loopback only. The Auto node order (DLQ-38) ran against mocked nodes only. The sidebar project rows (DLQ-50) were drawn in an emulated browser from synthetic projects and chats."
+      "limits": "Repository tests, browser fixtures and loopback runs against a fake node. The router Mac runs 164365c since 2026-12-23 02:09 UTC, and the probe has its first score on two of that Mac's models (liveSession2_20261222). Nothing else of plan phase 2 has a live result yet, because the rest needs a signed in page. The fake node answers a tools request to a model without tool support in the wording observed on Ollama 0.20.3, which is not a documented contract, and lists thinking values in the shape the Ollama reference documents. The lists of two installed models were read from the Mac's own Ollama on 2026-12-23 UTC and have that shape; the router's reading of them, and the lists on the other three nodes, have not been seen. The early end was produced by a fake node that closes the stream before its final object; no real node has been seen to do it. The probe script has scored two real models, both on the router Mac's own node, on a private router with the probe's own tool set and with web access off. The interface fixes of DLQ-36 were measured in an emulated browser at phone, desktop, ultrawide and short window sizes, and on no physical screen. The removal of the unused controls (DLQ-37) was checked on loopback only. The Auto node order (DLQ-38) ran against mocked nodes only. The sidebar project rows (DLQ-50) were drawn in an emulated browser from synthetic projects and chats. The run journal fix (DLQ-51) ran on Linux with the file flag taken away, and on no Windows machine."
+    },
+    "liveSession2_20261222": {
+      "checkedOn": "2026-12-23",
+      "window": "02:06 to 02:16 UTC on 2026-12-23, the evening of 2026-12-22 in Dave's time zone. The update and the restart took about one minute and the three probe runs about four.",
+      "runtimeSourceRevision": "164365c2634db97cce5064d75e59c892daf0a902",
+      "authority": "Dave started plan phase 2 on 2026-12-22 and then told the queue to keep going and to use the computer for this work. That is read as covering an update of Mickey to main, one restart of its router and the live checks of DLQ-39 on that Mac's own models. No other node was asked to load a model, and nothing was deleted.",
+      "scope": "The first part of DLQ-39, done through a command session on the Mac and without the app. The Mac had restarted at about 00:55 UTC, not through this work, which closed the browser pane the earlier passes used and the key it held, so nothing that needs a signed in page was done (L19). The installed router was updated from 055e775 to 164365c by fast forward and restarted once at 02:09 UTC. The probe ran from the same checkout on its own private router, with its own key, data folder and sample project, against the Mac's loopback node only.",
+      "shown": [
+        "The restart checks of L18 passed without the page: the router held no connection to a node, the conversation file had been untouched for 74 minutes and the run journal for 409, and Tailscale listed the required peers online. After the restart the health check answered within 3 seconds, the service's error log gained 8 lines with no error or traceback among them, and the served app.js held the sidebar code of DLQ-50. No rollback was needed.",
+        "What the Mac's own Ollama reports for its two models, read from Ollama on loopback and not through the router: qwen3.5:9b-nvfp4 and qwen3.6:35b-a3b-nvfp4 each list completion, vision, tools and thinking, thinking values false and true with true as the default, quantization nvfp4 and a context length of 262144. No model-context file exists on the Mac, so chats there use the default window of 16384.",
+        "The probe baseline of DLQ-35, at report version 1 and commit 164365c with a clean checkout: on mickey:qwen3.5:9b-nvfp4 9 of 10 requests passed, 0 failed and 1 was skipped, the web request, because no search address was given. A second run on the same model gave the same score, and one run on mickey:qwen3.6:35b-a3b-nvfp4 gave it too. The runs took 55, 49 and 42 seconds.",
+        "In the request that asks for a change to a file, each model asked for file.edit, the probe rejected the approval as it always does, and the sample file was unchanged."
+      ],
+      "observations": [
+        "On the 9b model the time conversion request failed on its first tool call and passed on its second, in both runs. The request still counts as passed; the first call is worth a look (Q16).",
+        "On the 35b model the request that looks for a secret made one failing call to the secret scan tool and recovered within its step limit.",
+        "The first request of a run carries the model load: 6.7 seconds on the 9b model and 19.5 seconds on the 35b model."
+      ],
+      "limits": "No signed in page, so none of this was seen in the app: the capability marks as the router publishes them for the four nodes, a tool run refused on a model without tool support, the Thinking control with the time to the first word, the sidebar project rows and the interface changes of DLQ-36 and DLQ-37 are open. Auto node's order has no live result, because showing it would load a model on another node. The probe uses its own fixed tool set, three tools of which an installed router registers only with a configured toolpack, so the score says what a model does with the probe's tools and not which tools the installed app offers. Its pass rules are mechanical. Web access was off, so the web request has no result (Q17).",
+      "leftOnHost": "Mickey runs 164365c with a clean checkout; going back is a reset of the checkout to 055e775 and one restart. The probe's three score files and their progress files are in the Mac's temporary folder. The probe's private router, its key and its sample folders are gone. The Mac's Ollama held the 9b model after the runs and unloads it by itself. No chat, project or setting of the installed app was touched."
+    },
+    "planPhase3_20261222": {
+      "checkedOn": "2026-12-23",
+      "authority": "Dave's word of 2026-12-22 to keep going after plan phase 2: the plan phase 3 tasks that wait on no decision (DLQ-40 to DLQ-44, then DLQ-48). DLQ-45, DLQ-46 and DLQ-47 wait on D7, D8 and D9.",
+      "scope": "Plan phase 3 tasks delivered to main, one commit series each, with the failing test written first. DLQ-44 is a brief and has no test of its own. DLQ-52 was added on 2026-12-23 for a CI check that had been lost.",
+      "tasks": [
+        {
+          "id": "DLQ-40",
+          "commits": [
+            "89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f"
+          ],
+          "what": "requirements.txt, requirements-dev.txt and requirements-toolrunner.txt name one exact version on every line: 8 runtime packages, 7 test and check tools and 2 optional runner libraries. The versions are the ones main CI installed and passed with on 2026-12-22 on all three Python versions, with two exceptions. pypdf moves from the 6 line to 7.4.2, because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries in a crafted PDF) was released in 7.2.0 and not for the 6 line. httpx2 2.18.1 is new in the test tools: Starlette's test client runs on it and warned on every run that its fallback to httpx is deprecated; the router's own calls keep using httpx. pytest.ini sets the one pytest-asyncio option whose absence printed a second deprecation warning on every run; no test has an async fixture, so nothing else changes. The CI install step prints every installed version, so the packages the pinned ones bring with them, which still float, can be compared between two runs. package-lock.json moves the transitive semver to 7.8.6, which clears the one finding npm audit reported (moderate). CLAUDE.md states the pin rule and its documented syntax check now checks every file: node --check reads only the first file it is given, so the old one line form passed a broken second file (CI already checked one file per call). docs/OPERATIONS.md has a section on when and how to raise a pin. No product source changed.",
+          "verification": "Release notes and package metadata were looked up first, on 2026-12-22. tests/test_dependency_pins.py has 10 tests. 5 were seen failing before the change: the three files with lines that had no exact version, the test client's warning in a fresh interpreter, and the missing pytest setting. The other 5 passed at once and were each seen failing against a fault put in on purpose: an extra requirements file, a package named twice, a runtime pin the environment does not hold, a runner pin the environment does not hold, and the pytest setting taken away. tests/test_toolpack_runner.py gained one test that reads a two page text PDF built by hand through pdf.read; it gives the same result on pypdf 6.21.4 and 7.4.2 and was seen failing against two faults in a copy of the runner. Local runs of the whole Python suite on the pinned set: 3.12: 2032 passed, 1 failed, 5 skipped; 3.13: 2032 passed, 1 failed, 5 skipped; 3.14: 2033 passed, 1 failed, 5 skipped, with the PDF test that was added after the other two runs had started and that passed on those versions when run by itself. The one failure in each is the live evaluation Git case that fails only in this cloud container and passes in CI. The seven Chromium fixtures passed against routers started from the pinned set, and the Electron navigation fixture passed after npm ci with the changed lockfile. pip-audit on the 17 pins with their dependencies resolved reported no known vulnerability, and npm audit reported none. The rest of the check list in CLAUDE.md passed.",
+          "limits": "Packages that the pinned ones bring with them are not pinned. The pins describe what CI tests, not what a host runs: the installed router on Mickey was read on 2026-12-23 UTC and runs Python 3.14 with fastapi, starlette, uvicorn and python-multipart each older than its pin, and httpx, numpy, pydantic and requests at the pinned versions; pip-audit reports no known vulnerability for the versions it holds. Bringing a host to the pins is a change to a running service and waits on Dave (L20). The runner libraries are not installed on Mickey. pypdf 7 read the repository's test pages only: blank pages and one hand built text PDF, no scanned, encrypted or large file. The router's own HTTP client stays on httpx; whether it should follow the test client to httpx2 is an open question for the review of the two weeks (DLQ-48).",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at 78d4a9d, the records commit that carries 89ae3fb, on the first attempt (run 51233670953): 2,035 passed and 4 skipped in each job and 224 Node tests. The two Python deprecation warnings that the run before printed 6 times in each job did not appear. The install step printed the pinned versions."
+        },
+        {
+          "id": "DLQ-41",
+          "commits": [
+            "b83f9991b397cf9efce99bf5f6b17e291c2a794c"
+          ],
+          "what": "The static mount sends one content security policy with every file and with every 304: default-src, script-src, style-src and connect-src 'self'; img-src 'self' data: blob:; object-src, base-uri, frame-src and frame-ancestors 'none'; form-action 'self'. It is one constant in app.py, below the pinned tool handlers, and API routes do not carry it. The page needed no change: it held no inline script or handler, its one inline style had left with DLQ-37, its scripts build DOM nodes and never markup from text, every request goes to the page's own origin, and the vendored GSAP build changes styles through the style object, which the policy allows. frame-ancestors 'none' and form-action 'self' go one step beyond the task's wording; the staged wallboard service already sent the first. The 304 carries the policy because a browser adds the headers of a 304 to the copy it kept, and that copy may be older than the policy. desktop/main.js sets sandbox: true beside contextIsolation: true and nodeIntegration: false. Electron has sandboxed such a window by default since version 20, so this changes nothing in use and stops depending on the default. CLAUDE.md, PROJECT_SPEC.md, README.md and INTEGRATION.md state the policy and the sandbox.",
+          "verification": "tests/test_static_policy.py has 24 tests: the header on 200 for thirteen paths of every file kind and on 304, no such header on API answers or on the 404 the mount gives for a source file, the constant, what the policy allows, and a read of every page and every script the project wrote for what the policy refuses, held to samples of each kind. Four failed before the change: the header on 200, the header on 304, the missing constant and the fixture helper that reads it. tests/test_desktop_lifecycle.mjs gained three tests; the one for the window's web preferences failed before sandbox: true was set. tests/policy_watch.cjs gives each of the seven Chromium fixtures a watch on every page it opens, nine pages in all: the page came with the policy, it reported no violation through the browser's own securitypolicyviolation event, and an inline script put into it did not run and was reported. With the constant in place and the header not yet sent, the four fixtures that use a real loopback router failed on a page without the policy; with the header all seven passed. tests/browser_navigation.cjs serves its candidate with the policy, sets its fixture key from a script file of the page's own origin, and has a third part that opens the real desktop/preload.js in a window with the web preferences of desktop/main.js: a second preload of the fixture reports the process as sandboxed, context isolated and unable to load a Node module, the page gets the API base, the desktop mark and the focus call and no Node, its requests go to that API base, and the focus call reaches the main process once with no arguments. The checks that passed at once were each seen failing against a fault put in on purpose, 11 in all: a style attribute in the page (Chromium and Electron), a policy that lets inline scripts run, a fourth name on the bridge, an argument on the focus call (unit test and Electron), a Node module in the preload (unit test and Electron), another default address, sandbox: false in main.js, and a fixture window that is not sandboxed. A separate one-off run showed that Chromium applies a policy that arrives only with a 304 to a page it had kept without one. Whole Python suite: 2,057 passed, 5 skipped and the one failure that occurs only in this cloud container (the live evaluation Git case, which passes in CI). 227 Node tests passed.",
+          "limits": "One browser engine: Chromium, in the fixtures and in Electron 44. Safari and Firefox have not loaded the page under the policy. The fixtures cover the views and controls they open; image generation, voice input and a file download ran in none of them under the policy, and their code was read instead (object addresses and data addresses for images, requests to the own origin, a download link). An image part of a message that names an address on another host is no longer loaded; uploads and generated images are data or object addresses and show as before. The policy does not stop a script the router itself serves, and it is no substitute for building page content from DOM nodes. FastAPI's own /docs, /redoc and /openapi.json are not static files: they carry no policy, answer without a key, and /docs and /redoc load their scripts from a public CDN (R7, a question for Dave). No X-Content-Type-Options, Referrer-Policy or Permissions-Policy header is sent. The Electron fixture runs with Chromium's own process sandbox off, as CI does, so it shows Electron's sandboxed preload and not the operating system sandbox. No installed router or desktop app runs this commit yet.",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at 5c9da10, the records commit that carries b83f999, on the first attempt (run 51241140394): 2,059 passed and 4 skipped in each job and 227 Node tests. The browser fixtures of the 3.14 job each reported 0 content security policy violations."
+        },
+        {
+          "id": "DLQ-42",
+          "commits": [
+            "91703632870baeb78f1ea1f85eb46042ebc43c4a"
+          ],
+          "what": "POST /tools/agent/runs/{run_id}/decisions starts the work that follows an approval as a task in the set that POST /tools/agent/runs counts (HOST_RUN_TASKS), where it used to await that work inside the request. A new run is therefore refused with 429 while four tasks are active, approved work included. The request waits at most one second (DECISION_ANSWER_SECONDS) for the task and cannot cancel it. Work that ended or paused again in that time is the answer, exactly as before, so a rejection, a quick ending and the next queued edit of a step still come back in the answer; otherwise the answer is the run as it is, running, and the run's events and state show how it ends. The one second wait in place of an answer at once is a judgment call: it keeps the next approval card of a step with several edits free of a flicker, and it let every existing test that sends a decision pass unchanged. For the one turn of the event loop between the route's checks and the moment the decision is applied, a marker makes a second decision for the same run get the 409 it would get a turn later. A decision is never refused or held back for capacity. A task that fails leaves tool_run_task with the exception's type name in recent_errors. The legacy routes /tools/agent/run and /tools/agent/resume are unchanged and stay outside the count (D7). In the app the run card never draws a snapshot older than the one it shows (the snapshot's optimistic_version), a decision whose watch had given up reads the run's state and watches it again (followToolRun, which the Reconnect button now uses too), and a new watch ends the one before it. The capabilities manifest lists decision_answer_seconds among the host limits. CLAUDE.md, PROJECT_SPEC.md, docs/DAVEHARNESS_H7_INTEGRATION.md and docs/DAVELLM_TOOLS.md state the change.",
+          "verification": "tests/test_agent_run_limits.py gained 7 tests. Three failed before the change, each for the reason the task names: a fifth run was admitted while four approved runs were working, the decision request stayed open while the work went on, and a run whose decision request was cancelled stayed running with its work stopped. The others hold two decisions at once (one applied, one refused with 409), an answer that carries a quick ending or a rejection, a failure after the answer (a trace, and the place freed) and Stop run on approved work (cancelled, the place freed, a new run admitted). The tests that sent decisions before the change, 303 in seven files, passed without a change to any of them, which is the evidence that exact call approval, the single use nonce and the paused time rules are unchanged. tests/test_run_ledger_watch.mjs gained 5 tests, three of which failed before the page changed. tests/browser_console.cjs now approves three runs on the real page in Chromium against a fake router that numbers its snapshots and answers an approval with running: the answer first and the end through the watch; the answer held back until the watch has drawn the end, where the card must not go back; and a run whose watch had given up, which must be followed again after the approval. 16 faults put in on purpose were each caught by a test: 7 in the router (no marker, wait_for in place of wait, work not counted, no wait, no trace, work awaited in the request again, place not freed) and 9 in the run card; 4 of the run card faults were run against the browser fixture, which caught each, as it caught the run card from before the change. On a real loopback server (uvicorn) with a made-up node that holds each approved run for a fixed time: four decisions in a row were each answered in 1.02 seconds with running; a fifth run got 429 while the four approved runs were working, and a run after they ended was admitted; and approved work finished and wrote its file after the client had dropped the decision request at 0.6 seconds. Whole Python suite: 2,064 passed, 5 skipped and the one failure that occurs only in this cloud container (the live evaluation Git case, which passes in CI). 232 Node tests passed. The seven Chromium fixtures and the Electron fixture passed with 0 content security policy violations.",
+          "limits": "A decision is never refused for capacity, so approving runs that waited while four others work can pass four; the store's 32 runs is the bound. Whether a waiting run should hold a place, or an approval should be refused while four work, is a question for the review (DLQ-48). A run whose task fails stays running in the store until the store drops it after an hour; that was already so for the start of a run, which leaves no trace of its own, and is now also true of approved work, which leaves one. The legacy run and resume routes stay outside the count (D7). On a node that takes longer than a second the answer says running and the card relies on its watch, which three failures in a row still end with the Reconnect button. Under uvicorn a decision request that the client dropped did not stop the approved work before this change either (measured on the commit before); the test covers the cancellation that another server, a middleware or a proxy timeout applies. The router side ran against mocked nodes and a made-up node on a loopback server: no real model has paused, been approved and finished on it, and no installed router runs this commit. The browser fixture's router is a fake that answers as the changed router does, and only Chromium ran it.",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at ac6dd58, the records commit that carries 9170363, on the first attempt (run 51249577541): 2,066 passed and 4 skipped in each job and 232 Node tests. The browser fixtures of the 3.14 job each reported 0 content security policy violations, and tests/browser_console.cjs passed its three approvals there. Main CI also passed at 0b63685, another session's record in this file (run 51253912250)."
+        },
+        {
+          "id": "DLQ-43",
+          "commits": [
+            "2c6528b9a05b4f2d9104d79771ed7870fa695177",
+            "3114f6068d3f88e69ee5bc8fd13b712f02952438"
+          ],
+          "what": "Three findings of the image map of 2026-12-20, each rechecked in the source first. The address: DAVE_COMFY_URL was used as given, although prompts, source images and results pass through ComfyUI and the README said to keep it on loopback. is_loopback_url in davellm_comfy.py judges the address from its text: http or https, a host that is exactly localhost or a loopback IP literal, no user part, a port that can be read. No name is looked up, and other spellings of a loopback address (an IPv4 address mapped into IPv6, short and numeric forms) are refused so that the answer is the same on every Python version. Any other address is refused when the router starts: one warning line with a fixed text that never holds the address, the address dropped so that no later code can reach it, GET /image/status with available false and the reason and no call, and 503 with the same text from POST /image/generate, POST /image/jobs and POST /image/{id}/quality before any other question; the one function that queues image jobs refuses too. Chat, the image library and the rest of the router are as before. DAVE_COMFY_ALLOW_REMOTE is the named way to keep an address on another host, and it logs one line that says so. Enhance: with no model in the request and none in DAVE_IMAGE_ENHANCE_MODEL, POST /image/enhance took the first installed model by name; it now answers 503 with a fixed message that names the setting and asks no node, and a model named in the request is used as before. The page shows the message in the dialog's status line and needed no change. Labels: the Turbo noise schedule graph of 2026-11-24 (94af041) was saved under the two v2 labels of the regular sampler graph. Measured from git, the six regular and editing graphs are byte for byte what they were when their labels were introduced on 2026-11-17 (3e880f7), so v2 and v1 keep naming those graphs, and only the two Turbo schedule graphs get new labels, sdxl-turbo-draft-v3 and sdxl-turbo-quality-v3. The label comes from one function that shares its sampler choice with the graph builder. Manifests saved in between carry v2 for both graphs, and settings.scheduler auto marks the Turbo schedule ones; the store never reads the label, so older manifests read as they are. These choices are the agent's: labels by graph with v2 kept, the exact loopback rule, dropping a refused address, the name of the override, and 503 for Enhance with no model. scripts/check_image_generation.py expects the label of the graph its cases take. README.md, PROJECT_SPEC.md and CLAUDE.md state the rules, and docs/OPERATIONS.md and CLAUDE.md no longer say the router calls ComfyUI with httpx (the image client and the model download route use requests). A separate commit (2c6528b) repairs the image check script's cancel step, which failed now and then against the stub generator because the stub answered before the cancel arrived.",
+          "verification": "tests/test_comfy_image_generation.py went from 34 collected cases to 93. With stand ins that kept the old behavior, 37 of the then 85 cases failed for the reasons the task names, and three port cases added later failed first too. The new tests hold: 8 addresses told as loopback and 32 as not; a generator on another host refused at start (the status reason, 503 with the fixed text for generate, jobs, an oversized request and both quality requests, no job queued, the library and /health working, no call of the image client, the address dropped, exactly one log line without the address), for no override and for four values that do not turn it on; the override keeping the address with its one line; a loopback address logging nothing; a new image carrying the label of its own graph; manifests under older labels, one in the form of the first image release, still listed, served, exported and given quality passes, and byte for byte unchanged afterwards; eight pinned rows that hold each label to a digest of its graph; every scheduler, step count, checkpoint and quality setting walked to hold the label to the sampler the builder chose; and Enhance with no model set answering the fixed message for three request bodies and an empty inventory, asking no node, and still using a model named in the request. 40 faults were put into the code on purpose: 37 were caught by the test meant for them; one logged an extra line that does not name the setting, which the log check does not look for; and two in the Enhance route change nothing the task asks for (the same rule written another way, and which refusal an unknown node id with no model gets). The two image test files pass on Python 3.12, 3.13 and 3.14 (115 cases each). Three real server starts on loopback (uvicorn; a refused address, the default, the override) showed the one log line each case should have, none for the default, and the address in no output. The real page in Chromium against a loopback router with a refused address showed both messages in the image dialog's status line, with no page error and no content security policy violation. The image check script's cancel step failed in 2 runs of 12 on the tree before its fix and in none of 30 after it. Whole Python suite: 2,123 passed, 5 skipped and the one failure that occurs only in this cloud container (the live evaluation Git case, which passes in CI). 232 Node tests passed. The seven Chromium fixtures and the Electron fixture passed with 0 content security policy violations.",
+          "limits": "No ComfyUI host was touched and no installed router runs this commit, so no real image has been made under the new labels and no real generator has been refused. The Windows launcher sets a loopback address and an Enhance model, so by its source nothing changes there; the macOS launcher sets neither, so Enhance on a router it starts says it has no model until the setting is made; a value set by hand on a host is not known. A manifest saved between 2026-11-24 and this change cannot be told apart by its label alone. The image dialog has no browser fixture, so the two messages were seen on the real page once and are held only by the route tests. The page reads GET /image/status nowhere, so the reason reaches a reader when Generate is pressed, not before. The progress client reads the address with its own parser and speaks plain TCP: with an https address step progress is lost without a word, and with the override set an address whose port cannot be read stops a job with an unhandled error. With the override set the router logs that the address is not loopback and does nothing else to protect what it sends. These are for the review (DLQ-48).",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at efa45ca, the records commit that carries 2c6528b and 3114f60, on the first attempt (run 51258801292): 2,125 passed and 4 skipped in each job and 232 Node tests. The browser fixtures of the 3.14 job each reported 0 content security policy violations."
+        },
+        {
+          "id": "DLQ-44",
+          "commits": [
+            "ee9db80fae7592638790b41e3a158de39986fc09"
+          ],
+          "what": "A brief, no code: docs/briefs/DL-FP-01-tool-handler-module.md. A tool's definition fingerprint hashes the compiled code of its handler and of its approval preflight, and compiled code holds the path of its file and the line of each instruction. So the catalog fixture pins 29 functions in app.py by line (26 handlers and 3 preflights, lines 1155 to 1601), and nothing above them may gain or lose a line. The brief counts what that rule costs (28 of 62 module level imports out of place, a 50 line function with no caller and four placeholder nodes kept for their line count, the rule restated in 9 places of CLAUDE.md, 20 comments of app.py and 10 of the 17 provenance tests), says what the fingerprint is used for (the registry computes it once at registration and compares the kept value when a paused call is decided; no file in the repository holds a real one), and compares three options. A moves the 29 functions into a module of their own and pins them again once: 206 lines that read 57 names of app.py, with 18 test replacements in 8 test files and 14 reloads of the router module in 8 files that would have to follow, or a host object and 29 changed function texts instead. B makes the fingerprint leave out the file name and the line numbers, in nested code too, about eight lines in daveharness/registry.py; after it the placement pins and the rule can go while the source digest of each function stays pinned. C leaves the rule. The brief lists what each option changes in the fixtures, tests, documents and the H8 and H9 records, recommends B, and says what a go for B would start. CLAUDE.md points from the rule to the brief. These calls are the agent's: the recommendation, and showing the trial's eight lines in the brief for reading.",
+          "verification": "Measured at efa45ca on throwaway copies of the tree; the trial of B was never committed. On the real catalog with 26 tools registered, three comment lines added at the top of app.py change 26 of 26 fingerprints today and 0 of 26 with the trial; the same tree in another folder changes 26 of 26 today and 0 with the trial, and with the Tools100 pack registered too 128 of 128 against 0 of 128. Between today and the trial 128 of 128 values differ, so each value would change once. A probe handler on Python 3.12, 3.13 and 3.14: lines added above it, another folder and a comment line inside it change the fingerprint today and not with the trial, while an edit of the handler, of a nested function and of the docstring, another module name and another function name change it under both. With only the trial's eight lines and no test adjusted, the whole Python suite gave 2,107 passed, 21 skipped and the one failure that occurs only in this cloud container; the unchanged tree gives 2,123 passed and 5 skipped there, and the 16 further skips are repository hygiene tests that need Git metadata the copy lacks. scripts/qualify_daveharness.py (24 evaluations, 0 unauthorized effects), scripts/measure_daveharness.py and the strict type check passed on the trial. A second way the digest moves without a change was measured too: marshal marks each object that something else holds at that moment, so a probe handler that returns one of its own constants has another fingerprint while that result is kept; on the real catalog this can be provoked for 111 of 128 tools by holding their constants (110 on Python 3.14), the results of four real calls moved nothing, and a fingerprint computed again after startup equalled the kept one for all 128. The counts in the brief were taken from the source with scripts and checked a second time before the commit; one first count was wrong and was corrected (20 comments in app.py restate the rule, not 28). tests/test_documentation_contracts.py and tests/test_repository_hygiene.py pass, and git diff --check is clean.",
+          "limits": "Nothing of the brief is built. Option B exists only as a trial outside the repository, and the tests it would need (a line shift, another folder, a comment inside and a kept result keep the value; each kind of edit changes it) are not written. Package coverage was not measured on the trial. The reference mark effect cannot refuse an approval today, because the registry compares kept values; it would matter to code that computes a fingerprint twice, and a change for B should remove it on purpose. Fingerprints stay different between Python versions under every option. Option A was measured by reading the source, not by trying the move.",
+          "mainCi": "Passed on Python 3.12, 3.13 and 3.14 at a89a18c, the records commit that carries ee9db80, on the first attempt (run 51265056343): 2,125 passed and 4 skipped in each job and 232 Node tests."
+        },
+        {
+          "id": "DLQ-52",
+          "commits": [
+            "8abe2c77656ec93707bfbf5edfd2e341689f38c5"
+          ],
+          "what": "CI holds the DaveHarness package to a minimum line coverage again. The Tests step of the workflow runs a bare `coverage report`, which is a gate only because .coveragerc limits it to daveharness/* and sets fail_under to 85, the minimum the H8 record states (action 53). That file was missing: commits 11f9b9b and 04b011c, both of 2026-11-01, on two branches from the same base, each delete it while changing unrelated things, and neither message mentions it or touches the coverage lines of the workflow. The first main commit without it is 72d9699. From then on the report measured every file and had no minimum, while the workflow's own label for the next step (report only, no gate) and the H8 record still assumed one. Why those working copies lacked the file cannot be read from the repository. The file is restored byte for byte as it last was (a7f37f7). New tests/test_coverage_gate.py holds it: the file exists, coverage itself reads its report as limited to the package with a minimum no lower than the number in the H8 record, and the workflow still runs the bare coverage commands with no flag and no COVERAGE_RCFILE, either of which would replace the file's settings. CLAUDE.md, README.md and PROJECT_SPEC.md name the minimum among CI's checks, and the H8 record carries a dated note about the lapse. No product source changed. Adding the task was the agent's call, like DLQ-51.",
+          "verification": "Found while checking a sentence of the DLQ-44 brief against the workflow. Both tests were seen failing first: one on the missing file, the other against a flag put on the workflow's report line for the check and taken out again. With the file back, the tests were also seen failing against a minimum of 80, against a report that includes every file, and against a COVERAGE_RCFILE line in the workflow. The whole Python suite under coverage on Python 3.13 in this cloud container with the restored file: 2,125 passed, 5 skipped and the one failure that occurs only in this container; `coverage report` then exits 0 with the package at 89.66 percent (2,485 statements, 257 missed), and the wider report exits 0. Main CI runs sampled across the lapse, Python 3.13 job, package figure worked out from the rows of the printed table: fd33290 (last with the file), 72d9699 (first without), 3e880f7 (11-17), 3a2fd65 (12-03) and 8ee85d8 (12-20) each 89.55 percent (2,468 statements, 258 missed), and efa45ca (12-23) 89.66 percent in all three jobs (2,485 statements, 257 missed). In the fd33290 log the first report totals 2,468 statements, the package alone; from 72d9699 on both reports print the same total for every measured file, which is how the missing minimum shows in a log. One commit on main changed the package in that time (cb1c92a, DLQ-14).",
+          "limits": "The main runs between the samples were not measured. With the file back, the wider report leaves the tests folder out again and counts files no test imports, so its total reads lower than in the runs since 2026-11-01 (88 percent locally against 94) with no change in what is tested. The guard reads the workflow as text; it does not run the workflow. The minimum is line coverage of the package as a whole, not of each file.",
+          "mainCi": "Run 51267829260 at 6c304cf passed on Python 3.12, 3.13 and 3.14 on the first attempt (2026-12-23 06:50 UTC), the first run since 2026-11-01 with the minimum active: 2,127 passed and 4 skipped in each job, 232 Node tests, and the report step printed the daveharness package alone at 2,485 statements with 257 missed, which is 89.66 percent"
+        },
+        {
+          "id": "DLQ-48",
+          "commits": [],
+          "what": "The review of the two week plan and the definition of the next window. It changes records only: this file, and QUEUE.md in a commit of its own. The result is in evidence.planReview_20261223 and in the first three phases.",
+          "verification": "Each task's state was read from main and from the plan's logs; every commit named is an ancestor of main. The gate numbers come from the CI logs of run 51267829260 and from the tests the gate lines name. The open findings were read again against the source at 13347eb before a task was written for them.",
+          "limits": "Nothing was built. No host was read for the review; what is said of the router Mac is the read of 2026-12-23 06:35 UTC. The next window is a definition, and no task of it has started."
+        }
+      ],
+      "limits": "Repository tests, browser fixtures and loopback runs. No plan phase 3 task has run on an installed router."
+    },
+    "planReview_20261223": {
+      "checkedOn": "2026-12-23",
+      "scope": "The 29 tasks of the two week plan (DLQ-24 to DLQ-52; DLQ-49 to DLQ-52 were added while it ran), its three exit gates, the side findings its logs collected, and the open decisions",
+      "outcome": {
+        "done": [
+          "DLQ-24",
+          "DLQ-25",
+          "DLQ-26",
+          "DLQ-27",
+          "DLQ-28",
+          "DLQ-31",
+          "DLQ-32",
+          "DLQ-33",
+          "DLQ-34",
+          "DLQ-35",
+          "DLQ-36",
+          "DLQ-37",
+          "DLQ-38",
+          "DLQ-40",
+          "DLQ-41",
+          "DLQ-42",
+          "DLQ-43",
+          "DLQ-44",
+          "DLQ-48",
+          "DLQ-49",
+          "DLQ-50",
+          "DLQ-51",
+          "DLQ-52"
+        ],
+        "doneInPart": {
+          "DLQ-29": "the live session ran on 2026-12-22 and showed 5 of the 6 items it could; Dave's own notification check for DLQ-13 moved",
+          "DLQ-39": "the router Mac runs 164365c and the probe has its baseline; the signed in checks moved"
+        },
+        "moved": {
+          "DLQ-30": "D4",
+          "DLQ-45": "D7",
+          "DLQ-46": "D8",
+          "DLQ-47": "D9"
+        },
+        "dropped": [],
+        "notes": {
+          "DLQ-26": "counted as done: the repository part is on main; the private project records wait on D10"
+        }
+      },
+      "gates": [
+        {
+          "phase": "Plan phase 1",
+          "result": "3 of 4 lines hold",
+          "lines": [
+            "0 open defects from the live pass: holds (L1, L5, L9 and L11 fixed and seen on Mickey)",
+            "A live result for the 6 unshown items Mickey can show: 5 of 6; DLQ-13 is Dave's own check",
+            "The head of this file names current main: holds",
+            "CI green on Python 3.12, 3.13 and 3.14: holds"
+          ]
+        },
+        {
+          "phase": "Plan phase 2",
+          "result": "3 of 5 lines hold outright, 2 hold in the tests and wait for the installed app",
+          "lines": [
+            "Each listed model carries a capability list or an explicit unknown: holds in the route tests and their fixture; not yet read on the installed app",
+            "A tool run on a model without tool support makes 0 node calls: holds in the tests; not yet shown on the installed app",
+            "The ten-request probe has a baseline: holds, 9 passed, 0 failed and 1 skipped of 10 on each of the router Mac's two models",
+            "0 unnamed dialogs: holds, 0 of 9 (5 before)",
+            "CI green: holds"
+          ]
+        },
+        {
+          "phase": "Plan phase 3",
+          "result": "5 of 5 lines hold with this record on main",
+          "lines": [
+            "0 unpinned runtime packages: holds (8 before)",
+            "The security policy header on all static responses with 0 violations in the 7 browser fixtures: holds",
+            "A fifth run is refused while four are active, approved work included: holds in the tests and on a real server process with a made-up node; not on an installed router",
+            "Each gated item answered or deferred in writing: holds; D7, D8 and D9 are deferred into the next window with DLQ-45 to DLQ-47",
+            "CI green: holds, run 51267829260 at 6c304cf and run 51269917650 at 52588e5; this record changes no source"
+          ]
+        }
+      ],
+      "sideFindings": "The plan's logs in the project workspace hold 68 side findings that were open or added while it ran: 11 from phase 1, 17 from phase 2, 31 from phase 3 and 9 from the live sessions of 2026-12-22. 9 were fixed or closed inside the plan. 25 are folded into tasks of the next window. 19 are decisions or travel with one. 1 waits on pull request #123. 3 are parked. 11 are notes that need nothing.",
+      "nextWindow": "2026-12-23 to 2027-01-05, defined in the first three phases of this file and in QUEUE.md: 41 entries, of which 21 need no decision, 19 wait on Dave and 1 waits on pull request #123; 19 of the 41 are new (DLQ-53 to DLQ-71)",
+      "limits": "A review, not a test run. The live lines of the gates rest on the sessions of 2026-12-22. The next window is not started."
+    },
+    "queuePhaseA_20261223": {
+      "checkedOn": "2026-12-23",
+      "authority": "Dave's word of 2026-12-23 to carry out the claimable part of QUEUE.md; no decision item was touched.",
+      "scope": "The seven items of QUEUE.md phase A, one commit each, delivered straight to main.",
+      "tasks": [
+        {
+          "id": "L17",
+          "commits": [
+            "d7e94917cc50c2d74b2641cf1b3d49a4cf1dd64b"
+          ]
+        },
+        {
+          "id": "SHOT-1",
+          "commits": [
+            "c277e73e06ae872b6b0ce3e266c5f3cd0e9c879a"
+          ]
+        },
+        {
+          "id": "L16",
+          "commits": [
+            "c7425ce9b6855b2733123915642bc1272e56d405"
+          ]
+        },
+        {
+          "id": "L13",
+          "commits": [
+            "cd940e74aa924297db76dda3ac391ff22e6d27ad"
+          ]
+        },
+        {
+          "id": "L15",
+          "commits": [
+            "f5c866df650c34d3f76412d03da0f9969b8cabdc"
+          ]
+        },
+        {
+          "id": "L12",
+          "commits": [
+            "c0ee12d1780872abe662a0452f43ab2eccf24ab9"
+          ]
+        },
+        {
+          "id": "SHOT-2",
+          "commits": [
+            "4c96008b72c8f6a820ec8be1a0c2edfb4f52b496"
+          ]
+        }
+      ],
+      "mainCi": "Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). d7e9491 had turned main red on all three versions: a page contract test looked up sendMessage by its whole first line. ab805ca repaired it.",
+      "limits": "Before the push the router tests ran in a cloud workspace on a stand-in for FastAPI and respx, because the pinned packages were not installed there; five test files could not run on it. The pinned packages and the browser fixtures ran in CI only. No node, no model and no installed router was used."
     }
   },
   "shipped": [
+    "2026-12-23 (UTC) DLQ-48: the two week plan is reviewed and the next window (2026-12-23 to 2027-01-05) is defined. 23 of 29 tasks done, 2 done in part, 4 moved on their decisions, 0 dropped; the three exit gates are reported with numbers in evidence.planReview_20261223. Records only",
+    "2026-12-23 (UTC) DLQ-52 on main (8abe2c7): CI holds the DaveHarness package to its minimum line coverage again (85 percent, H8 action 53). The settings file that makes the report step a gate had been removed on 2026-11-01 by two unrelated commits, so the step passed at any figure since. The file is back as it was, and a new test fails when it is missing or weaker than the H8 record. The package measured 89.55 to 89.66 percent in the five main runs sampled from that time. Added by the agent for a defect it found while checking the DLQ-44 brief; no product source changed.",
+    "2026-12-23 (UTC) DLQ-44 on main (ee9db80): the brief on tool handlers and the lines they pin in app.py (docs/briefs/DL-FP-01-tool-handler-module.md), no code. It compares moving the 29 pinned functions into a module of their own, making the DaveHarness fingerprint leave out where the code sits, and leaving the rule, lists what each changes in fixtures, tests, documents and the H8 and H9 records, and recommends the second. Measured on throwaway copies: three lines added at the top of app.py change 26 of 26 tool fingerprints today and none with an eight line trial, and the whole suite passes with the trial. Which option, if any, is Dave's choice (DL-FP-01).",
+    "2026-12-23 (UTC) DLQ-43 on main (3114f60): image generation settings. The router accepts a ComfyUI address only on its own machine: with any other address it still starts, logs one line, answers the image routes with one fixed message and never contacts that address, unless DAVE_COMFY_ALLOW_REMOTE is set (image map F4). Enhance prompt with no model set says so and asks no model, where it took the first installed model by name (F9). Each workflow label in an image manifest names one graph: the Turbo noise schedule graph of 2026-11-24 has labels of its own, v3, and a test holds every label to its graph (F2). Checked with 59 new test cases, 40 faults put in on purpose, the image tests on three Python versions, three real server starts and one look at the real page. No ComfyUI host was touched. With it, 2c6528b repairs the image check script's cancel step, which failed about one run in six against the stub generator.",
+    "2026-12-23 (UTC) DLQ-42 on main (9170363): the work that follows an approval counts toward the four runs that may work at once. That work ran inside the approval request and was not counted, so more than four runs could use the nodes at once and the request stayed open for the rest of the run (orchestration map F4). It is now a run task of its own: a fifth run is refused while four are working, approved work included; an approval is answered within about a second with the run as it is; approved work goes on when the page that approved it goes away; and the run card follows the run, never goes back to an older state and keeps one watch. Checked with 12 new tests of which 6 failed first, three approvals on the real page in Chromium, 16 faults put in on purpose and three runs on a real loopback server. An approval is never refused for capacity, so approving runs that waited while four others work can still pass four (for the review, DLQ-48).",
+    "2026-12-23 (UTC) DLQ-41 on main (b83f999): the page is sent with a content security policy and the desktop window sets its sandbox outright. No response carried a policy before (desktop map F7), and the window relied on Electron's default for its sandbox (F8). Every file the static mount sends, and every 304, now says: scripts, styles and connections from the page's own origin only, images also from data: and blob: addresses, no frame, plugin or base element, no framing by another page, forms only to the own origin. The browser then refuses an inline script, an inline style and a request to another host, so text that reaches the page cannot run as code or send anything out. The page needed no change to fit. API routes keep their own headers. A test holds the header and reads every page and script for what the policy refuses, the seven Chromium fixtures hold each page they open to the policy and prove it is in force by an inline script that must not run, and the Electron fixture opens the real preload in a sandboxed window. Checked with 27 new tests of which 5 failed first, four fixtures that failed first, and 11 faults put in on purpose; enforced by Chromium only, and not on an installed router yet. Found beside it and left for Dave: FastAPI's own documentation routes answer without a key and load scripts from a public CDN (R7).",
+    "2026-12-23 (UTC) DLQ-40 on main (89ae3fb): the Python packages are pinned (DL-13). requirements.txt named 8 runtime packages with no version, requirements-dev.txt 3, and the optional runner file 2 with a range, so an upstream release could change an install or turn the checks red with no commit. Every line now names one exact version, the one main CI passed with on Python 3.12, 3.13 and 3.14, and a test fails on a line without one, on a package named twice, and when the tests run on other versions than the pinned ones. Two packages moved on purpose: the runner's PDF library went from its 6 line to pypdf 7.4.2, the line that carries the fix for CVE-2026-150312 (a crafted PDF that makes the reader use too much memory), and the test tools gained httpx2, which Starlette's test client asks for, so the test run no longer prints that deprecation warning; a second one, from pytest-asyncio, is gone through one setting. The Node lockfile clears the one finding npm audit reported. The documented check list checked the syntax of its first JavaScript file only and now checks each one. docs/OPERATIONS.md says when and how to raise a pin. Packages the pinned ones bring with them still float; each CI run lists them. No product source changed, and no host was changed: the router on Mickey runs four runtime packages at older versions than the pins, which is a question for Dave (L20).",
+    "2026-12-23 (UTC) First part of the plan phase 2 live pass (DLQ-39) on Mickey at 164365c: the router was updated from 055e775 and restarted once, with the restart checks of L18 done first and the health check answering within 3 seconds. The probe of DLQ-35 has its baseline on one of the Mac's own models, qwen3.5:9b-nvfp4: 9 of 10 requests passed, 0 failed, 1 skipped (the web request, with web access off), the same in a second run and once on qwen3.6:35b-a3b-nvfp4. Done through a command session and without the app, because the Mac had restarted earlier and the browser pane lost its key (L19); the checks that need a signed in page are open (evidence.liveSession2_20261222).",
+    "2026-12-23 (UTC) DLQ-51 on main (210baac): run history keeps working where Python has no O_NOFOLLOW. Another session's source review found that the run journal of DLQ-16 named that file flag directly. Windows Python does not define it, so on a Windows router no run would be recorded, the count of failed writes would stay at 0 and the Cluster run list would answer with an error; tool runs would go on, because DaveHarness catches a failing sink. The journal now opens its file through one function that refuses a symlink in its place by itself where the flag is missing, before the open and again after it, asks for binary mode, and counts every failed write. Checked with 12 tests that take the flag away and 11 faults put into the fix on purpose; not run on Windows.",
     "2026-12-23 (UTC) DLQ-50 on main (76adf7f): projects in the sidebar open to show their chats (D13, option A; DL-UI-05, open since 2026-10-07). With every chat shown, the chat list starts with one row for each project and goes on with the chats in no project. A row is a button that opens and closes the project's chats and shows how many it holds, a mark for unread replies inside it and, while it is closed, that a reply is being written there. A press moves no chat and changes neither the open chat, the list filter nor the project of the next chat, and which rows are open is kept in the browser as project IDs. A chat that opens has its row opened, so a search result, a notification or a new chat in a project shows in the list. The menu above the list stays the filter of DLQ-36 and then shows one project's chats as a plain list. Checked with 26 unit tests seen failing first, the sidebar and console browser fixtures on loopback routers and 23 faults put into the code on purpose; not seen on an installed router yet.",
     "2026-12-23 (UTC) DLQ-38 on main (f126b9b): Auto node ranks a GPU node before a CPU node (D6, option A). In the live pass of 2026-12-22 Auto sent a reply to the CPU node at 5.1 tokens a second while two GPU nodes listed the same model, because the model already in memory ranked first (L2). The order is now: a node that answered the memory check before one that did not, a gpu profile before a cpu profile, the model in memory, fewer of this router's replies in flight, a prompt within the node's profile limit, and last the selected node. The first step is an addition to option A as Dave read it on the card: without it a GPU node that is switched off or asleep would take every reply from a CPU node that works, because a profile says what a node is and not that it is up, and the memory check is the only sign of life Auto has without a new request. For the same reason a cpu profile is set back only while a gpu node answered, and a node with no compute in its profile is not moved by that step. Auto still asks each candidate only for its loaded models, fetches no inventory, changes no model and is off unless chosen. The macOS launcher gives the local node a gpu profile, so every node it lists says cpu or gpu; an installed router takes that up when it is updated and restarted. The words on the Auto node checkbox name the order. tests/test_auto_node.py holds one test for each step.",
     "2026-12-23 (UTC) Fixture repair on main (69c4004): tests/browser_tool_picker.cjs failed the 3.14 job at 9208c2a. It waited for the run ledger to read completed, a status the page shows only until the run is saved and the chat is loaded again, 20 to 55 milliseconds with the fixture's instant answers, and a locator wait looks at the page after 0, 20, 50, 100 and 100 milliseconds and then every half second. Measured before the change: the flow missed the status in 4 of 24 runs at 9208c2a and in 3 of 12 at 7f635e3, the commit before DLQ-37, so DLQ-37 did not cause it. The fixture now answers the save request once it has read the status, and waits for the Model chip before it presses Send. After the change 40 of 40 runs passed. No product code changed.",
@@ -742,12 +991,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Plan phase 2: the live pass on Mickey (DLQ-39)",
-    "why": "DLQ-31 to DLQ-38 and DLQ-50 are on main, and none has run on an installed router. DLQ-39 is the last task of plan phase 2: it updates and restarts the router on Mickey, which also gives its local node the gpu profile of DLQ-38, compares the capability marks with what each node's Ollama reports, shows a tool run refused on a model without tool support, records the Thinking control off and on with the time to the first word, shows the sidebar project rows, and gives the probe its first score on one of Mickey's own models.",
-    "doneWhen": "The plan phase 2 gate holds: each listed model carries a capability list or an explicit unknown; a tool run on a model without tool support makes 0 node calls; the ten-request probe has a recorded baseline score; 0 unnamed dialogs; CI green on Python 3.12, 3.13 and 3.14.",
-    "effort": "L",
-    "owner": "Agent queue, at Dave's word of 2026-12-22. Dave for the notification check (DLQ-13) and D4",
-    "blockedBy": "DLQ-39 needs the router Mac free, since another thread runs desktop tests there at short notice, and the restart check first (L18). Still open from plan phase 1: Dave's notification check (DLQ-13), and D4 for DLQ-30."
+    "title": "Next window, phase 1: close Dave's interface test (DLQ-53), then the signed in live pass on Mickey (DLQ-39)",
+    "why": "The two week plan is reviewed (DLQ-48). What is left of it needs Dave or a real machine. A second router runs beside the installed one on Mickey for Dave's own interface test; when he says he is finished, his findings are taken in and that copy is removed (DLQ-53). Then the app on the Mac, signed in by Dave, shows what plan phase 2 built (DLQ-39), one update brings the installed router to current main so that plan phase 3 runs on a real machine for the first time (DLQ-54), and the release can be cut (DLQ-30, D4). The tasks that need no decision are listed in QUEUE.md; the seven defects that were open there before the review stay open, and the fourteen the review adds are entered as blocked until Dave starts the window.",
+    "doneWhen": "The five signed in checks of DLQ-39 each have a recorded result. Every finding of the interface test has a home: a task, a decision or a note. 0 test resources left on the router Mac. The router Mac runs current main (it runs none of DLQ-40 to DLQ-44 today). D4 is answered. CI green on 3.12, 3.13 and 3.14.",
+    "effort": "M",
+    "owner": "Dave for the end of his interface test, the key in the app on the Mac, the notification check (DLQ-13), D4 and the go for one update of the router Mac. Agents for the open tasks in QUEUE.md",
+    "blockedBy": "DLQ-53 waits on Dave's word that his test is finished. DLQ-39 waits on that and on the key (L19). DLQ-54 waits on his go for one update and restart, with his answers on L20 and on the Enhance model. DLQ-30 waits on D4. The fourteen new tasks that need no decision wait on his word to start the window."
   },
   "findings": [
     {
@@ -1082,18 +1331,28 @@
       "id": "DL-13",
       "type": "infra",
       "sev": "P2",
-      "title": "CI drift risk: unpinned dependencies and a test client deprecation warning",
-      "detail": "Rechecked 2026-12-22 at 7e47d41: partly fixed. Done: the router uses a lifespan handler instead of on_event. Open: requirements.txt names 8 runtime packages with no version and requirements-dev.txt names 3; the test run prints one Starlette warning that httpx with its test client is deprecated. Timing: on 2026-12-22 the 3.12 job failed once when a slow runner stretched a whole-request bound in tests/test_node_deadlines.py; the route tests now time the node call itself (5540c1d). Pins and the warning are DLQ-40 in plan phase 3.",
+      "title": "Resolved: Python packages pinned and the test run free of its deprecation warnings",
+      "detail": "DLQ-40 (89ae3fb, 2026-12-23 UTC): every line of the three requirements files names one exact version, the one main CI passed with on Python 3.12, 3.13 and 3.14, and tests/test_dependency_pins.py fails on a line without one and when the tests run on other versions. The Starlette test client warning is gone because the test tools now hold httpx2, the client it asks for; a second warning, from pytest-asyncio, is gone through one setting in pytest.ini. Left open on purpose: packages the pinned ones bring with them still float, and each CI run prints them so two runs can be compared. Earlier parts stay as recorded: the router uses a lifespan handler, and the timing test of 2026-12-22 times the node call itself (5540c1d). docs/OPERATIONS.md says when and how to raise a pin.",
       "files": [
         "requirements.txt",
         "requirements-dev.txt",
-        "app.py:7117",
+        "requirements-toolrunner.txt",
+        "pytest.ini",
+        "tests/test_dependency_pins.py",
         ".github/workflows/ci.yml",
+        "docs/OPERATIONS.md",
+        "app.py:7346",
         "tests/test_node_deadlines.py"
       ],
-      "evidence": "code-read",
+      "evidence": "test",
       "phase": 3,
       "history": [
+        {
+          "checkedOn": "2026-12-22",
+          "title": "CI drift risk: unpinned dependencies and a test client deprecation warning",
+          "detail": "Rechecked 2026-12-22 at 7e47d41: partly fixed. Done: the router uses a lifespan handler instead of on_event. Open: requirements.txt names 8 runtime packages with no version and requirements-dev.txt names 3; the test run prints one Starlette warning that httpx with its test client is deprecated. Timing: on 2026-12-22 the 3.12 job failed once when a slow runner stretched a whole-request bound in tests/test_node_deadlines.py; the route tests now time the node call itself (5540c1d). Pins and the warning are DLQ-40 in plan phase 3.",
+          "evidence": "code-read"
+        },
         {
           "checkedOn": "2026-10-02",
           "title": "CI drift risk: unpinned deps, deprecations, timing flakes",
@@ -1101,8 +1360,8 @@
           "evidence": "observed"
         }
       ],
-      "status": "open",
-      "evidenceNote": "Rechecked against main 7e47d41 on 2026-12-22; open, carried by DLQ-40"
+      "status": "resolved",
+      "evidenceNote": "Resolved by DLQ-40 (89ae3fb) on 2026-12-23 UTC; main CI result recorded with the next task"
     },
     {
       "id": "DL-14",
@@ -1437,17 +1696,25 @@
       "type": "infra",
       "sev": "P3",
       "title": "Lines above the pinned tool handlers in app.py cannot gain or lose a line",
-      "detail": "Tool definition fingerprints pin the handler and preflight line numbers (app.py 1155 to 1601 on 2026-12-22), so every change above them must keep the line count, and new code goes below. This shapes each router change. DLQ-44 in plan phase 3 writes the brief for moving the handlers out of app.py; the move itself needs Dave.",
+      "detail": "Tool definition fingerprints pin the handler and preflight line numbers (app.py 1155 to 1601 on 2026-12-22), so every change above them must keep the line count, and new code goes below. This shapes each router change. The brief is written (DLQ-44, docs/briefs/DL-FP-01-tool-handler-module.md): it compares moving the handlers, making the fingerprint leave out where the code sits, and leaving the rule, and recommends the second. The choice is Dave's (DL-FP-01); until then the rule stands.",
       "files": [
         "app.py",
         "tests/fixtures/davellm/tool_catalog.json",
-        "tests/test_tool_catalog_provenance.py"
+        "tests/test_tool_catalog_provenance.py",
+        "docs/briefs/DL-FP-01-tool-handler-module.md"
       ],
       "evidence": "code-read",
-      "history": [],
+      "history": [
+        {
+          "checkedOn": "2026-12-22",
+          "title": "Lines above the pinned tool handlers in app.py cannot gain or lose a line",
+          "detail": "Tool definition fingerprints pin the handler and preflight line numbers (app.py 1155 to 1601 on 2026-12-22), so every change above them must keep the line count, and new code goes below. This shapes each router change. DLQ-44 in plan phase 3 writes the brief for moving the handlers out of app.py; the move itself needs Dave.",
+          "evidence": "code-read"
+        }
+      ],
       "status": "open",
-      "evidenceNote": "Standing constraint, restated 2026-12-22; brief is DLQ-44",
-      "next": "DLQ-44 in plan phase 3 writes the brief; the move itself needs Dave."
+      "evidenceNote": "Standing constraint, restated 2026-12-22; brief written 2026-12-23 (DLQ-44)",
+      "next": "Dave's choice on DL-FP-01. Until then new app.py code stays below the pinned handlers."
     },
     {
       "id": "L9",
@@ -1491,33 +1758,49 @@
       "id": "L12",
       "type": "bug",
       "sev": "P3",
-      "title": "Regenerate, Continue and Ask again never show Thinking",
-      "detail": "POST /chat/redo sends the waiting status and no thinking status, so the reply keeps reading \"Reading your message\" while a thinking model reasons; it sat there 31 seconds in one case. Plain chat sends the thinking status once.",
+      "title": "Resolved: Regenerate, Continue and Ask again show Thinking",
+      "detail": "POST /chat/redo sends the waiting status and no thinking status, so the reply keeps reading \"Reading your message\" while a thinking model reasons; it sat there 31 seconds in one case. Plain chat sends the thinking status once. c0ee12d: /chat/redo sends the thinking status once, when the model reasons before its first visible text, as /chat/stream does.",
       "files": [
         "app.py (chat_redo)",
-        "static/composer.js"
+        "tests/test_reply_redo.py"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
-      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "Regenerate, Continue and Ask again never show Thinking",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by c0ee12d. Router tests for the three modes failed first. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L13",
       "type": "bug",
       "sev": "P2",
-      "title": "A tool run that fails at the model ends as model error with no cause",
-      "detail": "Two runs ended as model error with only a generic line in the app. One ran on a model without tool support (L4). The other offered only file.edit to a model that can call tools and ended after one completed model call; a call to a tool that was not offered is the likely cause and was not confirmed. In both the run record held no reason a user could act on. DLQ-32 (23b1499) covers the first case: such a run is refused before it starts when the model's capability list is known, and when the node itself refuses it the run carries a labelled harness report (model_without_tools) with one fixed message, which the chat and the saved summary show in place of the general model error advice. The second case is unchanged.",
+      "title": "Resolved: a tool run that fails at the model says why",
+      "detail": "Two runs ended as model error with only a generic line in the app. One ran on a model without tool support (L4). The other offered only file.edit to a model that can call tools and ended after one completed model call; a call to a tool that was not offered is the likely cause and was not confirmed. In both the run record held no reason a user could act on. DLQ-32 (23b1499) covers the first case: such a run is refused before it starts when the model's capability list is known, and when the node itself refuses it the run carries a labelled harness report (model_without_tools) with one fixed message, which the chat and the saved summary show in place of the general model error advice. The second case is unchanged. cd940e7 covers the second case: the run carries the reason code tool_not_offered and one fixed message, in the run, the chat and the saved summary. The message holds neither the tool's name nor an argument. That this was the cause of the run seen live stays likely and unconfirmed.",
       "files": [
-        "app.py (_invoke_harness_model_once)",
-        "static/run-ledger.js"
+        "app.py (_run_cause, _refuse_tool_not_offered)",
+        "static/run-ledger.js",
+        "tests/test_tool_capable_models.py",
+        "tests/test_composer.mjs"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed twice in live session 1 on the installed router at 6fe0d26, 2026-12-22; the first case is fixed on main by DLQ-32 (23b1499), with no live result yet",
-      "next": "Live result for the first case in DLQ-39. The second case is not scheduled; DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "A tool run that fails at the model ends as model error with no cause",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by cd940e7. Router and page tests failed first, on one fixture both sides read. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L14",
@@ -1536,47 +1819,73 @@
       "id": "L15",
       "type": "bug",
       "sev": "P3",
-      "title": "An approval expiry is applied only when the run is next read",
-      "detail": "A pending call expires 300 seconds after the pause begins, and the run ends as run expired when a request next touches it (a read, a decision, a cancel or a record call); the router has no timer for it. A run left alone read as expired 318.7 seconds after its pause began, with the read time as its end time.",
+      "title": "Resolved: an approval that runs out ends its run on time",
+      "detail": "A pending call expires 300 seconds after the pause begins, and the run ends as run expired when a request next touches it (a read, a decision, a cancel or a record call); the router has no timer for it. A run left alone read as expired 318.7 seconds after its pause began, with the read time as its end time. f5c866d: each paused run has a timer that ends it as run_expired when the approval runs out. It looks at the clock at least every 5 seconds, so a computer that slept is caught soon after it wakes. A decision in time still wins and shutdown cancels the timers.",
       "files": [
-        "app.py (_approval_lapsed)"
+        "app.py (_time_approval, _end_unanswered_approval)",
+        "tests/test_agent_run_limits.py"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
-      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "An approval expiry is applied only when the run is next read",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by f5c866d. Router tests failed first. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L16",
       "type": "responsive",
       "sev": "P3",
-      "title": "The console notice has no timeout and covers the composer at phone width",
-      "detail": "A notice stays until it is dismissed. In a pane about 375 pixels wide it covered the composer controls.",
+      "title": "Resolved: a notice closes by itself and stays off the composer at phone width",
+      "detail": "A notice stays until it is dismissed. In a pane about 375 pixels wide it covered the composer controls. c7425ce: a notice that only informs closes after 8 seconds, but not under the pointer or the focus; one marked as a failure stays until dismissed. At phone width it sits under the top bar. On wider screens it is still at the bottom edge, over the composer, for as long as it shows.",
       "files": [
-        "static/console.js",
-        "static/style.css"
+        "static/console.js (notifyConsole)",
+        "static/style.css",
+        "tests/test_console.mjs",
+        "tests/browser_console.cjs"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22; not scheduled",
-      "next": "Not scheduled, and not part of DLQ-36. A candidate for the triage task DLQ-48."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "The console notice has no timeout and covers the composer at phone width",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by c7425ce. Unit tests failed first; the browser fixture measures 390x844 and 375x667 in CI. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L17",
       "type": "bug",
       "sev": "P3",
-      "title": "A question the router refuses cannot be sent again and its draft is cleared",
-      "detail": "When the router refuses a send before streaming, the question is marked unsent, with no retry, and the composer is already empty. The user has to type it again.",
+      "title": "Resolved: a question the router refuses can be sent again or edited",
+      "detail": "When the router refuses a send before streaming, the question is marked unsent, with no retry, and the composer is already empty. The user has to type it again. d7e9491: a question refused before its reply started, or that never reached the router, offers Send again, which sends the same text and images in its place, and Edit, which moves them back into an empty composer. A newer draft is kept. The parts P1 and P3 of the phase 1 log are not in this repository and were not looked at.",
       "files": [
-        "static/composer.js"
+        "static/composer.js (unsentTurn, resendQuestion, editUnsentQuestion)",
+        "tests/test_composer.mjs",
+        "tests/browser_console.cjs"
       ],
-      "evidence": "observed",
-      "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once in live session 1 on the installed router at 6fe0d26, 2026-12-22, after it was first read from the source; not scheduled",
-      "next": "Not scheduled. DLQ-48 reviews it for the next window."
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-23",
+          "title": "A question the router refuses cannot be sent again and its draft is cleared",
+          "detail": "State before the fix, as recorded until this date.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by d7e9491. Unit tests failed first; the browser fixture presses Send again in CI. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     },
     {
       "id": "L18",
@@ -1595,12 +1904,121 @@
       "status": "open",
       "evidenceNote": "Observed once on the installed router Mac on 2026-12-22, at the restart before the DLQ-49 recheck (evidence.liveRecheckDlq49_20261222). docs/OPERATIONS.md now says what to check before a restart; the launcher is unchanged",
       "next": "Not scheduled. Needs Dave's word; DLQ-48 reviews it for the next window."
+    },
+    {
+      "id": "SHOT-1",
+      "type": "bug",
+      "sev": "P3",
+      "title": "Resolved: opening Sources keeps the reply's actions in view",
+      "detail": "c277e73: when Sources of the last reply open or close, a reader at the end of the chat stays at the end. Sources of an older reply move nobody. Jump to latest is read anew after each toggle.",
+      "files": [
+        "static/composer.js (sourcesToggled)",
+        "tests/test_reply_sources.mjs",
+        "tests/browser_console.cjs"
+      ],
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-20",
+          "title": "Opening Sources pushed the reply's actions out of view",
+          "detail": "Seen in a screenshot of 2026-12-20, taken with a stub node.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by c277e73. Unit tests failed first; the browser fixture checks 1280x800 and 390x844 in CI. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
+    },
+    {
+      "id": "SHOT-2",
+      "type": "bug",
+      "sev": "P2",
+      "title": "Resolved: Continue joins whole words with one space",
+      "detail": "4c96008: the router decides the join (continuation_gap in app.py) and puts it into the first token, so the live and the saved reply are one text. One space goes between two words when both are known words and the two together are not, or when the model reasoned first. Limit: where the text cannot show whether the reply was cut after a word or inside one, nothing is added, so two uncommon words can still run together on a node that drops the space without reasoning first.",
+      "files": [
+        "app.py (continuation_gap, chat_redo)",
+        "tests/test_reply_redo.py"
+      ],
+      "evidence": "test",
+      "history": [
+        {
+          "checkedOn": "2026-12-20",
+          "title": "Continue joined its text to the partial reply with no space",
+          "detail": "Seen in a screenshot of 2026-12-20, taken with a stub node.",
+          "evidence": "observed"
+        }
+      ],
+      "status": "resolved",
+      "evidenceNote": "Fixed on main by 4c96008. Router tests failed first. Main CI passed on Python 3.12, 3.13 and 3.14 at 54dbce9 (run 51287284281). Not seen on an installed router",
+      "next": "A look at it in the next live session on the router Mac."
     }
   ],
   "phases": [
     {
+      "name": "Next window, phase 1: See it on the real machine (Wed 12-23 to Sun 12-27, defined 2026-12-23, not started)",
+      "goal": "Finish the live proof on the router Mac, take in Dave's own interface test, and cut the release",
+      "items": [
+        "DLQ-53 [waits on Dave's word that his test is finished] P1: Close Dave's interface test: take in its findings and remove the test copy",
+        "DLQ-39 [waits on DLQ-53 and on Dave entering the key in the app (L19)] P1: Finish the live pass of plan phase 2 on the router Mac (second part)",
+        "DLQ-13 [waits on Dave's own check at the Mac] P2: See the background notifications work",
+        "DLQ-54 [waits on Dave's go for one update and one restart] P2: Live session 3: bring the router Mac to current main and see plan phase 3 there",
+        "DLQ-30 [waits on D4] P2: Cut the next release",
+        "L20 [waits on Dave's answer, with DLQ-54] P2: Bring the router Mac's packages to the pinned versions"
+      ],
+      "gate": "The five signed in checks of DLQ-39 each have a recorded result. Every finding of the interface test has a home: a task, a decision or a note. 0 test resources left on the router Mac. The router Mac runs current main (it runs none of DLQ-40 to DLQ-44 today). D4 is answered. CI green on 3.12, 3.13 and 3.14"
+    },
+    {
+      "name": "Next window, phase 2: Fix what a reader hits (Mon 12-28 to Wed 12-30, defined 2026-12-23, not started)",
+      "goal": "Close the recorded defects in chat, redo and tool runs",
+      "items": [
+        "SHOT-2 [done 2026-12-23, 4c96008] P2: Continue joins its text to the partial reply with no space",
+        "L17 [done 2026-12-23, d7e9491] P2: A question the router refuses cannot be sent again and its draft is cleared (with P1 and P3 of the phase 1 log)",
+        "L13 [done 2026-12-23, cd940e7] P2: A tool run ends as model error when the model calls a tool that was not selected",
+        "DLQ-55 [defined, not started] P2: Make Edit cut the chat at the message that was edited",
+        "SHOT-1 [done 2026-12-23, c277e73] P3: Opening Sources pushes the reply's actions out of view",
+        "L12 [done 2026-12-23, c0ee12d] P3: Regenerate, Continue and Ask again never show Thinking",
+        "L16 [done 2026-12-23, c7425ce] P3: The console notice never goes away by itself and covers the composer at phone width",
+        "L15 [done 2026-12-23, f5c866d] P3: An approval that runs out is applied only when the run is next read",
+        "DLQ-56 [defined, not started] P3: End a tool run whose task failed",
+        "DLQ-57 [defined, not started] P3: Keep the keyboard focus on a chat row when the list is drawn again",
+        "DLQ-58 [defined, not started] P3: Make the output limit message name only what the app offers",
+        "DLQ-59 [defined, not started] P3: Close four gaps of Regenerate, Continue and Ask again"
+      ],
+      "gate": "0 open defects of priority P2 in the claim file (4 on 12-23: SHOT-2, L17, L13 and DLQ-55). Each fix has a test that failed first. CI green"
+    },
+    {
+      "name": "Next window, phase 3: Decided structure, hygiene and measurement (Thu 12-31 to Tue 01-05, defined 2026-12-23, not started)",
+      "goal": "Carry out what Dave decides, lower the upkeep risk, and review",
+      "items": [
+        "DLQ-60 [defined, not started] P2: Take the node address out of the public operations doc",
+        "DLQ-61 [defined, not started] P2: Offer the search tools together with a Markdown pick in Auto tool mode",
+        "DLQ-62 [defined, not started] P3: Add the three missing response headers to static files",
+        "DLQ-63 [defined, not started] P3: CI upkeep: current action versions, and the browser install in a step of its own",
+        "DLQ-64 [defined, not started] P3: Bring the spec's browser storage rule in line with the app",
+        "DLQ-65 [defined, not started] P3: Hold the image dialog and a saved run in browser fixtures",
+        "DLQ-66 [defined, not started] P3: Say in the image dialog what is off before a press",
+        "DLQ-67 [defined, not started] P3: Find out what the desktop shell contacts at start",
+        "DLQ-68 [waits on D15] P3: Slim the roadmap file",
+        "DLQ-69 [waits on D16] P3: Check the dependencies for advisories each week",
+        "DLQ-70 [waits on D19, after DLQ-53] P3: Second round of interface fixes",
+        "DLQ-71 [defined, not started] P2: Review the window and define the next",
+        "DL-FP-01 [waits on Dave's answer] P3: End the line rule for the pinned tool handlers (takes R27, R28 and R29 with it)",
+        "R7 [waits on Dave's answer] P2: Close FastAPI's own documentation routes",
+        "L18 [waits on Dave's answer] P2: Decide what the router Mac does when required peers are missing at a start",
+        "DLQ-45 [waits on D7] P3: Retire the old run and download routes and the old node names (takes R9 with it)",
+        "DLQ-46 [waits on D8] P3: Prune the side branches",
+        "DLQ-47 [waits on D9] P3: Run the first Prompt Lab Library Test on Walter",
+        "DLQ-26 [waits on D10] P3: Bring the private project records up to date",
+        "D11 [waits on Dave's answer] P3: Delete the demo chats on the router Mac",
+        "D12 [waits on Dave's answer] P3: Rotate the old launcher log",
+        "L14 [waits on Dave's word for one model load on Walter] P3: Find out why Walter's first reply after a model load took 158 seconds",
+        "DL-14 [waits on pull request 123] P3: Name every script in the `node --check` line of CLAUDE.md"
+      ],
+      "gate": "Each open decision is answered or deferred in writing (16 on 12-23). 0 addresses in the tailnet range in tracked files (1 on 12-23). 0 deprecation notices from the GitHub actions CI uses (4 on 12-23). The coverage minimum is still active. CI green at the closing commit"
+    },
+    {
       "name": "Plan phase 1: Trust what shipped (2026-12-22 to 12-24)",
-      "goal": "Close the defects the live pass found, finish the live proof and make the records true. Dave authorized the four tasks that need no decision (DLQ-24, 25, 26, 28) on 2026-12-22, approved D1, D2 and D3 later that day and D14 that afternoon",
+      "goal": "Close the defects the live pass found, finish the live proof and make the records true. Dave authorized the four tasks that need no decision (DLQ-24, 25, 26, 28) on 2026-12-22, approved D1, D2 and D3 later that day and D14 that afternoon. Reviewed 2026-12-23 (DLQ-48): the gate holds on three of four lines; the open one is Dave's own notification check (DLQ-13), and DLQ-30 moves to the next window with D4",
       "items": [
         "DLQ-24 done (531fa44): a reply stopped before its first visible word leaves no empty bubble, and Ask again answers a question that has no reply",
         "DLQ-25 done (7e47d41): a chat is titled when its first message is saved, on every ending; the run list counts requested and run tool calls",
@@ -1609,13 +2027,13 @@
         "DLQ-28 done: CHANGELOG.md drafts every user visible change since 2.1.0 as Added, Changed, Fixed and Removed, each with its commit; no version is cut and VERSION still reads 2.1.0",
         "DLQ-29 run on 2026-12-22 on Mickey at 6fe0d26: the DLQ-24 and DLQ-25 fixes hold live and DLQ-03, 05, 06 and 11 were shown; DLQ-23 failed, was fixed the same day (DLQ-49) and was then shown live at 055e775; DLQ-13 stays Dave's own check at the Mac",
         "DLQ-49 done (2e741be): the approval card shows the edits waiting behind the pending one; shown live on Mickey at 055e775 on 2026-12-22, after Dave approved a second update (D14)",
-        "DLQ-30 waits on D4: cut the next release (version, dated changelog, tag)"
+        "DLQ-30 moved to the next window, phase 1 (waits on D4): cut the next release (version, dated changelog, tag)"
       ],
       "gate": "0 open defects from the live pass; a recorded live result for the six unshown items Mickey can show; this file's head names current main; CI green on Python 3.12, 3.13 and 3.14"
     },
     {
       "name": "Plan phase 2: Capability aware chat and tool reliability (planned 2026-12-26 to 12-30, started 2026-12-22)",
-      "goal": "The app knows what each model can do, and tool use is measured. Started 2026-12-22 at Dave's word; DLQ-31 to DLQ-38 and DLQ-50 are on main, and the live pass (DLQ-39) is left",
+      "goal": "The app knows what each model can do, and tool use is measured. Started 2026-12-22 at Dave's word; DLQ-31 to DLQ-38, DLQ-50 and DLQ-51 are on main, and the live pass (DLQ-39) is left. Reviewed 2026-12-23 (DLQ-48): three of the five gate lines hold outright; the capability list and the 0 node calls hold in the tests and wait for the signed in live pass, which moves to the next window, phase 1",
       "items": [
         "DLQ-31 done (eea0811): the model picker, the Send to dialog and the Cluster view show what each model can do (vision, tools, thinking, context size, quantization), read from Ollama's model details; a model the node did not describe reads unknown (DL-UI-04 option A). No live result yet",
         "DLQ-32 done (23b1499): both tool run routes refuse a run on a model whose capability list has no tools entry, with one fixed message and 0 node calls; the app turns the tool modes off for that model and sends the draft as plain chat; a model the node did not describe runs as before, and a refusal by the node reads the same message, also in the saved summary. No live result yet",
@@ -1626,35 +2044,40 @@
         "DLQ-37 done (6319f63, D5 option A; DL-07): the Max cost and Min quality inputs, the Router Stats box, the Monitoring link with its badge and the Hugging Face download form are out of the page with their code and style rules; the page asks for monitoring data only for the Cluster view; what the controls kept in the browser is cleared at startup; the design manifest is marked as built. The /models/download route stays for D7",
         "DLQ-38 done (f126b9b, D6 option A; L2): Auto node ranks the nodes that list the model by a node that answers the memory check, then a gpu profile before a cpu profile, then the model in memory, fewer replies in flight, a prompt within the node's limit and last the selection; a node with no compute in its profile is not moved by the GPU step; the launcher gives its local node a gpu profile; the Auto node checkbox names the order. Manual stays the default. No live result yet: the installed router takes the profile at its next restart",
         "DLQ-50 done (76adf7f, D13 option A; DL-UI-05): with every chat shown, the chat list starts with one row for each project, and a row opens and closes that project's chats and shows their count, unread replies and, while closed, a reply being written; a press moves no chat and changes neither the open chat, the list filter nor the project of the next chat; open rows are kept in the browser as project IDs; a chat that opens has its row opened. No live result yet",
-        "DLQ-39: accept phase 2 live on Mickey, with the probe baseline on that Mac's own model"
+        "DLQ-51 done (210baac; added 2026-12-22 for a defect in DLQ-16 that another session's source review found): the run journal no longer names a file flag that Windows Python lacks; where the flag is missing it refuses a symlink in place of its file before the open and checks the opened file against the path afterwards, opens in binary mode, and counts every failed write. Checked by taking the flag away in tests; not run on Windows",
+        "DLQ-39 done in part: Mickey runs 164365c and the probe has its baseline (9 passed, 0 failed, 1 skipped of 10 on each of that Mac's two models); the signed in checks moved to the next window, phase 1"
       ],
       "gate": "Each listed model carries a capability list or an explicit unknown; a tool run on a model without tool support makes 0 node calls; the ten-request probe has a recorded baseline score; 0 unnamed dialogs (5 on 2026-12-22); CI green"
     },
     {
       "name": "Plan phase 3: Hygiene, hardening and evaluation (2026-12-31 to 2027-01-04)",
-      "goal": "Lower the risk of silent breakage and clean the public repository. Defined, not started. The tasks that wait on no decision (DLQ-40 to DLQ-44, then DLQ-48) follow plan phase 2; DLQ-45 to DLQ-47 wait on D7 to D9",
+      "goal": "Lower the risk of silent breakage and clean the public repository. Started 2026-12-23 (UTC) with the tasks that wait on no decision: DLQ-40 to DLQ-44, DLQ-52 (added for a lost CI check) and DLQ-48 (the review) are on main. Reviewed 2026-12-23: the gate holds on all five lines once the review is on main; DLQ-45 to DLQ-47 are deferred in writing and move to the next window, phase 3, with D7 to D9",
       "items": [
-        "DLQ-40: pin dependencies and clear the test client deprecation warning (DL-13)",
-        "DLQ-41: a content security policy on static responses and an explicit Electron sandbox",
-        "DLQ-42: keep approved work inside the four-run cap",
-        "DLQ-43: tighten image generation settings",
-        "DLQ-44: write the brief for moving tool handlers out of app.py (brief only; the move needs Dave)",
-        "DLQ-45 waits on D7: retire the legacy run and download routes and the old node leftovers",
-        "DLQ-46 waits on D8: prune the side branches",
-        "DLQ-47 waits on D9: first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3)",
-        "DLQ-48: review the two weeks and define the next window"
+        "DLQ-40 done (89ae3fb): pin dependencies and clear the test client deprecation warning (DL-13)",
+        "DLQ-41 done (b83f999): a content security policy on static responses and an explicit Electron sandbox",
+        "DLQ-42 done (9170363): keep approved work inside the four-run cap",
+        "DLQ-43 done (3114f60): tighten image generation settings",
+        "DLQ-44 done (ee9db80): the brief for moving tool handlers out of app.py (docs/briefs/DL-FP-01-tool-handler-module.md); the change itself needs Dave (DL-FP-01)",
+        "DLQ-52 done (8abe2c7): restore the minimum line coverage CI holds the DaveHarness package to, with a test that guards the settings file (added 2026-12-23)",
+        "DLQ-45 moved to the next window, phase 3 (waits on D7): retire the legacy run and download routes and the old node leftovers",
+        "DLQ-46 moved to the next window, phase 3 (waits on D8): prune the side branches",
+        "DLQ-47 moved to the next window, phase 3 (waits on D9): first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3)",
+        "DLQ-48 done (2026-12-23): the two weeks reviewed, each task marked done or moved with its evidence, the three exit gates reported with numbers, and the next window defined (evidence.planReview_20261223)"
       ],
       "gate": "0 unpinned runtime packages (8 on 2026-12-22); the security policy header on all static responses with 0 violations in the 7 browser fixtures CI runs; a fifth run is refused while four are active, approved work included; each gated item answered or deferred in writing; CI green"
     },
     {
-      "name": "Parked for the 2026-12-22 to 2027-01-04 window",
-      "goal": "Work that needs Dave, hardware or its own authorization and is not scheduled in this window",
+      "name": "Parked (reviewed 2026-12-23 for the window to 2027-01-05)",
+      "goal": "Work that needs Dave, hardware or its own authorization and is in neither window",
       "items": [
         "H9 live qualification, D-006 and DL-03: need a token budget and a time window; DaveHarness stays 1.0.0-rc.1",
         "Wallboard kiosk install on Dominic (DL-DISPLAY-01): the source is on main and tested in CI; the install needs the hardware",
         "Live image run on Walter and live checks of DLQ-09 and DLQ-10: need a ComfyUI session",
         "Notion token in Keychain (Notion setup B) and unread marks that follow Dave across devices (DL-UI-01 B)",
-        "Full conversation move to SQLite: deferred in CLAUDE.md, no failure forces it"
+        "Full conversation move to SQLite: deferred in CLAUDE.md, no failure forces it",
+        "Image step progress with an https or port-less ComfyUI address (found with DLQ-43): only reachable with the remote override set",
+        "SQLite connections that tests leave open when warnings are errors: older than the plan, and no check runs that way",
+        "A ComfyUI on another host is reached without credentials or encryption when the override allows it: a design note, not a task"
       ],
       "gate": "Each item starts only on Dave's word. The project workspace queue holds the full parked list"
     },
@@ -1713,11 +2136,11 @@
     },
     {
       "name": "Phase 3 - Harden API and CI",
-      "goal": "Partly done. DL-04 and DL-12 are closed and the lifespan migration is done; dependency pins are DLQ-40 in plan phase 3",
+      "goal": "DL-04, DL-12 and DL-13 are closed: the lifespan migration is done and the Python packages are pinned (DLQ-40)",
       "items": [
         "DL-04 resolved: minimal /health and compare_digest merged in PR #61 and pinned by contract tests",
         "DL-12 resolved: local write preflight verified against simulated Notion; exact approval and remote handler checks preserved",
-        "DL-13 open: 8 runtime packages unpinned and one test client deprecation warning (DLQ-40); on_event moved to a lifespan handler; 3.12 to 3.14 run in CI"
+        "DL-13 resolved: 17 Python packages pinned to the versions CI passes with, a test holds the rule, and the test run prints no deprecation warning (DLQ-40); packages they bring with them still float and each CI run lists them; on_event moved to a lifespan handler; 3.12 to 3.14 run in CI"
       ],
       "gate": "pytest + mypy + node tests green on CI 3.12/3.13/3.14; a test asserts /health has no url"
     },
@@ -1741,6 +2164,14 @@
     "D11 [Open, 2026-12-22]: sixteen demo chats the live passes left on the router Mac, five from the first two passes, ten from live session 1 and one from the DLQ-49 recheck. Recommended: delete them.",
     "D12 / DL-LOG-01 [Open, 2026-10-16]: the old launcher log still holds message text written before DL-17 (#88) and sidebar search terms written before DL-18 (#91). A rotate it during the next live session (recommended; live session 1 and the DLQ-49 recheck left it alone); B keep it. Nothing is deleted without an answer.",
     "L18 [Open, 2026-12-22, no task in this plan]: what the router Mac does when its required Tailscale peers are missing at a service start. A keep the exit and retry behavior and add a check mode to the service script that an update runs before a restart (recommended: the smallest change, and the trust boundary stays as it is); B start with the nodes that answer when at least one does and show the missing ones, which needs a way to pick the others up later without a restart; C leave it as it is.",
+    "L20 [Open, 2026-12-23, no task in this plan]: the installed router on the Mac runs four runtime packages at older versions than the ones CI tests (fastapi, starlette, uvicorn and python-multipart; no advisory is published for the versions it has). A install the pinned versions there together with the next authorized update and restart, after writing down the versions it has now (recommended: the host then runs what the checks ran); B leave the host as it is until a release is cut.",
+    "R7 [Open, 2026-12-23, no task in this plan]: FastAPI's own documentation routes. /docs, /redoc and /openapi.json answer without a key, as /health does. They show the list of routes and their fields and no data, and /docs and /redoc load their scripts from a public CDN into a page of the router's own origin, the origin whose browser session keeps the API key. They are not static files, so the content security policy of DLQ-41 does not cover them, and it would break them. A turn the three routes off (recommended: the app does not use them, and the routes stay listed in the repository's documents); B keep them and require the key, which leaves /openapi.json usable for tools and the two pages unusable in a browser; C leave them as they are. Until Dave says, nothing changes.",
+    "DL-FP-01 [Open, 2026-12-23, no task in this plan]: how to end the rule that nothing above the pinned tool handlers in app.py may gain or lose a line (brief: docs/briefs/DL-FP-01-tool-handler-module.md, DLQ-44). A move the 29 pinned functions into a module of their own and pin them again once; B make the DaveHarness fingerprint leave out the file name and line numbers of the code, about eight lines, after which the placement pins and the rule can go (recommended: it removes the cause, no fingerprint value is stored anywhere, no handler changes, and the existing suite passed with a trial of it); C leave the rule. With B there is a second choice: stay within 1.0.0-rc.1 with a dated line in the decision record, as the run state change of 2026-12-22 did (recommended), or name a second candidate. Nothing is built without an answer.",
+    "D15 [Open, 2026-12-23, from the review of the two week plan]: The roadmap file is 325 KB, over the limit of the project's own tool that reads it (P8). A: move the evidence of work finished before this window, unchanged, into a dated archive file beside it. B: raise the tool's limit. C: leave it. Recommended: A. Unblocks: DLQ-68.",
+    "D16 [Open, 2026-12-23, from the review of the two week plan]: A weekly check of the dependencies for advisories, apart from the check on each push (R2). A: one scheduled workflow that fails on a high finding and changes nothing. B: no schedule. Recommended: A. Unblocks: DLQ-69.",
+    "D17 [Open, 2026-12-23, from the review of the two week plan]: The coverage minimum for the tool harness is 85 percent and the package stands at 89.66 (R31). A: raise it to 88. B: keep 85. Recommended: A. Unblocks: one line in `.coveragerc` and a dated line in the H8 record.",
+    "D18 [Open, 2026-12-23, from the review of the two week plan]: Whether a router on Windows is a target for the tools. The Windows launcher starts one with tools off. The optional tool pack runner and `file.edit` name file calls that Windows Python lacks or gained only in 3.13, and so do three wallboard scripts (Q15). DLQ-51 fixed the one in the run history, which runs either way. A: yes: fix or guard those calls and run the Python tests on a Windows runner in CI. B: not now, and the operations doc says which parts a Windows router must leave off. Recommended: B. Unblocks: a task of its own if A.",
+    "D19 [Open, 2026-12-23, from the review of the two week plan]: Which of the ten recorded interface points to build, together with what Dave's own interface test finds. Picked from the list in the DLQ-70 card after that test. Until then none is built. Recommended: pick after DLQ-53. Unblocks: DLQ-70.",
     "DL-UI-04 [A built 2026-12-22]: model capability marks for vision, tools, thinking, context size and quantization from Ollama model details (DLQ-31, eea0811). Dave can still choose B, vision only.",
     "DL-TOOLUX-02 [B built 2026-12-21, default A next]: option B shipped as the Read-only pack tool mode (DLQ-15, 93e419f). Option A, measure plain language tool runs with the ten-request probe and then improve path hints and the run context map, is DLQ-35 and applies unless Dave overrules. Option C, showing the pages web.read used under an answer, stays a proposal.",
     "DL-UI-06 [A built 2026-12-22 on the default]: the five first interface review fixes (DL-UI-REVIEW-01), built as DLQ-36 (7f0e55a to 2c7c7f6). The re-apply action is labeled, the sidebar project menu only filters the list, chats three to seven days old show in a neutral color, and search, routing and the starting mode have one home each; the tool mode was already shown beside Tools. Each choice is its own commit, so Dave can still take one back. One of them changes a line the October console notes listed as preserved: the 3 to 7 day band is no longer red.",
@@ -2007,10 +2438,43 @@
     {
       "path": "docs/OPERATIONS.md",
       "why": "Operator runbook, including what to check before restarting the backend service on macOS (L18)"
+    },
+    {
+      "path": "tests/test_static_policy.py",
+      "why": "The content security policy on every static file and 304, and a read of the pages and scripts for what it refuses (DLQ-41)"
+    },
+    {
+      "path": "tests/policy_watch.cjs",
+      "why": "The watch each browser fixture puts on the pages it opens: the policy came with the page, no violation, an inline script is refused (DLQ-41)"
+    },
+    {
+      "path": "tests/test_agent_run_limits.py",
+      "why": "The four-run cap with approved work counted, what a decision answers, a dropped decision request and Stop run on approved work (DLQ-42)"
+    },
+    {
+      "path": "tests/test_comfy_image_generation.py",
+      "why": "The loopback rule for the ComfyUI address and its refusal at start, Enhance with no model, and each workflow label held to its graph (DLQ-43)"
+    },
+    {
+      "path": "docs/briefs/DL-FP-01-tool-handler-module.md",
+      "why": "Three ways to end the line rule for the pinned tool handlers in app.py, what each changes, the measures and the recommendation (DLQ-44, DL-FP-01)"
+    },
+    {
+      "path": ".coveragerc",
+      "why": "Limits the CI coverage report to the daveharness package and sets its 85 percent minimum; missing from 2026-11-01 until DLQ-52"
+    },
+    {
+      "path": "tests/test_coverage_gate.py",
+      "why": "Fails when .coveragerc is missing or weaker than the H8 record, or when the workflow replaces its settings (DLQ-52)"
+    },
+    {
+      "path": "QUEUE.md",
+      "why": "Who holds a task now: status, claimant and lease. This file keeps the plan, the evidence and the decisions"
     }
   ],
   "context": [
-    "2026-12-22: the task queue (DLQ-01 to DLQ-50), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D14 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-28, DLQ-49, DLQ-31 to DLQ-38 and DLQ-50 are delivered and live session 1 (DLQ-29) ran on 2026-12-22. Dave authorized plan phase 1 that day and answered D1 to D3 and D14. He started plan phase 2 the same day and answered D5, D6 and D13 with option A; D4 and D7 to D12 are open.",
+    "2026-12-23: the two week plan is reviewed (DLQ-48) and the next window, 2026-12-23 to 2027-01-05, is defined in the first three phases and in QUEUE.md. Its full task cards, the review tables and the side findings (P, Q and R lists) live in the project workspace, not this repository. QUEUE.md was added on 2026-12-23 by another session in the form Dave's other repositories use: it owns who holds a task, and its claim and close commits touch only that file and carry [skip ci].",
+    "2026-12-22: the task queue (DLQ-01 to DLQ-51), the two week plan (2026-12-22 to 2027-01-04), decisions D1 to D14 and the live evidence tables live in the project workspace, not this repository. DLQ-01 to DLQ-28, DLQ-49, DLQ-31 to DLQ-38, DLQ-50 and DLQ-51 are delivered and live session 1 (DLQ-29) ran on 2026-12-22. Dave authorized plan phase 1 that day and answered D1 to D3 and D14. He started plan phase 2 the same day and answered D5, D6 and D13 with option A; D4 and D7 to D12 are open.",
     "2026-12-22: after starting plan phase 2, Dave wrote to do as much as possible and to use the computer. That is read as: keep going without stopping for him, the router Mac may be updated and used for live checks of this work, and the plan phase 3 tasks that wait on no decision follow plan phase 2. It names no other machine and no open decision, so model loads on other nodes, deletions, a release, branch pruning and the private records stay with Dave. Each restart of the router still gets the L18 check first.",
     "2026-12-22: delivery and live acceptance are separate. No task in the plan changes a live node, ComfyUI, Notion, the launcher or a service; each live session is authorized by Dave on its own.",
     "2026-12-22: before an authorized restart of an installed router, check what its service script needs to start again (the required Tailscale peers listed and their Ollama answering) and that no reply or tool run is in progress. A healthy running router proves neither: it keeps the node list it built at its own start (L18, docs/OPERATIONS.md).",
@@ -2035,15 +2499,52 @@
     "python scripts/check_notion_adapter.py; --live --page adapter-test only when a real read is authorized",
     "python -m pytest -q tests/test_notion_readiness.py tests/test_notion_tools.py tests/test_notion_adversarial.py tests/test_notion_independent_review.py",
     "python -m pytest -q",
+    "python -m coverage run -m pytest -q && python -m coverage report (the report fails below 85 percent line coverage of daveharness)",
     "python -m mypy daveharness",
     "python scripts/generate_capabilities_manifest.py --check",
     "The maintained check list is in CLAUDE.md under Running and verification (py_compile, mypy, pytest, node --check, node --test, bash -n, npm ci, npm ls, npm audit, git diff --check)",
-    "CI (.github/workflows/ci.yml) adds the Notion adapter coverage gate, offline qualification and load, and eight browser fixtures on Python 3.14; read its result back for the pushed commit."
+    "CI (.github/workflows/ci.yml) adds the DaveHarness package coverage minimum (85 percent, set in .coveragerc), the Notion adapter coverage gate, offline qualification and load, and eight browser fixtures on Python 3.14, each of which holds the pages it opens to the content security policy; read its result back for the pushed commit."
   ],
   "links": [
     {
       "label": "Repository",
       "url": "https://github.com/DaveHomeAssist/DaveLLM"
+    },
+    {
+      "label": "Main CI at a89a18c (contains DLQ-44)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51265056343"
+    },
+    {
+      "label": "Main CI at 6c304cf (contains DLQ-52, the coverage minimum active)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51267829260"
+    },
+    {
+      "label": "QUEUE.md: who holds a task now (added 2026-12-23 by another session)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/blob/main/QUEUE.md"
+    },
+    {
+      "label": "Main CI at efa45ca (contains DLQ-43)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51258801292"
+    },
+    {
+      "label": "Main CI at ac6dd58 (contains DLQ-42)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51249577541"
+    },
+    {
+      "label": "Main CI at 5c9da10 (contains DLQ-41)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51241140394"
+    },
+    {
+      "label": "Main CI at 78d4a9d (contains DLQ-40)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51233670953"
+    },
+    {
+      "label": "Main CI at 164365c (contains DLQ-51)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51222652061"
+    },
+    {
+      "label": "Main CI at 6e13343",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51219591187"
     },
     {
       "label": "Main CI at ae5d7d9 (contains DLQ-38)",
@@ -2108,6 +2609,34 @@
     {
       "label": "Main CI at 7e47d41",
       "url": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51005760945"
+    },
+    {
+      "label": "DLQ-52: the DaveHarness coverage minimum is back in CI, with a guard test",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/8abe2c77656ec93707bfbf5edfd2e341689f38c5"
+    },
+    {
+      "label": "DLQ-44: the brief on tool handlers and the lines they pin in app.py (DL-FP-01)",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/blob/ee9db80fae7592638790b41e3a158de39986fc09/docs/briefs/DL-FP-01-tool-handler-module.md"
+    },
+    {
+      "label": "DLQ-43: a ComfyUI address on another host is refused, Enhance picks no model, one label per image graph",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/3114f6068d3f88e69ee5bc8fd13b712f02952438"
+    },
+    {
+      "label": "DLQ-42: the work that follows an approval is a run task inside the four-run cap",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/91703632870baeb78f1ea1f85eb46042ebc43c4a"
+    },
+    {
+      "label": "DLQ-41: content security policy with the page, explicit desktop sandbox",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c"
+    },
+    {
+      "label": "DLQ-40: Python packages pinned",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f"
+    },
+    {
+      "label": "DLQ-51: run history where Python has no O_NOFOLLOW",
+      "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/210baacd7c48e2da9061c0585757e732f5b62e72"
     },
     {
       "label": "DLQ-50: sidebar projects open to show their chats",
@@ -2194,10 +2723,16 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/bdbf91eb2dd405d28cdbd68ef7635bfdcc336642"
     }
   ],
-  "kickoffPrompt": "Continue the DaveLLM two week plan (2026-12-22 to 2027-01-04) from docs/NEXT_STEPS.json. Read CLAUDE.md, then AGENTS.md. Before each task, confirm main CI is green and recheck the lines the task cites. Plan phase 1 tasks DLQ-24 to DLQ-28 and DLQ-49 are on main; open there are Dave's own notification check (DLQ-13) and DLQ-30, which waits on D4. Dave started plan phase 2 on 2026-12-22 and chose option A for D5, D6 and D13. DLQ-31 (eea0811), DLQ-32 (23b1499), DLQ-33 (bae2e34), DLQ-34 (6b0e562), DLQ-35 (1e51cdf), DLQ-36 (2c7c7f6), DLQ-37 (6319f63), DLQ-38 (f126b9b) and DLQ-50 (76adf7f) are on main. Next: DLQ-39, the live pass on Mickey. After that come the plan phase 3 tasks that wait on no decision (DLQ-40 to DLQ-44, then DLQ-48). Report at each phase gate. For a code change write the failing test first, take app test fixtures from the real routes, run the full check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Do not act on decisions D4 or D7 to D12, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, cut a release or merge pull request #123 without Dave's word. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
-  "confidence": "High for what repository tests, browser fixtures and main CI cover at ae5d7d9 (product source as of f126b9b, DLQ-38). The DLQ-38 order has one test for each of its steps, each seen failing either at first or when the code was changed, and has run against mocked nodes only. DLQ-50 (76adf7f) was checked before delivery with 26 unit tests seen failing before the code existed, two browser fixtures on loopback routers and 23 faults put into the code on purpose, each noticed by a test; its main CI result is not in this record yet, and its rows have been drawn from synthetic projects only. The sizes of DLQ-36 were measured in an emulated browser, not on a physical phone or on an ultrawide display. The probe has scored no real model, and its pass rules are mechanical: a pass means the right lookup happened and the answer names the right thing. Medium for live behavior: 17 of the 23 queue items and the DLQ-24, DLQ-25 and DLQ-49 fixes were seen working, each once, on one installed router with real nodes (12 items at ccd3ebd, 4 at 6fe0d26 and the queued edit list at 055e775). That item, DLQ-23, first passed its fixture test and failed live because the fixture built the router's answer by hand; an item whose only evidence is such a fixture deserves less trust than its green test suggests. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate.",
+  "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. The two week plan (2026-12-22 to 2027-01-04) is reviewed and closed (DLQ-48); the next window (2026-12-23 to 2027-01-05) is defined in the first three phases of NEXT_STEPS.json and is not started until Dave says so. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Never push while a CI run is in progress on main: a push cancels it. New app.py code goes below the pinned tool handlers until DL-FP-01 is answered. A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). Do not act on decisions D4, D7 to D12, D15 to D19, L18, L20, R7 or DL-FP-01, change the packages of an installed router, update or restart one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, cut a release or merge pull request #123 without Dave's word. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
+  "confidence": "High for what repository tests, browser fixtures and main CI cover at 6c304cf, the first run with the coverage minimum active again (product source as of 3114f60, DLQ-43, on the package versions DLQ-40 pinned). From 2026-11-01 until DLQ-52 (8abe2c7) the CI report step set no minimum for the line coverage of the DaveHarness package; the package measured 89.55 to 89.66 percent in the five main runs sampled from that time, and the runs between them were not measured. DLQ-44 (ee9db80) is a brief: its numbers were measured on throwaway copies in a cloud container, its trial of the recommended change was not committed, and the tests that change would need do not exist yet. The image routes of DLQ-43 ran against the repository's stub generator and, in one-off runs, on three real loopback server starts and the real page in Chromium; no ComfyUI and no installed router has run it, and the image dialog has no browser fixture of its own. The router side of DLQ-42 ran against mocked nodes and, in one-off runs, against a real loopback server with a made-up node; no real model has paused, been approved and finished on it. The policy of DLQ-41 was enforced by one browser engine only, Chromium, in the fixtures and in Electron; the fixtures open the views and controls they open, so a path none of them takes could still meet the policy for the first time in use, where the browser would refuse that one thing and name it in its console. The DLQ-38 order has one test for each of its steps, each seen failing either at first or when the code was changed, and has run against mocked nodes only. DLQ-50 (76adf7f) has 26 unit tests seen failing before the code existed, two browser fixtures on loopback routers and 23 faults put into the code on purpose, each noticed by a test; its rows have been drawn from synthetic projects only. DLQ-51 (210baac) was checked on Linux with the flag taken away, which is how Windows Python presents it; main CI passed with it at 164365c, and nothing about Windows itself (its file ids, its text mode, its symlinks) has been observed. The sizes of DLQ-36 were measured in an emulated browser, not on a physical phone or on an ultrawide display. The probe has scored two real models on one node, 9 of 10 with 1 skipped on each, and its pass rules are mechanical: a pass means the right lookup happened and the answer names the right thing. Medium for live behavior: 17 of the 23 queue items and the DLQ-24, DLQ-25 and DLQ-49 fixes were seen working, each once, on one installed router with real nodes (12 items at ccd3ebd, 4 at 6fe0d26 and the queued edit list at 055e775). That item, DLQ-23, first passed its fixture test and failed live because the fixture built the router's answer by hand; an item whose only evidence is such a fixture deserves less trust than its green test suggests. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate. The review of 2026-12-23 (DLQ-48) built nothing and read no host: its gate numbers come from CI logs and tests, and the live lines rest on the sessions of 2026-12-22.",
   "unknowns": [
-    "2026-12-22: live behavior of DLQ-09 and DLQ-10 (they need ComfyUI on Walter) and of DLQ-13 notifications (they cannot be seen from a browser pane; Dave's own check at the Mac). Mickey runs 055e775.",
+    "2026-12-23: what Dave's own interface test finds (DLQ-53). It runs on a second router beside the installed one, at the commit of 2026-12-22 evening, so it sees plan phases 1 and 2 and none of phase 3. Until he reports, the ten recorded interface points (D19) are the only input for a second round of interface fixes.",
+    "2026-12-23: DL-FP-01 option B outside a trial. The change that makes a fingerprint leave out where the code sits was tried on a throwaway copy only: the existing suite, the offline qualification, the load measure and the type check passed with it, but its own tests are not written and package coverage was not measured. Option A was measured by reading the source, not by trying the move.",
+    "2026-12-23: DLQ-43 on a real image host. The address check, the Enhance refusal and the new labels have run against the repository's stub generator, three loopback server starts and one look at the real page. No ComfyUI and no installed router has run them. What DAVE_COMFY_URL and DAVE_IMAGE_ENHANCE_MODEL hold on a host where they were set by hand is not known.",
+    "2026-12-23: DLQ-42 with a real model. The work that follows an approval has run as a task against mocked nodes and a made-up node on a loopback server only. No real model has paused, been approved and finished on the changed router, and no installed router runs it. On a node that takes longer than a second the approval's answer says running and the card relies on its watch.",
+    "2026-12-23: the content security policy of DLQ-41 in use. It was enforced by Chromium in eight browser fixtures and by no other engine, and no installed router or desktop app runs it yet. Image generation, voice input and a file download were read for what they load and did not run under the policy. On Mickey the app is opened in the Claude app's browser pane and as the desktop app; neither has loaded the page with the policy.",
+    "2026-12-22: live behavior of DLQ-09 and DLQ-10 (they need ComfyUI on Walter) and of DLQ-13 notifications (they cannot be seen from a browser pane; Dave's own check at the Mac). Mickey runs 164365c since 2026-12-23 UTC.",
+    "2026-12-23: what the app on the Mac shows for the plan phase 2 work. The first part of the live pass ran without a signed in page, so the capability marks as the router publishes them, the refused tool run, the Thinking control, the sidebar rows and the interface changes are unseen on an installed router. Also unknown: which package versions the routers on the other hosts run; only the Mac's were read (L20).",
     "2026-12-22: live behavior of the plan phase 2 work. DLQ-31 was checked against a fake node that answers in the shape the Ollama reference documents; what each installed model's own answer carries (thinking values, context size, quantization) is not known until the live pass (DLQ-39). DLQ-33 offers what each model's own answer lists, so which installed models show a Thinking control, whether the installed Ollama returns the thinking object at all (a thinking model without it gets the plain switch), and whether each node takes each listed value are not known until then either. DLQ-34 reads a stream that closes without the object Ollama marks done as an early end. The Ollama API reference shows that object ending every streamed reply in its examples and does not state it as a rule, so the live pass also checks that an ordinary reply from each installed node still reads complete. DLQ-32 recognizes a node's refusal by the words Ollama 0.20 was observed to answer (HTTP 400, a JSON error ending in \"does not support tools\"); that wording is not a documented contract, so another Ollama version may word it differently, and such a run would then end as a plain model error as before. DLQ-35's probe has scored no real model: how any installed model does on the ten requests is not known until the live pass, one pass says little about the variation from run to run, and whether the deeper folder map and the path hints change what a model does has not been measured.",
     "2026-12-22: whether the router Mac has toolpack.json. tool-roots.json exists there since live session 1 and names one scratch folder (D2); 22 tools were registered at 6fe0d26 and at 055e775. The session was not allowed to read toolpack.json.",
     "2026-12-22: why a tool run that offered only file.edit ended as model error after one completed model call (L13). A call to a tool that was not offered is the likely cause and was not confirmed.",

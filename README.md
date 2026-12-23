@@ -150,7 +150,7 @@ DaveLLM generates images through a separately managed ComfyUI service (SDXL Turb
 
 - **Draft first, optional quality pass.** A draft runs at the requested size; **Quality pass** reruns the same seed and settings, upscales the latent 1.5x and refines it at 0.45 denoise. Image-to-image and inpaint drafts were made from a source that is not kept, so their quality pass refines the saved draft itself at the larger size.
 - **Standard controls** (prompt, negative prompt, size, seed) with **Advanced** (steps, CFG, sampler, scheduler, prompt behavior, approvals).
-- **Enhance prompt is opt-in.** It asks a local Ollama model for a rewrite that keeps subject, intent and constraints, and never generates by itself.
+- **Enhance prompt is opt-in.** It asks a local Ollama model for a rewrite that keeps subject, intent and constraints, and never generates by itself. The model is the one named in `DAVE_IMAGE_ENHANCE_MODEL`. With none set, Enhance says so and asks no model; it never picks one by itself.
 - **Review rules.** Prompt behavior `suggest` | `review` (default) | `auto`; approvals `always` | `material` (default) | `none`. The stricter setting wins: a material rewrite skips review only with `auto` + `none`, and `suggest` never sends a rewrite to the model.
 - **Hardware limits.** Requests above the validated envelope return `409 hardware_limit` with a reduced preset and generate nothing until the user accepts it.
 
@@ -171,20 +171,23 @@ Routes (all require `X-API-Key`): `GET /image/status`, `POST /image/enhance`, `P
 Configuration:
 
 ```bash
-export DAVE_COMFY_URL='http://127.0.0.1:8188'
+export DAVE_COMFY_URL='http://127.0.0.1:8188'  # localhost or a loopback IP; any other address turns image generation off
+# export DAVE_COMFY_ALLOW_REMOTE=true          # only to send prompts and images to another host on purpose
 export DAVE_COMFY_CHECKPOINT='sd_xl_turbo_1.0_fp16.safetensors'
 export DAVE_IMAGE_DIR="$DAVE_DATA_DIR/images"   # default; local disk only
 export DAVE_IMAGE_RETENTION_DAYS=90             # 0 keeps images until deleted
 export DAVE_IMAGE_MAX_PIXELS=1048576            # validated draft envelope
 export DAVE_IMAGE_MAX_QUALITY_PIXELS=2359296    # validated quality-pass envelope
-export DAVE_IMAGE_ENHANCE_MODEL='llama3:latest' # text model for Enhance prompt; unset = first installed model alphabetically
+export DAVE_IMAGE_ENHANCE_MODEL='llama3:latest' # text model for Enhance prompt; unset = Enhance says it has no model
 ```
 
 **Storage.** Each saved image is `<id>.png` plus a `<id>.json` manifest (original and structured prompt, negative prompt, seed, settings, checkpoint, workflow and ComfyUI version, UTC time, duration, hash). Nothing is uploaded. Untick **Save to the local image library** to keep nothing. The workflow ends in ComfyUI's `PreviewImage` node, so ComfyUI keeps only a temporary copy that it clears on restart, and DaveLLM's delete and purge are authoritative. Generated images are not written into conversation JSON.
 
+The manifest's `model.workflow_version` names the graph that made the image, and one label names one graph: `sdxl-turbo-draft-v3` and `sdxl-turbo-quality-v3` for text to image on the Turbo noise schedule (the automatic scheduler at ten steps or fewer on the SDXL Turbo checkpoint), `sdxl-turbo-draft-v2` and `sdxl-turbo-quality-v2` for text to image on the regular sampler, and `sdxl-turbo-img2img-v1`, `sdxl-turbo-inpaint-v1` and their `-quality-v1` forms for the editing passes. A graph that changes gets a new label. Routers from 2026-11-24 until 2026-12-23 saved both text to image graphs under the v2 labels; in those manifests `settings.scheduler` `auto` with ten steps or fewer on the SDXL Turbo checkpoint marks the Turbo schedule. Older manifests are read as they are, whatever their label.
+
 **Check.** `python scripts/check_image_generation.py --stub --out /tmp/imagecheck` runs the full contract (draft, determinism, quality pass, limits, review, the ten image tools, delete, retention, purge) against `scripts/fake_comfyui.py`; on the GPU host run it with `--comfy-url http://127.0.0.1:8188 --out benchmarks/imagegen-<date>` instead. Both use a throwaway data directory.
 
-ComfyUI is not started or exposed by DaveLLM. Keep it bound to loopback unless a separately reviewed network boundary is required.
+ComfyUI is not started or exposed by DaveLLM. Prompts, source images and results pass through it, so the router accepts only a ComfyUI address on its own machine: `DAVE_COMFY_URL` has to be an `http` or `https` address whose host is `localhost` or a loopback IP, and no name is looked up. With any other address the router still starts. It logs one line, answers `POST /image/generate`, `POST /image/jobs` and `POST /image/{id}/quality` with 503 and a message that names the setting, gives the same reason in `GET /image/status`, and never contacts that address. Chat and the saved image library work as before. `DAVE_COMFY_ALLOW_REMOTE=true` allows another host and logs one line that says so. Use it only behind a separately reviewed network boundary: the image client sends no credentials, and its step progress connection is not encrypted. Keep ComfyUI itself bound to loopback.
 
 Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the loopback-only portable ComfyUI service when needed, creates a fresh in-memory API key, points DaveLLM at its repo-local Python environment, stores runtime data under `%LOCALAPPDATA%\DaveLLM\data`, and starts Electron. It does not store the key or create a startup task.
 
@@ -293,9 +296,9 @@ source venv/bin/activate
 python -m pytest -q
 ```
 
-`.github/workflows/ci.yml` is the gate. It runs the checks on Python 3.12, 3.13 and 3.14 for each push to `main` and each pull request, and adds the Notion adapter coverage gate, DaveHarness offline qualification and load, and seven browser fixtures on Python 3.14.
+`.github/workflows/ci.yml` is the gate. It runs the checks on Python 3.12, 3.13 and 3.14 for each push to `main` and each pull request, and adds the DaveHarness package coverage minimum (85 percent of lines, set in `.coveragerc`), the Notion adapter coverage gate, DaveHarness offline qualification and load, and seven browser fixtures on Python 3.14.
 
-Runtime UI files are under `static/`; only that directory is mounted at `/`, with `Cache-Control: no-cache` so browsers revalidate the bundle on every load. The separate `docs/` content is published through GitHub Pages and is not used by the desktop runtime.
+Runtime UI files are under `static/`; only that directory is mounted at `/`, with `Cache-Control: no-cache` so browsers revalidate the bundle on every load, and with a content security policy that keeps the page to its own origin: no inline script or style, and no script, style or connection from another host. The separate `docs/` content is published through GitHub Pages and is not used by the desktop runtime.
 
 ## Dependency note
 

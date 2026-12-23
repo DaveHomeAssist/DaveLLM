@@ -6,7 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 const assert = require('node:assert/strict');
+const {watchPolicy} = require('./policy_watch.cjs');
 const root = path.resolve(__dirname, '..');
+// The staged service sends a policy of its own, narrower than the router's: it shows no images.
+const SERVICE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 (async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wallboard-service-'));
@@ -30,6 +33,7 @@ const root = path.resolve(__dirname, '..');
         browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_BIN || undefined, args: ['--no-sandbox']});
         const page = await browser.newPage({viewport: {width: 1440, height: 900}});
         const errors = [], external = [];
+        const policy = await watchPolicy(page.context(), {expected: SERVICE_POLICY});
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => {if (message.type() === 'error' && /content security|refused to/i.test(message.text())) errors.push(message.text());});
         await page.route('**/*', route => {
@@ -47,7 +51,8 @@ const root = path.resolve(__dirname, '..');
         assert.equal(await page.locator('#onCallState').textContent(), 'healthy');
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
-        console.log('Staged Python service: render, CSP, theme, invalid source warning and no external requests passed');
+        await policy.check(page, 'wallboard service fixture');
+        console.log('Staged Python service: render, CSP, theme, invalid source warning, no external requests and 0 content security policy violations passed');
     } finally {
         if (browser) await browser.close();
         if (server && server.exitCode === null) {

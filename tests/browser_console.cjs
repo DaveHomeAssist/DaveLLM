@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { watchPolicy } = require('./policy_watch.cjs');
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 const output = process.env.CONSOLE_SCREENSHOTS || '/tmp/davellm-console-acceptance';
 const now = Date.now();
@@ -13,6 +14,13 @@ const conversations = [0.1, 48, 96, 240].map((hours, i) => ({
     project_id: null, messages: [{ role: 'user', content: 'Show the retry configuration.' }, { role: 'assistant', content: '## Retry configuration\n\nUse a bounded delay. **Keep the limit explicit.**\n\n```json\n{"limit": 8}\n```\n\n<script>window.untrustedExecuted = true</script>' }],
     last_message: 'Use a bounded delay.', message_count: 2,
 }));
+// SHOT-1: a chat with Sources on an earlier reply and on the last one.
+const listed = (count) => ({ brain_revision: 4, files: Array.from({ length: count }, (_, i) => `rig-${i + 1}.md`), artifacts: [] });
+conversations[2].messages = [
+    { role: 'user', content: 'Plan the rig.' }, { role: 'assistant', content: Array.from({ length: 40 }, (_, i) => `Step ${i + 1} of the plan.`).join('\n\n') },
+    { role: 'user', content: 'And the focus?' }, { role: 'assistant', content: 'Focus after the plot.', sources: listed(12) },
+    { role: 'user', content: 'And the strike?' }, { role: 'assistant', content: 'Strike in reverse.', sources: listed(6) },
+];
 const nodes = [{ id: 'fixture', name: 'Fixture GPU', url: 'http://fixture.invalid:11434' }, { id: 'offline', name: 'Offline node', url: 'http://offline.invalid:11434' }];
 const model = 'gpt-oss:120b-long-model-name';
 // DLQ-31: what the router read from Ollama for the model, and the marks the picker and Cluster both show for it.
@@ -24,6 +32,7 @@ let sent = null;
 const requested = [];  // DLQ-37: every path the page asked this router for, in order
 let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
 let askedAgain = null;
+let refuseSend = false;  // L17: the router answers 429 before it takes the message
 let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
 let decided = null;
 let toolRunBody = null;
@@ -32,7 +41,14 @@ let runStatus = 'approval_required';
 // outside it. The waiting call comes from the fixture tests/test_queued_edit_review.py holds the router to.
 const waitingCalls = require('./fixtures/davellm/approval_pause_two_edits.json').pending_call.remaining_calls;
 const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, remaining_calls: waitingCalls, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
-const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runStatus, snapshot: { steps: 2, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
+// DLQ-42: the router numbers a run's snapshots (`optimistic_version`), and it answers an approval while
+// the approved work goes on. This router does the same for each run the page starts.
+let runName = 'run_design';
+let runVersion = 3;
+let heldAnswer = null;  // set: the answer to an approval waits for it
+let eventsDown = false;  // set: the run's event stream cannot be reached
+let onRunRead = null;  // set: called with a function that lets the next read of the run's state go on
+const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus, snapshot: { steps: 2, optimistic_version: runVersion, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
     const browser = await chromium.launch({
@@ -44,6 +60,8 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
     try {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        // DLQ-41: every page this fixture opens is held to the router's content security policy.
+        const policy = await watchPolicy(context);
         const page = await context.newPage();
         page.on('pageerror', (error) => errors.push(error.message));
         const serve = async (route) => {
@@ -73,6 +91,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             if (path === '/conversations/conv_title') return json({ conversation_id: 'conv_title', title: 'Name three lights', project_id: null, tool_activity: {}, messages: [{ role: 'user', content: 'Name three lights' }] });
             if (path === '/chat/stream') {
                 sent = route.request().postDataJSON();
+                if (refuseSend) return route.fulfill({ status: 429, contentType: 'application/json', body: '{"detail":"Rate limit exceeded"}' });
                 if (holdReply) return;  // never answered: the page waits until the reader presses Stop
                 if (titleStep) return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":1}\n\n' });
                 return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
@@ -88,9 +107,20 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
             }
             if (path === '/tools') return json({ tools: { 'file.edit': { description: 'Edit an existing file', permission: 'write_files' } } });
             if (path === '/tools/agent/runs' && route.request().method() === 'POST') { toolRunBody = route.request().postDataJSON(); return json(run()); }
-            if (path === '/tools/agent/runs/run_design') return json(run());
-            if (path.endsWith('/run_design/events')) return route.fulfill({ contentType: 'text/event-stream', body: '' });
-            if (path.endsWith('/run_design/decisions')) { decided = route.request().postDataJSON(); runStatus = 'approval_rejected'; return json(run()); }
+            if (path === `/tools/agent/runs/${runName}`) {
+                const state = run();
+                if (onRunRead) await new Promise((goOn) => { const told = onRunRead; onRunRead = null; told(goOn); });
+                return json(state);
+            }
+            if (path.endsWith(`/${runName}/events`)) return eventsDown ? route.abort() : route.fulfill({ contentType: 'text/event-stream', body: '' });
+            if (path.endsWith(`/${runName}/decisions`)) {
+                decided = route.request().postDataJSON();
+                runStatus = decided.decision === 'approve' ? 'running' : 'approval_rejected';
+                runVersion += 1;
+                const answer = run();
+                if (heldAnswer) await heldAnswer;
+                return json(answer);
+            }
             return route.continue();
         };
         await page.route(`${base}/**`, serve);
@@ -190,6 +220,92 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await page.locator('.convo-title').filter({ hasText: 'New Conversation' }).count(), 0);
         assert.equal(await page.locator('.message-error').filter({ hasText: 'Node timed out' }).count(), 1);
         titleStep = false;
+        // SHOT-1: opening Sources on the last reply keeps its whole action row in view for a reader at the
+        // end of the chat. On an older reply it moves nobody. Jump to latest shows exactly when the end is
+        // out of view.
+        await page.locator('.convo-item').filter({ hasText: 'HA routine audit' }).locator('.convo-preview').click();
+        await page.locator('.message-assistant').filter({ hasText: 'Strike in reverse.' }).waitFor();
+        const settled = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
+        const press = (sources) => sources.locator('summary').evaluate((summary) => summary.click());  // no scroll of its own
+        const chatView = () => page.evaluate(() => {
+            const list = document.getElementById('responseBox');
+            const [box, row] = [list, [...list.querySelectorAll('.message-assistant .message-actions')].at(-1)].map((el) => el.getBoundingClientRect());
+            return {
+                rowInView: row.height > 0 && row.top >= box.top - 1 && row.bottom <= box.bottom + 1,
+                endInView: list.scrollHeight - list.scrollTop - list.clientHeight <= 40,
+                jump: document.getElementById('scrollBottomBtn').classList.contains('visible'),
+            };
+        });
+        for (const [width, height] of [[1280, 800], [390, 844]]) {
+            const at = `${width}x${height}`;
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => { const list = document.getElementById('responseBox'); list.scrollTop = list.scrollHeight; });
+            await settled();
+            const [older, last] = [page.locator('.message-sources').first(), page.locator('.message-sources').last()];
+            await press(last);
+            await settled();
+            let seen = await chatView();
+            assert.equal(await last.evaluate((details) => details.open), true);
+            assert.deepEqual([seen.rowInView, seen.endInView, seen.jump], [true, true, false], `${at}: Sources of the last reply`);
+            await press(last);
+            await settled();
+            seen = await chatView();
+            assert.deepEqual([seen.endInView, seen.jump], [true, false], `${at}: Sources closed again`);
+            // The reader has to see an older reply to open its Sources. What they look at must stay put,
+            // so this measures where the line sits in the window; the browser may correct scrollTop itself.
+            const lineTop = () => older.locator('summary').evaluate((summary) => Math.round(summary.getBoundingClientRect().top));
+            await older.evaluate((sources) => sources.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await settled();
+            const [line, before] = [await lineTop(), await chatView()];
+            await press(older);
+            await settled();
+            seen = await chatView();
+            assert.ok(Math.abs(await lineTop() - line) <= 1, `${at}: Sources of an older reply moved the reader`);
+            assert.deepEqual([seen.endInView, seen.jump], [false, true], `${at}: Sources of an older reply`);
+            await press(older);
+            await settled();
+            seen = await chatView();
+            assert.ok(Math.abs(await lineTop() - line) <= 1, `${at}: closing them moved the reader`);
+            assert.deepEqual([seen.endInView, seen.jump], [before.endInView, !before.endInView], `${at}: Sources of an older reply closed again`);
+        }
+        // L16: on a phone a notice covers no control of the composer or the chips above it, and one that
+        // only informs closes by itself. tests/test_console.mjs holds the pointer, the focus and a failure.
+        await page.mouse.move(2, 2);  // a pointer over the notice would hold it
+        for (const [width, height] of [[390, 844], [375, 667]]) {
+            await page.setViewportSize({ width, height });
+            await page.evaluate(() => notifyConsole('A reply is still being written. Press Stop to end it, or wait for it to finish. Your draft is kept.'));
+            await settled();
+            const covered = await page.evaluate(() => {
+                const notice = document.getElementById('consoleNotice').getBoundingClientRect();
+                const controls = [...document.querySelectorAll('.chat-footer button, .chat-footer select, .chat-footer textarea, .chat-footer summary, #contextStrip button')]
+                    .map((el) => [el.id || el.textContent.trim(), el.getBoundingClientRect()]).filter(([, box]) => box.width > 0 && box.height > 0);
+                return {
+                    controls: controls.length, inView: notice.height > 0 && notice.top >= 0 && notice.bottom <= innerHeight && notice.left >= 0 && notice.right <= innerWidth,
+                    under: controls.filter(([, box]) => box.left < notice.right && box.right > notice.left && box.top < notice.bottom && box.bottom > notice.top).map(([name]) => name),
+                };
+            });
+            assert.ok(covered.controls >= 4 && covered.inView, `${width}x${height}: ${JSON.stringify(covered)}`);
+            assert.deepEqual(covered.under, [], `${width}x${height}: controls under the notice`);
+        }
+        await page.locator('#consoleNotice').waitFor({ state: 'hidden', timeout: 12000 });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        // L17: a message the router refuses offers Send again, which sends the same text once more in the
+        // place of the refused one and leaves a newer draft alone.
+        refuseSend = true;
+        await page.locator('#promptInput').fill('Send me twice.');
+        await page.locator('#sendBtn').click();
+        await page.locator('.message-error').filter({ hasText: 'Too many messages' }).waitFor();
+        refuseSend = false;
+        await page.locator('#promptInput').fill('A newer draft');
+        sent = null;
+        await page.locator('.message-action', { hasText: 'Send again' }).click();
+        await page.locator('.message-assistant').filter({ hasText: 'Fixture reply' }).waitFor();
+        assert.equal(sent.prompt, 'Send me twice.');
+        assert.equal(await page.locator('.message-user').filter({ hasText: 'Send me twice.' }).count(), 1);
+        assert.equal(await page.locator('.message-error').count(), 0);
+        assert.equal(await page.locator('.message-action', { hasText: 'Send again' }).count(), 0);
+        assert.equal(await page.locator('#promptInput').inputValue(), 'A newer draft');
+        await page.locator('#promptInput').fill('');
         await page.locator('.convo-item').filter({ hasText: 'Router retry backoff' }).locator('.convo-preview').click();
         await page.locator('.message-assistant').filter({ hasText: 'Asked again reply' }).waitFor();
         for (const width of [390, 820, 1024, 1280, 1440, 1920, 5120]) {
@@ -282,6 +398,64 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
         // Since 9020cc3 a tool run clears the composer on send (as browser_tool_picker.cjs pins);
         // recovery after a rejection is the run's "Edit request" action, not a kept draft.
+        // DLQ-42: the router answers an approval while the approved work goes on, so the answer says
+        // "running" and the run's watch shows how the run ends.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const card = page.locator('#runLedger');
+        const startRun = async (name, prompt) => {
+            runName = name; runStatus = 'approval_required'; runVersion = 3; decided = null;
+            await page.locator('#promptInput').fill(prompt);
+            await page.locator('#sendBtn').click();
+            await page.locator(`#runLedgerApproval[data-run-id="${name}"]`).getByRole('button', { name: 'Approve once', exact: true }).waitFor();
+        };
+        const cardShows = (status) => page.waitForFunction(
+            ([name, wanted]) => activeToolRunId === name && document.getElementById('runLedger').dataset.status === wanted,
+            [runName, status], { timeout: 10000 });
+        const within = (promise, what) => Promise.race([
+            promise, new Promise((_, fail) => setTimeout(() => fail(new Error(`Timed out: ${what}`)), 10000)),
+        ]);
+        await startRun('run_approved', 'Apply the next edit.');
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await cardShows('running');
+        assert.equal(decided.decision, 'approve');
+        assert.equal(decided.nonce, pending.nonce);
+        assert.equal(await page.locator('#runLedgerApproval').isHidden(), true);
+        assert.equal(await page.locator('#sendBtn').isDisabled(), true);
+        assert.equal(await page.locator('#runLedgerStop').isDisabled(), false);  // approved work can be stopped
+        runStatus = 'completed'; runVersion = 6;
+        await cardShows('completed');
+        await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
+        // An answer that reaches the page after the watch has drawn the end does not take the card back.
+        await startRun('run_late', 'Apply one more edit.');
+        let sendAnswer;
+        heldAnswer = new Promise((resolve) => { sendAnswer = resolve; });
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await within((async () => { while (decided?.decision !== 'approve') await new Promise((r) => setTimeout(r, 20)); })(), 'the approval reached the router');
+        runStatus = 'completed'; runVersion = 6;
+        await cardShows('completed');
+        await page.evaluate(() => toolRunWatcher);  // the watch has ended, with the end of the run drawn
+        // The page reads the run's state once more after the late answer. That read is held here, so the
+        // card is looked at with the answer in and nothing after it.
+        const readAfterAnswer = new Promise((resolve) => { onRunRead = resolve; });
+        sendAnswer();
+        heldAnswer = null;
+        const goOn = await within(readAfterAnswer, 'the page read the run again after the late answer');
+        assert.equal(await card.getAttribute('data-status'), 'completed');
+        assert.equal(await page.locator('#runLedgerStop').isDisabled(), true);
+        assert.equal(await page.locator('#sendBtn').isDisabled(), false);
+        goOn();
+        // A run whose watch had given up is followed again once its approval is answered.
+        eventsDown = true;
+        await startRun('run_unwatched', 'Apply the last edit.');
+        await page.locator('#runLedgerRetry').waitFor({ state: 'visible', timeout: 10000 });
+        assert.match(await page.locator('#runLedgerReason').innerText(), /Event connection lost/);
+        eventsDown = false;
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await cardShows('running');
+        await page.locator('#runLedgerRetry').waitFor({ state: 'hidden' });
+        runStatus = 'completed'; runVersion = 6;
+        await cardShows('completed');
+        await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
         // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide
         // window too short for the side rail, in both themes.
         for (const theme of ['light', 'dark']) {
@@ -300,6 +474,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         // replies, in the chat list and in the Cluster view.
         const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
         await touch.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const touchPolicy = await watchPolicy(touch);
         const phone = await touch.newPage();
         phone.on('pageerror', (error) => errors.push(error.message));
         await phone.route(`${base}/**`, serve);
@@ -397,11 +572,14 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
         const phoneRoot = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
         assert.ok(phoneRoot[0] <= phoneRoot[2] && phoneRoot[1] <= phoneRoot[3], `touch phone: the page overflows ${JSON.stringify(phoneRoot)}`);
+        await touchPolicy.check(phone, 'console fixture, touch page');
         await touch.close();
         assert.equal(errors.length, 0, errors.join('\n'));
+        await policy.check(page, 'console fixture');
         assert.equal(await page.evaluate(() => localStorage.getItem('dave_api_key')), null);
         // Credential entry also renders without a key, and cancellation never persists it.
         const fresh = await browser.newContext();
+        const freshPolicy = await watchPolicy(fresh);
         const auth = await fresh.newPage();
         await auth.goto(base, { waitUntil: 'domcontentloaded' });
         await auth.locator('#credentialDialog').waitFor({ state: 'visible' });
@@ -411,6 +589,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         // DLQ-37: the reason the page stays empty is shown as a notice. It used to go to a line nobody could see.
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice.');
+        await freshPolicy.check(auth, 'console fixture, sign-in page');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice, 0 content security policy violations on three pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -2,12 +2,17 @@
 
 DLQ-25: a run's summary counts the tool calls it asked for and the tool calls that ran as two
 numbers, so a rejected or refused call no longer reads as a run that asked for nothing.
+
+DLQ-51: the journal works where Python has no O_NOFOLLOW (Windows), and still refuses a symlink
+in place of its file there.
 """
 
 import asyncio
 import json
 import os
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -197,15 +202,175 @@ def test_approval_and_terminal_states_and_bad_lines(tmp_path):
     assert recent_runs(journal, limit=0) == []
 
 
-def test_write_failures_never_raise(tmp_path):
+def no_nofollow_flag(monkeypatch):
+    """A platform whose Python has no O_NOFOLLOW, as on Windows: the name is missing, not zero."""
+    monkeypatch.delattr(os, "O_NOFOLLOW")
+    monkeypatch.setattr(sys.modules[RunJournal.__module__], "_O_NOFOLLOW", 0, raising=False)
+
+
+def line_of(run_id):
+    """One journal line as the journal writes it, for a file the journal must not read."""
+    return json.dumps(event(run_id, 1, "terminal", status="completed", reason="completed").to_dict()) + "\n"
+
+
+def test_history_is_written_and_read_where_the_platform_has_no_nofollow_flag(tmp_path, monkeypatch):
+    no_nofollow_flag(monkeypatch)
+    journal = RunJournal(tmp_path / "run_journal.jsonl", max_bytes=1024)
+    for n in range(1, 40):
+        journal.append(event(f"run_{n % 4}", n, "tool_start", status="running"))
+    assert journal.failures == 0
+    assert journal.rotated.exists() and journal.path.stat().st_size <= 1024
+    assert {run["run_id"] for run in recent_runs(journal)} == {"run_0", "run_1", "run_2", "run_3"}
+
+
+@pytest.mark.parametrize("flag", ["present", "missing"])
+def test_a_link_in_place_of_the_journal_gets_no_line_and_is_not_read(tmp_path, monkeypatch, flag):
+    if flag == "missing":
+        no_nofollow_flag(monkeypatch)
     target = tmp_path / "elsewhere"
-    target.write_text("")
+    target.write_text(line_of("run_elsewhere"))
     link = tmp_path / "run_journal.jsonl"
     os.symlink(target, link)
     journal = RunJournal(link)
     journal.append(event("run_c", 1, "created"))
-    assert journal.failures == 1 and target.read_text() == ""
+    assert journal.failures == 1 and target.read_text() == line_of("run_elsewhere")
     assert recent_runs(journal) == []
+
+
+def swap_in_a_link_before_each_open(monkeypatch, path, target):
+    """The moment between the journal's look at its path and its open: a link is put there."""
+    real_open = os.open
+
+    def swap_then_open(name, flags, mode=0o777, *, dir_fd=None):
+        if Path(name) == path and not path.is_symlink():
+            path.unlink(missing_ok=True)
+            os.symlink(target, path)
+        return real_open(name, flags, mode)
+
+    monkeypatch.setattr(os, "open", swap_then_open)
+
+
+def test_without_the_flag_a_link_put_there_after_the_look_gets_no_line(tmp_path, monkeypatch):
+    no_nofollow_flag(monkeypatch)
+    target = tmp_path / "elsewhere"
+    target.write_text("")
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    journal.append(event("run_f", 1, "created"))
+    swap_in_a_link_before_each_open(monkeypatch, journal.path, target)
+    journal.append(event("run_f", 2, "terminal", status="completed", reason="completed"))
+    assert journal.failures == 1 and target.read_text() == ""
+
+
+def test_without_the_flag_a_link_put_there_after_the_look_is_not_read(tmp_path, monkeypatch):
+    no_nofollow_flag(monkeypatch)
+    target = tmp_path / "elsewhere"
+    target.write_text(line_of("run_elsewhere"))
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    journal.append(event("run_g", 1, "created"))
+    swap_in_a_link_before_each_open(monkeypatch, journal.path, target)
+    assert recent_runs(journal) == []
+
+
+def test_without_the_flag_or_file_ids_a_link_put_there_after_the_look_gets_no_line(tmp_path, monkeypatch):
+    # A file system that gives every file the same id: only the look at the path can tell.
+    no_nofollow_flag(monkeypatch)
+    monkeypatch.setattr(os.path, "samestat", lambda first, second: True)
+    target = tmp_path / "elsewhere"
+    target.write_text("")
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    journal.append(event("run_l", 1, "created"))
+    swap_in_a_link_before_each_open(monkeypatch, journal.path, target)
+    journal.append(event("run_l", 2, "terminal", status="completed", reason="completed"))
+    assert journal.failures == 1 and target.read_text() == ""
+
+
+def test_without_the_flag_a_link_put_there_and_taken_away_again_gets_no_line(tmp_path, monkeypatch):
+    # The open follows the link, and by the time the journal looks again a plain file is back.
+    no_nofollow_flag(monkeypatch)
+    target = tmp_path / "elsewhere"
+    target.write_text("")
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    real_open = os.open
+
+    def link_during_the_open(name, flags, mode=0o777, *, dir_fd=None):
+        os.symlink(target, journal.path)
+        try:
+            return real_open(name, flags, mode)
+        finally:
+            journal.path.unlink()
+            journal.path.write_text("")
+
+    monkeypatch.setattr(os, "open", link_during_the_open)
+    journal.append(event("run_i", 1, "created"))
+    assert journal.failures == 1 and target.read_text() == "" and journal.path.read_text() == ""
+
+
+def test_without_the_flag_a_link_to_a_file_that_does_not_exist_creates_nothing(tmp_path, monkeypatch):
+    no_nofollow_flag(monkeypatch)
+    target = tmp_path / "not-there"
+    link = tmp_path / "run_journal.jsonl"
+    os.symlink(target, link)
+    journal = RunJournal(link)
+    journal.append(event("run_j", 1, "created"))
+    assert journal.failures == 1 and not target.exists()
+    assert recent_runs(journal) == []
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="needs a list of this process's open files")
+def test_without_the_flag_a_refused_open_leaves_no_file_open(tmp_path, monkeypatch):
+    no_nofollow_flag(monkeypatch)
+    target = tmp_path / "elsewhere"
+    target.write_text(line_of("run_elsewhere"))
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    journal.append(event("run_k", 1, "created"))
+    swap_in_a_link_before_each_open(monkeypatch, journal.path, target)
+    before = len(os.listdir("/proc/self/fd"))
+    for n in range(2, 12):
+        journal.path.unlink()
+        journal.path.write_text("")
+        journal.append(event("run_k", n, "created"))
+        journal.path.unlink()
+        journal.path.write_text("")
+        assert recent_runs(journal) == []
+    assert journal.failures == 10 and len(os.listdir("/proc/self/fd")) == before
+
+
+def test_an_error_nobody_expected_is_counted_and_never_raised(tmp_path):
+    class Unwritable:
+        def to_dict(self):
+            raise RuntimeError("no line for this one")
+
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    journal.append(Unwritable())
+    assert journal.failures == 1 and not journal.path.exists()
+
+
+def test_every_open_asks_for_binary_mode_where_the_platform_has_a_text_mode(tmp_path, monkeypatch):
+    # Windows opens a file in text mode unless O_BINARY is given, and a text mode write turns each
+    # line end into two bytes. The flag does not exist here, so a spare bit stands in for it.
+    binary = 1 << 30
+    asked = []
+    real_open = os.open
+
+    def recording_open(name, flags, mode=0o777, *, dir_fd=None):
+        asked.append(bool(flags & binary))
+        return real_open(name, flags & ~binary, mode)
+
+    monkeypatch.setattr(sys.modules[RunJournal.__module__], "_O_BINARY", binary, raising=False)
+    monkeypatch.setattr(os, "open", recording_open)
+    journal = RunJournal(tmp_path / "run_journal.jsonl")
+    journal.append(event("run_h", 1, "terminal", status="completed", reason="completed"))
+    assert [run["run_id"] for run in recent_runs(journal)] == ["run_h"]
+    assert asked and all(asked)
+
+
+def test_the_run_list_answers_where_the_platform_has_no_nofollow_flag(router_factory, monkeypatch):
+    router, client, _ = router_factory()
+    no_nofollow_flag(monkeypatch)
+    router.RUN_JOURNAL.append(event("run_w", 1, "terminal", status="completed", reason="completed"))
+    answer = client.get("/monitoring/runs", headers=AUTH)
+    assert answer.status_code == 200
+    assert answer.json()["runs"][0]["run_id"] == "run_w" and answer.json()["write_failures"] == 0
 
 
 def test_route_is_protected_and_the_harness_writes_to_the_journal(router_factory):
