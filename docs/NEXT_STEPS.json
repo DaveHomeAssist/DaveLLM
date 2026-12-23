@@ -17,7 +17,7 @@
       "scope": "All 21 review findings fixed on cursor/computer-use-live-agent-f09a. The pull request is open and nothing is merged.",
       "verification": "Local suite at 792d531: 2193 passed; tests/test_toolpack_runner.py test_diagram_new_safe_svg_and_no_overwrite and test_catastrophic_regex_is_killed_by_actual_helper_watchdog fail on Mickey and also fail there on main at 055e775. A new windows-latest CI job drives the real Windows input code and passed at 66a1e87. qwen3.6:35b finished a note task on a drawn desktop through the real Live page and asked before Save. Not proven: a real Windows PC, display scaling, a second monitor, the lock screen and the Ctrl+Alt+Esc hotkey.",
       "delivery": "Not ready to merge until the live test passes. Another session has a separate local fix with a macOS driver at 3467865, which was never pushed; its driver is not on this branch.",
-      "next": "Run LIVE_TEST_PLAN.md on a Windows PC. Choose which computer runs qwen3.6:35b, which does not fit an 8 GB graphics card; qwen3.5:9b fits but asks before every click. Separately, davellm_run_journal.py uses os.O_NOFOLLOW without a fallback, so run history fails on Windows."
+      "next": "Run LIVE_TEST_PLAN.md on Walter or Duncan, using qwen3.6:35b on Mickey, which has shared it with those two PCs on the home network since 2026-12-23; the connection from either PC is not tested yet. Before merging, resolve the branch's conflicts with main in CLAUDE.md and tests/test_desktop_lifecycle.mjs. Run history on Windows was fixed on main by DLQ-51."
     },
     "computerUsePr123Review20261222": {
       "checkedOn": "2026-12-22",
