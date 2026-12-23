@@ -3,12 +3,12 @@
   "id": "davellm",
   "name": "DaveLLM",
   "tagline": "Electron desktop client and FastAPI router for chat across local Ollama nodes.",
-  "shortDescription": "DaveLLM is an Electron desktop client backed by a FastAPI router. The router discovers models from configured Ollama nodes, streams chat from Ollama's native chat API, and keeps conversations, projects, vector indexes, feedback, performance and cost data on the router host. It also runs bounded tool runs with exact-call approvals, project context (BRAIN) and local image generation through ComfyUI. The in-process daveharness package (1.0.0-rc.1) supplies the tool registry and bounded run loop.",
+  "shortDescription": "DaveLLM is a desktop chat app for models running on your own Ollama nodes. An Electron client talks to a FastAPI router, which finds the models on each configured node and streams replies through Ollama's native chat API. Conversations, projects, vector indexes, feedback, performance data and cost data stay on the router host. It also runs tools within set limits and with approval of each exact call, keeps project context (BRAIN), and generates images locally through ComfyUI. The built-in daveharness package (1.0.0-rc.1) provides the tool registry and the bounded run loop.",
   "targetAudience": "Dave, running local Ollama models across his own machines (the router Mac Mickey, walter, duncan and dominic).",
   "status": "TBD",
   "version": "2.1.0 (no version cut since 2.1.0; no tags or releases)",
   "techStack": [
-    "Python 3",
+    "Python 3 (every direct package pinned to an exact version)",
     "FastAPI",
     "Uvicorn",
     "Pydantic",
@@ -29,10 +29,10 @@
     "Web browser (browser mode at http://127.0.0.1:8000)"
   ],
   "testedEnvironments": [
-    "GitHub Actions CI on ubuntu-latest with Python 3.12, 3.13 and 3.14 and Node 22; main at b15e1f1 passed all three jobs on 2026-12-22",
-    "Seven Playwright browser fixtures in CI on Python 3.14 (console fixture covers seven viewport widths)",
-    "Live session 1 (DLQ-29) on the router Mac Mickey at 6fe0d26 with real nodes, 2026-12-22",
-    "DLQ-49 queued-edit fix shown live on Mickey at 055e775, 2026-12-22"
+    "GitHub Actions CI on ubuntu-latest with Python 3.12, 3.13 and 3.14 and Node 22; main at 54dbce9 passed all three jobs on 2026-12-23",
+    "Seven Chromium fixtures in CI on Python 3.14, plus an Electron navigation fixture (the console fixture covers seven viewport widths)",
+    "Live on the router Mac Mickey at 164365c, updated on the evening of 2026-12-22 (ET): the tool probe passed 9 of 10 requests on each of two local models, with the web request skipped",
+    "Changes after 164365c have not run on an installed router"
   ],
   "pricing": {
     "model": "TBD",
@@ -50,64 +50,68 @@
   "features": [
     {
       "benefit": "Chat across Ollama nodes",
-      "detail": "The router lists configured nodes and each node's models, and streams chat through Ollama's native /api/chat with its own num_ctx (DAVE_CHAT_NUM_CTX, default 16384) and keep_alive. The model picker shows what each model can do: vision, tools, thinking, context size and quantization."
+      "detail": "The router lists each node's models and streams chat with its own num_ctx (DAVE_CHAT_NUM_CTX, default 16384) and keep_alive. The model picker shows each model's vision, tools, thinking, context size and quantization, and reads unknown when a node does not report them. A Thinking control offers the values the model lists."
     },
     {
-      "benefit": "Edit, regenerate and continue replies",
-      "detail": "Edit on a past user message forks the earlier turns into a new conversation. Regenerate and Continue replace the last reply only after the new one completes, and Ask again answers a saved question that has no reply. Partial replies are kept and marked incomplete."
+      "benefit": "Edit, regenerate and continue",
+      "detail": "Editing a past message copies the earlier turns into a new conversation. Regenerate and Continue replace the last reply only once the new one completes, and Ask again answers a saved question that has no reply. Partial replies are kept and marked incomplete. A question the router refuses can be sent again or edited."
     },
     {
-      "benefit": "Project context with BRAIN",
-      "detail": "Project Home owns four request-context parts: Project Instructions, File Context Uploads, Artifact History and BRAIN. BRAIN stores pinned facts, active work and compactable recent context with immutable revisions and recoverable deletes; project replies list the sources they used."
+      "benefit": "Projects and context with BRAIN",
+      "detail": "Each project opens in the sidebar to show its chats, with a count, unread marks and a sign that a reply is being written. Project Home manages the four parts of a request's context: Project Instructions, File Context Uploads, Artifact History and BRAIN. BRAIN holds pinned facts, active work and recent context that can be compacted; its revisions are immutable and its deletes are recoverable. Project replies list the sources they used."
     },
     {
-      "benefit": "Tool runs with exact-call approval",
-      "detail": "Tools are off by default in the router. A pending mutating call is held with its canonical arguments, a digest, a single-use nonce and a 300-second expiry, and only that stored call runs after approval. file.edit shows a before-and-after preview, and queued edits are listed together for review."
+      "benefit": "Tool approval for each exact call",
+      "detail": "Tools are off by default in the router. A call that would change something is held with its canonical arguments, a digest, a single-use nonce and a 300-second expiry. Only that stored call runs after approval, and the run ends on time if the approval expires. file.edit shows a before-and-after preview, and queued edits are listed together for review. A new run is refused while four are working."
     },
     {
-      "benefit": "Contained file, Git, web and Notion tools",
-      "detail": "Extended tools add bounded file reads, Markdown readers and read-only Git tools inside DAVE_TOOL_ROOTS, hiding protected paths such as .env files and keys. web.search uses a self-hosted SearXNG, web.read returns public pages as text, and Notion writes each need approval and report verified, failed or unknown."
+      "benefit": "File, Git, web and Notion tools",
+      "detail": "Extended tools add bounded file reads, Markdown readers and read-only Git tools that stay inside DAVE_TOOL_ROOTS and hide protected paths such as .env files and keys. web.search uses a self-hosted SearXNG, and web.read returns public pages as text. Each Notion write needs approval and reports verified, failed or unknown."
     },
     {
       "benefit": "Local image generation",
-      "detail": "Generate images through a loopback ComfyUI (SDXL Turbo): draft plus optional quality pass, gallery, remix, variations, image to image, inpaint, aspect and style presets, a one-worker queue, PNG export with or without metadata, and favorites."
+      "detail": "Images come from a loopback ComfyUI running SDXL Turbo, as a draft with an optional quality pass. The router refuses a ComfyUI address on another machine unless that is explicitly allowed. Includes a gallery, remix, variations, image to image, inpaint, aspect and style presets, a one-worker queue, favorites, and PNG export with or without metadata."
     },
     {
       "benefit": "Cluster view and run records",
-      "detail": "Cluster shows node status, router metrics, the hourly on-call snapshot, a 7-day scorecard per model and recent tool runs. The run journal (run_journal.jsonl) stores metadata only: ids, kinds, statuses, counts and timings. A Warm model button loads a model ahead of use."
+      "detail": "Cluster shows node status, router metrics, the hourly on-call snapshot, a 7-day scorecard per model and recent tool runs. The run journal (run_journal.jsonl) stores only metadata: ids, kinds, statuses, counts and timings. Warm model loads a model ahead of use."
     },
     {
-      "benefit": "Command palette and opt-in Auto node",
-      "detail": "Ctrl or Cmd K opens a palette for views, new chat, search, warm model, theme, nodes and projects, and views are addressable (#chat, #projects, #cluster, #settings). The opt-in Auto node sends each reply to whichever node listing the selected model can answer soonest; manual stays the default."
+      "benefit": "Command palette and Auto node",
+      "detail": "Ctrl or Cmd K opens a palette for views, new chat, search, warm model, theme, nodes and projects. Views have their own addresses (#chat, #projects, #cluster, #settings). Auto node is opt-in and picks among the nodes that list the selected model, ranking GPU nodes ahead of CPU nodes. Manual selection is the default."
+    },
+    {
+      "benefit": "Page and desktop security",
+      "detail": "The page is sent with a content security policy that limits scripts, styles and connections to its own origin. The desktop window runs sandboxed."
     },
     {
       "benefit": "One-click macOS launcher",
-      "detail": "npm run install:macos creates the API key in Keychain and a per-user LaunchAgent that owns the backend, so closing the Electron UI does not stop it. The service resolves Tailscale peers dominic and walter at each start, adds duncan when online, and adds the local node mickey on the Mac named Mickey."
+      "detail": "npm run install:macos creates the API key in Keychain and a per-user LaunchAgent that owns the backend, so the backend keeps running when the Electron UI closes. At each start it resolves the Tailscale peers dominic and walter, adds duncan when online, and adds the local node mickey on the Mac named Mickey."
     }
   ],
   "media": [
     {
       "type": "screenshot",
       "src": "docs/design/current-ui/02-desktop-1440-dark-chat.png",
-      "caption": "Desktop chat at 1440 px, dark theme (docs/design/current-ui).",
+      "caption": "Desktop chat at 1440 px, dark theme, captured 2026-09-26, before the October 1 redesign (docs/design/current-ui).",
       "alt": "DaveLLM desktop chat, dark theme"
     },
     {
       "type": "screenshot",
       "src": "docs/design/current-ui/05-desktop-project-home.png",
-      "caption": "Project Home (docs/design/current-ui).",
+      "caption": "Project Home, captured 2026-09-26, before the October 1 redesign (docs/design/current-ui).",
       "alt": "DaveLLM Project Home"
     },
     {
       "type": "screenshot",
       "src": "docs/design/current-ui/10-desktop-monitoring.png",
-      "caption": "Monitoring view (docs/design/current-ui).",
+      "caption": "Monitoring view, captured 2026-09-26, before the October 1 redesign (docs/design/current-ui).",
       "alt": "DaveLLM monitoring view"
     },
     {
       "type": "screenshot",
       "src": "docs/design/current-ui/09-mobile-390-chat.png",
-      "caption": "Mobile chat at 390 px (docs/design/current-ui).",
+      "caption": "Mobile chat at 390 px, captured 2026-09-26, before the October 1 redesign (docs/design/current-ui).",
       "alt": "DaveLLM mobile chat"
     }
   ],
@@ -160,22 +164,32 @@
     },
     {
       "title": "Run the tests",
-      "detail": "Install requirements-dev.txt first.",
-      "code": "source venv/bin/activate\npython -m pytest -q",
+      "detail": "Installs the development packages first.",
+      "code": "source venv/bin/activate\npython -m pip install -r requirements-dev.txt\npython -m pytest -q",
       "language": "bash"
     }
   ],
   "roadmap": {
     "now": [
       {
-        "title": "DLQ-35: commit the ten-request plain-language tool probe and improve path hints and the run context map",
-        "status": "planned",
-        "note": "Named as the next step in docs/NEXT_STEPS.json (plan phase 2)."
+        "title": "DLQ-53: close Dave's interface test and remove the test copy",
+        "status": "blocked",
+        "note": "Waits for Dave to say the test is finished."
       },
       {
-        "title": "DLQ-13: live check of background notifications on the Mac",
-        "status": "planned",
-        "note": "Open from plan phase 1; Dave's own check at the Mac."
+        "title": "DLQ-39: finish the live pass on Mickey",
+        "status": "blocked",
+        "note": "The update and the probe baseline are done. The signed-in checks need DLQ-53 and Dave signed in to the app."
+      },
+      {
+        "title": "DLQ-13: check background notifications live on the Mac",
+        "status": "blocked",
+        "note": "Built; waits on Dave's own check at the Mac."
+      },
+      {
+        "title": "DLQ-54: bring the router on Mickey to current main",
+        "status": "blocked",
+        "note": "Waits on Dave's go for one update and one restart."
       },
       {
         "title": "DLQ-30: cut the next release (version, dated changelog, tag)",
@@ -185,49 +199,79 @@
     ],
     "next": [
       {
-        "title": "DLQ-36: interface fixes (name each dialog, trim new-project fields, page title per view, remeasure 390 px and 5120 px)",
+        "title": "DLQ-55: make Edit cut the chat at the edited message",
         "status": "planned",
-        "note": "Plan phase 2."
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
       },
       {
-        "title": "DLQ-37: remove unused controls",
+        "title": "DLQ-56: end a tool run whose task failed",
         "status": "planned",
-        "note": "Plan phase 2; D5 answered A on 2026-12-22."
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
       },
       {
-        "title": "DLQ-38: stop Auto node from picking a CPU node over a GPU node",
+        "title": "DLQ-57: keep keyboard focus on a chat row when the list redraws",
         "status": "planned",
-        "note": "Plan phase 2; D6 answered A on 2026-12-22."
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
       },
       {
-        "title": "DLQ-50: sidebar projects expand to show their conversations",
+        "title": "DLQ-58: make the output limit message name only what the app offers",
         "status": "planned",
-        "note": "Plan phase 2; D13 answered A on 2026-12-22."
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
       },
       {
-        "title": "DLQ-39: live acceptance of plan phase 2 on Mickey, with the probe baseline",
+        "title": "DLQ-59: close four gaps in Regenerate, Continue and Ask again",
         "status": "planned",
-        "note": "Needs the router Mac free and the restart check (L18) first."
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
       }
     ],
     "later": [
       {
-        "title": "Plan phase 3 (2026-12-31 to 2027-01-04): pin dependencies (DLQ-40), CSP and Electron sandbox (DLQ-41), four-run cap (DLQ-42), image settings (DLQ-43), tool-handler move brief (DLQ-44)",
+        "title": "DLQ-60 to DLQ-67: documentation, Auto tool mode, response headers, CI upkeep, browser fixtures, image dialog and desktop startup",
         "status": "planned",
-        "note": "Defined, not started."
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
       },
       {
-        "title": "DLQ-45 retire legacy routes, DLQ-46 prune side branches, DLQ-47 first Prompt Lab Library Test on Walter",
+        "title": "DLQ-71: review the window and define the next",
+        "status": "planned",
+        "note": "Defined, not started; the window to 2027-01-05 starts on Dave's word."
+      },
+      {
+        "title": "DLQ-68: slim the roadmap file",
         "status": "blocked",
-        "note": "Wait on decisions D7, D8 and D9."
+        "note": "Waits on decision D15."
       },
       {
-        "title": "H9 live qualification of a target model",
-        "status": "planned",
-        "note": "Parked for the 2026-12-22 to 2027-01-04 window; DaveHarness stays 1.0.0-rc.1."
+        "title": "DLQ-69: check dependencies for advisories each week",
+        "status": "blocked",
+        "note": "Waits on decision D16."
       },
       {
-        "title": "Wallboard kiosk install on Dominic",
+        "title": "DLQ-70: second round of interface fixes",
+        "status": "blocked",
+        "note": "Waits on decision D19 and DLQ-53."
+      },
+      {
+        "title": "DLQ-45: retire legacy routes",
+        "status": "blocked",
+        "note": "Waits on decision D7."
+      },
+      {
+        "title": "DLQ-46: prune side branches",
+        "status": "blocked",
+        "note": "Waits on decision D8."
+      },
+      {
+        "title": "DLQ-47: run the first Prompt Lab Library Test on Walter",
+        "status": "blocked",
+        "note": "Waits on decision D9."
+      },
+      {
+        "title": "H9: live qualification of a target model",
+        "status": "blocked",
+        "note": "Parked with decision D-006; DaveHarness stays at 1.0.0-rc.1."
+      },
+      {
+        "title": "Install the wallboard kiosk on Dominic",
         "status": "planned",
         "note": "Source is on main and tested in CI; the install needs the hardware."
       }
@@ -235,68 +279,51 @@
   },
   "knownIssues": [
     {
-      "summary": "With Auto node on, a reply can go to a CPU-only node while GPU nodes list the same model, because a model already in memory ranks first (L2).",
-      "workaround": "Use manual node selection, or turn Auto node off.",
-      "severity": "TBD"
-    },
-    {
-      "summary": "The macOS backend stays down while required Tailscale peers dominic or walter are missing; launchd retries and the reason goes only to the service error log (L18).",
+      "summary": "The macOS backend stays down while dominic or walter is missing from Tailscale. launchd keeps retrying, and the reason appears only in the service error log (L18).",
       "workaround": "Check Tailscale before restarting; docs/OPERATIONS.md describes the check.",
       "severity": "TBD"
     },
     {
-      "summary": "A tool run that fails at the model can end as a model error with no cause shown (L13).",
+      "summary": "The router on Mickey runs 164365c, so later changes are not in the installed app yet (DLQ-54).",
       "workaround": "TBD",
       "severity": "TBD"
     },
     {
-      "summary": "Regenerate, Continue and Ask again never show the Thinking status while a thinking model reasons (L12).",
+      "summary": "Walter's first reply after a model load took 158 seconds to its first token, seen once. The cause is unknown (L14).",
       "workaround": "TBD",
       "severity": "TBD"
     },
     {
-      "summary": "An approval expiry is applied only when the run is next read, decided, cancelled or recorded; the router has no timer (L15).",
+      "summary": "Approving runs that waited while four others work can still take the total past four (DLQ-42).",
       "workaround": "TBD",
       "severity": "TBD"
     },
     {
-      "summary": "The console notice stays until dismissed and covered the composer controls at about 375 px width (L16).",
-      "workaround": "Dismiss the notice.",
-      "severity": "TBD"
-    },
-    {
-      "summary": "A question the router refuses before streaming is marked unsent with no retry, and the composer is cleared (L17).",
-      "workaround": "Type the question again.",
-      "severity": "TBD"
-    },
-    {
-      "summary": "Five dialogs have no accessible name, and new-project description and instructions start with white space (DL-08).",
+      "summary": "About 3,500 px of the chat panel goes unused on an ultrawide display (DL-10).",
       "workaround": "TBD",
       "severity": "TBD"
     },
     {
-      "summary": "Unused controls remain: Max cost and Min quality inputs, hidden Router Stats, hidden badge polling, and a Hugging Face download form (DL-07).",
-      "workaround": "TBD",
-      "severity": "TBD"
-    },
-    {
-      "summary": "DaveHarness H9 live qualification is incomplete; no target model is qualified (DL-02).",
+      "summary": "DaveHarness H9 live qualification is incomplete, and no target model is qualified (DL-02).",
       "workaround": "TBD",
       "severity": "TBD"
     }
   ],
   "changelog": [
     {
-      "version": "Unreleased since 2.1.0 (main b15e1f1)",
-      "date": "2026-12-22",
+      "version": "Unreleased since 2.1.0 (main 54dbce9; a selection, the full list is in CHANGELOG.md)",
+      "date": "2026-12-23",
       "added": [
+        "Projects in the sidebar open to show their chats (DLQ-50, 76adf7f)",
+        "Send again and Edit on a question the router refused (L17, d7e9491)",
+        "Plain-language tool probe (DLQ-35, 1e51cdf)",
         "Thinking control under the model picker (DLQ-33, bae2e34)",
-        "Model capability labels: vision, tools, thinking, context size, quantization (DLQ-31, eea0811)",
+        "Model labels for vision, tools, thinking, context size and quantization (DLQ-31, eea0811)",
         "Ask again on a question with no reply (DLQ-24, 531fa44)",
         "Optional local node mickey on the Mac named Mickey (ccd3ebd)",
         "Opt-in Auto node (DLQ-17, a119351)",
         "Metadata-only run journal and Cluster run list (DLQ-16, a445cf2)",
-        "Queued file.edit review (DLQ-23, bec0950)",
+        "Review of queued file.edit calls (DLQ-23, bec0950)",
         "Read-only pack tool mode (DLQ-15, 93e419f)",
         "Background notifications (DLQ-13, d91a6bd)",
         "Command palette and addressable views (DLQ-20, 6eae0cc)",
@@ -305,15 +332,31 @@
         "Warm model button (DLQ-22, 9412144)"
       ],
       "changed": [
-        "Tool runs on a model with no tools capability are refused with 0 node calls (DLQ-32, 23b1499)",
-        "Run wall budget pauses while an approval waits (DLQ-14, cb1c92a)",
-        "Three sample data files at the repository root are no longer tracked (DLQ-27, e6a2b12)"
+        "The page is sent with a content security policy, and the desktop sandbox is set explicitly (DLQ-41, b83f999)",
+        "A ComfyUI address on another machine is refused by default, and Enhance prompt uses only the model that is set (DLQ-43, 3114f60)",
+        "Auto node ranks GPU nodes ahead of CPU nodes (DLQ-38, f126b9b)",
+        "An approval is answered within about a second while the approved work goes on (DLQ-42, 9170363)",
+        "Search, routing and the starting mode each have one place in the interface (DLQ-36, bdb2761, 2190d19, da7966d)",
+        "Python packages are pinned to exact versions (DLQ-40, 89ae3fb)",
+        "Tool runs on a model without tool support are refused with 0 node calls (DLQ-32, 23b1499)",
+        "The run time budget pauses while an approval waits (DLQ-14, cb1c92a)",
+        "Removed: Max cost and Min quality inputs, Router Stats, the Monitoring link and the Hugging Face download form (DLQ-37, 6319f63)",
+        "Removed: three sample data files at the repository root are no longer tracked (DLQ-27, e6a2b12)"
       ],
       "fixed": [
-        "A reply the node ends early is kept marked incomplete, so Continue is offered (DLQ-34, 6b0e562)",
-        "Approval card shows the edits waiting behind the pending one (DLQ-49, 2e741be)",
-        "Chats are titled from the first user message on every ending (DLQ-25, 7e47d41)",
-        "A reply stopped before its first visible word leaves no empty bubble (DLQ-24, 531fa44)"
+        "Continue adds a space between whole words where the text shows one is missing (SHOT-2, 4c96008)",
+        "Regenerate, Continue and Ask again show Thinking (L12, c0ee12d)",
+        "A run ends on time when its approval expires (L15, f5c866d)",
+        "A run that ends because the model called a tool it was not offered says so (L13, cd940e7)",
+        "Informing notices close after eight seconds and stay off the phone composer (L16, c7425ce)",
+        "A reply's actions stay in view when its Sources open (SHOT-1, c277e73)",
+        "A fifth tool run is refused while four are working, approved work included (DLQ-42, 9170363)",
+        "Run history is written where Python has no O_NOFOLLOW, as on Windows; not yet run on a Windows machine (DLQ-51, 210baac)",
+        "Every dialog has an accessible name, and new-project fields start empty and save trimmed (DLQ-36, 7f0e55a)",
+        "A reply the node ends early is kept and marked incomplete, so Continue is offered (DLQ-34, 6b0e562)",
+        "The approval card shows the edits waiting behind the pending one (DLQ-49, 2e741be)",
+        "Chats are titled from the first user message, however the reply ends (DLQ-25, 7e47d41)",
+        "Stopping a reply before its first visible word leaves no empty bubble (DLQ-24, 531fa44)"
       ]
     },
     {
@@ -348,5 +391,5 @@
     "agent tools",
     "image generation"
   ],
-  "updatedAt": "2026-12-22"
+  "updatedAt": "2026-12-23"
 }
