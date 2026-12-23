@@ -46,11 +46,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `notes:` Still present at `6c304cf`, by reading the code; not reproduced in a browser. `chat_redo` in `app.py` saves `prefix + full_response`, and the redo stream in `static/composer.js` appends each token to the earlier text. The join has not changed since DLQ-07 (`9bf72dd`). The screenshot came from a stub node whose text had no leading space. A real model often sends that space itself, and how often is not known. A space added blindly would split a word the stream was cut inside, and the text alone cannot always tell the two apart. The router and the page must use one rule.
 
 - [ ] **L17**: A question the router refuses cannot be sent again and its draft is cleared
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:31:21+00:00`
+  - `lease_until:` `2026-12-23T09:31:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L17
   - `depends_on:` none
