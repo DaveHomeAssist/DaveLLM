@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 207 first-parent commits on `main` after the baseline, through [`89ae3fb`](https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f) (2026-12-23). 139 of them are cited below. The other 68 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 209 first-parent commits on `main` after the baseline, through [`b83f999`](https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c) (2026-12-23). 140 of them are cited below. The other 69 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 35 changed, 43 fixed, 7 removed.
+66 added, 37 changed, 43 fixed, 7 removed.
 
 ### Added
 
@@ -145,6 +145,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- The page is sent with a content security policy. Scripts, styles and connections come from the page's own origin only, images also from `data:` and `blob:` addresses made in the page, and the page holds no frame, plugin or base element, cannot be framed by another page and posts forms only to its own origin. The browser refuses an inline script, an inline style and a request to another host, so text that reaches the page cannot run as code or send anything out. The page needed no change to fit. Every file of the page carries the policy, and so does the answer to a revalidation (304), so a browser that kept the page from before gets the policy on its next load. An image in a message that is an address on another host is no longer loaded; uploads and generated images show as before. API routes keep their own headers, and FastAPI's own documentation pages are not part of the page and carry no policy. A test holds the header on every kind of file and reads the pages and scripts for what the policy refuses, and the eight browser fixtures fail on any violation. [`b83f999`][b83f999] DLQ-41 2026-12-23
+- The desktop window sets `sandbox: true`. Electron has sandboxed a window like this one by default since version 20, so nothing changes in use; the setting no longer depends on that default, and a test holds it. The preload still gives the page the API base, the desktop mark and the focus call, and nothing else, which a browser fixture now checks with the real preload in a sandboxed window. [`b83f999`][b83f999] DLQ-41 2026-12-23
 - Every Python package the repository names is pinned to one exact version, the one the checks pass with on Python 3.12, 3.13 and 3.14: 8 for the router, 7 test and check tools and 2 optional runner libraries. Until now 11 of them had no version and 2 had a range, so an upstream release could change what an install gets, or turn the checks red, with no commit. A test fails when a line has no exact version and when the tests run on other versions than the pinned ones, and [docs/OPERATIONS.md](docs/OPERATIONS.md) (Dependency pins) says when and how to raise a pin. Packages that the pinned ones bring with them still follow their own releases, and each CI run lists them. A host keeps the versions it has until someone installs the files there again. [`89ae3fb`][89ae3fb] 2026-12-23
 - Git ignores every runtime data file and the image store, and a test fails when one of them is tracked or no longer ignored. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - Sidebar search sends its terms in a POST body (`POST /search`) instead of the URL. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
@@ -361,6 +363,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [76adf7f]: https://github.com/DaveHomeAssist/DaveLLM/commit/76adf7fd5a12cddcabd771e03b3312f1f6274145
 [210baac]: https://github.com/DaveHomeAssist/DaveLLM/commit/210baacd7c48e2da9061c0585757e732f5b62e72
 [89ae3fb]: https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f
+[b83f999]: https://github.com/DaveHomeAssist/DaveLLM/commit/b83f9991b397cf9efce99bf5f6b17e291c2a794c
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
