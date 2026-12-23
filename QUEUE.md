@@ -106,11 +106,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `notes:` Rechecked at `6c304cf`: `notifyConsole` in `static/console.js` sets no timer, and `.console-notice` in `static/style.css` is fixed 80px above the bottom edge on small screens. Open pull request #123 changes both files, so keep the change small.
 
 - [ ] **L15**: An approval that runs out is applied only when the run is next read
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:17+00:00`
+  - `lease_until:` `2026-12-23T09:53:17+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L15
   - `depends_on:` none
