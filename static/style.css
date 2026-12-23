@@ -106,7 +106,7 @@ small { color: var(--muted); font-size: 12px; }
 }
 .panel-header, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .panel-header { padding: 16px; }
-.conversations .panel-header h2, .age-heading, .panel-subheader, .starting-modes h3, .inspector h3 { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.conversations .panel-header h2, .age-heading, .list-heading, .panel-subheader, .starting-modes h3, .inspector h3 { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .conversations { padding-bottom: 16px; }
 #convoList { padding: 0 8px; }
 .project-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 12px 12px; }
@@ -144,6 +144,21 @@ small { color: var(--muted); font-size: 12px; }
 #convoList.compact .convo-preview, #convoList.compact .convo-age { display: none; }
 #convoList.compact .age-heading { margin: 12px 8px 4px; }
 #convoList.compact .convo-actions { top: 1px; }
+/* DLQ-50: with every chat shown, each project is a row that opens to show its chats. The row is a
+   button, so it keeps the height every button has, on a touch screen too. */
+.list-heading { margin: 20px 8px 10px; }
+.project-toggle { display: flex; justify-content: flex-start; gap: 8px; width: 100%; margin: 2px 0; padding: 6px 10px; border-color: transparent; border-radius: 10px; background: transparent; font-size: 13px; font-weight: 600; text-align: left; }
+.project-toggle:hover { border-color: transparent; }
+.project-toggle-icon { display: inline-flex; flex: none; color: var(--muted); }
+.project-toggle[aria-expanded="false"] .project-toggle-icon { transform: rotate(-90deg); }
+.project-toggle-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-toggle.unread .project-toggle-name { font-weight: 800; }
+.project-toggle .unread-dot { margin-right: 0; }
+.project-toggle-count { flex: none; color: var(--muted); font: 11px var(--font-mono); }
+.project-chats { margin: 0 0 6px 18px; padding-left: 6px; border-left: 1px solid var(--border); }
+.project-empty { margin: 4px 10px 8px; color: var(--muted); font-size: 12px; }
+#convoList.compact .list-heading { margin: 12px 8px 4px; }
+#convoList.compact .project-toggle { margin: 0; }
 .prompt { display: flex; flex-direction: column; overflow: hidden; position: relative; }
 .prompt > .panel-header { padding: 8px 20px; flex: none; }
 #chatHeading { display: none; }

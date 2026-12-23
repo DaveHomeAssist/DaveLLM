@@ -323,6 +323,7 @@ async function applyChatProject() {
             notepadLoadedProjectId = null;
             closeProjectNotepad();
             updateAnticipationPreferences();
+            showProjectRowOf(state.sessionId);
             renderConversationList();
         } else {
             // DLQ-36: with no chat open this is where the next chat's project is chosen.

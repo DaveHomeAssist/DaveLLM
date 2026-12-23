@@ -142,8 +142,8 @@ test("choosing a project in the sidebar menu filters the list and changes nothin
 
 function filterHarness(extra = {}) {
     const stored = {};
-    const context = run(["storeSetting", "setConvoProjectFilter", "revealConversation"], {
-        CONVO_PROJECT_FILTER_KEY: "dave_convo_project_filter",
+    const context = run(["storeSetting", "setConvoProjectFilter", "setProjectRowOpen", "showProjectRowOf", "revealConversation"], {
+        CONVO_PROJECT_FILTER_KEY: "dave_convo_project_filter", OPEN_PROJECT_ROWS_KEY: "dave_open_project_rows", openProjectRows: new Set(),
         localStorage: { setItem(key, value) { stored[key] = value; } },
         projects: [{ project_id: "A", name: "Alpha" }, { project_id: "B", name: "Beta" }],
         projectSelect: { value: "" }, convoProjectFilter: "", renders: 0, selectedProjectId: "A",
@@ -195,9 +195,10 @@ function menuOptionsHarness(extra = {}) {
     const option = () => ({ value: "", textContent: "", selected: false });
     const select = { children: [], value: "", replaceChildren(...items) { this.children = items; }, appendChild(item) { this.children.push(item); if (item.selected) this.value = item.value; } };
     const stored = {};
-    const context = run(["replaceSelectOptions", "storeSetting", "loadProjects"], {
+    const context = run(["replaceSelectOptions", "storeSetting", "forgetMissingProjectRows", "loadProjects"], {
         document: { createElement: option }, projectSelect: select, projects: [], selectedProjectId: "A", convoProjectFilter: "",
         CONVO_PROJECT_FILTER_KEY: "dave_convo_project_filter", localStorage: { setItem(key, value) { stored[key] = value; } },
+        OPEN_PROJECT_ROWS_KEY: "dave_open_project_rows", openProjectRows: new Set(),
         routerEndpoint: (path) => path, authHeaders: () => ({}),
         fetch: async () => ({ ok: true, json: async () => ({ projects: [{ project_id: "A", name: "Alpha" }, { project_id: "B", name: "Beta" }] }) }),
         ...extra,
@@ -370,6 +371,7 @@ function chatProjectHarness(sessionId) {
         fetch: async (url, init) => { reached.push(["fetch", url, init.method, JSON.parse(init.body)]); return { ok: true, json: async () => ({ project_id: "B", system_prompt: "new" }) }; },
         apiError: async () => "failed", setWorkingProject: note("setWorkingProject"), closeProjectNotepad: note("closeProjectNotepad"),
         updateAnticipationPreferences: note("updateAnticipationPreferences"), renderConversationList: note("renderConversationList"), updateContextStrip: note("updateContextStrip"),
+        showProjectRowOf: note("showProjectRowOf"),
     });
     vm.runInContext("function currentConversation() { return open; }", context);
     return { context, reached, elements };
@@ -389,7 +391,9 @@ test("Project beside the message box, with a chat open, moves that chat and leav
     assert.deepEqual({ ...context.open }, { project_id: "B", system_prompt: "new" });
     assert.equal(context.selectedProjectId, "B", "the next chat starts in the same project");
     assert.equal(context.convoProjectFilter, "A");
-    assert.deepEqual(reached.slice(1).map(([name]) => name), ["closeProjectNotepad", "updateAnticipationPreferences", "renderConversationList", "updateContextStrip", "close"]);
+    // DLQ-50: the row of the project the chat went to opens before the list is drawn, so the chat still shows.
+    assert.deepEqual(reached.slice(1).map(([name]) => name), ["closeProjectNotepad", "updateAnticipationPreferences", "showProjectRowOf", "renderConversationList", "updateContextStrip", "close"]);
+    assert.deepEqual(reached.find(([name]) => name === "showProjectRowOf"), ["showProjectRowOf", "c1"]);
     assert.deepEqual(reached.filter(([name]) => name === "setWorkingProject"), []);
 });
 

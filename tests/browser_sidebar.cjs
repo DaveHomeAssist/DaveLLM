@@ -1,8 +1,10 @@
 "use strict";
 
-// DLQ-36: the sidebar project menu is a list filter. Run against a disposable backend, such as the
-// project files fixture's router. Every project and chat is made through the real routes, and the
-// page is the real page. No model inference or installed desktop state is used.
+// DLQ-36: the sidebar project menu is a list filter. DLQ-50: with every chat shown, each project is a
+// row that opens to show its chats. Run against a disposable backend, such as the project files
+// fixture's router. Every project and chat is made through the real routes, and the page is the real
+// page. No model inference or installed desktop state is used. The one stand-in is the answer of a
+// search, because a chat gets words only from a model.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const base = process.env.SIDEBAR_URL || "http://127.0.0.1:18879";
@@ -49,7 +51,84 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
             stored: localStorage.getItem("dave_convo_project_filter"), menu: document.getElementById("projectSelect").value,
         }));
         await row("n1").waitFor();
-        assert.deepEqual(await shown(), ["a1", "a2", "b1", "n1"]);
+
+        // DLQ-50: with every chat shown, each project is a row that holds its chats and is closed until it
+        // is opened. The chats in no project are listed by themselves, as before.
+        const projectRow = (project) => page.locator("#convoList .project-toggle").filter({ hasText: `${project} ${stamp}` });
+        const chatsIn = (project) => page.locator("#convoList .project-group").filter({ hasText: `${project} ${stamp}` }).locator(".convo-title").allInnerTexts();
+        const rowSays = async (project) => [await projectRow(project).getAttribute("aria-expanded"), await projectRow(project).getAttribute("aria-label")];
+        const openRows = () => page.evaluate(() => JSON.parse(localStorage.getItem("dave_open_project_rows") || "[]"));
+        assert.deepEqual(await shown(), ["n1"]);
+        assert.equal(await page.locator("#convoList .list-heading").first().textContent(), "Projects");
+        assert.deepEqual(await rowSays("Alpha"), ["false", `Alpha ${stamp}, 2 chats`]);
+        assert.deepEqual(await rowSays("Beta"), ["false", `Beta ${stamp}, 1 chat`]);
+
+        // A press opens the row and shows its chats. It opens no chat and moves none, and it leaves the list
+        // filter and the project of the next chat as they were.
+        const untouched = await appState();
+        await projectRow("Alpha").click();
+        assert.deepEqual(await rowSays("Alpha"), ["true", `Alpha ${stamp}, 2 chats`]);
+        assert.deepEqual(await shown(), ["a1", "a2", "n1"]);
+        assert.deepEqual(await appState(), untouched);
+        assert.deepEqual(await openRows(), [alpha.project_id], "the open rows are kept as project IDs");
+        assert.equal(await projectOf(chats.a1), alpha.project_id);
+        assert.equal(await page.locator("#convoList .convo-item.active-convo").count(), 0, "a press on a row opens no chat");
+
+        // The row works from the keyboard. Enter and Space close and open it, it says which of the two it
+        // is, and it keeps the focus, so the next key still lands on it. Tab goes on to its first chat.
+        const focused = () => page.evaluate(() => [document.activeElement.className, document.activeElement.getAttribute("aria-expanded"), document.activeElement.dataset.projectId]);
+        await projectRow("Alpha").focus();
+        await page.keyboard.press("Enter");
+        assert.deepEqual(await focused(), ["project-toggle", "false", alpha.project_id]);
+        assert.deepEqual(await shown(), ["n1"]);
+        assert.deepEqual(await openRows(), []);
+        await page.keyboard.press("Space");
+        assert.deepEqual(await focused(), ["project-toggle", "true", alpha.project_id]);
+        assert.deepEqual(await shown(), ["a1", "a2", "n1"]);
+        // The list is drawn again whenever a reply starts or ends. The row keeps the focus through that too.
+        await page.evaluate(() => renderConversationList());
+        assert.deepEqual(await focused(), ["project-toggle", "true", alpha.project_id]);
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => document.activeElement.classList.contains("convo-item") && Boolean(document.activeElement.closest(".project-chats"))), true);
+
+        // Sort, the compact view and unread marks work inside a project. A sort that draws no age headings
+        // names the chats in no project.
+        assert.deepEqual(await chatsIn("Alpha"), [titles.a2, titles.a1]);
+        await page.locator("#convoSort").selectOption("title");
+        assert.deepEqual(await chatsIn("Alpha"), [titles.a1, titles.a2]);
+        assert.deepEqual(await page.locator("#convoList .list-heading").allTextContents(), ["Projects", "No project"]);
+        await page.locator("#convoSort").selectOption("recent");
+        assert.deepEqual(await page.locator("#convoList .list-heading").allTextContents(), ["Projects"]);
+        await page.locator('[data-convo-density="compact"]').click();
+        assert.equal(await row("a1").locator(".convo-preview").isVisible(), false);
+        await page.locator('[data-convo-density="detailed"]').click();
+        assert.equal(await row("a1").locator(".convo-preview").isVisible(), true);
+        await page.evaluate((cid) => { markConversationUnread(cid); renderConversationList(); }, chats.a1);
+        assert.equal(await row("a1").locator(".unread-dot").count(), 1);
+        assert.deepEqual(await rowSays("Alpha"), ["true", `Alpha ${stamp}, 2 chats, 1 unread reply`]);
+        await projectRow("Alpha").click();
+        assert.deepEqual(await shown(), ["n1"]);
+        assert.equal(await projectRow("Alpha").locator(".unread-dot").count(), 1, "a closed row still shows the unread reply inside it");
+
+        // Search works inside a project: a result that opens a chat in a closed row opens that row. The
+        // answer is a stand-in in the shape the route sends.
+        await page.route(`${base}/search`, (route) => route.fulfill({ json: [{ conversation_id: chats.a1, title: titles.a1, role: "user", content: "relay timing", similarity: 0.2 }] }));
+        await page.locator("#globalSearchBox input").fill("relay timing");
+        await page.locator("#globalSearchBox input").press("Enter");
+        await page.locator("#searchResults .search-result").click();
+        await page.locator("#viewTitle").filter({ hasText: titles.a1 }).waitFor();
+        assert.deepEqual(await rowSays("Alpha"), ["true", `Alpha ${stamp}, 2 chats`]);
+        assert.equal(await row("a1").evaluate((item) => item.classList.contains("active-convo")), true);
+        assert.equal(await row("a1").locator(".unread-dot").count(), 0, "the chat that opened is read");
+        await page.unroute(`${base}/search`);
+
+        // The open rows come back after a reload, as project IDs kept in this browser.
+        await page.reload();
+        await row("n1").waitFor();
+        assert.deepEqual(await rowSays("Alpha"), ["true", `Alpha ${stamp}, 2 chats`]);
+        assert.deepEqual(await rowSays("Beta"), ["false", `Beta ${stamp}, 1 chat`]);
+        assert.deepEqual(await openRows(), [alpha.project_id]);
+        assert.deepEqual(await shown(), ["a1", "a2", "n1"]);
 
         // The menu lists every chat or one project's chats, and holds no action.
         const options = await page.locator("#projectSelect option").evaluateAll((items) => items.map((item) => [item.value, item.textContent]));
@@ -63,6 +142,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         await page.locator("#viewTitle").filter({ hasText: titles.n1 }).waitFor();
         await page.locator("#projectSelect").selectOption(alpha.project_id);
         assert.deepEqual(await shown(), ["a1", "a2"]);
+        assert.equal(await page.locator("#convoList .project-toggle").count(), 0, "one project's chats are a plain list, with no rows");
         assert.deepEqual(await appState(), { open: chats.n1, next: "", filter: alpha.project_id, stored: alpha.project_id, menu: alpha.project_id });
         assert.equal(await page.locator("#viewTitle").innerText(), titles.n1);
         assert.equal(await page.locator("#contextProjectValue").innerText(), "None");
@@ -73,7 +153,8 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         const fresh = (await appState()).open;
         assert.equal(await projectOf(fresh), null);
         assert.deepEqual(await appState(), { open: fresh, next: "", filter: "", stored: "", menu: "" });
-        assert.deepEqual(await shown(), ["a1", "a2", "b1", "n1"]);
+        // Every chat is shown again: Alpha's row is open and Beta's is closed, as they were left.
+        assert.deepEqual(await shown(), ["a1", "a2", "n1"]);
         assert.equal(await page.locator("#convoList .convo-item.active-convo").count(), 1);
 
         // Applying instructions again is a labelled action on the open chat's own project.
@@ -110,6 +191,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         await page.locator("#projectPickerDialog").waitFor({ state: "hidden" });
         assert.equal(await projectOf(chats.a1), beta.project_id);
         assert.deepEqual(await shown(), ["a1", "b1"]);
+        assert.deepEqual(await openRows(), [alpha.project_id, beta.project_id], "the row of the project the chat went to opens");
         assert.deepEqual(await appState(), { open: chats.a1, next: beta.project_id, filter: beta.project_id, stored: beta.project_id, menu: beta.project_id });
 
         // The filter comes back after a reload, as a project ID kept in this browser.
@@ -134,6 +216,14 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal((await appState()).filter, alpha.project_id, "a new chat inside the filter keeps the filter");
         assert.equal(await page.locator("#convoList .convo-item.active-convo").count(), 1);
 
+        // With every chat shown again, each chat is in the row of its project and the open chat shows in its row.
+        await page.locator("#projectSelect").selectOption("");
+        assert.deepEqual(await shown(), ["a1", "a2", "b1", "n1"]);
+        assert.deepEqual((await chatsIn("Beta")).sort(), [titles.a1, titles.b1].sort());
+        assert.equal((await chatsIn("Alpha")).includes(titles.a2), true);
+        assert.equal(await page.locator("#convoList .project-chats .convo-item.active-convo").count(), 1);
+        assert.deepEqual(await appState(), { open: inAlpha, next: alpha.project_id, filter: "", stored: "", menu: "" });
+
         // Search has one home, the box above the list. Enter runs it, and the palette's command lands in it.
         assert.equal(await page.locator("#searchToggle").count(), 0, "the top bar holds no second search control");
         const searchInput = page.locator("#globalSearchBox input");
@@ -149,7 +239,22 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         await page.waitForFunction(() => document.activeElement === document.querySelector("#globalSearchBox input"));
         assert.equal(await page.locator("#historyPanel").isVisible(), true);
 
-        // The row fits the sidebar and the page itself does not scroll, in both themes and at three widths.
+        // DLQ-50: the list scrolls inside its own panel, and the page itself does not scroll.
+        await page.setViewportSize({ width: 1440, height: 420 });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const scrolled = await page.evaluate(() => {
+            const panel = document.getElementById("historyPanel");
+            panel.scrollTop = panel.scrollHeight;
+            const last = Array.from(document.querySelectorAll("#convoList .convo-item")).at(-1).getBoundingClientRect();
+            return {
+                listTaller: panel.scrollHeight > panel.clientHeight, moved: panel.scrollTop > 0,
+                lastInPanel: last.bottom <= panel.getBoundingClientRect().bottom + 0.5,
+                page: [document.documentElement.scrollHeight <= document.documentElement.clientHeight, scrollY],
+            };
+        });
+        assert.deepEqual(scrolled, { listTaller: true, moved: true, lastInPanel: true, page: [true, 0] });
+
+        // The rows fit the sidebar and the page itself does not scroll, in both themes and at three widths.
         for (const theme of ["light", "dark"]) {
             await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
             for (const [width, height] of [[1440, 900], [390, 844], [5120, 1440]]) {
@@ -168,11 +273,17 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
                     const box = await page.locator(`#${id}`).boundingBox();
                     assert.ok(box && box.x >= panel.x && box.x + box.width <= panel.x + panel.width + 0.5, `${theme} ${width}: #${id} leaves the sidebar`);
                 }
+                const rows = await page.locator("#convoList .project-toggle, #convoList .project-chats .convo-item").evaluateAll((items) => items.map((item) => {
+                    const box = item.getBoundingClientRect();
+                    return [box.left, box.right];
+                }));
+                assert.ok(rows.length >= 4, `${theme} ${width}: the project rows and their chats are drawn`);
+                assert.deepEqual(rows.filter(([left, right]) => left < panel.x - 0.5 || right > panel.x + panel.width + 0.5), [], `${theme} ${width}: a project row leaves the sidebar`);
                 if (process.env.SIDEBAR_SCREENSHOTS) await page.screenshot({ path: `${process.env.SIDEBAR_SCREENSHOTS}/sidebar-${theme}-${width}.png` });
             }
         }
         assert.deepEqual(errors, []);
-        console.log("PASS: sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, search by Enter and from the palette, 6 theme and width checks");
+        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks");
     } finally {
         await browser.close();
     }

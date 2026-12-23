@@ -2,6 +2,49 @@
 
 The runtime in `static/` implements the supplied DaveLLM Redesign handoff with the existing FastAPI and Electron contracts. `docs/` remains the documentation site, not the application deployment.
 
+## Sidebar projects that open: December 22, 2026 (DLQ-50)
+
+The compact workspace brief of October 7, 2026 left project navigation in the sidebar as an open
+choice. Dave chose expandable projects that hold their chats on December 22, 2026 (decision D13,
+option A). With every chat shown, the chat list now starts with one row for each project and goes
+on with the chats in no project.
+
+| Part | What it does |
+| --- | --- |
+| A project row | A button that opens and closes the project's chats. It says whether it is open (`aria-expanded` and the direction of its arrow), how many chats it holds, whether a reply inside it is unread and, while it is closed, whether a reply is being written inside it |
+| The chats of an open row | The same chat rows as before, in the sort the list uses, in the compact view when that is on, with their unread marks |
+| The chats in no project | Listed after the projects as before, under their age headings. A sort that draws no age headings puts the heading No project above them |
+| The menu above the list | Still the filter of DLQ-36. With one project chosen, the list is that project's chats as a plain list with no rows |
+
+A press on a row changes what the list shows and nothing else. It opens no chat, moves none, and
+leaves the list filter and the project of the next chat as they were. Which rows are open is kept
+in this browser as project IDs (`dave_open_project_rows`), and a project that no longer exists is
+dropped from it when the project list loads.
+
+A chat that opens has its row opened, so it shows in the list when it opens: from the search box,
+from a notification, when a new chat starts in a project, and when Project beside the message box
+moves the open chat to another project. The reader can close that row again, and the chat stays
+open. A chat whose project is not in the project list is listed with the chats in no project, so no
+chat can drop out of the list.
+
+The row is a button: Tab reaches it, Enter and Space press it, and on a touch screen it is as tall
+as every other control. The list is built again each time it is drawn, so the row that has the
+keyboard focus gets it back afterwards, without scrolling the list.
+
+Rows are closed until they are opened. On the first load after this change the chats of a project
+are behind their row until the row is pressed or one of its chats opens.
+
+Not built: a way to start a chat or to open Project Home from a row, an order of the rows other
+than the order of the project list, and the age of the newest chat on a row. One limit is older
+than this change and still there: a chat row that has the keyboard focus loses it when the list is
+drawn again.
+
+Evidence: `tests/test_sidebar_projects.mjs` holds the functions. `tests/browser_sidebar.cjs` holds
+the real page on a loopback router: pointer and keyboard, sort, compact view, unread marks, a
+search result that opens a chat in a closed row, a reload, the list scrolling inside its panel, and
+both themes at three widths. `tests/browser_console.cjs` holds the row to 44 px on a touch screen.
+All of it ran against synthetic data on loopback. No installed host has shown it yet.
+
 ## Unused controls removed: December 22, 2026 (DLQ-37)
 
 Dave chose to remove the four controls that did nothing (decision D5, option A). Each was rechecked
@@ -46,9 +89,9 @@ Also in this slice (`7f0e55a`): the five dialogs that had no accessible name tak
 own heading, the New project form starts with empty fields and saves trimmed text, and the page
 title names the open view.
 
-The October 7 brief above left sidebar project navigation as an open choice. Dave answered it on
-December 22, 2026: projects in the sidebar expand to show their chats. That is a later task
-(DLQ-50); until it lands, the menu above the list is the filter described here.
+The October 7 brief below left sidebar project navigation as an open choice. Dave answered it on
+December 22, 2026: projects in the sidebar expand to show their chats. That is DLQ-50, described
+above. The menu above the list is still the filter described here.
 
 ### Phone and ultrawide pass (`2c7c7f6`)
 
