@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T21:54:24+00:00 | Tasks | Count |
+| Group at 2026-12-23T22:41:44+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 11 |
-| Held by an agent (`claimed`) | DLQ-55 | 1 |
+| Claimable now (`open`) | DLQ-61, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 10 |
+| Held by an agent (`claimed`) | DLQ-55, DLQ-60 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
@@ -200,11 +200,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` Four small things the redo paths do differently from a normal send: Regenerate on a reply to a question with an image asks with the text only; a redo writes no cost row and no performance row; a redo that streams while its chat is cleared writes to the old message list; a copy made by Edit from an untitled chat keeps the name "New Conversation (edited)". Files: `app.py` (`chat_redo`, the fork route), `static/composer.js`, `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: The redo tests, then the check list.
 
 - [ ] **DLQ-60**: Take the node address out of the public operations doc
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T22:41:44+00:00`
+  - `lease_until:` `2026-12-24T00:41:44+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R3 of the plan phase 3 log
   - `depends_on:` none
