@@ -82,11 +82,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `notes:` Still present at `6c304cf`, by reading the code; not reproduced in a browser. The row is not hidden behind the Suggested next strip: `.response` is the scrolling part and `.chat-footer` sits below it. Opening the `details` element makes the chat taller, no code listens for its `toggle` event, and so the row ends up below the visible part until the reader scrolls. `updateScrollBottomButton` does not run either, so Jump to latest does not appear. More bottom padding would not fix it. See `replySourcesView` in `static/composer.js` and `followLatest` in `static/app.js`.
 
 - [ ] **L12**: Regenerate, Continue and Ask again never show Thinking
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:17+00:00`
+  - `lease_until:` `2026-12-23T09:53:17+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L12
   - `depends_on:` none
