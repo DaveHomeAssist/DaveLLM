@@ -392,7 +392,9 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: `${output}/approval-phone.png` });
         await page.getByRole('button', { name: 'Reject', exact: true }).click();
-        assert.equal(decided.decision, 'reject');
+        // L22: the click returns before the page's request has to reach this router, so wait for the decision.
+        for (let waited = 0; !decided && waited < 10000; waited += 20) await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(decided?.decision, 'reject');
         assert.equal(decided.digest, pending.digest);
         assert.equal(decided.nonce, pending.nonce);
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
