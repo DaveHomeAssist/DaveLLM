@@ -4745,6 +4745,47 @@ async def _expire_lapsed_approval(run_id: str, result, binding):
     return HARNESS.snapshot(run_id)
 
 
+# L15: one timer for each run that waits for an approval, so the run ends when the approval runs out
+# and not when a request next reads it. A decision needs nothing from it: the timer finds the run out
+# of the pause and stops.
+APPROVAL_TIMERS: dict[str, asyncio.Task] = {}
+# The longest sleep between two looks at the clock. A computer that slept stops the event loop's
+# clock but not the approval's, so one long sleep would end the run late by as much.
+APPROVAL_TIMER_STEP_SECONDS = 5.0
+
+
+async def _end_unanswered_approval(run_id: str, binding: HostRunBinding) -> None:
+    while True:
+        result = HARNESS.snapshot(run_id)
+        pending = result.snapshot.pending_call if result.snapshot else None
+        if result.status != "approval_required" or pending is None:
+            return
+        left = (datetime.fromisoformat(pending.expires_at) - datetime.now(timezone.utc)).total_seconds()
+        if left <= 0:
+            await _expire_lapsed_approval(run_id, result, binding)
+            return
+        await asyncio.sleep(min(left, APPROVAL_TIMER_STEP_SECONDS))
+
+
+def _time_approval(run_id: str, binding: HostRunBinding) -> None:
+    """Start the timer of a run that has just paused. A run that paused before may still have its own."""
+    if HARNESS.snapshot(run_id).status != "approval_required":
+        return
+    running = APPROVAL_TIMERS.get(run_id)
+    if running is not None and not running.done():
+        return
+    timer = asyncio.create_task(_end_unanswered_approval(run_id, binding))
+    APPROVAL_TIMERS[run_id] = timer
+    timer.add_done_callback(lambda task: _approval_timer_ended(run_id, task))
+
+
+def _approval_timer_ended(run_id: str, task: asyncio.Task) -> None:
+    if APPROVAL_TIMERS.get(run_id) is task:
+        del APPROVAL_TIMERS[run_id]
+    if not task.cancelled() and task.exception() is not None:
+        record_error("approval_timer", type(task.exception()).__name__)
+
+
 def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     """Explain an error-budget stop without changing the run or asking the model."""
     if snapshot is None or snapshot["status"] != "error_budget":
@@ -4843,6 +4884,7 @@ async def _start_harness_run(request: RunRequest, binding: HostRunBinding) -> No
     finally:
         HOST_RUN_CONTEXT.reset(token)
     _record_if_finished(request.run_id)
+    _time_approval(request.run_id, binding)
 
 
 async def _decide_harness_run(decision: ApprovalDecision, binding: HostRunBinding):
@@ -4858,6 +4900,7 @@ async def _decide_harness_run(decision: ApprovalDecision, binding: HostRunBindin
     finally:
         HOST_RUN_CONTEXT.reset(token)
     _record_if_finished(decision.run_id)
+    _time_approval(decision.run_id, binding)
     return decided
 
 
@@ -7442,6 +7485,10 @@ async def startup_event():
 
 async def shutdown_event():
     """Save conversations on shutdown."""
+    timers = tuple(APPROVAL_TIMERS.values())
+    for timer in timers:
+        timer.cancel()
+    await asyncio.gather(*timers, return_exceptions=True)
     for run_id in tuple(HOST_RUN_BINDINGS):
         if HARNESS.snapshot(run_id).status not in TERMINAL_RUN_STATUSES:
             await HARNESS.cancel(run_id)

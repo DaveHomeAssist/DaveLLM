@@ -3,7 +3,7 @@
 import asyncio
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
@@ -416,3 +416,74 @@ async def test_approved_work_that_fails_after_the_answer_leaves_a_trace_and_free
             reached.set()
             await until(lambda: not router.HOST_RUN_TASKS)
     assert [(item["event"], item["detail"]) for item in router.RECENT_ERRORS] == [("tool_run_task", "RuntimeError")]
+
+
+# L15: an approval that nobody answers ------------------------------------------------------------
+
+def approval_ends_in(router, monkeypatch, seconds):
+    """Pause the next run as if its 300 second approval had begun long enough ago to end in ``seconds``."""
+    real = router.HARNESS.clock
+    monkeypatch.setattr(router.HARNESS, "clock", lambda: real() - timedelta(seconds=300 - seconds))
+    return lambda: monkeypatch.setattr(router.HARNESS, "clock", real)
+
+
+def run_state(router, run_id):
+    # The harness's own record: no request, so nothing but the router itself can have ended the run.
+    return router.HARNESS.snapshot(run_id)
+
+
+@pytest.mark.asyncio
+async def test_an_approval_that_runs_out_ends_the_run_with_no_request(router_factory, tmp_path, monkeypatch):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.05)
+    conversation_id = "conv_unanswered"
+    router.CONVERSATIONS[conversation_id] = {
+        "conversation_id": conversation_id, "user_id": "default", "title": "New Conversation", "messages": [],
+    }
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            restore = approval_ends_in(router, monkeypatch, 1.0)
+            run_id, _ = await paused_run(router, client, "note", conversation_id=conversation_id)
+            restore()
+            expires_at = datetime.fromisoformat(run_state(router, run_id).snapshot.pending_call.expires_at)
+            await until(lambda: run_state(router, run_id).status != "approval_required")
+    ended = run_state(router, run_id)
+    assert (ended.status, ended.snapshot.pending_call) == ("run_expired", None)
+    late = (datetime.fromisoformat(ended.snapshot.updated_at) - expires_at).total_seconds()
+    assert 0 <= late < 3, f"the end time is {late} s after the approval ran out"
+    assert not node.target("note").exists()
+    # It was recorded as it ended, too.
+    assert router.CONVERSATIONS[conversation_id]["tool_activity"]["0"]["status"] == "run_expired"
+    await until(lambda: not router.APPROVAL_TIMERS)
+
+
+@pytest.mark.asyncio
+async def test_a_decision_in_time_wins_and_the_next_pause_gets_its_own_time(router_factory, tmp_path, monkeypatch):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=5)
+    node.release.set()
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            restore = approval_ends_in(router, monkeypatch, 1.5)
+            run_id, body = await paused_run(router, client, "note")
+            restore()
+            assert len(router.APPROVAL_TIMERS) == 1
+            assert not router.HOST_RUN_TASKS, "a run that waits for approval holds no place"
+            answer = await client.post(f"/tools/agent/runs/{run_id}/decisions", json=body)
+            assert answer.json()["status"] == "completed", answer.text
+            await until(lambda: not router.APPROVAL_TIMERS)
+            assert run_state(router, run_id).status == "completed"
+            assert node.target("note").read_text() == "approved"
+
+
+@pytest.mark.asyncio
+async def test_shutdown_leaves_no_approval_timer_behind(router_factory, tmp_path):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=0.05)
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            await paused_run(router, client, "note")
+            timers = list(router.APPROVAL_TIMERS.values())
+            assert len(timers) == 1 and not timers[0].done()
+            await router.shutdown_event()
+    assert timers[0].done() and not router.APPROVAL_TIMERS
