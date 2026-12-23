@@ -997,6 +997,15 @@
           "what": "Not one of the fourteen: a repair of a test, found while DLQ-55 was checked. tests/browser_console.cjs pressed Reject and read the decision its router had been given on the next line. The click returns before the page's request has to reach that router, so the read could find nothing and end the fixture with a TypeError. The fixture now waits for the decision, for ten seconds at most. Tests only: the page and the router are unchanged.",
           "verification": "The failure came once in seven local runs on 2026-12-23. A throwaway copy of the fixture whose router takes the decision 400 ms late failed every time at the same line before the repair and passes with it.",
           "limits": "Only the read that failed was changed. The other fixtures were not searched for the same pattern. Main CI had not shown this failure."
+        },
+        {
+          "id": "DLQ-60",
+          "commits": [
+            "9d18441f8a54df90615eed917cfad1267817eedf"
+          ],
+          "what": "docs/OPERATIONS.md showed a sample command for the hourly on-call record with an address from the tailnet range (100.64.0.0/10) beside a node's name. The sample now shows the placeholder the runbook uses for a node elsewhere (<ollama-host>). A new test in tests/test_repository_hygiene.py reads every tracked file outside tests/ and fails on an address from that range. The range's own name is allowed, and the failure names the file and the line only, never the address. CLAUDE.md carries the rule.",
+          "verification": "The new test failed first and named docs/OPERATIONS.md line 233. With the placeholder it passes. Ten cases hold the pattern itself: five texts with an address, each found by its line, and five other numbers that are left alone (the neighbours of the range, the range's own name, loopback and a home network address, longer numbers and a number of three parts). The full Python suite ran in a cloud workspace on the final tree: 2,167 passed and 5 skipped, with the one failure that workspace always has (the Git case of tests/test_daveharness_live_evaluation.py). No page script, router code or dependency changed, so the Node tests, the browser fixtures and npm audit were not run again for this task. The main CI run is named in QUEUE.md.",
+          "limits": "The line stays in Git history, which is Dave's call like the sample files of D1. The tests keep their made up addresses from that range (four distinct ones in seven files), which the rule leaves alone. The rule reads this one range: a tailnet's IPv6 addresses and its machine names are not covered, and no tracked file held either on 2026-12-23. Whether the sample was a real address was not checked, and it did not need to be."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2063,7 +2072,7 @@
       "name": "Next window, phase 3: Decided structure, hygiene and measurement (Thu 12-31 to Tue 01-05, defined 2026-12-23, the tasks that need no decision started 2026-12-23)",
       "goal": "Carry out what Dave decides, lower the upkeep risk, and review",
       "items": [
-        "DLQ-60 [open since 2026-12-23] P2: Take the node address out of the public operations doc",
+        "DLQ-60 [done 2026-12-23, 9d18441] P2: Take the node address out of the public operations doc",
         "DLQ-61 [open since 2026-12-23] P2: Offer the search tools together with a Markdown pick in Auto tool mode",
         "DLQ-62 [open since 2026-12-23] P3: Add the three missing response headers to static files",
         "DLQ-63 [open since 2026-12-23] P3: CI upkeep: current action versions, and the browser install in a step of its own",
