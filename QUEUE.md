@@ -22,14 +22,14 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T22:41:44+00:00 | Tasks | Count |
+| Group at 2026-12-23T22:53:11+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-61, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 10 |
-| Held by an agent (`claimed`) | DLQ-55, DLQ-60 | 2 |
+| Held by an agent (`claimed`) | DLQ-60 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21 | 9 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22 | 11 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -135,21 +135,33 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `done_when:` A router built by the test fixture waits for approved work before it answers a decision, so no test that reads the next pause or the end of a run from that answer depends on the speed of the machine. The tests of the one second limit keep their own values. A test failed first, and the CI failure is reproduced before the fix and gone after it.
   - `notes:` Cause: since DLQ-42 a decision is answered after one second at the latest (`DECISION_ANSWER_SECONDS`) with the run as it is. The Notion acceptance test reads the next pending call from that answer. On the runner the approved append was through, but the next pause was not reached within that second, so the answer held no pending call. Forcing a small limit gives the same error at the same lines. The product is as designed: the page follows a run that answers as running. Until the fix lands, a red run with this one failure can be run again. Holder, 2026-12-23T21:52:27+00:00: done. `7c4c9b1` gives every router from the test fixture 30 seconds to answer a decision (`TEST_DECISION_ANSWER_SECONDS` in `tests/conftest.py`), and the tests of the limit keep their own values. The new test failed first (`assert 1.0 >= 30`). On unchanged main the failure came back with one scripted model step slowed to 1.3 seconds: the decision was answered as running after about one second and the test failed. With the fix the same slowed run passes. CI green at `cb97d99`, which contains it (run 51333815225: Python 3.12, 3.13 and 3.14, each with 2,154 passed and 4 skipped, and 246 Node tests). The failed job of run 51322282041 passed on a second attempt with no change, so the failure was intermittent. What made that runner slow was not found. The record is in NEXT_STEPS.json: finding L21 and `evidence.decisionAnswerInTestsL21_20261223`. The lease ran out at 14:25 UTC with the work already on main: the session was stopped from 12:39 to 21:47 UTC and closed the task when it was back.
 
+- [x] **L22**: The console browser fixture reads a rejected decision before the request must have arrived
+  - `status:` `done`
+  - `priority:` `P3`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T22:34:39+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `66c2399`
+  - `source:` Seen on 2026-12-23 by the session that delivered DLQ-55: one of seven local runs of `tests/browser_console.cjs` ended with `TypeError: Cannot read properties of null (reading 'decision')`. Main CI had not shown it. Entered and closed by that session
+  - `depends_on:` none
+  - `done_when:` The fixture waits until the decision has reached its router before it reads it. The failure is reproduced before the repair and gone after it. The page and the router are unchanged.
+  - `notes:` Cause: the fixture pressed Reject and read the decision its router had been given on the next line. The click returns before the page's request has to reach that router, so the read could find nothing. With the router taking the decision 400 ms late, the fixture failed every time at that line. `66c2399` makes it wait for the decision, ten seconds at most, and with the same delay it passes. Tests only. CI green at `05be605`, which contains it (run 51455612448: Python 3.12, 3.13 and 3.14; the console fixture passed on 3.14). Only the read that failed was changed: the other fixtures were not searched for the same pattern.
+
 ## Phase A2: Defined by the review, started by Dave on 2026-12-23
 
 The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decision. Dave started them on 2026-12-23: his word is recorded in NEXT_STEPS.json (`evidence.windowStart_20261223`), and each is `open` here and can be claimed like a Phase A task. Two wait on other tasks of the window and stay `blocked` until those are done: DLQ-66 on DLQ-65, and DLQ-71, the review, on all the others. The order and the exit gates of the window are in the first three phases of NEXT_STEPS.json. DLQ-55 to DLQ-59 belong to its phase 2, the rest to its phase 3. The finding numbers in `source` (P, Q and R) name rows of the plan's logs, which are kept in the project workspace and not in this repository: each task's notes carry what is needed.
 
-- [ ] **DLQ-55**: Make Edit cut the chat at the message that was edited
-  - `status:` `claimed`
+- [x] **DLQ-55**: Make Edit cut the chat at the message that was edited
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T21:54:24+00:00`
-  - `lease_until:` `2026-12-23T23:54:24+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `8825187`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding P2 of the plan phase 1 log
   - `depends_on:` none
   - `done_when:` Edit names the message in a way that does not depend on what the page shows, and the copy ends just before that message when an image bubble or an error bubble sits before it. A message the router does not hold offers no Edit. Tests failed first.
-  - `notes:` Edit sends the position of a message on the screen. A bubble the router does not hold shifts that position: an image sent in a chat that already has a title, or an error shown with no reply text. Until the chat is opened again, Edit on a later message can answer 400 or open a copy cut at the wrong place. Files: `static/composer.js` (the fork call), `app.py` (`POST /conversations/{id}/fork`, below the pinned handlers), `tests/test_edit_resend.mjs`, the fork tests. Verify: The node and router tests for Edit, then the check list.
+  - `notes:` Edit sends the position of a message on the screen. A bubble the router does not hold shifts that position: an image sent in a chat that already has a title, or an error shown with no reply text. Until the chat is opened again, Edit on a later message can answer 400 or open a copy cut at the wrong place. Files: `static/composer.js` (the fork call), `app.py` (`POST /conversations/{id}/fork`, below the pinned handlers), `tests/test_edit_resend.mjs`, the fork tests. Verify: The node and router tests for Edit, then the check list. Holder, 2026-12-23T22:53:11+00:00: done. `8825187` (record `05be605`) makes Edit name a message by the place the router keeps it at: `/chat/stream` answers with the header `X-Dave-Message-Index`, loaded messages carry their place, Edit sends the place and the text, and the router answers 409 and copies nothing when the two do not match. The page then loads the chat again. A question it had no place for is found in the fresh copy and tried once more, and words the router does not hold stay in the chat as a message that was not sent. Tests failed first: four router tests, the page tests in `tests/test_edit_resend.mjs` and `tests/test_composer.mjs`, and a check on the real page with an error line above the question. CI green at `05be605` (run 51455612448: Python 3.12, 3.13 and 3.14, each with 2,158 passed and 4 skipped, and 266 Node tests; the browser fixtures passed on 3.14). Left open for the review (DLQ-71): the tool activity under a question and the kept view of a tool run are still looked up by the position on the screen, and whether that can go wrong was not checked.
 
 - [ ] **DLQ-56**: End a tool run whose task failed
   - `status:` `open`
