@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 205 first-parent commits on `main` after the baseline, through [`210baac`](https://github.com/DaveHomeAssist/DaveLLM/commit/210baacd7c48e2da9061c0585757e732f5b62e72) (2026-12-23). 138 of them are cited below. The other 67 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 207 first-parent commits on `main` after the baseline, through [`89ae3fb`](https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f) (2026-12-23). 139 of them are cited below. The other 68 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 34 changed, 41 fixed, 7 removed.
+66 added, 35 changed, 43 fixed, 7 removed.
 
 ### Added
 
@@ -145,6 +145,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- Every Python package the repository names is pinned to one exact version, the one the checks pass with on Python 3.12, 3.13 and 3.14: 8 for the router, 7 test and check tools and 2 optional runner libraries. Until now 11 of them had no version and 2 had a range, so an upstream release could change what an install gets, or turn the checks red, with no commit. A test fails when a line has no exact version and when the tests run on other versions than the pinned ones, and [docs/OPERATIONS.md](docs/OPERATIONS.md) (Dependency pins) says when and how to raise a pin. Packages that the pinned ones bring with them still follow their own releases, and each CI run lists them. A host keeps the versions it has until someone installs the files there again. [`89ae3fb`][89ae3fb] 2026-12-23
 - Git ignores every runtime data file and the image store, and a test fails when one of them is tracked or no longer ignored. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - Sidebar search sends its terms in a POST body (`POST /search`) instead of the URL. [`46b7822`][46b7822] [#91][pr91] 2026-10-17
 - Memory lookup sends its query in a POST body (`POST /conversations/{conversation_id}/memories`) instead of the URL. [`ce663a9`][ce663a9] [#88][pr88] 2026-10-15
@@ -177,6 +178,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- The optional PDF library of the runner is `pypdf` 7.4.2. The 6 line it was held to has no release with the fix for CVE-2026-150312, a crafted PDF that makes the reader use too much memory; the fix came in 7.2.0. `pdf.read` gives the same text and page counts on both lines for the test pages. [`89ae3fb`][89ae3fb] 2026-12-23
 - Run history on a router whose Python has no `O_NOFOLLOW`, as on Windows. The run journal named that flag directly, so there no run was recorded, the count of failed writes stayed at 0 and the Cluster run list answered with an error, while the tool runs themselves went on. The journal now refuses a symlink in place of its file by itself on such a platform, writes the same bytes everywhere, and counts every failed write. Checked by taking the flag away in tests; no Windows machine has run it. [`210baac`][210baac] DLQ-51 2026-12-23
 - The approval card shows the `file.edit` calls waiting behind the pending one. The list added for DLQ-23 never appeared in a real run, because the app read `queued_calls`, which is empty while a run waits for approval; the waiting calls are on the pending call. [`2e741be`][2e741be] DLQ-49 2026-12-22
 - The Cluster run list counts calls requested and calls run separately, so a rejected call no longer reads as 0 tool calls. [`7e47d41`][7e47d41] DLQ-25 2026-12-22
@@ -206,6 +208,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Launcher and operations
 
+- The Node lockfile moves the transitive package `semver` to 7.8.6, which clears the one finding `npm audit` reported (moderate, a slow regular expression in range parsing). [`89ae3fb`][89ae3fb] 2026-12-23
 - `node_status_monitor.py` parses status samples without silently dropping nodes. [`7e4a1f3`][7e4a1f3] [#100][pr100] 2026-10-28
 - The macOS launcher wrapper exits after it hands off to the desktop app, and overlapping detached launches are guarded before the backend starts. [`f10897f`][f10897f] [#94][pr94] 2026-10-17
 
@@ -357,6 +360,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [f126b9b]: https://github.com/DaveHomeAssist/DaveLLM/commit/f126b9b4d5e84d61168ceea76955c489e1e51e0f
 [76adf7f]: https://github.com/DaveHomeAssist/DaveLLM/commit/76adf7fd5a12cddcabd771e03b3312f1f6274145
 [210baac]: https://github.com/DaveHomeAssist/DaveLLM/commit/210baacd7c48e2da9061c0585757e732f5b62e72
+[89ae3fb]: https://github.com/DaveHomeAssist/DaveLLM/commit/89ae3fbcd3304ac35b5a28d0e44e30a98ffc159f
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
