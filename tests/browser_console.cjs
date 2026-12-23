@@ -34,6 +34,11 @@ let holdReply = false;  // DLQ-24: the router has the message, and the model has
 let askedAgain = null;
 let refuseSend = false;  // L17: the router answers 429 before it takes the message
 let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
+let failReply = false;  // DLQ-55: the node fails before it writes a word, so the router keeps the question alone
+let forked = null;  // DLQ-55: what Edit asked the router to copy
+// DLQ-55: the router answers a question with the place it keeps it at (the header of tests/test_edit_resend.py),
+// so this router counts what it keeps for each chat: a question and, when the reply ends whole, the reply.
+const keptCount = Object.fromEntries(conversations.map((chat) => [chat.conversation_id, chat.messages.length]));
 let decided = null;
 let toolRunBody = null;
 let runStatus = 'approval_required';
@@ -93,8 +98,20 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 sent = route.request().postDataJSON();
                 if (refuseSend) return route.fulfill({ status: 429, contentType: 'application/json', body: '{"detail":"Rate limit exceeded"}' });
                 if (holdReply) return;  // never answered: the page waits until the reader presses Stop
-                if (titleStep) return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":1}\n\n' });
-                return route.fulfill({ contentType: 'text/event-stream', body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
+                const place = keptCount[sent.conversation_id] ?? 0;
+                const headers = { 'X-Dave-Message-Index': String(place), 'Access-Control-Expose-Headers': 'X-Dave-Message-Index' };
+                keptCount[sent.conversation_id] = place + (titleStep || failReply ? 1 : 2);
+                if (titleStep || failReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: `data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":${place + 1}}\n\n` });
+                return route.fulfill({ contentType: 'text/event-stream', headers, body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
+            }
+            if (path === '/conversations/design_3/fork') {
+                forked = route.request().postDataJSON();
+                // The copy holds what the router keeps before that question: the chat as it was loaded, and
+                // the question whose reply failed. The error line under it was never the router's.
+                return json({
+                    conversation_id: 'design_copy', title: `${conversations[3].title} (edited)`, project_id: null, system_prompt: '',
+                    messages: [...conversations[3].messages, { role: 'user', content: 'First try' }], draft: forked.content,
+                });
             }
             if (path === '/chat/redo') {
                 askedAgain = route.request().postDataJSON();
@@ -392,7 +409,9 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await page.setViewportSize({ width: 390, height: 844 });
         await page.screenshot({ path: `${output}/approval-phone.png` });
         await page.getByRole('button', { name: 'Reject', exact: true }).click();
-        assert.equal(decided.decision, 'reject');
+        // L22: the click returns before the page's request has to reach this router, so wait for the decision.
+        for (let waited = 0; !decided && waited < 10000; waited += 20) await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(decided?.decision, 'reject');
         assert.equal(decided.digest, pending.digest);
         assert.equal(decided.nonce, pending.nonce);
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
@@ -574,6 +593,37 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.ok(phoneRoot[0] <= phoneRoot[2] && phoneRoot[1] <= phoneRoot[3], `touch phone: the page overflows ${JSON.stringify(phoneRoot)}`);
         await touchPolicy.check(phone, 'console fixture, touch page');
         await touch.close();
+        // DLQ-55: Edit names a question by the place the router keeps it at. The error line under a reply
+        // that never started is a bubble the router does not keep, so the next question sits one lower on
+        // the screen than in the router's copy. Edit sends the router's place, and the copy ends before it.
+        const editing = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        await editing.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const editPolicy = await watchPolicy(editing);
+        const editor = await editing.newPage();
+        editor.on('pageerror', (error) => errors.push(error.message));
+        await editor.route(`${base}/**`, serve);
+        await editor.goto(base, { waitUntil: 'networkidle' });
+        await editor.locator('.convo-item').filter({ hasText: 'Tailnet ACL cleanup' }).locator('.convo-preview').click();
+        await editor.locator('.message-user').filter({ hasText: 'Show the retry configuration.' }).waitFor();
+        failReply = true;
+        await editor.locator('#promptInput').fill('First try');
+        await editor.locator('#sendBtn').click();
+        await editor.locator('.message-error').filter({ hasText: 'Node timed out' }).waitFor();
+        failReply = false;
+        await editor.locator('#promptInput').fill('Second try');
+        await editor.locator('#sendBtn').click();
+        await editor.locator('.message-assistant').filter({ hasText: 'Fixture reply' }).waitFor();
+        // Fifth bubble on the screen, fourth message in the router's copy.
+        assert.deepEqual(await editor.evaluate(() => state.conversations[state.sessionId].messages.map((m) => [m.role, m.routerIndex ?? null])),
+            [['user', 0], ['assistant', 1], ['user', 2], ['error', null], ['user', 3], ['assistant', null]]);
+        await editor.locator('.message-user').filter({ hasText: 'Second try' }).locator('.message-action', { hasText: 'Edit' }).click();
+        await editor.locator('.active-convo .convo-title').filter({ hasText: 'Tailnet ACL cleanup (edited)' }).waitFor();
+        assert.deepEqual(forked, { message_index: 3, content: 'Second try' });
+        assert.equal(await editor.locator('#promptInput').inputValue(), 'Second try');
+        // The copy shows the two questions before it and no error line.
+        assert.deepEqual([await editor.locator('.message-user').count(), await editor.locator('.message-error').count()], [2, 0]);
+        await editPolicy.check(editor, 'console fixture, edit page');
+        await editing.close();
         assert.equal(errors.length, 0, errors.join('\n'));
         await policy.check(page, 'console fixture');
         assert.equal(await page.evaluate(() => localStorage.getItem('dave_api_key')), null);
@@ -590,6 +640,6 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice, 0 content security policy violations on three pages.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on four pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

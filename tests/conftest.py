@@ -15,6 +15,11 @@ from hostile_git import build_hostile_git
 TEST_API_KEY = "test-only-api-key"
 TEST_NODE_URL = "http://ollama.test:11434"
 TEST_NODE = {"id": "node-test", "name": "Test Ollama", "url": TEST_NODE_URL}
+# L21: how long a test router waits for approved work before it answers a decision. The product
+# answers after one second at the latest with the run as it is, which the page then follows. Many
+# tests read the next pause or the end of a run from that answer, so at one second they would pass
+# or fail with the speed of the machine. Tests of the limit itself set a shorter time of their own.
+TEST_DECISION_ANSWER_SECONDS = 30.0
 
 
 def ollama_chat_json(content, **extra):
@@ -109,6 +114,7 @@ def router_factory(monkeypatch, tmp_path):
 
         sys.modules.pop("app", None)
         router = importlib.import_module("app")
+        router.DECISION_ANSWER_SECONDS = TEST_DECISION_ANSWER_SECONDS
         client = TestClient(router.app)
         clients.append(client)
         return router, client, data_dir

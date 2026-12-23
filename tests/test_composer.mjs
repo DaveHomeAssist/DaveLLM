@@ -361,7 +361,10 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
             if (url.endsWith("/analytics/costs")) return { ok: true, json: async () => ({ total_cost: 0 }) };
             if (url.endsWith("/chat/stream")) {
                 chatRequests.push(JSON.parse(init.body));
-                return streamFetch(init);
+                const answer = await streamFetch(init);
+                // A real answer always has headers. The fakes name them only when a test is about them.
+                if (answer && !answer.headers) answer.headers = new Headers();
+                return answer;
             }
             if (titleReply && url.includes("/conversations/")) {
                 titleRequests.push(url);
@@ -671,6 +674,59 @@ test("L17: Edit on a refused question moves it back into an empty composer, and 
     assert.equal(context.imageStatus.textContent, "1 image attached");
     assert.deepEqual(shown(state), []);
     assert.equal(chatRequests.length, 1, "the router is not asked");
+});
+
+// DLQ-55: the router's answer says where it keeps the question. The page shows bubbles the router
+// does not keep, so that place, and never the place on the screen, is what Edit sends.
+const placed = (place, answer) => ({ ...answer, headers: new Headers({ "X-Dave-Message-Index": String(place) }) });
+
+test("DLQ-55: a question takes the place the router's answer names, and an attached image takes none", async () => {
+    const { context, state } = resendContext({ streamFetch: async () => placed(2, doneStream()) });
+    state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
+    await context.sendMessage();
+    assert.deepEqual(state.conversations.c1.messages.map((m) => [m.role, m.type, m.routerIndex]),
+        [["user", undefined, 2], ["user", "image", undefined], ["assistant", undefined, undefined]]);
+});
+
+test("DLQ-55: an answer that names no place, or no usable one, leaves the question without one", async () => {
+    for (const answer of [() => doneStream(), () => ({ ...doneStream(), headers: new Headers({ "X-Dave-Message-Index": "soon" }) })]) {
+        const { context, state } = resendContext({ streamFetch: async () => answer() });
+        await context.sendMessage();
+        assert.deepEqual(state.conversations.c1.messages.map((m) => [m.role, m.routerIndex]), [["user", undefined], ["assistant", undefined]]);
+    }
+});
+
+test("DLQ-55: with an image bubble and an error line before it, Edit sends the router's place", async () => {
+    // What the router keeps: the first question (0) and its reply (1), the second question (2), whose
+    // reply failed before any text, and the third question (3) with its reply (4).
+    const answers = [
+        () => placed(0, doneStream()),
+        () => placed(2, eventStream({ error: "Node timed out", done: true })),
+        () => placed(3, doneStream()),
+    ];
+    const { context, state } = resendContext({ streamFetch: async () => answers.shift()() });
+    load(["editAndResend", "withRouterPlaces", "canEditMessage"], context);
+    const forks = [];
+    const send = context.fetch;
+    context.fetch = async (url, init) => {
+        if (!url.endsWith("/fork")) return send(url, init);
+        forks.push(JSON.parse(init.body));
+        return { ok: false, status: 500, text: async () => "" };  // the request is what this test is about
+    };
+    state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
+    await context.sendMessage();
+    for (const text of ["Second question", "Third question"]) {
+        context.promptInput.value = text;
+        await context.sendMessage();
+    }
+    const bubbles = state.conversations.c1.messages;
+    assert.deepEqual(bubbles.map((m) => [m.role, m.type]), [["user", undefined], ["user", "image"], ["assistant", undefined],
+        ["user", undefined], ["error", undefined], ["user", undefined], ["assistant", undefined]]);
+    const third = bubbles[5];  // sixth on the screen, fourth in the router's copy
+    assert.equal(context.canEditMessage(third, false), true);
+    await context.editAndResend(third);
+    assert.deepEqual(forks, [{ message_index: 3, content: "Third question" }]);
+    assert.equal(context.canEditMessage(bubbles[1], false), false, "the attached image offers no Edit");
 });
 
 test("Stop after some text still keeps it, marked stopped", async () => {
