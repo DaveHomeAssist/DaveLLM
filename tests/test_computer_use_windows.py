@@ -86,6 +86,20 @@ def until(check, seconds=5.0):
     return False
 
 
+def settled(target, quiet=0.4, timeout=8.0):
+    """Wait until keys already handed to Windows have reached the text box."""
+    last, changed_at = target.read(), time.monotonic()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(0.05)
+        now = target.read()
+        if now != last:
+            last, changed_at = now, time.monotonic()
+        elif time.monotonic() - changed_at >= quiet:
+            return last
+    raise AssertionError(f"typed text never settled: {last!r}")
+
+
 @pytest.fixture(scope="module")
 def target():
     return Target("DaveLLM typing target")
@@ -165,8 +179,7 @@ def test_stop_cuts_typing_short_and_says_how_much_was_typed(desktop, target):
     with pytest.raises(StoppedError):
         for _ in range(200):
             run_computer_tool("computer.type", {"text": text})
-    time.sleep(0.5)
-    first = target.read()
+    first = settled(target)
     time.sleep(0.3)
     assert target.read() == first, "typing went on after Stop"
     entry = desktop.log.history[-1]

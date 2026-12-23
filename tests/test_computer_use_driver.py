@@ -5,6 +5,8 @@ tests/test_computer_use_windows.py runs the same driver against a real Windows d
 """
 
 import ctypes
+import threading
+import time
 from ctypes import wintypes
 
 import pytest
@@ -168,6 +170,46 @@ def test_nothing_is_sent_after_stop():
         with pytest.raises(StoppedError):
             call()
     assert user32.events == []
+
+
+def test_stop_waits_for_the_batch_already_handed_to_windows():
+    driver, gate, user32 = windows_driver()
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+    original = user32.SendInput
+
+    def blocked(count, array, size):
+        started.set()
+        assert release.wait(2)
+        return original(count, array, size)
+
+    user32.SendInput = blocked
+    token = gate.token()
+    errors = []
+
+    def worker():
+        try:
+            driver.type_text("ab", gate, token)
+        except StoppedError as exc:
+            errors.append(str(exc))
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    assert started.wait(2)
+
+    def stopper():
+        gate.stop()
+        finished.set()
+
+    threading.Thread(target=stopper).start()
+    time.sleep(0.05)
+    assert not finished.is_set(), "Stop returned while a batch was still in SendInput"
+    release.set()
+    thread.join(2)
+    assert thread.is_alive() is False
+    assert finished.wait(2)
+    assert errors == ["Computer Use stopped"]
+    typed = [event[1] for event in user32.events if isinstance(event, tuple) and event[0] == "unicode" and event[2] == "down"]
+    assert typed == [ord("a")]
 
 
 # Keys ----------------------------------------------------------------------------------------

@@ -200,6 +200,10 @@ class ActionGate:
         self._stopped = False
         self._generation = 0
         self._changed = threading.Event()
+        self._inflight = 0
+        self._sender: int | None = None
+        self._idle = threading.Event()
+        self._idle.set()
 
     @property
     def stopped(self) -> bool:
@@ -217,11 +221,32 @@ class ActionGate:
             if self._stopped or token != self._generation:
                 raise StoppedError()
 
+    def run(self, token: int, deliver):
+        """Admit one input batch. stop() from another thread waits until this batch finishes."""
+        with self._lock:
+            if self._stopped or token != self._generation:
+                raise StoppedError()
+            self._inflight += 1
+            self._sender = threading.get_ident()
+            self._idle.clear()
+        try:
+            return deliver()
+        finally:
+            with self._lock:
+                self._inflight -= 1
+                if self._inflight == 0:
+                    self._sender = None
+                    self._idle.set()
+
     def stop(self) -> None:
         with self._lock:
             self._stopped = True
             self._generation += 1
             self._changed.set()
+            # SendInput may itself ask for Stop, as the recorded driver does. Waiting then would deadlock.
+            reentrant = self._sender == threading.get_ident()
+        if not reentrant:
+            self._idle.wait()
 
     def reset(self) -> None:
         with self._lock:
@@ -649,11 +674,13 @@ class MockDriver(ComputerDriver):
         if self.hold is not None:
             while not self.hold.wait(0.05):
                 gate.check(token)
-        gate.check(token)
-        with self._lock:
-            gate.check(token)
-            self.actions.append(record)
-            self.delivered += 1
+
+        def deliver() -> None:
+            with self._lock:
+                self.actions.append(record)
+                self.delivered += 1
+
+        gate.run(token, deliver)
 
     def move(self, x: int, y: int, gate: ActionGate, token: int) -> None:
         self._commit(gate, token, {"action": "move", "x": x, "y": y})
@@ -1000,13 +1027,16 @@ class WindowsDriver(ComputerDriver):
         return int(self.user32.SendInput(len(inputs), array, self._ctypes.sizeof(self.INPUT)))
 
     def _send(self, inputs: list[Any], gate: ActionGate, token: int) -> None:
-        """Send one batch. Windows never puts other input inside a batch, and Stop cannot land inside one."""
-        gate.check(token)
-        sent = self._deliver(inputs)
-        if sent != len(inputs):
-            self._release([item for item in inputs[sent:] if self._is_release(item)])
-            raise ComputerUseError(INPUT_REFUSED)
-        self.delivered += 1
+        """Send one batch. Windows never puts other input inside a batch, and Stop waits for a batch already started."""
+
+        def deliver() -> None:
+            sent = self._deliver(inputs)
+            if sent != len(inputs):
+                self._release([item for item in inputs[sent:] if self._is_release(item)])
+                raise ComputerUseError(INPUT_REFUSED)
+            self.delivered += 1
+
+        gate.run(token, deliver)
 
     def _is_release(self, item: Any) -> bool:
         if item.type == 0:

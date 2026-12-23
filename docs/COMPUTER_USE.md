@@ -40,7 +40,7 @@ An approval waits 5 minutes. If nobody answers, the action is not sent and the r
 
 ## Stop, Pause and Continue
 
-- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. No input follows it, except letting go of a key or button that is already down.
+- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. Stop waits for a batch already handed to Windows to finish, then returns. No input follows it, except letting go of a key or button that is already down.
 - **Ctrl+Alt+Esc** does the same from any app, in the desktop app. The Live view shows the keys only when Windows really granted them.
 - **Pause** holds before the next action. Resume takes a new screenshot and chooses again, since you may have used the PC meanwhile. Paused time does not count toward a time limit.
 - **Continue** carries on a run that stopped short, with its history.
