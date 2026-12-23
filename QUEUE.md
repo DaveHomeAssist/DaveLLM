@@ -58,11 +58,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `notes:` Rechecked at `6c304cf`: the composer is emptied before the request, the catch branch only sets `question.unsent = true`, and the reply actions offer nothing for an unsent question. Attached images are cleared as well, so say what happens to them.
 
 - [ ] **L13**: A tool run ends as model error when the model calls a tool that was not selected
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:53:16+00:00`
+  - `lease_until:` `2026-12-23T09:53:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L13 (second case; DLQ-32 fixed the first)
   - `depends_on:` none
