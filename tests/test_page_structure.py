@@ -1,5 +1,7 @@
 """The app page's own structure (DLQ-36): every dialog has a name a screen reader can announce,
-and no text field starts with white space in it."""
+and no text field starts with white space in it. DLQ-37: the page holds no control that does nothing,
+and no script looks up an element the page does not hold."""
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -94,8 +96,6 @@ STYLE = INDEX.with_name("style.css")
 
 def theme_tokens():
     """The color tokens of the light and the dark theme, read from the two blocks at the top of the sheet."""
-    import re
-
     source = STYLE.read_text(encoding="utf-8")
     blocks = {
         "light": re.search(r":root \{(.*?)\n\}", source, re.S).group(1),
@@ -139,3 +139,66 @@ def test_the_week_band_is_readable_and_differs_from_the_old_band():
         week, old = tokens["--age-week"], tokens["--age-old"]
         assert contrast(week, tokens["--panel"]) >= 4.5, theme
         assert contrast(week, old) >= 1.5, theme
+
+
+# DLQ-37: four controls did nothing and were removed. The cost and quality inputs only wrote to browser
+# storage, Router Stats and the monitoring badge were hidden, and the download form saved a file where no
+# node reads it. The router's /models/download route is a separate decision.
+REMOVED_CONTROL_IDS = (
+    "routeCost", "routeQuality", "routeStatus",
+    "statsContainer", "statDecisions", "statTokens", "statTokensPerMsg", "statConfidence", "statLastRoute",
+    "monitorBadge",
+    "modelFetcher", "hfUrlInput", "hfDestInput", "hfDownloadBtn", "hfStatus",
+)
+RETIRED_STORAGE_KEYS = ("dave_route_max_cost", "dave_route_min_quality", "dave_routing_stats")
+
+
+def page_ids():
+    return set(re.findall(r'\bid="([^"]+)"', INDEX.read_text(encoding="utf-8")))
+
+
+def page_scripts():
+    """The app's own scripts by file name, in the order the page loads them."""
+    names = [name for name in re.findall(r'<script[^>]*\bsrc="([^"]+)"', INDEX.read_text(encoding="utf-8"))
+             if not name.startswith("vendor/")]
+    return {name: (INDEX.parent / name).read_text(encoding="utf-8") for name in names}
+
+
+def test_the_page_holds_none_of_the_removed_controls():
+    source = INDEX.read_text(encoding="utf-8")
+    assert sorted(set(REMOVED_CONTROL_IDS) & page_ids()) == []
+    for words in ("Max cost", "Min quality", "Router Stats", "Hugging Face", "monitoring.html"):
+        assert words not in source, words
+
+
+def test_every_element_a_script_looks_up_is_in_the_page_or_made_by_a_script():
+    scripts = page_scripts()
+    assert len(scripts) >= 12
+    made = set(re.findall(r"""\.id\s*=\s*["']([^"'$]+)["']""", "\n".join(scripts.values())))
+    known = page_ids() | made
+    lookups = [
+        (name, element_id)
+        for name, text in scripts.items()
+        for element_id in re.findall(r"""getElementById\(\s*["']([^"'$]+)["']\s*\)""", text)
+        + re.findall(r"""querySelector(?:All)?\(\s*["']#([A-Za-z][\w-]*)["']\s*\)""", text)
+    ]
+    assert len(lookups) >= 200
+    assert sorted({lookup for lookup in lookups if lookup[1] not in known}) == []
+
+
+def test_no_script_keeps_code_for_a_removed_control():
+    everything = "\n".join(page_scripts().values())
+    for name in ("routingPrefs", "initRoutingControls", "loadStats", "persistStats", "updateStatsDisplay",
+                 "state.stats", "pollMonitoringBadge", "downloadModelFromHF", "/models/download"):
+        assert name not in everything, name
+    # Each retired key is named once, in the list of keys cleared at startup, and is never written.
+    for key in RETIRED_STORAGE_KEYS:
+        assert everything.count(key) == 1, key
+        assert f'setItem("{key}"' not in everything, key
+    assert f"const RETIRED_STORAGE_KEYS = {list(RETIRED_STORAGE_KEYS)!r};".replace("'", '"') in everything
+
+
+def test_no_style_rule_is_left_for_a_removed_control():
+    style = STYLE.read_text(encoding="utf-8")
+    for selector in (".topbar-link", ".routing-controls", ".fetcher-box", ".fetcher-label"):
+        assert selector not in style, selector

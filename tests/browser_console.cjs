@@ -21,6 +21,7 @@ const model = 'gpt-oss:120b-long-model-name';
 const modelEntry = { ...require('./fixtures/davellm/model_inventory.json').models.find((entry) => entry.id === 'gpt-oss:20b'), id: model };
 const modelMarks = 'tools · thinking · up to 128K context · Q4_K_M';
 let sent = null;
+const requested = [];  // DLQ-37: every path the page asked this router for, in order
 let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
 let askedAgain = null;
 let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
@@ -48,6 +49,7 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         const serve = async (route) => {
             const url = new URL(route.request().url());
             const path = url.pathname;
+            requested.push(path);
             const json = (data) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
             if (path === '/nodes') return json(nodes);
             if (path === '/nodes/status') return json([{ node_id: 'fixture', status: 'online', latency: 9 }, { node_id: 'offline', status: 'offline', latency: null }]);
@@ -94,6 +96,11 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.route(`${base}/**`, serve);
         await page.goto(base, { waitUntil: 'networkidle' });
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+        // DLQ-37: the four controls that did nothing are gone, and nothing polls monitoring data for a hidden
+        // badge. The page asks for that data when the Cluster view opens (checked below).
+        assert.equal(await page.locator('#routeCost, #routeQuality, #statsContainer, #monitorBadge, #modelFetcher').count(), 0);
+        assert.equal(requested.includes('/nodes'), true);
+        assert.equal(requested.includes('/monitoring/health'), false);
         assert.equal(await page.locator('.age-heading').count(), 4);
         assert.equal(await page.locator('.age-fresh.convo-item').count(), 1);
         // Click the preview line: the item's centre can land on its row actions (rename, clear).
@@ -219,8 +226,14 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         await page.locator('#inspectorPanel').waitFor({ state: 'visible' });
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('#inspectorPanel').isVisible(), false);
+        assert.equal(requested.includes('/monitoring/health'), false);
         await page.locator('[data-view="cluster"]').click();
         await page.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
+        assert.equal(requested.includes('/monitoring/health'), true);
+        // DLQ-37: the view's own column holds the nodes and the two model controls, and no download form.
+        assert.deepEqual(await page.locator('#runtimePanel > :not(.panel-header):not(.cluster-monitor)').evaluateAll(
+            (blocks) => blocks.filter((block) => block.getClientRects().length).map((block) => block.id || block.className)),
+        ['nodesContainer', 'model-warm-row', 'node-auto-row']);
         assert.equal(await page.locator('.node-card').count(), 2);
         assert.equal(await page.locator('.model-tag').innerText(), model);
         assert.equal(await page.locator('.model-marks').innerText(), modelMarks);
@@ -384,6 +397,9 @@ const run = () => ({ run_id: 'run_design', status: runStatus, reason_code: runSt
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, credential cancellation.');
+        // DLQ-37: the reason the page stays empty is shown as a notice. It used to go to a line nobody could see.
+        await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
+        assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, credential cancellation with its notice.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

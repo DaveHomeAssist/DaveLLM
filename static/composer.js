@@ -77,9 +77,7 @@ async function sendPreparedMessage() {
     const selectedNodeExists = state.nodes.some((node) => node.id === state.selectedNode);
     const selectedModelExists = Boolean(state.modelMeta[modelSelect.value]);
     if (!selectedNodeExists || !selectedModelExists) {
-        const message = "Select a node and one of that node's loaded models before sending.";
-        if (routeStatus) routeStatus.textContent = message;
-        notifyConsole(message);
+        notifyConsole("Select a node and one of that node's loaded models before sending.");
         return;
     }
 
@@ -93,8 +91,6 @@ async function sendPreparedMessage() {
             return;
         }
     }
-
-    if (routeStatus) routeStatus.textContent = `Using manual selection: ${modelSelect.value}`;
 
     // Optional budget check
     try {
@@ -111,7 +107,6 @@ async function sendPreparedMessage() {
     } catch (e) {
         console.warn("Failed to fetch cost analytics:", e);
     }
-    updateStatsDisplay();
 
     anticipationRecord = window.DaveAnticipation.incrementUsage(
         anticipationRecord,
@@ -138,11 +133,7 @@ async function sendPreparedMessage() {
     const now = Date.now();
 
     const question = effectivePrompt ? { role: "user", content: effectivePrompt, timestamp: now } : null;
-    if (question) {
-        convo.messages.push(question);
-        state.stats.totalMessages += 1;
-        state.stats.totalTokens += Math.max(1, effectivePrompt.length / 4);
-    }
+    if (question) convo.messages.push(question);
 
     state.pendingImages.forEach(img => {
         convo.messages.push({

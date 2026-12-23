@@ -55,9 +55,6 @@
         <div class="topbar-actions"><button id="inspectorToggle" class="icon-btn" aria-label="Toggle context inspector" aria-expanded="false" aria-controls="inspectorPanel"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-right"></use></svg></button>
             <button id="credentialBtn" class="icon-btn" title="Set browser session API key" aria-label="Set browser session API key"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8m-3 3 2 2m-5 1 2 2" /></svg></button>
             <button id="themeToggle" class="icon-btn" title="Toggle theme" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></svg></button>
-            <a href="monitoring.html" class="topbar-link" title="Monitoring" aria-label="Open monitoring">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m6 10V5m6 14v-7m4 7H2" /></svg><span id="monitorBadge" class="badge hidden">!</span>
-            </a>
         </div>
     </header>
 
@@ -99,14 +96,6 @@
                 </div>
             </div>
             <div id="convoList"></div>
-            <div hidden class="panel-subheader">Router Stats</div>
-            <div id="statsContainer" class="stats-box" hidden>
-                <div class="stat-line"><strong>Decisions:</strong> <span id="statDecisions">0</span></div>
-                <div class="stat-line"><strong>Total tokens (est):</strong> <span id="statTokens">0</span></div>
-                <div class="stat-line"><strong>Avg tokens/msg:</strong> <span id="statTokensPerMsg">0</span></div>
-                <div class="stat-line"><strong>Avg confidence:</strong> <span id="statConfidence">–</span></div>
-                <div class="stat-line"><strong>Last route:</strong> <span id="statLastRoute">–</span></div>
-            </div>
 
         </aside>
 
@@ -276,25 +265,6 @@
             <label class="node-auto-row" title="Off: replies always go to the node you picked. On: each reply goes to whichever node that lists this model can answer soonest (model in memory, fewer replies running), and says which one it used.">
                 <input id="nodeAutoToggle" type="checkbox" /> Auto node for this model
             </label>
-            <div class="routing-controls">
-                <label>Max cost ($/1k tokens)
-                    <input id="routeCost" type="number" step="0.0005" min="0.0005" max="0.05" value="0.01" />
-                </label>
-                <label>Min quality (0.7–1.0)
-                    <input id="routeQuality" type="number" step="0.01" min="0.7" max="1" value="0.85" />
-                </label>
-                <div id="routeStatus" class="route-status"></div>
-            </div>
-
-            <div class="panel-subheader">Models / Fetch</div>
-            <div id="modelFetcher" class="fetcher-box">
-                <label class="fetcher-label" for="hfUrlInput">Hugging Face file URL</label>
-                <input id="hfUrlInput" type="text" placeholder="https://huggingface.co/.../model.gguf" />
-                <label class="fetcher-label" for="hfDestInput">Destination (optional, inside models/)</label>
-                <input id="hfDestInput" type="text" placeholder="models/model.gguf" />
-                <button id="hfDownloadBtn" class="primary" style="width:100%;">Download</button>
-                <div id="hfStatus" class="fetcher-status"></div>
-            </div>
 <section class="cluster-monitor">
     <article class="card oncall-card" aria-labelledby="onCallHeading">
     <div class="oncall-heading">

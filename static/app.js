@@ -21,12 +21,7 @@ const state = {
     lastSessionId: null,
     lastPredictionUndo: null,
     restoredSelection: false,
-    selectionFallback: false,
-    stats: {
-        decisions: [],
-        totalTokens: 0,
-        totalMessages: 0
-    }
+    selectionFallback: false
 };
 
 // ---------------------------------------------
@@ -38,6 +33,8 @@ const ROUTER_BASE = (typeof window !== "undefined" && window.__API_BASE__)
 // browser keys once mirrored them and are purged so no prompt or response
 // text remains in persistent browser storage.
 const LEGACY_CONTENT_STORAGE_KEYS = ["dave_convos", "dave_feedback"];
+// DLQ-37: what removed controls kept in this browser (the cost and quality inputs, Router Stats).
+const RETIRED_STORAGE_KEYS = ["dave_route_max_cost", "dave_route_min_quality", "dave_routing_stats"];
 const LAST_SESSION_KEY = "dave_last_session";
 const API_KEY_SESSION_KEY = "dave_api_key_session";
 const THEME_STORAGE_KEY = "dave_theme";
@@ -48,10 +45,6 @@ const THEMES = ["light", "dark"];
 // Browser credentials live only for the current tab session. Electron injects
 // the header in the main process and never exposes the key to this renderer.
 let apiKey = sessionStorage.getItem(API_KEY_SESSION_KEY) || "";
-let routingPrefs = {
-    max_cost: parseFloat(localStorage.getItem("dave_route_max_cost") || "0.01"),
-    min_quality: parseFloat(localStorage.getItem("dave_route_min_quality") || "0.85")
-};
 let speechRecognition = null;
 let isDictating = false;
 let mediaRecorder = null;
@@ -120,59 +113,6 @@ function applyTheme(theme) {
 function initTheme() {
     const saved = localStorage.getItem(THEME_STORAGE_KEY) || "light";
     applyTheme(saved);
-}
-
-function initRoutingControls() {
-    if (routeCostInput) {
-        routeCostInput.value = routingPrefs.max_cost;
-        routeCostInput.addEventListener("input", (e) => {
-            routingPrefs.max_cost = parseFloat(e.target.value) || 0.01;
-            localStorage.setItem("dave_route_max_cost", routingPrefs.max_cost);
-        });
-    }
-    if (routeQualityInput) {
-        routeQualityInput.value = routingPrefs.min_quality;
-        routeQualityInput.addEventListener("input", (e) => {
-            routingPrefs.min_quality = parseFloat(e.target.value) || 0.85;
-            localStorage.setItem("dave_route_min_quality", routingPrefs.min_quality);
-        });
-    }
-}
-
-function loadStats() {
-    const savedStats = localStorage.getItem("dave_routing_stats");
-    if (savedStats) {
-        try {
-            state.stats = JSON.parse(savedStats);
-        } catch (e) {
-            console.warn("Failed to parse saved stats", e);
-        }
-    }
-}
-
-function persistStats() {
-    try {
-        localStorage.setItem("dave_routing_stats", JSON.stringify(state.stats));
-    } catch (e) {
-        console.warn("Failed to persist stats", e);
-    }
-}
-
-function updateStatsDisplay() {
-    if (!statDecisions) return;
-    const dCount = state.stats.decisions.length;
-    const avgTokens = state.stats.totalMessages ? (state.stats.totalTokens / state.stats.totalMessages) : 0;
-    const avgConf = dCount
-        ? (state.stats.decisions.reduce((sum, d) => sum + (d.confidence || 0), 0) / dCount)
-        : null;
-
-    statDecisions.textContent = dCount;
-    statTokens.textContent = Math.round(state.stats.totalTokens);
-    statTokensPerMsg.textContent = avgTokens.toFixed(1);
-    statConfidence.textContent = avgConf !== null ? `${Math.round(avgConf * 100)}%` : "–";
-    const last = state.stats.decisions[dCount - 1];
-    statLastRoute.textContent = last ? `${last.model_id} (${Math.round((last.confidence || 0) * 100)}%)` : "–";
-    persistStats();
 }
 
 // Within this many pixels of the bottom the reader counts as caught up.
@@ -271,17 +211,8 @@ const imageInput = document.getElementById("imageInput");
 const imageStatus = document.getElementById("imageStatus");
 const generateImageBtn = document.getElementById("generateImageBtn");
 const themeToggle = document.getElementById("themeToggle");
-const routeCostInput = document.getElementById("routeCost");
-const routeQualityInput = document.getElementById("routeQuality");
-const routeStatus = document.getElementById("routeStatus");
-const statDecisions = document.getElementById("statDecisions");
-const statTokens = document.getElementById("statTokens");
-const statTokensPerMsg = document.getElementById("statTokensPerMsg");
-const statConfidence = document.getElementById("statConfidence");
-const statLastRoute = document.getElementById("statLastRoute");
 const scrollBottomBtn = document.getElementById("scrollBottomBtn");
 const convoSortSelect = document.getElementById("convoSort");
-const monitorBadge = document.getElementById("monitorBadge");
 const templateSelect = document.getElementById("templateSelect");
 const createFromTemplateBtn = document.getElementById("createFromTemplate");
 const projectSelect = document.getElementById("projectSelect");
@@ -295,10 +226,6 @@ const fileStatus = document.getElementById("fileStatus");
 const supportFlag = document.getElementById("supportFlag");
 const dictateBtn = document.getElementById("dictateBtn");
 const dictateStatus = document.getElementById("dictateStatus");
-const hfUrlInput = document.getElementById("hfUrlInput");
-const hfDestInput = document.getElementById("hfDestInput");
-const hfDownloadBtn = document.getElementById("hfDownloadBtn");
-const hfStatus = document.getElementById("hfStatus");
 const credentialBtn = document.getElementById("credentialBtn");
 const suggestionChips = document.getElementById("suggestionChips");
 const suggestedNext = document.getElementById("suggestedNext");
@@ -1118,6 +1045,12 @@ function purgeLegacyContentStorage() {
     } catch (e) {}
 }
 
+function purgeRetiredSettings() {
+    try {
+        RETIRED_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    } catch (e) {}
+}
+
 function toggleDictation() {
     if (!speechRecognition) {
         initDictation();
@@ -1254,46 +1187,6 @@ async function uploadDictationBlob(blob) {
         setDictationStatus(`Transcription error: ${e.message}`);
     } finally {
         mediaChunks = [];
-    }
-}
-
-async function downloadModelFromHF() {
-    if (!hfUrlInput || !hfStatus) return;
-    const url = (hfUrlInput.value || "").trim();
-    if (!url) {
-        hfStatus.textContent = "Enter a Hugging Face URL.";
-        return;
-    }
-    let dest = hfDestInput ? (hfDestInput.value || "").trim() : "";
-    if (!dest) {
-        try {
-            const file = url.split("/").pop();
-            if (file) {
-                dest = `models/${file}`;
-                if (hfDestInput) hfDestInput.value = dest;
-            }
-        } catch (e) {
-            dest = "";
-        }
-    }
-    hfStatus.textContent = "Starting download…";
-    if (hfDownloadBtn) hfDownloadBtn.disabled = true;
-    try {
-        const res = await fetch(routerEndpoint("/models/download"), {
-            method: "POST",
-            headers: authHeaders({ "Content-Type": "application/json" }),
-            body: JSON.stringify({ url, dest_path: dest || undefined })
-        });
-        if (!res.ok) {
-            const msg = await res.text();
-            throw new Error(msg || `HTTP ${res.status}`);
-        }
-        const data = await res.json();
-        hfStatus.textContent = `Saved to ${data.saved_to} (${Math.round(data.size_bytes / 1024 / 1024)} MB)`;
-    } catch (e) {
-        hfStatus.textContent = `Download failed: ${e.message}`;
-    } finally {
-        if (hfDownloadBtn) hfDownloadBtn.disabled = false;
     }
 }
 
@@ -3410,10 +3303,6 @@ if (dictateBtn) {
     dictateBtn.addEventListener("click", toggleDictation);
 }
 
-if (hfDownloadBtn) {
-    hfDownloadBtn.addEventListener("click", downloadModelFromHF);
-}
-
 if (credentialBtn) {
     credentialBtn.hidden = Boolean(window.__DAVE_DESKTOP__);
     credentialBtn.addEventListener("click", async () => {
@@ -3551,23 +3440,6 @@ function focusConversationSearch() {
     document.querySelector("#globalSearchBox input")?.focus();
 }
 
-async function pollMonitoringBadge() {
-    if (!monitorBadge) return;
-    try {
-        const data = await fetch(routerEndpoint("/monitoring/health"), { headers: authHeaders() }).then(r => r.json());
-        const hasFailures = Object.keys(data.model_health || {}).some(
-            (k) => (data.model_health[k].failures || 0) > 0
-        );
-        if (hasFailures || (data.recent_errors && data.recent_errors.length)) {
-            monitorBadge.classList.remove("hidden");
-        } else {
-            monitorBadge.classList.add("hidden");
-        }
-    } catch (e) {
-        monitorBadge.classList.remove("hidden");
-    }
-}
-
 // ---------------------------------------------
 // INITIALIZATION
 // ---------------------------------------------
@@ -3585,10 +3457,9 @@ async function init() {
     initVisualViewport();
     anticipationRecord = readAnticipationRecord();
     if (!window.__DAVE_DESKTOP__ && !apiKey && !(await requestBrowserCredential())) {
-        if (routeStatus) routeStatus.textContent = "A session API key is required to load DaveLLM.";
+        notifyConsole("A session API key is required to load DaveLLM.");
         return;
     }
-    initRoutingControls();
     fetch(routerEndpoint("/tools"), { headers: authHeaders() })
         .then(async (response) => {
             if (!response.ok) throw new Error("Tools unavailable");
@@ -3599,8 +3470,6 @@ async function init() {
         })
         .catch(() => { toolPickerToggle.classList.add("hidden"); });
     initDictation();
-    loadStats();
-    updateStatsDisplay();
     renderSearchBox();
     await loadProjects();
 
@@ -3624,6 +3493,7 @@ async function init() {
     }
 
     purgeLegacyContentStorage();
+    purgeRetiredSettings();
     await loadConversationsFromBackend();
 
     const lastSessionId = localStorage.getItem(LAST_SESSION_KEY);
@@ -3682,8 +3552,6 @@ async function init() {
     updateConsoleContext();
 
     console.log("✅ DaveLLM UI ready");
-    pollMonitoringBadge();
-    setInterval(pollMonitoringBadge, 60000);
 }
 
 // DLQ-18: the rest of the app loads in later classic scripts (runtime picker, composer, run ledger, image

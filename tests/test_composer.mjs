@@ -332,7 +332,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
     const state = {
         streaming: false, sessionId: null, conversations: {}, pendingImages: [],
         nodes: [{ id: "node-a" }], selectedNode: "node-a", modelMeta: { "model-a": {} },
-        stats: { totalMessages: 0, totalTokens: 0 }, autoScroll: false,
+        autoScroll: false,
     };
     const promptInput = { value: "Hello there", style: {} };
     const context = {
@@ -347,7 +347,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         currentConversation: () => state.conversations[state.sessionId],
         createNewConversation: () => createConversation(state),
         createConversationFromTemplate: async () => null,
-        modelSelect: { value: "model-a" }, routeStatus: null,
+        modelSelect: { value: "model-a" },
         getSelectedModelMeta: () => ({ id: "model-a", vision: false, ...modelMeta }),
         localStorage: { getItem: () => thinking, setItem: () => {} },
         imageStatus: { textContent: "" }, imageInput: { value: "" }, fileInput: null, fileStatus: null, audioStatus: null,
@@ -365,7 +365,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
             }
             throw new Error(`unexpected request ${url}`);
         },
-        updateStatsDisplay: () => {}, anticipationRecord: {}, writeAnticipationRecord: () => {}, updateAnticipationPreferences: () => {},
+        anticipationRecord: {}, writeAnticipationRecord: () => {}, updateAnticipationPreferences: () => {},
         schedulePromptSizeCheck: () => {}, sessionStorage: { removeItem: () => {} }, DRAFT_SESSION_KEY: "draft",
         undoPredictionBtn: null, renderMessages: () => { renders.push(state.streaming); }, showRelevantMemories: () => {}, setStreamingUi: () => {},
         renderConversationList: () => { listTitles.push(state.conversations[state.sessionId]?.title); },

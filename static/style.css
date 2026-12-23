@@ -81,7 +81,6 @@ small { color: var(--muted); font-size: 12px; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
 .status-online { background: var(--success); }
 .topbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.topbar-link { display: none; }
 .mobile-tabs { display: none; }
 .layout {
   min-height: 0;
@@ -352,9 +351,6 @@ button.message-action:hover { background: var(--surface-300); }
 .error-record { border-left: 2px solid var(--danger); padding: 10px; font-size: 12px; }
 .error-record small { display: block; }
 .nodes > .panel-subheader { display: none; }
-.routing-controls { display: none; }
-.fetcher-box { max-width: 600px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); padding: 20px; border-radius: 12px; background: var(--panel); }
-.fetcher-label { font-size: 12px; }
 .model-selector-row { display: flex; gap: 8px; margin: 16px 0 10px; }
 .model-selector-row select { width: 100%; }
 #modelSelect { width: 100%; margin-bottom: 16px; }
