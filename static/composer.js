@@ -434,7 +434,7 @@ async function editAndResend(index) {
         promptInput.focus();
         notifyConsole("Editing in a copy of this chat. The original is unchanged.");
     } catch (err) {
-        notifyConsole(`Edit failed: ${err.message}`);
+        notifyConsole(`Edit failed: ${err.message}`, { failure: true });
     }
 }
 

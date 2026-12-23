@@ -1036,7 +1036,7 @@ async function createProjectFlow() {
         renderMessages();
     } catch (e) {
         console.error("Failed to create project:", e);
-        notifyConsole("Could not create project");
+        notifyConsole("Could not create project", { failure: true });
     }
 }
 
@@ -1349,7 +1349,7 @@ async function exportConversation(cid, title) {
         }
     } catch (error) {
         console.error("Conversation export failed:", error);
-        notifyConsole(`Export failed: ${error.message}`);
+        notifyConsole(`Export failed: ${error.message}`, { failure: true });
     }
 }
 
@@ -1785,7 +1785,7 @@ async function deleteConversation(cid, element) {
             renderConversationList();
         } catch (err) {
             console.error("Failed to delete conversation:", err);
-            notifyConsole("Failed to delete conversation");
+            notifyConsole("Failed to delete conversation", { failure: true });
             element.style.opacity = "1";
         }
     }, 300);
@@ -1807,7 +1807,7 @@ async function clearConversation(cid) {
         renderMessages();
     } catch (err) {
         console.error("Failed to clear conversation:", err);
-        notifyConsole("Failed to clear conversation");
+        notifyConsole("Failed to clear conversation", { failure: true });
     }
 }
 
@@ -1880,7 +1880,7 @@ async function resyncConversationInstructions() {
         notifyConsole("Project instructions applied again to this chat.");
     } catch (e) {
         console.error("Failed to resync project instructions:", e);
-        notifyConsole("Could not apply the project instructions again.");
+        notifyConsole("Could not apply the project instructions again.", { failure: true });
     }
 }
 
@@ -2720,7 +2720,7 @@ async function ensureActiveConversation() {
 async function openInstructionsDialog() {
     const conversationId = await ensureActiveConversation();
     if (!conversationId) {
-        notifyConsole("Could not create a conversation for instruction editing.");
+        notifyConsole("Could not create a conversation for instruction editing.", { failure: true });
         return;
     }
     instructionsStatus.textContent = "Loading current instructions...";
@@ -2740,7 +2740,7 @@ async function openInstructionsDialog() {
     } catch (error) {
         console.error("Failed to load instructions:", error);
         instructionsStatus.textContent = `Could not load instructions: ${error.message}`;
-        notifyConsole("Could not load active instructions.");
+        notifyConsole("Could not load active instructions.", { failure: true });
     }
 }
 
@@ -3073,7 +3073,7 @@ async function renameConversation(cid, element) {
             const syncSuccess = await syncRenameToBackend(cid, newTitle);
             if (!syncSuccess) {
                 convo.title = oldTitle;
-                notifyConsole("Rename failed: the router did not save the new name.");
+                notifyConsole("Rename failed: the router did not save the new name.", { failure: true });
             }
         } catch (err) {
             console.error("❌ Error during finalize:", err);
@@ -3573,7 +3573,7 @@ async function init() {
     initVisualViewport();
     anticipationRecord = readAnticipationRecord();
     if (!window.__DAVE_DESKTOP__ && !apiKey && !(await requestBrowserCredential())) {
-        notifyConsole("A session API key is required to load DaveLLM.");
+        notifyConsole("A session API key is required to load DaveLLM.", { failure: true });
         return;
     }
     fetch(routerEndpoint("/tools"), { headers: authHeaders() })

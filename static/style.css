@@ -537,7 +537,8 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .approval-pending .context-strip, .approval-pending .tool-status { display: none; }
   .run-ledger-actions { position: sticky; bottom: 0; background: var(--panel); }
   .run-ledger-actions button { flex: 1; }
-  .console-notice { bottom: 80px; }
+  /* L16: under the top bar, so no notice covers a control of the composer. */
+  .console-notice { top: 62px; bottom: auto; width: max-content; }
   .project-home-dialog { padding: 16px; }
   .context-budget-meter { flex-wrap: wrap; }
   .budget-segment { flex-basis: 45% !important; }

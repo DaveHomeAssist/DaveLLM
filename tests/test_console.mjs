@@ -145,3 +145,90 @@ test('DLQ-36: the page title names the open view', () => {
     shell.setConsoleView('cluster', { fromHistory: true });
     assert.equal(document.title, 'Cluster · DaveLLM');
 });
+
+// L16. Seen live on 2026-12-22: a notice stayed until it was dismissed. One that only informs now closes by
+// itself, but not under the pointer or the keyboard focus; one that reports a failure stays.
+function noticeHarness() {
+    const timers = new Map();
+    let clock = 0;
+    let ids = 0;
+    const listeners = {};
+    const span = { textContent: '' };
+    const button = { addEventListener: (type, handler) => { button[type] = handler; } };
+    const notice = {
+        hidden: true,
+        querySelector: (selector) => (selector === 'span' ? span : button),
+        addEventListener: (type, handler) => { listeners[type] = handler; },
+    };
+    const page = vm.createContext({
+        document: { getElementById: (id) => { assert.equal(id, 'consoleNotice'); return notice; } },
+        setTimeout: (run, ms) => { ids += 1; timers.set(ids, { run, at: clock + ms }); return ids; },
+        clearTimeout: (id) => timers.delete(id),
+    });
+    vm.runInContext(readFileSync(new URL('../static/console.js', import.meta.url), 'utf8'), page);
+    page.initConsoleNotice();
+    const pass = (ms) => {
+        clock += ms;
+        for (const [id, timer] of [...timers]) if (timer.at <= clock) { timers.delete(id); timer.run(); }
+    };
+    return { page, notice, span, button, pass, on: (type) => listeners[type]() };
+}
+const NOTICE_MS = 8000;
+
+test('L16: a notice that informs closes by itself, and a newer one gets its full time', () => {
+    const { page, notice, span, pass } = noticeHarness();
+    page.notifyConsole('The project notepad is empty.');
+    pass(NOTICE_MS - 1);
+    assert.equal(notice.hidden, false);
+    page.notifyConsole('Select an audio file to transcribe.');
+    pass(NOTICE_MS - 1);
+    assert.equal(notice.hidden, false);
+    assert.equal(span.textContent, 'Select an audio file to transcribe.');
+    pass(1);
+    assert.equal(notice.hidden, true);
+});
+
+test('L16: a notice stays under the pointer or the focus, then closes after its full time', () => {
+    const { page, notice, pass, on } = noticeHarness();
+    page.notifyConsole('Read this slowly.');
+    on('pointerenter');
+    pass(NOTICE_MS * 3);
+    assert.equal(notice.hidden, false);
+    on('focusin');
+    on('pointerleave');
+    pass(NOTICE_MS * 3);
+    assert.equal(notice.hidden, false, 'the focus still holds it');
+    on('focusout');
+    pass(NOTICE_MS - 1);
+    assert.equal(notice.hidden, false);
+    pass(1);
+    assert.equal(notice.hidden, true);
+});
+
+test('L16: a failure stays until it is dismissed, and dismissing works for every notice', () => {
+    const { page, notice, button, pass, on } = noticeHarness();
+    page.notifyConsole('Export failed: no space', { failure: true });
+    pass(NOTICE_MS * 10);
+    assert.equal(notice.hidden, false);
+    on('pointerenter');
+    on('focusin');
+    button.click();
+    assert.equal(notice.hidden, true);
+    // The pointer and the focus went with the notice, so they do not hold the next one.
+    page.notifyConsole('The project notepad is empty.');
+    pass(NOTICE_MS);
+    assert.equal(notice.hidden, true);
+});
+
+test('L16: every notice that reports a failure is marked as one', () => {
+    const failed = /failed|could not|a session API key is required/i;
+    const seen = { failure: 0, informs: 0 };
+    for (const name of ['app', 'composer', 'console', 'run-ledger', 'runtime-picker', 'image-dialog', 'command-palette']) {
+        const script = readFileSync(new URL(`../static/${name}.js`, import.meta.url), 'utf8');
+        for (const line of script.split('\n').filter((text) => /\bnotifyConsole\(["`]/.test(text))) {
+            assert.equal(/\{ failure: true \}\)/.test(line), failed.test(line), `${name}.js: ${line.trim()}`);
+            seen[failed.test(line) ? 'failure' : 'informs'] += 1;
+        }
+    }
+    assert.ok(seen.failure >= 10 && seen.informs >= 10, JSON.stringify(seen));
+});

@@ -156,10 +156,38 @@ function promptSizeText(report, nodeName) {
     };
 }
 
-function notifyConsole(message) {
+// L16: a notice that only informs closes by itself after NOTICE_MS, counted again from the moment the
+// pointer and the focus have left it. A failure (`{ failure: true }`) stays until it is dismissed.
+const NOTICE_MS = 8000;
+const noticeState = { timer: null, stays: false, pointer: false, focus: false };
+
+function notifyConsole(message, { failure = false } = {}) {
     const notice = document.getElementById("consoleNotice");
     notice.querySelector("span").textContent = String(message);
     notice.hidden = false;
+    noticeState.stays = failure;
+    timeConsoleNotice();
+}
+
+function timeConsoleNotice() {
+    clearTimeout(noticeState.timer);
+    if (noticeState.stays || noticeState.pointer || noticeState.focus) return;
+    noticeState.timer = setTimeout(closeConsoleNotice, NOTICE_MS);
+}
+
+function closeConsoleNotice() {
+    clearTimeout(noticeState.timer);
+    noticeState.pointer = noticeState.focus = false;  // a hidden notice reports neither leaving
+    document.getElementById("consoleNotice").hidden = true;
+}
+
+function initConsoleNotice() {
+    const notice = document.getElementById("consoleNotice");
+    notice.querySelector("button").addEventListener("click", closeConsoleNotice);
+    for (const [type, held, on] of [["pointerenter", "pointer", true], ["pointerleave", "pointer", false],
+        ["focusin", "focus", true], ["focusout", "focus", false]]) {
+        notice.addEventListener(type, () => { noticeState[held] = on; timeConsoleNotice(); });
+    }
 }
 
 function chooseDialog(dialog) {
@@ -604,7 +632,7 @@ function appendMarkdownCode(container, language, text) {
     const copy = uiElement("button", "text-btn", "Copy");
     copy.addEventListener("click", async () => {
         try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy"; }, 2000); }
-        catch (_) { notifyConsole("Copy failed. Select the code to copy it manually."); }
+        catch (_) { notifyConsole("Copy failed. Select the code to copy it manually.", { failure: true }); }
     });
     bar.append(uiElement("span", "", language || "code"), copy);
     const pre = uiElement("pre"); pre.append(uiElement("code", "", text));
@@ -792,7 +820,7 @@ function initConsoleShell() {
     document.getElementById("settingsTheme").addEventListener("click", () => themeToggle.click());
     document.getElementById("settingsCredential").addEventListener("click", () => credentialBtn.click());
     document.getElementById("settingsCredential").hidden = Boolean(window.__DAVE_DESKTOP__);
-    document.getElementById("consoleNotice").querySelector("button").addEventListener("click", () => { document.getElementById("consoleNotice").hidden = true; });
+    initConsoleNotice();
     refreshNodesBtn.onclick = refreshCluster;
     narrow.addEventListener("change", () => showHistory(!narrow.matches, false));
     document.addEventListener("keydown", (event) => {
