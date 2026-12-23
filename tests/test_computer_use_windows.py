@@ -151,9 +151,11 @@ def test_focus_brings_the_window_forward_and_an_unknown_one_is_an_error(desktop,
 
 
 def test_a_minimized_window_is_restored(desktop, target):
+    hwnd = int(desktop.driver.active_window()["id"])
     target.do(target.root.iconify)
-    assert until(lambda: desktop.driver.active_window()["title"] != target.title)
+    assert until(lambda: user32.IsIconic(hwnd))  # with no other window open, Windows still calls it the active one
     run_computer_tool("computer.focus", {"title": target.title})
+    assert not user32.IsIconic(hwnd)
     assert desktop.driver.active_window()["title"] == target.title
 
 

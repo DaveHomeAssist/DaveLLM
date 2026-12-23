@@ -103,6 +103,7 @@
         720
       ],
       "SESSION_EVENT_LIMIT": 400,
+      "STOP_COUNT": 0,
       "SYSTEM_PROMPT": "You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.",
       "TEN_YEARS": 315360000.0,
       "UNLIMITED": 9223372036854775807
@@ -863,7 +864,7 @@
   "flags": {
     "DAVE_ENABLE_COMPUTER_USE": {
       "default": false,
-      "description": "Registers Computer Use observe and desktop-input tools. Input tools need approval for every call. Honored only with DAVE_ENABLE_TOOLS. Off by default.",
+      "description": "Registers Computer Use observe and desktop-input tools, which run only from the Live view. Input asks for approval unless Live Auto knows it to be routine. Honored only with DAVE_ENABLE_TOOLS. Off by default.",
       "tools": [
         "computer.active_window",
         "computer.click",

@@ -190,7 +190,7 @@ Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the l
 
 ## Computer Use
 
-Computer Use is off by default. On a Windows PC, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a vision model such as `qwen2.5vl` or `llava`. Tell DaveLLM the routine steps to carry out. Live Auto runs ordinary clicks, typing, and navigation, and pauses for approval before sending, submitting, deleting, or risky hotkeys. Emergency Stop halts the loop and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
+Computer Use is off by default. On a Windows PC, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a model that lists both vision and tools, such as `qwen3.5` or `qwen3-vl`. Tell DaveLLM the routine steps to carry out. Live Auto runs only steps known to be routine and asks before anything else. Emergency Stop, or Ctrl+Alt+Esc from any app, ends the run and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
 
 ### When no models load
 

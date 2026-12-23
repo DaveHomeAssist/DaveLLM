@@ -1,38 +1,85 @@
 # Computer Use
 
-Computer Use lets DaveLLM carry out routine desktop steps on the serving PC, show what it did, and stop when you tell it to. It asks before sending anything or making a consequential change.
+Computer Use lets DaveLLM carry out routine desktop steps on the PC it runs on, show what it did, and stop when you tell it to. It asks before sending anything or making a consequential change.
 
-It is off by default. Normal chat never captures the screen or moves the mouse.
+It is off by default. Normal chat never captures the screen or moves the mouse: the desktop tools answer only to a run started from **Live**.
 
-## Enable on Windows
+## Turn it on (Windows)
 
 ```powershell
 $env:DAVE_ENABLE_TOOLS = "true"
 $env:DAVE_ENABLE_COMPUTER_USE = "true"
 ```
 
-`scripts/windows/launch-davellm.ps1` leaves both flags unchanged unless you set them first. The launcher does not turn Computer Use on by itself.
+Set both before you launch. `scripts/windows/launch-davellm.ps1` never turns them on by itself.
 
-Recommended local Ollama vision models: `qwen2.5vl`, `llava`, `llama3.2-vision`, or another model whose `/api/show` capabilities include `vision`.
+**Model.** Pick one whose Ollama capabilities list both `vision` and `tools`, such as `qwen3.5` or `qwen3-vl`. `llava` and `qwen2.5vl` list no tools, so a run on them is refused before it starts.
 
-Open **Live**, pick the vision model, choose a mode, and describe the task.
+Open **Live**, pick the model, monitor and mode, and describe the task.
 
 ## Modes
 
-| Mode | Behavior |
+| Mode | What happens |
 |---|---|
-| Observe only | Screenshots, window list, and waits. No mouse or keyboard. |
-| Step approve | Every desktop input waits for approval, with a preview of the action and target. |
-| Live Auto | Routine clicks, moves, scrolls, typing, and navigation run. Sending, submitting, deleting, closing, admin changes, Enter, Alt+F4, Win+R, and Shift+Delete pause for approval. |
+| Observe only | Screenshots, the window list and waits. No mouse or keyboard. |
+| Step approve | Every input waits for your approval and says what it will do. |
+| Live Auto | Steps known to be routine run. Everything else asks first. |
 
-## Stop
+### What Live Auto runs without asking
 
-**Emergency Stop** latches the action gate first, then cancels the run. No queued mouse or keyboard event may commit after Stop.
+- A click whose stated purpose is `routine`, `navigate`, `read` or `focus`, on a named control that carries no risky word.
+- Typed text with such a purpose, with no Enter, Tab or leading space in it.
+- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S.
+- Moving the pointer, scrolling, and bringing a window to the front.
+
+Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Buy, OK, Close and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
+
+The model's word is not enough. On Windows, DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too. Some apps publish no names for their controls; there, only the model's own label is checked. Use **Step approve** for work where a wrong click would matter.
+
+An approval waits 5 minutes. If nobody answers, the action is not sent and the run can be continued.
+
+## Stop, Pause and Continue
+
+- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. No input follows it, except letting go of a key or button that is already down.
+- **Ctrl+Alt+Esc** does the same from any app, in the desktop app. The Live view shows the keys only when Windows really granted them.
+- **Pause** holds before the next action. Resume takes a new screenshot and chooses again, since you may have used the PC meanwhile. Paused time does not count toward a time limit.
+- **Continue** carries on a run that stopped short, with its history.
+
+There is no step or time limit unless you set one under **Limits**. A run also ends after 5 failed actions in a row. Whatever ends it, the view shows the reason and how far the last action got, such as "typed 3 of 6 characters, then stopped".
+
+One run holds the desktop at a time. A second one is refused until the first ends.
+
+## Clicks
+
+The model sees a screenshot at most 1280 pixels on its long edge and gives points from 0 to 1000 on each axis. DaveLLM maps them to physical pixels of the captured monitor, so 125%, 150% and 200% scaling stay aligned. A point off the scale is refused rather than moved to the edge.
+
+Before a model's first run that can click, DaveLLM shows it a drawn practice window and asks it to hit four small squares. That also finds models that answer in pixels. A model that misses any square asks before every click in Live Auto, and is measured again on its next run.
+
+Each reply gets one action, then a new screenshot. Input goes only to the window the model saw: after you approve, that window comes back to the front, and if another one is there instead, nothing is sent. DaveLLM never types into or clicks its own window.
 
 ## Hosts
 
-Windows is the supported desktop driver (Win32 capture, SendInput, per-monitor DPI awareness). macOS and Linux report capability in plain language and do not crash. Tests use the mock driver.
+Windows is the supported desktop. macOS and Linux say so in plain words and do not crash. A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
 
-## Coordinates
+## Routes
 
-The model sees a screenshot scaled so the long edge is at most 1280 pixels. Points may be scaled pixels, normalized 0–1, or physical screen pixels. DaveLLM maps them back to physical virtual-desktop pixels and clamps to the captured monitor. Clicks use those physical pixels, so 125%, 150%, and 200% DPI scales stay aligned.
+| Route | Use |
+|---|---|
+| `GET /computer/status` | Capability, monitors, and `active_run_id` |
+| `POST /computer/stop` | Stop whatever is running |
+| `POST /computer/runs` | Start (`409` when the desktop is busy or the model does not fit) |
+| `GET /computer/runs/{id}`, `/frame`, `/events` | State, newest screenshot, event stream |
+| `POST /computer/runs/{id}/pause`, `/resume`, `/stop`, `/continue`, `/decisions` | Control one run |
+
+## Tests
+
+`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`.
+
+## Measured models (2026-12-22, local Ollama, practice window)
+
+| Model | Squares hit | In Live Auto |
+|---|---|---|
+| `qwen3.6:35b-a3b-nvfp4` | 8 of 8 | Routine clicks run by themselves |
+| `qwen3.5:9b-nvfp4` | 0 of 16, up to 214 px off | Asks before every click |
+
+Both finished a real three-step note task on a drawn desktop, with every click on the right control. The 9B model reads labelled buttons much better than plain squares, but one bad miss is enough to ask first.

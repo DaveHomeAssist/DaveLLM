@@ -62,7 +62,7 @@ FLAGS = {
     "DAVE_ENABLE_TOOL_INFERENCE": "Separate call-time opt-in for approved tool inference. Does not register additional tools or authorize H9.",
     "DAVE_ENABLE_TOOL_JOBS": "Separate call-time opt-in for configured SSH runner jobs. Does not register additional tools or authorize agents.",
     "DAVE_ENABLE_COMPUTER_USE": (
-        "Registers Computer Use observe and desktop-input tools. Input tools need approval for every call. "
+        "Registers Computer Use observe and desktop-input tools, which run only from the Live view. Input asks for approval unless Live Auto knows it to be routine. "
         "Honored only with DAVE_ENABLE_TOOLS. Off by default."
     ),
 }

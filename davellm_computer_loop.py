@@ -413,8 +413,17 @@ PRACTICE_REACH = 12  # half the side of a target, about half a small toolbar but
 
 
 def practice_png() -> bytes:
+    """A plain window with a sidebar, a toolbar and lines of text. On an empty page, weak models look better than they are."""
     width, height = PRACTICE_SIZE
     image = np.full((height, width, 3), 240, dtype=np.uint8)
+    image[:44], image[14:30, 20:200] = (44, 54, 80), (190, 198, 215)  # title bar
+    image[44:150, 240:], image[150:152, 240:] = (226, 230, 238), (170, 176, 188)  # toolbar
+    image[44:, :238], image[44:, 238:240] = (250, 250, 252), (170, 176, 188)  # sidebar
+    image[180:690, 280:1240] = 255  # page
+    for y in range(80, 700, 48):
+        image[y:y + 12, 30:140] = (176, 182, 194)
+    for y in range(210, 670, 34):
+        image[y:y + 10, 480:680 + (y * 7) % 330] = (196, 200, 208)
     for name, (x, y) in PRACTICE_TARGETS.items():
         image[y - PRACTICE_REACH:y + PRACTICE_REACH, x - PRACTICE_REACH:x + PRACTICE_REACH] = PRACTICE_COLORS[name]
     return encode_png(image.tobytes(), width, height)

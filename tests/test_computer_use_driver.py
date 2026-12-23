@@ -462,3 +462,11 @@ def test_mock_driver_refuses_an_unknown_key_like_windows_does():
     driver, gate = MockDriver(), ActionGate()
     with pytest.raises(ComputerUseError, match="not supported"):
         driver.key(("banana",), gate, gate.token())
+
+
+@pytest.mark.parametrize("keys", ["win", "win+e", "alt+tab", "ctrl+esc"])
+def test_keys_that_windows_itself_answers_work_while_davellm_is_in_front(runtime, keys):
+    runtime.driver.focused = "Live · DaveLLM"
+    propose(runtime, "computer.key", {"keys": keys})
+    run_computer_tool("computer.key", {"keys": keys})
+    assert runtime.driver.actions[-1]["action"] == "key"

@@ -51,7 +51,7 @@ $env:PYTHONIOENCODING = 'utf-8'
 # Computer Use stays off unless you opt in before launch:
 #   $env:DAVE_ENABLE_TOOLS = 'true'
 #   $env:DAVE_ENABLE_COMPUTER_USE = 'true'
-# Then open Live, pick a vision model such as qwen2.5vl or llava, and describe the task.
+# Then open Live, pick a model with vision and tools such as qwen3.5 or qwen3-vl, and describe the task.
 # See docs/COMPUTER_USE.md.
 
 Set-Location $repo

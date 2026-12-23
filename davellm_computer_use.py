@@ -1267,6 +1267,11 @@ def _expected(window: Mapping[str, Any], by_point: bool) -> ExpectedWindow:
     return ExpectedWindow(str(window.get("id") or ""), str(window.get("title") or ""), by_point)
 
 
+def _goes_to_windows(combo: Sequence[str]) -> bool:
+    """Keys that Windows answers itself, such as Start and Alt+Tab, whichever app is in front."""
+    return "win" in combo or tuple(combo) in {("alt", "tab"), ("alt", "shift", "tab"), ("ctrl", "escape")}
+
+
 class ComputerRuntime:
     """Process-wide driver and stop gate, plus the log of the run that holds the desktop now."""
 
@@ -1321,6 +1326,8 @@ class ComputerRuntime:
                 control = dict(self.driver.control_at(x, y))
                 if name == "computer.drag":
                     control["drop"] = self.driver.control_at(*self.point(arguments, "x2", "y2"))["name"]
+            elif name == "computer.key" and _goes_to_windows(normalize_combo(str(arguments.get("keys") or ""))):
+                return control
             elif name in KEYBOARD_TOOLS:
                 window, by_point = log.active, False
             else:

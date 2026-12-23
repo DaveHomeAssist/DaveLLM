@@ -6,6 +6,7 @@ import threading
 import time
 
 import httpx
+import numpy as np
 import pytest
 import respx
 
@@ -60,12 +61,14 @@ class Live:
 
     def __init__(self, client, mock, replies, delay=0.0):
         self.client, self.requests, self.replies, self.delay = client, [], list(replies), delay
+        self.answered = 0
         inventory(mock)
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=self.answer)
 
     async def answer(self, request):
         self.requests.append(json.loads(request.content))
         await asyncio.sleep(self.delay)
+        self.answered += 1
         return self.replies.pop(0) if self.replies else ollama_chat_json("All done.")
 
     def start(self, mode="live", status=200, **options):
@@ -320,12 +323,12 @@ def test_live_auto_asks_when_the_real_control_is_not_what_the_model_said(live):
 
 
 def test_approving_returns_at_once_instead_of_waiting_for_the_next_model_call(live):
-    session = live([reply(call("computer.click", CLICK))], delay=0.6)
+    session = live([reply(call("computer.click", CLICK))])
     run_id = session.start("step")
     session.wait(run_id, "waiting_approval")
-    started = time.monotonic()
+    before, session.delay = session.answered, 20
     answer = session.decide(run_id)
-    assert time.monotonic() - started < 0.4
+    assert session.answered == before, "approving waited for the model"
     assert answer["status"] == "running" and answer["pending"] is None
 
 
@@ -413,14 +416,14 @@ def test_stop_needs_no_run_id_and_ends_whatever_is_running(live):
 
 
 def test_stop_during_a_model_call_is_immediate(live):
-    session = live([reply(call("computer.click", CLICK))], delay=0.8)
+    session = live([reply(call("computer.click", CLICK))], delay=2.0)
     run_id = session.start()
-    time.sleep(0.1)
-    started = time.monotonic()
+    while not session.requests:
+        time.sleep(0.01)
     assert session.post(f"/computer/runs/{run_id}/stop")["status"] == "stopped"
-    assert time.monotonic() - started < 0.3
-    time.sleep(1.0)
-    assert session.actions == []
+    assert session.answered == 0, "Stop waited for the model"
+    time.sleep(2.2)
+    assert session.answered == 0 and session.actions == []
 
 
 def test_a_lapsed_approval_ends_the_run_and_stop_and_approve_still_answer(live, monkeypatch):
@@ -536,6 +539,18 @@ def test_long_runs_keep_the_task_and_drop_the_oldest_steps():
 
 
 # Click check ----------------------------------------------------------------------------------------------
+
+def test_the_practice_picture_looks_like_a_window_and_shows_each_target_once(monkeypatch):
+    """Four squares on an empty page let through models that miss by 200 pixels on a real screen."""
+    monkeypatch.setattr(loop, "encode_png", lambda rgb, width, height: rgb)
+    width, height = loop.PRACTICE_SIZE
+    image = np.frombuffer(loop.practice_png(), dtype=np.uint8).reshape(height, width, 3)
+    reach = loop.PRACTICE_REACH
+    for name, (x, y) in loop.PRACTICE_TARGETS.items():
+        same = (image == loop.PRACTICE_COLORS[name]).all(axis=2)
+        assert same[y - reach:y + reach, x - reach:x + reach].all() and same.sum() == (2 * reach) ** 2, name
+    assert len(np.unique(image.reshape(-1, 3), axis=0)) >= len(loop.PRACTICE_TARGETS) + 6
+
 
 def aim(scale, offset=0):
     """A model that points at the practice targets on the given scale, `offset` pixels to the right."""
