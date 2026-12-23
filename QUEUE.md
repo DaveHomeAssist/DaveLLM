@@ -94,11 +94,11 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `notes:` Rechecked at `6c304cf`: only the generator of `/chat/stream` sends `status: thinking`; `redo_generator` never reads `chunk.thinking`. The page already handles the status in its redo stream.
 
 - [ ] **L16**: The console notice never goes away by itself and covers the composer at phone width
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:queue-phase-a`
+  - `claimed_at:` `2026-12-23T07:31:22+00:00`
+  - `lease_until:` `2026-12-23T09:31:22+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding L16
   - `depends_on:` none
