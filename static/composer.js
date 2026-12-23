@@ -755,6 +755,15 @@ function replySourcesView(sources) {
     return details;
 }
 
+// SHOT-1: opening or closing Sources changes the height of the chat without a scroll event. On the
+// last reply a reader at the end stays at the end, so the reply's actions stay in view. On an older
+// one the reader is reading there: nothing moves, and whether they are at the end is read anew.
+function sourcesToggled(reply) {
+    if ([...responseBox.querySelectorAll(".message-assistant")].at(-1) === reply) { followLatest(); return; }
+    state.autoScroll = distanceFromBottom() <= FOLLOW_THRESHOLD_PX;
+    updateScrollBottomButton();
+}
+
 function formatReplyStats(stats) {
     const parts = [];
     if (Number.isFinite(stats.gen_tps)) parts.push(`${stats.gen_tps.toFixed(1)} tok/s`);
@@ -1003,7 +1012,10 @@ function renderMessages() {
         }
 
         const sourcesView = m.isStreaming ? null : replySourcesView(m.sources);
-        if (sourcesView) msgDiv.appendChild(sourcesView);
+        if (sourcesView) {
+            sourcesView.addEventListener("toggle", () => sourcesToggled(msgDiv));
+            msgDiv.appendChild(sourcesView);
+        }
 
         if (!m.isStreaming && m.stats) {
             const stats = document.createElement("div");
