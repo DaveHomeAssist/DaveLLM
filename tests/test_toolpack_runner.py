@@ -107,6 +107,42 @@ def test_pdf_page_cap_and_secure_read(runner):
     assert result["page_count"] == 2 and len(result["pages"]) == 1 and result["truncated"]
 
 
+def text_pdf(pages):
+    """A small valid PDF with one line of text per page, built by hand so its bytes do not depend on a library."""
+    objects = [b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    tree = 2 + 2 * len(pages)  # the page tree's object number: the font, then a stream and a page per entry
+    kids = []
+    for text in pages:
+        stream = f"BT /F1 12 Tf 20 100 Td ({text}) Tj ET".encode("ascii")
+        objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream))
+        objects.append(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 1 0 R >> >> "
+                       b"/Contents %d 0 R >>" % (tree, len(objects)))
+        kids.append(b"%d 0 R" % len(objects))
+    objects.append(b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(kids), len(kids)))
+    objects.append(b"<< /Type /Catalog /Pages %d 0 R >>" % tree)
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, len(objects), start)
+    return bytes(out)
+
+
+def test_pdf_text_is_read_page_by_page(runner):
+    """Holds the text a real page gives across a raise of the pinned pypdf (DLQ-40 moved it to the 7 line)."""
+    pytest.importorskip("pypdf")
+    job, root = runner
+    (root / "words.pdf").write_bytes(text_pdf(["Hello runner page one", "Second page text"]))
+    result = job.execute("pdf.read", {"runner": "fixture", "path": "words.pdf", "start_page": 1, "pages": 2})
+    assert result == {"pages": [{"page": 1, "text": "Hello runner page one"}, {"page": 2, "text": "Second page text"}],
+                      "page_count": 2, "truncated": False}
+    second = job.execute("pdf.read", {"runner": "fixture", "path": "words.pdf", "start_page": 2, "pages": 1})
+    assert second["pages"] == [{"page": 2, "text": "Second page text"}] and not second["truncated"]
+
+
 @pytest.mark.parametrize("name,args", [
     ("docker.ps", {"runner": "fixture"}), ("docker.logs", {"runner": "fixture", "container": "safe", "lines": 2}),
     ("tailscale.status", {"runner": "fixture"}), ("mac.pressure", {"runner": "fixture"}),

@@ -235,6 +235,42 @@ python3 scripts/record_monitor_status.py \
 
 Repeat `--target NAME ENDPOINT STATUS LATENCY_MS HTTP_STATUS` for every target; use `none` when latency or status is unavailable. For a recovery, add `--recovery-node`, `--recovery-steps`, and `--recovery-seconds`. The script writes atomically, retains 168 checks, and prints the exact output path. Do not write prose into the JSON file or store credentials, prompts, or model responses there.
 
+## Dependency pins
+
+Every Python package the repository names carries one exact version:
+
+| File | Holds | Installed by |
+| --- | --- | --- |
+| `requirements.txt` | The router's runtime packages | Every host, developers and CI |
+| `requirements-dev.txt` | Test and check tools, with `httpx2` for Starlette's test client | Developers and CI |
+| `requirements-toolrunner.txt` | The optional runner libraries for PDF and data jobs | A runner and CI |
+
+The pins are the versions the CI workflow passed with on Python 3.12, 3.13 and 3.14. `tests/test_dependency_pins.py` fails when a line has no exact version, when a package is named twice, and when the tests run in an environment that holds other versions than the pinned ones, so a green run always describes the pinned set.
+
+What the pins do not cover: packages that the pinned ones bring with them, for example `anyio`, `h11` and `pydantic-core`, still take the newest release inside the range the pinned package allows. Each CI run prints every installed version in its step "Install Python dependencies", so when main turns red with no commit, compare that list with the list of the last green run. Node packages are held by `package-lock.json`.
+
+### When to raise a pin
+
+- An advisory names a pinned version. Check the Python side with `pip-audit -r requirements.txt -r requirements-dev.txt -r requirements-toolrunner.txt`, run from a scratch environment because `pip-audit` is not a project dependency, and the Node side with `npm audit`.
+- A release holds a fix or a feature the project needs.
+- Otherwise on a regular pass, about once a month. `python -m pip list --outdated` in the project environment shows what moved.
+
+A pin change is a commit of its own and never part of another change, so a red run points at it.
+
+### How to raise a pin
+
+1. Read the release notes of every version between the pin and the target. FastAPI, Starlette and Pydantic move together, because FastAPI states the Starlette and Pydantic ranges it accepts.
+2. Change the line, then install the three files: `python -m pip install -r requirements.txt -r requirements-dev.txt -r requirements-toolrunner.txt`.
+3. Run the check list in `CLAUDE.md` under "Running and verification". `tests/test_dependency_pins.py` fails until the environment holds the new versions.
+4. Deliver as usual and read back the CI result on all three Python versions. A release that does not install on one of them cannot be the pin.
+5. A host keeps the versions it has until someone installs the file again in that host's environment. That is a change to a running service: plan it together with a restart and follow "Before restarting the backend service on macOS". To go back, install the earlier versions again, so write them down first with `python -m pip freeze`.
+
+### Notes on single pins
+
+- `httpx2` is a test tool only. Starlette's test client runs on it and warns when it has to fall back to `httpx`. The router's own calls to Ollama, ComfyUI and the web use `httpx`, and the tests mock those with `respx`.
+- `pypdf` is on its 7 line because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries) was released in 7.2.0 and not for the 6 line.
+- `pytest.ini` sets `asyncio_default_fixture_loop_scope = function`, which `pytest-asyncio` asks for. Without it every run starts with a deprecation warning.
+
 ## Completion evidence
 
 An operational verification report should record:

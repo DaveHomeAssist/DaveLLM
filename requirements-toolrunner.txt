@@ -1,3 +1,5 @@
 # Optional isolated runner libraries, not desktop/router dependencies.
-duckdb>=1.4,<2
-pypdf>=6,<7
+# Each line names one exact version: docs/OPERATIONS.md, "Dependency pins".
+duckdb==1.5.6
+# 7.2.0 is the first pypdf release with the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w); the 6 line has none.
+pypdf==7.4.2

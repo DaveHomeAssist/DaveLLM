@@ -110,6 +110,8 @@ npm start
 
 The CI workflow runs checks on Python 3.12, 3.13 and 3.14 for pushes to main and pull requests. On 2026-12-15, classic main protection listed no required status checks and the inherited ruleset query returned none. Run the applicable local checks before direct fast-forward delivery and read back the main CI result. Recheck provider settings when relying on enforcement.
 
+Dependency pins (DLQ-40): every line of `requirements.txt`, `requirements-dev.txt` and `requirements-toolrunner.txt` names one exact version, the one CI passes with on the three Python versions. `tests/test_dependency_pins.py` fails on a line without one, on a package named twice, and when the tests run in an environment that holds other versions, so install the requirement files again after every pin change (the runner file is optional, and its two packages are compared only where they are installed). Packages the pinned ones bring with them still float. `httpx2` is a test tool only (Starlette's test client runs on it); the router's own calls use `httpx`, mocked with `respx`. `pytest.ini` holds the one `pytest-asyncio` setting that keeps the run free of its deprecation warning. A pin is raised in a commit of its own, by the routine in `docs/OPERATIONS.md` (Dependency pins); hosts keep their versions until someone installs the file there, which is a service change.
+
 Scale checks to the affected behavior under workspace DONE-1. For instruction-only changes, verify the edited claims, links and commands. Run the relevant checks below for isolated implementation changes. Run the full suite for cross-cutting runtime, routing, persistence, tool or release changes and satisfy applicable CI gates. Record the checks actually run.
 
 ```bash
@@ -117,7 +119,8 @@ python -m py_compile app.py project_context.py davellm_shell.py davellm_files.py
 python -m compileall -q daveharness
 python -m mypy daveharness
 python -m pytest -q
-node --check static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js
+# One file per call: node --check reads only the first file it is given.
+echo static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js | xargs -n 1 node --check
 node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_desktop_lifecycle.mjs tests/test_monitor_ui.mjs tests/test_notepad_loads.mjs tests/test_model_capabilities_ui.mjs tests/test_model_inventory_loads.mjs tests/test_incomplete_replies.mjs tests/test_image_tools.mjs tests/test_reply_sources.mjs tests/test_reply_redo.mjs tests/test_model_warm.mjs tests/test_model_scorecard.mjs tests/test_edit_resend.mjs tests/test_command_palette.mjs tests/test_notifications.mjs tests/test_run_journal.mjs tests/test_auto_node.mjs tests/test_thinking_control.mjs tests/test_interface_review.mjs tests/test_unused_controls.mjs tests/test_sidebar_projects.mjs
 # Browser fixtures (CI runs them on 3.14 against loopback routers; see .github/workflows/ci.yml for the env):
 # node tests/browser_navigation.cjs, browser_workspace.cjs, browser_console.cjs, browser_tool_picker.cjs, browser_project_files.cjs, browser_sidebar.cjs
@@ -136,7 +139,7 @@ git diff --check
 ## Current limits and open decisions
 
 - Real node reachability, installed model inventory, inference quality, Whisper execution, and hardware performance require cluster access and are not proven by repository tests.
-- Electron remains on supported major 44 with `^44.9.1`; the lockfile also resolves optional transitive undici to 7.30.1. The October 27, 2026 PR #102 repair clears the reproduced npm audit findings. Recheck the audit for the current lockfile rather than relying on this dated result.
+- Electron remains on supported major 44 with `^44.9.1`; the lockfile also resolves optional transitive undici to 7.30.1. The October 27, 2026 PR #102 repair clears the reproduced npm audit findings. On December 22, 2026 (DLQ-40) the lockfile moved the transitive `semver` to 7.8.6 and `npm audit` reported no finding. Recheck the audit for the current lockfile rather than relying on these dated results.
 - Startup and shutdown run through the FastAPI lifespan handler `_router_lifespan` (TA-05); the old event hooks are gone.
 - Conversation JSON and core project metadata remain compatible. Project Instructions, BRAIN revisions, uploaded-file indexes, and artifact history are normalized in `dave_project_context.db`; a full conversation migration remains deferred.
 
