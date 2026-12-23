@@ -446,9 +446,11 @@ def test_a_lapsed_approval_ends_the_run_and_stop_and_approve_still_answer(live, 
 def test_a_pause_longer_than_the_time_limit_does_not_end_the_run(live):
     # Whatever was chosen before the pause is looked at again: you may have used the PC meanwhile.
     session = live([reply(call("computer.click", CLICK)), reply(call("computer.click", CLICK))], delay=0.1)
-    run_id = session.start(total_wall_seconds=1.0)
+    run_id = session.start(total_wall_seconds=2.5)
+    while not session.requests:  # a pause before this holds the question itself
+        time.sleep(0.01)
     session.post(f"/computer/runs/{run_id}/pause")
-    time.sleep(1.4)
+    time.sleep(2.9)
     assert session.get(run_id)["status"] == "paused"
     assert session.actions == []
     session.post(f"/computer/runs/{run_id}/resume")
@@ -662,7 +664,7 @@ def screen_shows(monkeypatch, draw):
     """Paint the mock desktop: `draw(driver)` gives boxes of the screenshot and their colors. The pointer is not drawn."""
     driver = computer_use.RUNTIME.driver
 
-    def capture(monitor_id=None):
+    def capture(monitor_id=None, region=None):
         monitor = driver._monitor(monitor_id)
         image = np.full((720, 1280, 3), 20, dtype=np.uint8)
         for (left, top, right, bottom), color in draw(driver):
@@ -672,6 +674,7 @@ def screen_shows(monkeypatch, draw):
 
     monkeypatch.setattr(driver, "capture", capture)
     monkeypatch.setattr(loop, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(loop, "STILL_SECONDS", 0.05)
     return driver
 
 
@@ -789,3 +792,218 @@ def test_a_change_right_beside_davellms_window_still_counts(live, monkeypatch):
     final = session.wait(session.start(), "completed")
     assert [item["status"] for item in final["history"]] == ["done"]
     assert QUIET not in told(session)[1]
+
+
+# Waiting for what an action was meant to do --------------------------------------------------------------
+
+def opens(monkeypatch, driver, title, after):
+    """A window called `title` comes to the front `after` seconds after the first input."""
+    began = []
+
+    def windows():
+        if driver.actions and not began:
+            began.append(time.monotonic())
+        shown = bool(began) and time.monotonic() - began[0] >= after
+        return [{"id": "1", "title": "DaveLLM Mock Window", "active": not shown}] + (
+            [{"id": "7", "title": title, "active": True}] if shown else [])
+
+    monkeypatch.setattr(driver, "windows", windows)
+    return lambda: bool(began) and time.monotonic() - began[0] >= after
+
+
+def test_the_next_picture_waits_for_the_window_the_action_should_open(live, monkeypatch):
+    """The screen changes at once and is still again long before the dialog comes, which fooled a still-screen wait."""
+    session = live([reply(call("computer.click", {**CLICK, "expect_window": "save as"}))])
+    shown = []
+    driver = screen_shows(monkeypatch, lambda driver: (
+        [((600, 300, 700, 400), 250)] if shown and shown[0]() else [((10, 10, 40, 40), 90)] if driver.actions else []))
+    shown.append(opens(monkeypatch, driver, "Save As", 0.9))
+    final = session.wait(session.start(), "completed")
+    text = told(session)[1]
+    assert "What you expected happened" in text and "Save As" in text
+    assert QUIET not in text
+    record = final["history"][0]
+    assert record["expected"]["status"] == "met" and 0.6 < record["expected"]["seconds"] < 3
+    sent = session.requests[1]["messages"]
+    looks = loop.get_session(final["run_id"]).log.frame
+    assert np.frombuffer(looks.rgb, dtype=np.uint8).reshape(720, 1280, 3)[350, 650, 0] == 250, "the picture shows the dialog"
+    assert sum(bool(item.get("images")) for item in sent) == 1
+
+
+def test_an_expected_result_that_never_comes_is_said_with_what_was_there_instead(live, monkeypatch):
+    session = live([reply(call("computer.click", {**CLICK, "expect_window": "Save As"}))])
+    screen_shows(monkeypatch, lambda driver: [((10, 10, 40, 40), 90)] if driver.actions else [])
+    monkeypatch.setattr(loop, "EXPECT_SECONDS", 0.3)
+    final = session.wait(session.start(), "completed")
+    text = told(session)[1]
+    assert "did not happen" in text and "Save As" in text and "DaveLLM Mock Window" in text
+    assert final["history"][0]["expected"]["status"] == "timed_out"
+    assert final["history"][0]["status"] == "done", "the click itself was sent"
+
+
+def test_a_result_that_was_already_true_proves_nothing(live, monkeypatch):
+    session = live([reply(call("computer.click", {**CLICK, "expect_window": "Mock Window"}))])
+    screen_shows(monkeypatch, lambda driver: [((10, 10, 40, 40), 90)] if driver.actions else [])
+    final = session.wait(session.start(), "completed")
+    assert final["history"][0]["expected"]["status"] == "already"
+    assert "already true before" in told(session)[1] and "happened" not in told(session)[1]
+
+
+def test_without_a_named_result_the_picture_waits_until_the_screen_stops_changing(live, monkeypatch):
+    session = live(clicks(1))
+    began = []
+
+    def draw(driver):
+        if driver.actions and not began:
+            began.append(time.monotonic())
+        width = min(8, int((time.monotonic() - began[0]) * 20)) if began else 0  # still growing for 0.4 seconds
+        return [((600, 300, 600 + 40 * width + 1, 400), 250)] if began else []
+
+    screen_shows(monkeypatch, draw)
+    monkeypatch.setattr(loop, "STILL_SECONDS", 5.0)
+    final = session.wait(session.start(), "completed")
+    picture = np.frombuffer(loop.get_session(final["run_id"]).log.frame.rgb, dtype=np.uint8).reshape(720, 1280, 3)
+    assert picture[350, 915, 0] == 250
+    assert final["history"][0]["expected"] is None
+
+
+def test_a_screen_that_never_stops_changing_does_not_hold_the_run(live, monkeypatch):
+    session = live(clicks(1))
+    screen_shows(monkeypatch, lambda driver: [((600, 300, 700, 400), time.monotonic_ns() // 1_000_000 % 250)])
+    began = time.monotonic()
+    monkeypatch.setattr(loop, "STILL_SECONDS", 0.6)
+    session.wait(session.start(), "completed")
+    assert 0.5 < time.monotonic() - began < 4
+
+
+def test_stop_ends_the_wait_for_a_result_at_once(live, monkeypatch):
+    session = live([reply(call("computer.click", {**CLICK, "expect_window": "Save As"}))])
+    screen_shows(monkeypatch, lambda driver: [])
+    monkeypatch.setattr(loop, "EXPECT_SECONDS", 30.0)
+    run_id = session.start()
+    while not session.actions:
+        time.sleep(0.02)
+    time.sleep(0.3)
+    began = time.monotonic()
+    session.post("/computer/stop")
+    assert session.get(run_id)["status"] == "stopped"
+    assert time.monotonic() - began < 1
+    time.sleep(0.4)
+    assert len(session.requests) == 1
+
+
+def test_a_pause_while_waiting_for_a_result_holds_the_model_and_resume_looks_again(live, monkeypatch):
+    session = live([reply(call("computer.click", {**CLICK, "expect_window": "Save As"}))])
+    screen_shows(monkeypatch, lambda driver: [])
+    monkeypatch.setattr(loop, "EXPECT_SECONDS", 1.5)
+    run_id = session.start()
+    while not session.actions:
+        time.sleep(0.02)
+    time.sleep(0.2)
+    session.post(f"/computer/runs/{run_id}/pause")
+    time.sleep(2.0)
+    assert len(session.requests) == 1, "no model call while paused"
+    session.post(f"/computer/runs/{run_id}/resume")
+    final = session.wait(run_id, "completed")
+    assert final["history"][0]["expected"]["status"] == "interrupted"
+    assert QUIET not in told(session)[1]
+
+
+# Close-ups -------------------------------------------------------------------------------------------------
+
+ZOOM = {"x": 250, "y": 500, "x2": 500, "y2": 750}
+
+
+def pictures(session):
+    return [next(item["images"][0] for item in reversed(request["messages"]) if item.get("images")) for request in session.requests]
+
+
+def test_the_model_sees_the_close_up_next_and_clicks_through_it(live):
+    session = live([reply(call("computer.zoom", ZOOM)), reply(call("computer.click", CLICK))])
+    final = session.wait(session.start(), "completed")
+    assert "close-up" in told(session)[1] and "close-up" not in told(session)[2]
+    assert pictures(session)[0] != pictures(session)[1]
+    # x 500 of 1000 in a close-up of 480 to 960, and y 250 of one from 540 to 810.
+    assert [(item["x"], item["y"]) for item in session.actions] == [(720, 608)]
+    assert [item["action"] for item in final["history"]] == ["computer.zoom", "computer.click"]
+    assert final["frame"]["region"] is None
+
+
+def test_a_point_can_name_the_full_screenshot_before_the_close_up(live):
+    session = live([reply(call("computer.zoom", ZOOM)), reply(call("computer.click", {**CLICK, "screenshot": 1}))])
+    session.wait(session.start(), "completed")
+    assert [(item["x"], item["y"]) for item in session.actions] == [(960, 270)]
+
+
+def test_a_point_on_a_screenshot_from_before_the_last_look_is_refused(live):
+    session = live([reply(call("computer.scroll", {"x": 5, "y": 5, "dy": 1})), reply(call("computer.click", {**CLICK, "screenshot": 1}))])
+    final = session.wait(session.start(), "completed")
+    assert len(session.actions) == 1
+    assert "no longer" in final["history"][1]["result"]
+
+
+def test_zoom_needs_no_approval_and_works_in_observe_mode(live):
+    session = live([reply(call("computer.zoom", ZOOM))])
+    final = session.wait(session.start(mode="observe"), "completed")
+    assert final["history"][0]["status"] == "done"
+    assert final["frame"]["region"] == {"x": 480, "y": 540, "width": 480, "height": 270}
+    assert session.actions == []
+
+
+def test_a_close_up_does_not_hide_that_the_action_after_it_changed_nothing(live, monkeypatch):
+    session = live([reply(call("computer.zoom", ZOOM)), *clicks(1)])
+    screen_shows(monkeypatch, lambda driver: [])
+    session.wait(session.start(), "completed")
+    assert [QUIET in text for text in told(session)] == [False, False, True]
+
+
+def test_resume_after_a_close_up_shows_the_whole_screen(live):
+    session = live([reply(call("computer.zoom", ZOOM)), reply(call("computer.key", ENTER))])
+    run_id = session.start()
+    session.wait(run_id, "waiting_approval")
+    session.post(f"/computer/runs/{run_id}/pause")
+    session.post(f"/computer/runs/{run_id}/resume")
+    session.wait(run_id, "completed")
+    assert "close-up" in told(session)[1] and "close-up" not in told(session)[2]
+
+
+def test_a_click_outside_a_close_up_is_not_drawn_on_it(live):
+    session = live([reply(call("computer.click", {**CLICK, "x": 10, "y": 10})), reply(call("computer.zoom", ZOOM))])
+    final = session.wait(session.start(), "completed")
+    assert final["frame"]["region"] and "frame_x" not in final["overlay"]
+
+
+def test_a_close_up_written_as_one_box_is_understood():
+    assert loop.repair_arguments("computer.zoom", {"x": "[250, 500, 500, 750]"}) == ZOOM
+
+
+def test_a_pause_during_the_first_look_holds_the_model_call(live, monkeypatch):
+    session = live()
+    driver, take = computer_use.RUNTIME.driver, computer_use.RUNTIME.driver.capture
+    looking, go = threading.Event(), threading.Event()
+
+    def capture(*args):
+        looking.set()
+        go.wait(5)
+        return take(*args)
+
+    monkeypatch.setattr(driver, "capture", capture)
+    run_id = session.start()
+    assert looking.wait(5)
+    session.post(f"/computer/runs/{run_id}/pause")
+    go.set()
+    time.sleep(0.4)
+    assert session.requests == []
+    session.post(f"/computer/runs/{run_id}/resume")
+    session.wait(run_id, "completed")
+    assert len(session.requests) == 1
+
+
+def test_the_history_leaves_room_for_the_tool_list_and_a_picture(live):
+    session = live()
+    run_id = session.start(max_tokens=2048)
+    session.wait(run_id, "completed")
+    tools = len(json.dumps(session.requests[0]["tools"])) // 3
+    picture = 1280 * 800 // (28 * 28)
+    history = loop.get_session(run_id).history_chars // 3
+    assert tools + picture + history + 2048 <= session.router.chat_num_ctx(MODEL)

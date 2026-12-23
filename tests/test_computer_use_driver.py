@@ -9,6 +9,7 @@ import threading
 import time
 from ctypes import wintypes
 
+import numpy as np
 import pytest
 
 import davellm_computer_use as cu
@@ -527,3 +528,141 @@ def test_keys_that_windows_itself_answers_work_while_davellm_is_in_front(runtime
     propose(runtime, "computer.key", {"keys": keys})
     run_computer_tool("computer.key", {"keys": keys})
     assert runtime.driver.actions[-1]["action"] == "key"
+
+
+# Waiting for a named result ------------------------------------------------------------------------
+
+def test_wait_ends_as_soon_as_the_named_window_is_in_front(runtime):
+    threading.Timer(0.3, lambda: setattr(runtime.driver, "focused", "Notes")).start()
+    began = time.monotonic()
+    answer = run_computer_tool("computer.wait", {"seconds": 8, "expect_window": "NOTES"})
+    assert answer["expected"] == "met" and time.monotonic() - began < 2
+
+
+def test_wait_says_when_the_named_result_did_not_come(runtime):
+    answer = run_computer_tool("computer.wait", {"seconds": 0.3, "expect_window": "Report"})
+    assert answer["ok"] is True and answer["expected"] == "timed_out"
+    assert "DaveLLM Mock Window" in answer["observed"]
+
+
+def test_wait_can_watch_for_a_window_to_close(runtime):
+    threading.Timer(0.3, lambda: runtime.driver._windows.pop(1)).start()
+    assert run_computer_tool("computer.wait", {"seconds": 5, "expect_gone": "Notes"})["expected"] == "met"
+
+
+def test_wait_can_watch_the_name_of_a_control(runtime):
+    runtime.driver.controls = [{"box": (900, 200, 1000, 300), "name": "Play", "role": "button"}]
+    threading.Timer(0.3, lambda: runtime.driver.controls[0].update(name="Pause")).start()
+    answer = run_computer_tool("computer.wait", {"seconds": 5, "expect_label": "pause", "x": 500, "y": 250})
+    assert answer["expected"] == "met"
+
+
+def test_a_label_without_a_point_is_refused(runtime):
+    with pytest.raises(ComputerUseError, match="x and y"):
+        run_computer_tool("computer.wait", {"expect_label": "Pause"})
+
+
+def test_davellms_own_window_never_counts_as_the_expected_one(runtime):
+    runtime.driver.focused = "Live · DaveLLM"
+    assert run_computer_tool("computer.wait", {"seconds": 0.2, "expect_window": "DaveLLM"})["expected"] == "timed_out"
+
+
+def test_an_app_that_does_not_answer_cannot_hold_a_wait_past_its_time(runtime, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(runtime.driver, "control_at", lambda x, y: release.wait(20) and {} or {"name": "", "role": ""})
+    began = time.monotonic()
+    answer = run_computer_tool("computer.wait", {"seconds": 0.5, "expect_label": "Pause", "x": 1, "y": 1})
+    release.set()
+    assert answer["expected"] == "timed_out" and time.monotonic() - began < 2
+
+
+def test_stop_ends_a_wait_for_a_result(runtime):
+    threading.Timer(0.2, runtime.stop).start()
+    began = time.monotonic()
+    with pytest.raises(StoppedError):
+        run_computer_tool("computer.wait", {"seconds": 9, "expect_window": "Report"})
+    assert time.monotonic() - began < 2
+
+
+# Close-ups ------------------------------------------------------------------------------------------
+
+def test_a_close_up_keeps_the_pixels_the_whole_screenshot_loses(runtime):
+    """The mock pointer is a 9 pixel square. The screenshot of a 1920 screen shrinks it; a close-up enlarges it."""
+    runtime.driver.cursor = (600, 600)
+    region = (480, 540, 480, 270)
+    frame = runtime.driver.capture(0, region)
+    assert (frame.scaled_width, frame.scaled_height) == (960, 540), "two picture pixels for each screen pixel"
+    pixels = np.frombuffer(frame.rgb, dtype=np.uint8).reshape(540, 960, 3)
+    down, across = np.nonzero(pixels[:, :, 0] == 240)
+    assert (across.min() // 2 + 480, across.max() // 2 + 480) == (596, 604)
+    assert (down.min() // 2 + 540, down.max() // 2 + 540) == (596, 604)
+
+
+@pytest.mark.parametrize("space", ["grid", "scaled"])
+@pytest.mark.parametrize("monitor", [
+    cu.MonitorInfo(0, "Primary", 0, 0, 1920, 1080, 144, 1.5, True), cu.MonitorInfo(1, "Left", -2560, -200, 2560, 1440, 192, 2.0, False),
+])
+def test_every_point_of_a_close_up_maps_back_to_the_same_screen_pixel(space, monitor):
+    region = (333, 217, 401, 299)
+    width, height = cu.closeup_size(401, 299, 1.0)
+    frame = cu.Frame(monitor, 401, 299, width, height, b"", 0.0, region=region)
+    across, down = (cu.GRID, cu.GRID) if space == "grid" else (width, height)
+    for x, y in ((0, 0), (200, 150), (400, 298)):
+        point = ((x + 0.5) * across / 401, (y + 0.5) * down / 299)
+        wanted = (monitor.origin_x + 333 + x, monitor.origin_y + 217 + y)
+        got = cu.map_point(*point, frame, space)
+        assert abs(got[0] - wanted[0]) <= 1 and abs(got[1] - wanted[1]) <= 1
+        assert abs(cu.frame_point(*wanted, frame)[0] - x * width / 401) <= 1
+    left, top = cu.map_point(0, 0, frame, space)
+    right, bottom = cu.map_point(across, down, frame, space)
+    assert (left, top) == (monitor.origin_x + 333, monitor.origin_y + 217)
+    assert (right, bottom) == (monitor.origin_x + 333 + 400, monitor.origin_y + 217 + 298), "never past the close-up"
+
+
+@pytest.mark.parametrize("box, region", [
+    ({"x": 250, "y": 500, "x2": 500, "y2": 750}, (480, 540, 480, 270)),
+    ({"x": 500, "y": 750, "x2": 250, "y2": 500}, (480, 540, 480, 270)),  # corners the other way round
+    ({"x": 500, "y": 500, "x2": 500, "y2": 500}, (896, 476, 128, 128)),  # a point becomes a small area around it
+    ({"x": 1000, "y": 1000, "x2": 1000, "y2": 1000}, (1792, 952, 128, 128)),
+    ({"x": 0, "y": 0, "x2": 1000, "y2": 1000}, (0, 0, 1920, 1080)),
+])
+def test_the_area_to_zoom_is_read_forgivingly_and_stays_on_the_monitor(runtime, box, region):
+    run_computer_tool("computer.zoom", box)
+    assert runtime.log.zoom == region
+
+
+def test_a_close_up_of_a_close_up_goes_further_in(runtime):
+    run_computer_tool("computer.zoom", {"x": 0, "y": 0, "x2": 500, "y2": 500})
+    runtime.zoomed()
+    run_computer_tool("computer.zoom", {"x": 500, "y": 500, "x2": 1000, "y2": 1000})
+    assert runtime.log.zoom == (480, 270, 480, 270)
+
+
+def test_an_area_off_the_scale_is_refused(runtime):
+    with pytest.raises(ComputerUseError, match="outside"):
+        run_computer_tool("computer.zoom", {"x": 0, "y": 0, "x2": 1920, "y2": 500})
+    assert runtime.log.zoom is None
+
+
+def test_windows_copies_only_the_area_asked_for():
+    driver, _gate, user32 = windows_driver()
+    gdi, copies = FakeGdi(1), []
+    gdi.BitBlt = lambda *args: copies.append(args) or 1
+    driver.gdi32 = gdi
+    driver._monitor = lambda _id: cu.MonitorInfo(1, "Left", -1920, 40, 1920, 1080, 96, 1.0, False)
+    user32.GetDC = lambda _hwnd: 1
+    user32.ReleaseDC = lambda *_args: 1
+    user32.OpenInputDesktop = lambda *_args: 7
+    user32.CloseDesktop = lambda _handle: 1
+    frame = driver.capture(1, (100, 50, 200, 80))
+    _to, _x, _y, width, height, _from, left, top, _how = copies[0]
+    assert (width, height, left, top) == (200, 80, -1820, 90)
+    assert (frame.physical_width, frame.physical_height, frame.region) == (200, 80, (100, 50, 200, 80))
+    assert (frame.scaled_width, frame.scaled_height) == (1200, 480)
+
+
+@pytest.mark.parametrize("width, height, scale", [(128, 128, 1.0), (300, 200, 1.0), (128, 128, 2.0), (90, 400, 1.0)])
+def test_enlarging_never_makes_a_close_up_cost_the_model_more_than_a_screenshot(width, height, scale):
+    across, down = cu.closeup_size(width, height, scale)
+    assert across * down <= 1280 * 800 and max(across, down) <= 1280
+    assert across % (width * scale) == 0 and across >= width * scale

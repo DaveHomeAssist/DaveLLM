@@ -14,7 +14,7 @@ import re
 import sys
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, MutableMapping
 
@@ -37,6 +37,8 @@ CONTROL_LOOKUP_SECONDS = 2.0
 NO_PROGRESS_LIMIT = 5  # actions in a row that lead to nothing new on the screen
 SETTLE_SECONDS = 1.0  # how long an app gets to show what an action did before the screen counts as unchanged
 SETTLE_LOOK_SECONDS = 0.2
+STILL_SECONDS = 1.0  # how long a screen that did change gets to finish changing
+EXPECT_SECONDS = 5.0  # how long the result an action was meant to have gets to appear
 CLICKING_TOOLS = frozenset({"computer.click", "computer.drag"})
 
 SYSTEM_PROMPT = (
@@ -46,7 +48,9 @@ SYSTEM_PROMPT = (
     "Aim for the middle of the control. For every click, drag and typed text, set target to the visible name "
     "of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, "
     "submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes "
-    "settings. After each action, read the next screenshot and check that it worked before going on. Never say an "
+    "settings. When a step should open, close or bring up a window, name that window in expect_window or expect_gone; "
+    "the next screenshot then waits for it. When something is too small to read, look at that part with computer.zoom. "
+    "After each action, read the next screenshot and check that it worked before going on. Never say an "
     "action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain "
     "sentences without a tool call."
 )
@@ -61,6 +65,15 @@ NEXT_STEP = (
     f"Points run from 0 to {GRID} across and 0 to {GRID} down. Reply with the next action, or a short final summary."
 )
 FIRST_ACTION_ONLY = "Only the first action in your last reply was carried out. Choose the next one from this screenshot. "
+OUTCOME_NOTES = {
+    "met": "What you expected happened: {text}. ",
+    "timed_out": "What you expected did not happen within {seconds:g} seconds: {text}. Work out why before going on. ",
+    "already": "What you expected was already true before your last action ({text}), so check this screenshot instead. ",
+}
+CLOSE_UP = (
+    "It is a close-up of part of the screen, and points run across this close-up only. "
+    "For a point from the whole screen, set screenshot to {whole}. "
+)
 NOTHING_CHANGED = (
     "Nothing on the screen changed after your last action. Copying, saving and moving the pointer can look like that. "
     "Otherwise it had no effect: do not repeat it. Try another control or another way, or say that you cannot go on. "
@@ -201,6 +214,7 @@ class ComputerSession:
                     "action": item.name, "preview": item.preview, "result": item.result, "window": item.window,
                     "status": item.status, "screen_x": item.screen_x, "screen_y": item.screen_y,
                     "consequential": item.consequential,
+                    "expected": None if item.expected is None else asdict(item.expected),
                 }
                 for item in history
             ],
@@ -216,7 +230,8 @@ def _overlay(history: list[Any], frame: Frame | None) -> dict[str, Any] | None:
         "window": action.window, "screen_x": action.screen_x, "screen_y": action.screen_y,
         "screen_x2": action.screen_x2, "screen_y2": action.screen_y2, "consequential": action.consequential,
     }
-    if frame is not None and action.screen_x is not None and action.screen_y is not None:
+    if (frame is not None and action.screen_x is not None and action.screen_y is not None
+            and frame.shows(action.screen_x, action.screen_y)):  # a close-up may show another part
         overlay["frame_x"], overlay["frame_y"] = frame_point(action.screen_x, action.screen_y, frame)
     return overlay
 
@@ -275,6 +290,7 @@ def resume_session(session: ComputerSession) -> None:
     if session.finished or not session.paused:
         return
     session.restart_progress()  # you may have used the PC meanwhile
+    session.log.zoom = None
     session.update(paused=False)
     emit(session, "resumed", status="running")
 
@@ -385,11 +401,13 @@ def repair_arguments(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         across, down = _numbers(fixed[x_key]), _numbers(fixed.get(y_key))
         if len(across) == 4 and name == "computer.click":
             fixed[x_key], fixed[y_key] = (across[0] + across[2]) / 2, (across[1] + across[3]) / 2
+        elif len(across) == 4 and name == "computer.zoom" and x_key == "x":
+            fixed.update(zip(("x", "y", "x2", "y2"), across))
         elif len(across) == 2:
             fixed[x_key], fixed[y_key] = across
         elif len(across) == 1 and len(down) == 1:
             fixed[x_key], fixed[y_key] = across[0], down[0]
-    for key in ("dx", "dy", "count", "monitor"):
+    for key in ("dx", "dy", "count", "monitor", "screenshot"):
         if isinstance(fixed.get(key), str) and re.fullmatch(r"\s*-?\d+\s*", fixed[key]):
             fixed[key] = int(fixed[key])
     return fixed
@@ -485,29 +503,52 @@ def approval_seconds_left(pending: Any) -> float:
     return (datetime.fromisoformat(pending.expires_at) - datetime.now(timezone.utc)).total_seconds()
 
 
-async def _look(session: ComputerSession) -> bool:
-    """Take the next screenshot. True when the last action left the screen exactly as it was."""
+async def _look(session: ComputerSession) -> str:
+    """Take the next screenshot once the last action has had its effect, and say what became of that action.
+
+    A result the model named decides when to look. Only without one does the screen itself: wait for a first
+    change, then for it to stop. A still screen alone proves little, because an app is still before it reacts.
+    """
     runtime = computer_use.RUNTIME
     done = session.log.history[session.looked_at:]
     session.looked_at = len(session.log.history)
-    acted = any(item.name in ACTION_TOOLS and item.status in {"done", "partial"} for item in done)
+    acted = next((item for item in reversed(done)
+                  if item.name in ACTION_TOOLS and item.status in {"done", "partial"}), None)
+    named = False
+    if acted is not None and acted.status == "done" and acted.expectation is not None and acted.expected is None:
+        acted.expected = await asyncio.to_thread(
+            runtime.await_result, acted.expectation, EXPECT_SECONDS, runtime.gate.token(), lambda: session.paused,
+        )
+        named = True
     look = await asyncio.to_thread(runtime.look)
     before = session.looks[-1] if session.looks else None
     same = before is not None and await asyncio.to_thread(runtime.same_screen, before, look)
-    deadline = time.monotonic() + SETTLE_SECONDS
-    while same and acted and time.monotonic() < deadline:  # an app may need a moment to show what happened
-        await asyncio.sleep(min(SETTLE_LOOK_SECONDS, max(0.0, deadline - time.monotonic())))
-        look = await asyncio.to_thread(runtime.look)
-        same = await asyncio.to_thread(runtime.same_screen, before, look)
+    began, changed_at, still = time.monotonic(), None, False
+    while acted is not None and not session.paused:
+        now = time.monotonic()
+        if same and (named or now - began >= SETTLE_SECONDS):
+            break  # an app may need a moment to show what happened, but it had one
+        if not same:
+            changed_at = changed_at or now
+            if still or now - changed_at >= STILL_SECONDS:
+                break
+        await asyncio.sleep(SETTLE_LOOK_SECONDS)
+        last, look = look, await asyncio.to_thread(runtime.look)
+        still = await asyncio.to_thread(runtime.same_screen, last, look)
+        same = before is not None and await asyncio.to_thread(runtime.same_screen, before, look)
     # Going back to the screen before that is no progress either: a menu that opens and closes, a blinking text cursor.
     seen = same or any([await asyncio.to_thread(runtime.same_screen, item, look) for item in session.looks[:-1]])
     if not seen:
         session.unchanged = 0
-    elif acted:
+    elif acted is not None:
         session.unchanged += 1
     if not same:
         session.looks = [*session.looks[-1:], look]
-    return same and acted
+    if acted is None:
+        return ""
+    outcome = acted.expected
+    note = OUTCOME_NOTES.get(outcome.status, "").format(text=outcome.text, seconds=round(outcome.seconds, 1)) if outcome else ""
+    return note + (NOTHING_CHANGED if same else "")
 
 
 async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict], schemas: list[dict]) -> dict:
@@ -516,7 +557,13 @@ async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict],
     if failures_in_a_row(messages) >= session.failure_limit:
         raise SessionEnded("error_budget", f"{session.failure_limit} actions in a row failed, so it stopped trying.")
     try:
-        nothing_changed = await _look(session)
+        note = await _look(session)
+        while session.paused:  # paused during that look, so it may be out of date
+            await wait_if_paused(session)
+            note = await _look(session)
+        whole = min(session.log.pictures, default=session.step)
+        if session.log.zoom is not None:
+            await asyncio.to_thread(computer_use.RUNTIME.zoomed)
     except ComputerUseError as exc:
         raise SessionEnded("error", str(exc)) from exc
     if session.unchanged >= NO_PROGRESS_LIMIT:
@@ -526,11 +573,12 @@ async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict],
     frame = session.log.frame
     session.step += 1
     session.steps_used += 1
+    computer_use.RUNTIME.shown(session.step)
     emit(session, "frame", step=session.step, number=session.log.frame_number, **frame.metadata())
     text = (
         f"{FIRST_ACTION_ONLY if session.dropped_calls else ''}"
-        f"{NOTHING_CHANGED if nothing_changed else ''}"
-        f"Screenshot {session.step}, monitor {frame.monitor.id}. {NEXT_STEP}"
+        f"{note}Screenshot {session.step}, monitor {frame.monitor.id}. "
+        f"{CLOSE_UP.format(whole=whole) if frame.region else ''}{NEXT_STEP}"
     )
     sent = [*trim_history(messages, session.history_chars), _picture(frame.png, text)]
     result = await ask(sent, schemas)
@@ -726,5 +774,6 @@ async def run_session(
         end_session(session, "error", "Something went wrong inside DaveLLM, so the run stopped.")
     finally:
         session.restart_progress()
+        session.log.pictures = {}
         if timer is not None:
             timer.cancel()

@@ -13,7 +13,7 @@ DaveLLM is a FastAPI router with an Electron and browser UI for authenticated ch
 - `davellm_ollama.py`: native Ollama `POST /api/chat` transport for plain chat (payload, per-message images, NDJSON parsing, metrics) and, through `ollama_chat_bounded`, for the tool loop
 - `davellm_computer_use.py`: Computer Use drivers (Windows, mock, unavailable), the Stop gate, what must ask first, point mapping, and desktop tool handlers. `tests/test_computer_use_windows.py` needs a Windows desktop; CI runs it on windows-latest
 - `davellm_computer_mac.py`: Computer Use driver for a Mac. `MacDriver` holds the rules, `MacApi` only the system calls, so `tests/test_computer_use_mac.py` runs anywhere with a made-up Mac. Shortcut rules are per driver (`KeyRules`, `MAC_KEYS`)
-- `davellm_computer_loop.py`: one coroutine drives each Live run over a DaveHarness of its own: click check, one action per screenshot, a check that the last action changed the screen (`_look`), approvals, pause, Stop, Continue
+- `davellm_computer_loop.py`: one coroutine drives each Live run over a DaveHarness of its own: click check, one action per screenshot, the wait for the result an action named or else for a changed and then still screen, and the check that anything changed (`_look`), close-ups, approvals, pause, Stop, Continue
 - `davellm_comfy.py`: bounded loopback ComfyUI client for authenticated SDXL Turbo image generation (draft and optional quality pass)
 - `davellm_image_store.py`: local-disk image store under `DAVE_IMAGE_DIR` (default `<DAVE_DATA_DIR>/images`) with provenance manifests, per-image delete, purge-all and retention; nothing leaves the serving host
 - `tool_executor.py`: compatibility re-export for legacy imports; do not add implementation here

@@ -26,6 +26,11 @@ import numpy as np
 VISION_MAX_EDGE = 1280
 TYPE_MAX_CHARS = 2000
 WAIT_MAX_SECONDS = 10.0
+EXPECT_WAIT_SECONDS = 5.0  # how long to wait for a named result when the model sets no time
+EXPECT_POLL_SECONDS = 0.2
+CONTROL_NAME_SECONDS = 2.0  # an app that does not answer by then has no name to compare
+CLOSE_UP_PIXELS = 1280 * 800  # enlarging stops here, so a small square costs no more than a screenshot
+MIN_ZOOM_EDGE = 128  # a smaller area, or a single point, is widened to this many screen pixels
 WINDOW_LIST_LIMIT = 40
 COMPUTER_TOOL_FAILURE = "Computer Use action failed"
 STOPPED_MESSAGE = "Computer Use stopped"
@@ -43,6 +48,7 @@ OBSERVE_TOOLS = (
     "computer.windows",
     "computer.active_window",
     "computer.wait",
+    "computer.zoom",
 )
 ACTION_TOOLS = (
     "computer.move",
@@ -152,6 +158,20 @@ class Frame:
     png: bytes
     captured_at: float
     rgb: bytes = b""
+    region: tuple[int, int, int, int] | None = None  # left, top, width, height on the monitor, for a close-up
+
+    @property
+    def left(self) -> int:
+        """Where this picture starts on the virtual desktop."""
+        return self.monitor.origin_x + (self.region[0] if self.region else 0)
+
+    @property
+    def top(self) -> int:
+        return self.monitor.origin_y + (self.region[1] if self.region else 0)
+
+    def shows(self, screen_x: int, screen_y: int) -> bool:
+        return (self.left <= screen_x < self.left + self.physical_width
+                and self.top <= screen_y < self.top + self.physical_height)
 
     @property
     def scale_x(self) -> float:
@@ -174,7 +194,27 @@ class Frame:
             "dpi": self.monitor.dpi,
             "scale": self.monitor.scale,
             "primary": self.monitor.primary,
+            "region": dict(zip(("x", "y", "width", "height"), self.region)) if self.region else None,
         }
+
+
+@dataclass(frozen=True)
+class Expectation:
+    """What the model said an action would lead to. Every part it named has to hold."""
+
+    window: str = ""  # part of the title or app of the window in front
+    gone: str = ""  # part of the title or app of a window that is no longer open
+    label: str = ""  # part of the name of the control at `point`
+    point: tuple[int, int] | None = None
+
+
+@dataclass
+class Outcome:
+    """Whether a named result came: met, timed_out, already (true beforehand) or interrupted (by a pause)."""
+
+    status: str
+    text: str
+    seconds: float = 0.0
 
 
 @dataclass
@@ -190,6 +230,8 @@ class ActionRecord:
     consequential: bool = False
     preview: str = ""
     status: str = "done"  # running, done, partial, failed or stopped
+    expectation: Expectation | None = None
+    expected: Outcome | None = None
 
 
 @dataclass(frozen=True)
@@ -219,7 +261,10 @@ class RunLog:
     frame: Frame | None = None
     frame_number: int = 0
     history: list[ActionRecord] = field(default_factory=list)
+    pictures: dict[int, Frame] = field(default_factory=dict)  # the last whole screenshot sent and its close-ups, by number
+    zoom: tuple[int, int, int, int] | None = None  # the area to show next, in pixels of the monitor
     active: dict[str, Any] = field(default_factory=dict)  # the window in front when `frame` was taken
+    label: str | None = None  # the control under the proposed point, when it is known
     expected: ExpectedWindow | None = None
     described: dict[str, Any] | None = None  # how the proposed action was judged, for its timeline entry
 
@@ -328,6 +373,26 @@ def scale_rgb(rgb: bytes, width: int, height: int, max_edge: int = VISION_MAX_ED
     return scaled.tobytes(), new_w, new_h
 
 
+def closeup_size(width: int, height: int, scale: float) -> tuple[int, int]:
+    """Picture size for a screen area: every real pixel kept and shown as a whole number of picture pixels, if it fits."""
+    real_w, real_h = width * scale, height * scale
+    longest = max(real_w, real_h, 1)
+    if longest > VISION_MAX_EDGE:
+        factor = VISION_MAX_EDGE / longest
+    else:
+        factor = max(1, min(VISION_MAX_EDGE // longest, int((CLOSE_UP_PIXELS / (real_w * real_h)) ** 0.5)))
+    return max(1, round(real_w * factor)), max(1, round(real_h * factor))
+
+
+def closeup_rgb(rgb: bytes, width: int, height: int) -> tuple[bytes, int, int]:
+    """A small area enlarged without smoothing, or a large one scaled down like a whole screenshot."""
+    new_w, new_h = closeup_size(width, height, 1.0)
+    if new_w <= width:
+        return scale_rgb(rgb, width, height)
+    array = np.frombuffer(rgb, dtype=np.uint8).reshape(height, width, 3)
+    return array.repeat(new_h // height, axis=0).repeat(new_w // width, axis=1).tobytes(), new_w, new_h
+
+
 def clamp_int(value: float, low: int, high: int) -> int:
     if high < low:
         return low
@@ -340,20 +405,30 @@ def map_point(
     frame: Frame,
     space: str = "grid",
 ) -> tuple[int, int]:
-    """Map model coordinates onto physical virtual-desktop pixels and clamp."""
-    monitor = frame.monitor
-    if space == "grid":
-        px = monitor.origin_x + float(x) * frame.physical_width / GRID
-        py = monitor.origin_y + float(y) * frame.physical_height / GRID
-    else:
-        # scaled: pixels of the vision frame the model saw
-        px = monitor.origin_x + float(x) * frame.physical_width / max(1, frame.scaled_width)
-        py = monitor.origin_y + float(y) * frame.physical_height / max(1, frame.scaled_height)
-    left = monitor.origin_x
-    top = monitor.origin_y
-    right = monitor.origin_x + max(0, frame.physical_width - 1)
-    bottom = monitor.origin_y + max(0, frame.physical_height - 1)
-    return clamp_int(px, left, right), clamp_int(py, top, bottom)
+    """Map model coordinates onto physical virtual-desktop pixels and clamp to what the picture shows."""
+    px, py = _screen_position(x, y, frame, space)
+    right = frame.left + max(0, frame.physical_width - 1)
+    bottom = frame.top + max(0, frame.physical_height - 1)
+    return clamp_int(px, frame.left, right), clamp_int(py, frame.top, bottom)
+
+
+def _screen_position(x: float, y: float, frame: Frame, space: str) -> tuple[float, float]:
+    # grid: 0 to GRID across the picture. scaled: pixels of the picture the model saw.
+    width, height = (GRID, GRID) if space == "grid" else (max(1, frame.scaled_width), max(1, frame.scaled_height))
+    return frame.left + float(x) * frame.physical_width / width, frame.top + float(y) * frame.physical_height / height
+
+
+def zoom_region(x: float, y: float, x2: float, y2: float, frame: Frame, space: str) -> tuple[int, int, int, int]:
+    """The area between two corners, in pixels of the monitor, widened when it is tiny and kept on the monitor."""
+    first, second = _screen_position(x, y, frame, space), _screen_position(x2, y2, frame, space)
+    monitor, spans = frame.monitor, []
+    for one, other, origin, size in (
+        (first[0], second[0], monitor.origin_x, monitor.width), (first[1], second[1], monitor.origin_y, monitor.height),
+    ):
+        low, high = sorted((round(one - origin), round(other - origin)))
+        length = min(size, max(high - low, MIN_ZOOM_EDGE))
+        spans.append((clamp_int((low + high - length) / 2, 0, size - length), length))
+    return spans[0][0], spans[1][0], spans[0][1], spans[1][1]
 
 
 def require_on_scale(x: float, y: float, frame: Frame, space: str) -> None:
@@ -368,8 +443,8 @@ def require_on_scale(x: float, y: float, frame: Frame, space: str) -> None:
 
 def frame_point(screen_x: int, screen_y: int, frame: Frame) -> tuple[int, int]:
     """Physical screen pixel back to scaled-frame pixel, for the UI reticle."""
-    local_x = screen_x - frame.monitor.origin_x
-    local_y = screen_y - frame.monitor.origin_y
+    local_x = screen_x - frame.left
+    local_y = screen_y - frame.top
     fx = local_x * frame.scaled_width / max(1, frame.physical_width)
     fy = local_y * frame.scaled_height / max(1, frame.physical_height)
     return clamp_int(fx, 0, max(0, frame.scaled_width - 1)), clamp_int(fy, 0, max(0, frame.scaled_height - 1))
@@ -501,6 +576,19 @@ def _action_summary(name: str, args: Mapping[str, Any], label: str, combo: str) 
     return {"computer.move": "Move the pointer", "computer.scroll": "Scroll"}.get(name, name) + (f" over {on}" if on else "")
 
 
+def expectation_from(args: Mapping[str, Any], point: tuple[int, int] | None) -> Expectation | None:
+    window, gone, label = (str(args.get(f"expect_{name}") or "").strip() for name in ("window", "gone", "label"))
+    if label and point is None:
+        raise ComputerUseError("expect_label needs x and y, the point where that control is")
+    return Expectation(window, gone, label, point) if window or gone or label else None
+
+
+def _names_window(wanted: str, window: Mapping[str, Any]) -> bool:
+    """DaveLLM's own window shows the task in words, so it never counts."""
+    title = str(window.get("title") or "")
+    return not OWN_WINDOW.match(title) and wanted.lower() in f"{title}\n{window.get('app') or ''}".lower()
+
+
 def encode_result(payload: Mapping[str, Any]) -> str:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
@@ -517,7 +605,8 @@ class ComputerDriver:
     def monitors(self) -> list[MonitorInfo]:
         raise NotImplementedError
 
-    def capture(self, monitor_id: int | None = None) -> Frame:
+    def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> Frame:
+        """The whole monitor, or a close-up of `region` (left, top, width, height on that monitor)."""
         raise NotImplementedError
 
     def move(self, x: int, y: int, gate: ActionGate, token: int) -> None:
@@ -583,7 +672,7 @@ class UnavailableDriver(ComputerDriver):
     def monitors(self) -> list[MonitorInfo]:
         return []
 
-    def capture(self, monitor_id: int | None = None) -> Frame:
+    def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> Frame:
         self._fail()
         raise AssertionError
 
@@ -631,6 +720,13 @@ def _solid_rgb(width: int, height: int, color: tuple[int, int, int], mark: tuple
         y0, y1 = max(0, my - 4), min(height, my + 5)
         array[y0:y1, x0:x1] = (240, 186, 62)
     return array.tobytes()
+
+
+def _frame(monitor: MonitorInfo, rgb: bytes, region: tuple[int, int, int, int] | None = None) -> Frame:
+    """A picture for the model from the real pixels of a monitor, or of one region of it."""
+    width, height = region[2:] if region else (monitor.width, monitor.height)
+    scaled, sw, sh = (closeup_rgb if region else scale_rgb)(rgb, width, height)
+    return Frame(monitor, width, height, sw, sh, encode_png(scaled, sw, sh), time.time(), scaled, region)
 
 
 class MockDriver(ComputerDriver):
@@ -690,22 +786,16 @@ class MockDriver(ComputerDriver):
                 return monitor
         raise ComputerUseError("Monitor is not available")
 
-    def capture(self, monitor_id: int | None = None) -> Frame:
+    def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> Frame:
         monitor = self._monitor(monitor_id)
         local = (self.cursor[0] - monitor.origin_x, self.cursor[1] - monitor.origin_y)
         mark = local if 0 <= local[0] < monitor.width and 0 <= local[1] < monitor.height else None
         rgb = _solid_rgb(monitor.width, monitor.height, (12, 18, 28), mark)
-        scaled, sw, sh = scale_rgb(rgb, monitor.width, monitor.height)
-        return Frame(
-            monitor=monitor,
-            physical_width=monitor.width,
-            physical_height=monitor.height,
-            scaled_width=sw,
-            scaled_height=sh,
-            png=encode_png(scaled, sw, sh),
-            captured_at=time.time(),
-            rgb=scaled,
-        )
+        if region is not None:
+            left, top, width, height = region
+            screen = np.frombuffer(rgb, dtype=np.uint8).reshape(monitor.height, monitor.width, 3)
+            return _frame(monitor, screen[top:top + height, left:left + width].tobytes(), region)
+        return _frame(monitor, rgb)
 
     def _commit(self, gate: ActionGate, token: int, record: dict[str, Any]) -> None:
         if self.entered is not None:
@@ -998,10 +1088,10 @@ class WindowsDriver(ComputerDriver):
                 return monitor
         raise ComputerUseError("Monitor is not available")
 
-    def capture(self, monitor_id: int | None = None) -> Frame:
+    def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> Frame:
         ctypes = self._ctypes
         monitor = self._monitor(monitor_id)
-        width, height = monitor.width, monitor.height
+        left, top, width, height = region or (0, 0, monitor.width, monitor.height)
         # The lock screen and administrator prompts live on another desktop, which this process cannot open.
         desktop = self.user32.OpenInputDesktop(0, False, 0x0100)
         if not desktop:
@@ -1015,7 +1105,7 @@ class WindowsDriver(ComputerDriver):
         previous = self.gdi32.SelectObject(hdc_mem, bitmap)
         try:
             if not self.gdi32.BitBlt(
-                hdc_mem, 0, 0, width, height, hdc_screen, monitor.origin_x, monitor.origin_y, 0x00CC0020,
+                hdc_mem, 0, 0, width, height, hdc_screen, monitor.origin_x + left, monitor.origin_y + top, 0x00CC0020,
             ):
                 raise ComputerUseError(SCREEN_UNAVAILABLE)
             info = self.BITMAPINFO()
@@ -1036,17 +1126,7 @@ class WindowsDriver(ComputerDriver):
             self.gdi32.DeleteObject(bitmap)
             self.gdi32.DeleteDC(hdc_mem)
             self.user32.ReleaseDC(None, hdc_screen)
-        scaled, sw, sh = scale_rgb(rgb, width, height)
-        return Frame(
-            monitor=monitor,
-            physical_width=width,
-            physical_height=height,
-            scaled_width=sw,
-            scaled_height=sh,
-            png=encode_png(scaled, sw, sh),
-            captured_at=time.time(),
-            rgb=scaled,
-        )
+        return _frame(monitor, rgb, region)
 
     def _virtual_screen(self) -> tuple[int, int, int, int]:
         return (
@@ -1367,6 +1447,7 @@ class ComputerRuntime:
     def begin(self, log: RunLog) -> None:
         """Hand the desktop to a new run. Anything still running for the last one fails its next gate check."""
         self.gate.reset()
+        log.zoom = None
         self.log = log
 
     def stop(self) -> None:
@@ -1426,11 +1507,98 @@ class ComputerRuntime:
                 return False
         return True
 
-    def require_frame(self) -> Frame:
-        return self.log.frame or self.capture()
+    def zoomed(self) -> Frame:
+        """The close-up that was asked for. It becomes the picture that points are read on."""
+        log, token = self.log, self.gate.token()
+        region, log.zoom = log.zoom, None
+        frame = self.driver.capture((log.frame or self.capture()).monitor.id, region)
+        self.gate.check(token)
+        with self._lock:
+            log.frame = frame
+            log.frame_number += 1
+        return frame
+
+    def shown(self, number: int) -> None:
+        """Note that the newest picture went to the model as `number`. A whole screenshot replaces all before it."""
+        log = self.log
+        if log.frame is not None:
+            log.pictures = {**(log.pictures if log.frame.region else {}), number: log.frame}
+
+    def frame_for(self, arguments: Mapping[str, Any]) -> Frame:
+        """The picture a point was read on: the newest, unless the model names the whole one behind a close-up."""
+        number = arguments.get("screenshot")
+        if number is None:
+            return self.log.frame or self.capture()
+        if number not in self.log.pictures:
+            raise ComputerUseError(
+                f"Screenshot {number} is no longer what is on the screen. Read the point from the newest one. Nothing was sent."
+            )
+        return self.log.pictures[number]
+
+    def _label_at(self, point: tuple[int, int], seconds: float) -> str:
+        """The control's name, or nothing when the app does not answer in time."""
+        found: list[str] = []
+
+        def ask() -> None:
+            try:
+                found.append(str(self.driver.control_at(*point).get("name") or ""))
+            except Exception:
+                pass  # no name is no match
+
+        thread = threading.Thread(target=ask, daemon=True)
+        thread.start()
+        thread.join(max(0.05, min(seconds, CONTROL_NAME_SECONDS)))
+        return found[0] if found else ""
+
+    def _compare(self, wanted: Expectation, label: Callable[[], str]) -> tuple[list[str], list[str]]:
+        """What holds and what does not, in words."""
+        yes: list[str] = []
+        no: list[str] = []
+        if wanted.window:
+            front = self.driver.active_window()
+            title = str(front.get("title") or "")[:80] or "nothing"
+            if _names_window(wanted.window, front):
+                yes.append(f"“{title}” is in front")
+            else:
+                no.append(f"“{wanted.window[:80]}” did not come to the front, “{title}” is there")
+        if wanted.gone:
+            if any(_names_window(wanted.gone, item) for item in self.driver.windows()):
+                no.append(f"“{wanted.gone[:80]}” is still open")
+            else:
+                yes.append(f"“{wanted.gone[:80]}” is closed")
+        if wanted.label:
+            name = label()
+            if wanted.label.lower() in name.lower():
+                yes.append(f"the control there is “{name[:80]}”")
+            else:
+                no.append(f"the control there is “{name[:80] or 'unnamed'}”, not “{wanted.label[:80]}”")
+        return yes, no
+
+    def already(self, wanted: Expectation) -> Outcome | None:
+        """A result that holds before the input is sent says nothing about the input."""
+        yes, no = self._compare(wanted, lambda: self.log.label or "")
+        return None if no else Outcome("already", " and ".join(yes))
+
+    def await_result(
+        self, wanted: Expectation, seconds: float, token: int, interrupted: Callable[[], bool] = lambda: False,
+    ) -> Outcome:
+        """Wait until the named result is there, the time is up, or the run is paused. Stop raises at once."""
+        began = time.monotonic()
+        while True:
+            self.gate.check(token)
+            left = seconds - (time.monotonic() - began)
+            yes, no = self._compare(wanted, lambda: self._label_at(wanted.point or (0, 0), left))
+            waited = round(time.monotonic() - began, 2)
+            if not no:
+                return Outcome("met", " and ".join(yes), waited)
+            if interrupted():
+                return Outcome("interrupted", "the run was paused first", waited)
+            if waited >= seconds:
+                return Outcome("timed_out", " and ".join(no), waited)
+            self.gate.wait(min(EXPECT_POLL_SECONDS, seconds - waited), token)
 
     def point(self, arguments: Mapping[str, Any], x: str = "x", y: str = "y") -> tuple[int, int]:
-        frame, space = self.require_frame(), self.log.space
+        frame, space = self.frame_for(arguments), self.log.space
         across, down = float(arguments[x]), float(arguments[y])
         require_on_scale(across, down, frame, space)
         return map_point(across, down, frame, space)
@@ -1441,7 +1609,7 @@ class ComputerRuntime:
         An empty result means the action cannot run at all, so there is nothing to ask about.
         """
         log = self.log
-        log.expected = None
+        log.expected, log.label = None, None
         control = {"name": "", "role": ""}
         try:
             if name in POINT_TOOLS:
@@ -1452,6 +1620,7 @@ class ComputerRuntime:
                 window, by_point = self.driver.window_at(x, y), True
                 log.expected = _expected(window, by_point)
                 control = dict(self.driver.control_at(x, y))
+                log.label = str(control.get("name") or "")
                 if name == "computer.drag":
                     control["drop"] = self.driver.control_at(*self.point(arguments, "x2", "y2"))["name"]
             elif name == "computer.key" and self.driver.keys.system(normalize_combo(str(arguments.get("keys") or ""))):
@@ -1525,9 +1694,25 @@ def _observe(runtime: ComputerRuntime, name: str, args: dict[str, Any], window: 
         active = runtime.driver.active_window()
         runtime.record(ActionRecord(name, args, window=window, result="inspected", preview="Read the active window"))
         return {"ok": True, **active}
-    seconds = float(args.get("seconds") or 0.5)
+    if name == "computer.zoom":
+        frame, space = runtime.frame_for(args), runtime.log.space
+        corners = [float(args[key]) for key in ("x", "y", "x2", "y2")]
+        for corner in (corners[:2], corners[2:]):
+            require_on_scale(*corner, frame, space)
+        runtime.log.zoom = zoom_region(*corners, frame, space)
+        _left, _top, width, height = runtime.log.zoom
+        runtime.record(ActionRecord(name, args, window=window, result=f"{width} by {height} pixels", preview="Looked closer"))
+        return {"ok": True, "width": width, "height": height}
+    point = runtime.point(args) if args.get("x") is not None and args.get("y") is not None else None
+    wanted = expectation_from(args, point)
+    seconds = float(args.get("seconds") or (EXPECT_WAIT_SECONDS if wanted else 0.5))
     if seconds < 0 or seconds > WAIT_MAX_SECONDS:
         raise ComputerUseError("Wait is outside the allowed range")
+    if wanted is not None:
+        outcome = runtime.await_result(wanted, seconds, token)
+        runtime.record(ActionRecord(name, args, window=window, result=f"waited {outcome.seconds}s",
+                                    preview="Waited for a result", expected=outcome))
+        return {"ok": True, "waited": outcome.seconds, "expected": outcome.status, "observed": outcome.text}
     runtime.gate.wait(seconds, token)
     runtime.record(ActionRecord(name, args, window=window, result=f"waited {seconds}s", preview=f"Waited {seconds} seconds"))
     return {"ok": True, "waited": seconds}
@@ -1546,7 +1731,6 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
     if name not in ACTION_TOOLS:
         raise ComputerUseError("Unknown Computer Use tool")
 
-    frame = runtime.require_frame()
     classification, runtime.log.described = runtime.log.described or classify_action(name, args, keys=runtime.driver.keys), None
     # On the timeline before any input, so an action that is cut short still shows.
     action = runtime.record(ActionRecord(
@@ -1571,8 +1755,11 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
             if not combo:
                 raise ComputerUseError("Key combo is empty")
             validate_combo(combo)
+        action.expectation = expectation_from(args, point)
         runtime.return_to_expected(token, point)
         action.window = str(driver.active_window().get("title") or "")
+        if action.expectation is not None:
+            action.expected = runtime.already(action.expectation)
         driver.delivered = 0
         if name == "computer.move":
             driver.move(*point, runtime.gate, token)
@@ -1629,7 +1816,9 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         payload["screen_x2"] = action.screen_x2
         payload["screen_y2"] = action.screen_y2
     if action.screen_x is not None and action.screen_y is not None:
-        payload["frame_x"], payload["frame_y"] = frame_point(action.screen_x, action.screen_y, frame)
+        payload["frame_x"], payload["frame_y"] = frame_point(
+            action.screen_x, action.screen_y, runtime.frame_for(args),
+        )
     return payload
 
 

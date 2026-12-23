@@ -2165,7 +2165,17 @@ def computer_tool_definitions() -> List[ToolDefinition]:
         "intent": {"type": ["string", "null"],
                    "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other."},
         "target": {"type": ["string", "null"], "description": "The visible name of the control or window."},
+        "screenshot": {"type": ["integer", "null"], "minimum": 1,
+                       "description": "Only after a close-up: the number of the whole screenshot this point is from."},
     }
+    expect = {
+        "expect_window": {"type": ["string", "null"], "maxLength": 200,
+                          "description": "Part of the title of the window that should be in front afterwards."},
+        "expect_gone": {"type": ["string", "null"], "maxLength": 200,
+                        "description": "Part of the title of a window that should have closed afterwards."},
+    }
+    label = {"type": ["string", "null"], "maxLength": 200,
+             "description": "The name the control at x, y should have afterwards, such as Pause after clicking Play."}
     observe = [
         ToolDefinition(
             name="computer.screenshot",
@@ -2192,12 +2202,28 @@ def computer_tool_definitions() -> List[ToolDefinition]:
         ),
         ToolDefinition(
             name="computer.wait",
-            description="Wait a short time, aborting immediately if the run is stopped.",
+            description="Wait for something that takes time. Name what should happen and it ends as soon as that is so.",
             parameters={"type": "object", "properties": {
                 "seconds": {"type": ["number", "null"], "minimum": 0, "maximum": 10},
+                **expect, "expect_label": label,
+                "x": {"type": ["number", "null"], "description": "Across, only with expect_label."},
+                "y": {"type": ["number", "null"], "description": "Down, only with expect_label."},
             }, "additionalProperties": False},
             handler=_computer_handler("computer.wait"),
-            permission="read_system", cancellation="bounded", timeout_seconds=12,
+            permission="read_system", cancellation="bounded", timeout_seconds=15,
+        ),
+        ToolDefinition(
+            name="computer.zoom",
+            description="Look closer at part of the screenshot, from corner x, y to corner x2, y2. "
+                        "The close-up comes with the next message.",
+            parameters={"type": "object", "properties": {
+                "x": point["x"], "y": point["y"],
+                "x2": {"type": "number", "description": "The opposite corner, across, from 0 to 1000."},
+                "y2": {"type": "number", "description": "The opposite corner, down, from 0 to 1000."},
+                "screenshot": point["screenshot"],
+            }, "required": ["x", "y", "x2", "y2"], "additionalProperties": False},
+            handler=_computer_handler("computer.zoom"),
+            permission="read_system", cancellation="bounded",
         ),
     ]
     actions = [
@@ -2215,6 +2241,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 **point,
                 "button": {"type": ["string", "null"], "enum": ["left", "right", None]},
                 "count": {"type": ["integer", "null"], "minimum": 1, "maximum": 3},
+                **expect, "expect_label": label,
             }, "required": ["x", "y"], "additionalProperties": False},
             handler=_computer_handler("computer.click"),
             permission="write", approval_required=True, cancellation="bounded",
@@ -2226,6 +2253,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
                 **point,
                 "x2": {"type": "number", "description": "Where to drop, across, from 0 to 1000."},
                 "y2": {"type": "number", "description": "Where to drop, down, from 0 to 1000."},
+                **expect,
             }, "required": ["x", "y", "x2", "y2"], "additionalProperties": False},
             handler=_computer_handler("computer.drag"),
             permission="write", approval_required=True, cancellation="bounded",
@@ -2247,7 +2275,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
             parameters={"type": "object", "properties": {
                 "text": {"type": "string", "minLength": 1, "maxLength": 2000},
                 "submit": {"type": ["boolean", "null"]},
-                "intent": point["intent"], "target": point["target"],
+                "intent": point["intent"], "target": point["target"], **expect,
             }, "required": ["text"], "additionalProperties": False},
             handler=_computer_handler("computer.type"),
             permission="write", approval_required=True, cancellation="bounded", timeout_seconds=20,
@@ -2257,7 +2285,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
             description="Press a key or a combination such as tab, ctrl+c or page-down.",
             parameters={"type": "object", "properties": {
                 "keys": {"type": "string", "minLength": 1, "maxLength": 80},
-                "intent": point["intent"], "target": point["target"],
+                "intent": point["intent"], "target": point["target"], **expect,
             }, "required": ["keys"], "additionalProperties": False},
             handler=_computer_handler("computer.key"),
             permission="write", approval_required=True, cancellation="bounded",
@@ -7798,7 +7826,7 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
         started_at=time.time(), log=computer_loop.RunLog(monitor_id=req.monitor), step_limit=req.step_limit,
         time_limit=req.total_wall_seconds, failure_limit=req.error_budget,
         # What the window leaves after the answer, the tool list and one screenshot, at 3 characters a token.
-        history_chars=max(6_000, (chat_num_ctx(req.model) - req.max_tokens - 4_000) * 3),
+        history_chars=max(6_000, (chat_num_ctx(req.model) - req.max_tokens - 5_000) * 3),
     )
     binding = HostRunBinding(
         user_id, node.url, req.model, req.max_tokens, req.temperature, None, None, None, {}, run_id,

@@ -25,7 +25,7 @@ import numpy as np
 
 from davellm_computer_use import (
     CLICKABLE_ROLES, OWN_WINDOW, VIRTUAL_KEYS, VISION_MAX_EDGE, WINDOW_LIST_LIMIT, ActionGate, ComputerDriver,
-    ComputerUseError, Frame, KeyRules, MonitorInfo, encode_png, typing_units,
+    ComputerUseError, Frame, KeyRules, MonitorInfo, closeup_size, encode_png, typing_units,
 )
 
 LOCKED = "This Mac's screen is locked, so nothing can be seen or controlled."
@@ -171,7 +171,7 @@ class MacDriver(ComputerDriver):
                                         round(72 * scale), scale, display["main"]))
         return monitors
 
-    def capture(self, monitor_id: int | None = None) -> Frame:
+    def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> Frame:
         if not self.api.permissions()["screen_recording"]:
             raise ComputerUseError(NEEDS_SCREEN_RECORDING)
         if self.api.locked():
@@ -180,12 +180,15 @@ class MacDriver(ComputerDriver):
                         if item.id == monitor_id or (monitor_id is None and item.primary)), None)
         if monitor is None:
             raise ComputerUseError("Monitor is not available")
-        ratio = min(1.0, VISION_MAX_EDGE / max(monitor.width, monitor.height))
-        width, height = max(1, round(monitor.width * ratio)), max(1, round(monitor.height * ratio))
+        left, top, across, down = region or (0, 0, monitor.width, monitor.height)
+        if region is None:
+            ratio = min(1.0, VISION_MAX_EDGE / max(across, down))
+            width, height = max(1, round(across * ratio)), max(1, round(down * ratio))
+        else:
+            width, height = closeup_size(across, down, monitor.scale)  # a Retina display has more pixels than points
         with self._capture_lock:
-            rgb = self.api.screenshot((monitor.origin_x, monitor.origin_y, monitor.width, monitor.height), width, height)
-        return Frame(monitor, monitor.width, monitor.height, width, height, encode_png(rgb, width, height),
-                     time.time(), rgb)
+            rgb = self.api.screenshot((monitor.origin_x + left, monitor.origin_y + top, across, down), width, height)
+        return Frame(monitor, across, down, width, height, encode_png(rgb, width, height), time.time(), rgb, region)
 
     # Windows and controls -------------------------------------------------------------------
 

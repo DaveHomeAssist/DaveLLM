@@ -464,3 +464,21 @@ def test_a_window_that_moved_is_looked_up_again(desktop):
     api.rows.reverse()
     time.sleep(mac.WINDOWS_KEPT_SECONDS + 0.05)
     assert driver.redraws_by_itself(700, 400) is True
+
+
+def test_a_close_up_on_a_retina_display_uses_its_real_pixels(desktop):
+    api, driver, _ = desktop
+    asked, take = [], api.screenshot
+    api.screenshot = lambda box, width, height: asked.append((box, width, height)) or take(box, width, height)
+    frame = driver.capture(None, (100, 200, 320, 160))
+    assert asked == [((100, 200, 320, 160), 1280, 640)]  # 640 real pixels across, each shown twice
+    assert (frame.physical_width, frame.physical_height) == (320, 160)
+    assert cu.map_point(500, 500, frame) == (260, 280)
+    second = driver.capture(1, (10, 20, 1920, 1000))
+    assert asked[1][0] == (-1910, -80, 1920, 1000)
+    assert (second.scaled_width, second.scaled_height) == (1280, 667)
+
+
+def test_an_expected_window_may_be_named_by_its_app(runtime):
+    api, _live = runtime
+    assert cu.run_computer_tool("computer.wait", {"seconds": 0.3, "expect_window": "textedit"})["expected"] == "met"

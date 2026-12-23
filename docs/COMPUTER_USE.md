@@ -32,7 +32,7 @@ Open **Live**, pick the model, monitor and mode, and describe the task.
 
 | Mode | What happens |
 |---|---|
-| Observe only | Screenshots, the window list and waits. No mouse or keyboard. |
+| Observe only | Screenshots, close-ups, the window list and waits. No mouse or keyboard. |
 | Step approve | Every input waits for your approval and says what it will do. |
 | Live Auto | Steps known to be routine run. Everything else asks first. |
 
@@ -60,9 +60,33 @@ There is no step or time limit unless you set one under **Limits**. A run also e
 
 One run holds the desktop at a time. A second one is refused until the first ends.
 
+### Waiting for the result
+
+An action can name what it should lead to. DaveLLM then waits up to 5 seconds for exactly that before it takes the next screenshot, and tells the model whether it happened.
+
+| The model sets | On | It waits until |
+|---|---|---|
+| `expect_window` | click, drag, type, key, wait | a window with that in its title, or app name on a Mac, is in front |
+| `expect_gone` | click, drag, type, key, wait | no window with that in its title is open |
+| `expect_label` | click, wait | the control at the point has that name, such as Pause after Play |
+
+If it does not happen, the model reads what is there instead, and the step in Live says so too. That is not a failed action: the input was sent. A result that was already true before the action proves nothing, so the model is told that and the fallback below applies. DaveLLM's own window never counts. Text inside a window cannot be named unless it is the name of a control at a known point.
+
+Without a named result, DaveLLM waits up to one second for a first change and then up to one second for the screen to stop changing. That is weaker. An app that shows "Saving" for longer than a moment looks finished, so the picture can still come too early.
+
+Measured on December 23, 2026 with a made-up desktop whose app shows "Saving" after 50 to 350 ms and "Saved" 100 to 1,300 ms later, 30 trials each:
+
+| Wait | Next picture shows "Saved" | Median wait |
+|---|---|---|
+| First change only, as before | 1 of 30 | 245 ms |
+| First change, then still | 9 of 30 | 694 ms |
+| `expect_window` | 30 of 30 | 1,010 ms |
+
+Stop and Pause end every one of these waits.
+
 ### When nothing changes
 
-After every action DaveLLM compares the new screenshot with the one before it. If they match, it gives the app up to one second to react and then tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
+After every action DaveLLM compares the new screenshot with the one before it. If they still match after that wait, it tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
 
 DaveLLM's own window, the Windows taskbar and the Mac menu bar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
 
@@ -71,6 +95,12 @@ DaveLLM's own window, the Windows taskbar and the Mac menu bar are left out of t
 The model sees a screenshot at most 1280 pixels on its long edge and gives points from 0 to 1000 on each axis. DaveLLM maps them to physical pixels of the captured monitor, so 125%, 150% and 200% scaling stay aligned. A point off the scale is refused rather than moved to the edge.
 
 Before a model's first run that can click, DaveLLM shows it a drawn practice window and asks it to hit four 24-pixel squares. Landing within 4 pixels of a square counts. That also finds models that answer in pixels. A model that misses any square asks before every click in Live Auto, and is measured again on its next run.
+
+### Close-ups
+
+`computer.zoom` shows one part of the screen as the next picture. It is read only, so it never asks, and it works in Observe only. Every real pixel of the area is kept as long as the area is at most 1280 pixels wide and high, and a small area is enlarged. A single point or a tiny area is widened to 128 pixels.
+
+Points then run from 0 to 1000 across the close-up and land on the same place on the screen. To use a point from the whole picture instead, the model sets `screenshot` to that picture's number. After the next action or look, older numbers are refused and nothing is sent. Live shows the close-up while the model is looking at it.
 
 Each reply gets one action, then a new screenshot. Input goes only to the window the model saw: after you approve, that window comes back to the front, and if another one is there instead, nothing is sent. DaveLLM never types into or clicks its own window.
 

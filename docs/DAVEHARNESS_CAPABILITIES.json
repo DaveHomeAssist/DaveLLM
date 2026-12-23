@@ -86,7 +86,9 @@
         "computer.click",
         "computer.drag"
       ],
+      "CLOSE_UP": "It is a close-up of part of the screen, and points run across this close-up only. For a point from the whole screen, set screenshot to {whole}. ",
       "CONTROL_LOOKUP_SECONDS": 2.0,
+      "EXPECT_SECONDS": 5.0,
       "FIRST_ACTION_ONLY": "Only the first action in your last reply was carried out. Choose the next one from this screenshot. ",
       "INTERRUPTED_NOTE": "Interrupted before it finished. Look at the new screenshot to see what happened.",
       "KEPT_SESSIONS": 32,
@@ -108,8 +110,9 @@
       "SESSION_EVENT_LIMIT": 400,
       "SETTLE_LOOK_SECONDS": 0.2,
       "SETTLE_SECONDS": 1.0,
+      "STILL_SECONDS": 1.0,
       "STOP_COUNT": 0,
-      "SYSTEM_PROMPT": "You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.",
+      "SYSTEM_PROMPT": "You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. When a step should open, close or bring up a window, name that window in expect_window or expect_gone; the next screenshot then waits for it. When something is too small to read, look at that part with computer.zoom. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.",
       "TEN_YEARS": 315360000.0,
       "UNLIMITED": 9223372036854775807
     },
@@ -128,6 +131,7 @@
         "computer.windows",
         "computer.active_window",
         "computer.wait",
+        "computer.zoom",
         "computer.move",
         "computer.click",
         "computer.drag",
@@ -147,7 +151,11 @@
         "tab",
         "tree item"
       ],
+      "CLOSE_UP_PIXELS": 1024000,
       "COMPUTER_TOOL_FAILURE": "Computer Use action failed",
+      "CONTROL_NAME_SECONDS": 2.0,
+      "EXPECT_POLL_SECONDS": 0.2,
+      "EXPECT_WAIT_SECONDS": 5.0,
       "EXTENDED_KEYS": [
         33,
         34,
@@ -190,6 +198,7 @@
         "text",
         "tree item"
       ],
+      "MIN_ZOOM_EDGE": 128,
       "NAME_NOISE": [
         "a",
         "an",
@@ -210,7 +219,8 @@
         "computer.screenshot",
         "computer.windows",
         "computer.active_window",
-        "computer.wait"
+        "computer.wait",
+        "computer.zoom"
       ],
       "OWN_WINDOW_REFUSED": "That is DaveLLM's own window, so nothing was sent. Focus the app you mean first, or choose a point outside DaveLLM.",
       "POINT_TOOLS": [
@@ -886,7 +896,8 @@
         "computer.scroll",
         "computer.type",
         "computer.wait",
-        "computer.windows"
+        "computer.windows",
+        "computer.zoom"
       ]
     },
     "DAVE_ENABLE_EXTENDED_TOOLS": {
@@ -2131,10 +2142,42 @@
               "null"
             ]
           },
+          "expect_gone": {
+            "description": "Part of the title of a window that should have closed afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_label": {
+            "description": "The name the control at x, y should have afterwards, such as Pause after clicking Play.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_window": {
+            "description": "Part of the title of the window that should be in front afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "intent": {
             "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "screenshot": {
+            "description": "Only after a close-up: the number of the whole screenshot this point is from.",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -2178,10 +2221,34 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "expect_gone": {
+            "description": "Part of the title of a window that should have closed afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_window": {
+            "description": "Part of the title of the window that should be in front afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "intent": {
             "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "screenshot": {
+            "description": "Only after a close-up: the number of the whole screenshot this point is from.",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -2284,6 +2351,22 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "expect_gone": {
+            "description": "Part of the title of a window that should have closed afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_window": {
+            "description": "Part of the title of the window that should be in front afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "intent": {
             "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other.",
             "type": [
@@ -2331,6 +2414,14 @@
             "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "screenshot": {
+            "description": "Only after a close-up: the number of the whole screenshot this point is from.",
+            "minimum": 1,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -2426,6 +2517,14 @@
               "null"
             ]
           },
+          "screenshot": {
+            "description": "Only after a close-up: the number of the whole screenshot this point is from.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "target": {
             "description": "The visible name of the control or window.",
             "type": [
@@ -2466,6 +2565,22 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "expect_gone": {
+            "description": "Part of the title of a window that should have closed afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_window": {
+            "description": "Part of the title of the window that should be in front afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "intent": {
             "description": "What this does: routine, navigate, send, submit, delete, close, purchase, admin or other.",
             "type": [
@@ -2510,14 +2625,52 @@
       "async_handler": false,
       "cancellation": "bounded",
       "context_handler": false,
-      "description": "Wait a short time, aborting immediately if the run is stopped.",
+      "description": "Wait for something that takes time. Name what should happen and it ends as soon as that is so.",
       "family": "computer",
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "expect_gone": {
+            "description": "Part of the title of a window that should have closed afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_label": {
+            "description": "The name the control at x, y should have afterwards, such as Pause after clicking Play.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expect_window": {
+            "description": "Part of the title of the window that should be in front afterwards.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "seconds": {
             "maximum": 10,
             "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "x": {
+            "description": "Across, only with expect_label.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "y": {
+            "description": "Down, only with expect_label.",
             "type": [
               "number",
               "null"
@@ -2532,7 +2685,7 @@
         "DAVE_ENABLE_TOOLS",
         "DAVE_ENABLE_COMPUTER_USE"
       ],
-      "timeout_seconds": 12
+      "timeout_seconds": 15
     },
     "computer.windows": {
       "approval_required": false,
@@ -2544,6 +2697,57 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {},
+        "type": "object"
+      },
+      "permission": "read_system",
+      "preflight": false,
+      "requires_flags": [
+        "DAVE_ENABLE_TOOLS",
+        "DAVE_ENABLE_COMPUTER_USE"
+      ],
+      "timeout_seconds": 10.0
+    },
+    "computer.zoom": {
+      "approval_required": false,
+      "async_handler": false,
+      "cancellation": "bounded",
+      "context_handler": false,
+      "description": "Look closer at part of the screenshot, from corner x, y to corner x2, y2. The close-up comes with the next message.",
+      "family": "computer",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "screenshot": {
+            "description": "Only after a close-up: the number of the whole screenshot this point is from.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "x": {
+            "description": "Across, from 0 at the left edge of the screenshot to 1000 at the right.",
+            "type": "number"
+          },
+          "x2": {
+            "description": "The opposite corner, across, from 0 to 1000.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Down, from 0 at the top edge of the screenshot to 1000 at the bottom.",
+            "type": "number"
+          },
+          "y2": {
+            "description": "The opposite corner, down, from 0 to 1000.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "x2",
+          "y2"
+        ],
         "type": "object"
       },
       "permission": "read_system",

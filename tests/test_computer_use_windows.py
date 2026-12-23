@@ -133,6 +133,15 @@ def test_capture_is_the_real_screen(desktop):
     assert desktop.capability()["monitors"], "no monitors were listed"
 
 
+def test_a_close_up_shows_the_same_pixels_as_the_screen(desktop):
+    monitor = desktop.monitors()[0]
+    region = (monitor.width // 4, monitor.height // 4, 160, 90)
+    frame = desktop.capture(monitor.id, region)
+    assert (frame.physical_width, frame.physical_height) == (160, 90)
+    assert (frame.scaled_width, frame.scaled_height) == (1280, 720)
+    assert cu.map_point(0, 0, frame) == (monitor.origin_x + region[0], monitor.origin_y + region[1])
+
+
 def test_typing_delivers_every_character(desktop, target):
     run_computer_tool("computer.type", {"text": TEXT})
     # Tk 8.6 may show the emoji as two halves, so compare the UTF-16 units that Windows delivered.

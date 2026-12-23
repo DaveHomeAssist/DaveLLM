@@ -8,10 +8,10 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 
 ## Summary
 
-- 139 tools with every flag on: 5 from `DAVE_ENABLE_TOOLS`, 1 from `DAVE_ENABLE_SHELL_TOOL`, 17 from `DAVE_ENABLE_EXTENDED_TOOLS`, 3 from `DAVE_ENABLE_NOTION_TOOLS`, 102 from `DAVE_ENABLE_TOOLPACK`, 11 from `DAVE_ENABLE_COMPUTER_USE`.
+- 140 tools with every flag on: 5 from `DAVE_ENABLE_TOOLS`, 1 from `DAVE_ENABLE_SHELL_TOOL`, 17 from `DAVE_ENABLE_EXTENDED_TOOLS`, 3 from `DAVE_ENABLE_NOTION_TOOLS`, 102 from `DAVE_ENABLE_TOOLPACK`, 12 from `DAVE_ENABLE_COMPUTER_USE`.
 - Exact-call approval required: `artnet.discover`, `audio.transcribe`, `chat.summarize`, `cluster.benchmark`, `code.grep_regex`, `comms.log.append`, `computer.click`, `computer.drag`, `computer.focus`, `computer.key`, `computer.move`, `computer.scroll`, `computer.type`, `data.query`, `dep.audit`, `diagram.render`, `docker.logs`, `docker.ps`, `docs.ask`, `eval.run`, `file.append`, `file.edit`, `file.write`, `gh.issue.create`, `git.commit`, `git.push`, `gmail.draft`, `ha.config.check`, `ha.service.call`, `image.describe`, `lint.run`, `mac.disk.report`, `mac.pressure`, `memory.propose`, `model.ask`, `model.consensus`, `model.delete`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.update`, `node.disk`, `node.wake`, `notify.push`, `notion.block.update`, `notion.comment.add`, `notion.db.create_row`, `notion.db.update_props`, `notion.log_session`, `notion.page.append`, `notion.page.create`, `ocr.image`, `osc.send`, `pdf.read`, `project.brain.pin`, `project.notepad.write`, `shell.exec`, `tailscale.status`, `test.run`, `vector.index`, `video.probe`.
 - Preflight before approval: `artnet.discover`, `audio.transcribe`, `chat.summarize`, `cluster.benchmark`, `code.grep_regex`, `comms.log.append`, `data.query`, `dep.audit`, `diagram.render`, `docker.logs`, `docker.ps`, `docs.ask`, `eval.run`, `file.edit`, `gh.issue.create`, `git.commit`, `git.push`, `gmail.draft`, `ha.config.check`, `ha.service.call`, `image.describe`, `lint.run`, `mac.disk.report`, `mac.pressure`, `memory.propose`, `model.ask`, `model.consensus`, `model.delete`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.update`, `node.disk`, `node.wake`, `notify.push`, `notion.block.update`, `notion.comment.add`, `notion.db.create_row`, `notion.db.update_props`, `notion.log_session`, `notion.page.append`, `notion.page.create`, `ocr.image`, `osc.send`, `pdf.read`, `project.brain.pin`, `project.notepad.write`, `tailscale.status`, `test.run`, `vector.index`, `video.probe`. A call the preflight finds certain to fail is refused as a tool error instead of asking for approval; the handler still checks everything after approval.
-- Tools by permission: `execute_process` 30; `public_network` 29; `read` 22; `read_files` 21; `read_system` 6; `write` 28; `write_files` 3.
+- Tools by permission: `execute_process` 30; `public_network` 29; `read` 22; `read_files` 21; `read_system` 7; `write` 28; `write_files` 3.
 - Every tool schema rejects unknown arguments (`additionalProperties: false`).
 - Definition fingerprints are not listed: they depend on the checkout path and Python version. `tests/fixtures/davellm/tool_catalog.json` pins their portable inputs.
 
@@ -27,7 +27,7 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 | `DAVE_ENABLE_TOOLPACK` | `false` | `agent.claim.check`, `artnet.discover`, `audio.transcribe`, `av.inventory.lookup`, `calc.eval`, `calendar.list`, `calendar.suggest_time`, `chat.export`, `chat.read`, `chat.summarize`, `claude.memory.read`, `cluster.benchmark`, `code.grep_regex`, `code.symbols`, `comms.log.append`, `comms.log.read`, `contacts.lookup`, `data.query`, `dep.audit`, `diagram.render`, `dmx.patch_check`, `docker.logs`, `docker.ps`, `docs.ask`, `drive.read`, `drive.search`, `eval.run`, `gh.ci.logs`, `gh.issue.create`, `gh.pr.comments`, `gh.pr.status`, `git.commit`, `git.push`, `git.worktrees`, `git.write_preview`, `glossary.lookup`, `gmail.draft`, `gmail.search`, `ha.config.check`, `ha.history`, `ha.service.call`, `ha.state.get`, `image.describe`, `json.validate`, `lint.run`, `mac.disk.report`, `mac.pressure`, `machine.access.lookup`, `memory.propose`, `memory.recall`, `midi.map.lookup`, `model.ask`, `model.consensus`, `model.delete`, `model.inventory_drift`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.read`, `nextsteps.update`, `node.ctx_check`, `node.diagnose`, `node.disk`, `node.wake`, `notify.push`, `notion.comment.add`, `notion.db.create_row`, `notion.db.query`, `notion.db.update_props`, `notion.inbox.triage`, `notion.log_session`, `notion.page.create`, `notion.page.diff`, `notion.routines.read`, `notion.search`, `ocr.image`, `ollama.ps`, `ollama.version_check`, `osc.send`, `pages.deploy_status`, `pdf.read`, `perf.read`, `project.brain.pin`, `project.notepad.snapshot`, `project.notepad.write`, `prompt.lint`, `resolume.status`, `route.suggest`, `rules.lookup`, `runner.select`, `secret.scan`, `service.health`, `setlist.parse`, `tailscale.status`, `test.run`, `time.convert`, `token.count`, `vector.index`, `vector.search`, `vercel.deploy_status`, `video.gap_find`, `video.probe` | Registers the 100 separately bounded expansion tools. Honored only with DAVE_ENABLE_TOOLS; external targets still require named operator configuration. |
 | `DAVE_ENABLE_TOOL_INFERENCE` | `false` | — | Separate call-time opt-in for approved tool inference. Does not register additional tools or authorize H9. |
 | `DAVE_ENABLE_TOOL_JOBS` | `false` | — | Separate call-time opt-in for configured SSH runner jobs. Does not register additional tools or authorize agents. |
-| `DAVE_ENABLE_COMPUTER_USE` | `false` | `computer.active_window`, `computer.click`, `computer.drag`, `computer.focus`, `computer.key`, `computer.move`, `computer.screenshot`, `computer.scroll`, `computer.type`, `computer.wait`, `computer.windows` | Registers Computer Use observe and desktop-input tools, which run only from the Live view. Input asks for approval unless Live Auto knows it to be routine. Honored only with DAVE_ENABLE_TOOLS. Off by default. |
+| `DAVE_ENABLE_COMPUTER_USE` | `false` | `computer.active_window`, `computer.click`, `computer.drag`, `computer.focus`, `computer.key`, `computer.move`, `computer.screenshot`, `computer.scroll`, `computer.type`, `computer.wait`, `computer.windows`, `computer.zoom` | Registers Computer Use observe and desktop-input tools, which run only from the Live view. Input asks for approval unless Live Auto knows it to be routine. Honored only with DAVE_ENABLE_TOOLS. Off by default. |
 
 ## Tools
 
@@ -52,16 +52,17 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 | [`comms.log.append`](#commslogappend) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`source`**, **`text`**, **`expected_digest`** |
 | [`comms.log.read`](#commslogread) | `DAVE_ENABLE_TOOLPACK` | `read_files` | — | `60` | `bounded` | async | **`source`**, **`limit`** |
 | [`computer.active_window`](#computeractive_window) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | — |
-| [`computer.click`](#computerclick) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `button`, `count` |
-| [`computer.drag`](#computerdrag) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, **`x2`**, **`y2`** |
+| [`computer.click`](#computerclick) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `screenshot`, `button`, `count`, `expect_window`, `expect_gone`, `expect_label` |
+| [`computer.drag`](#computerdrag) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `screenshot`, **`x2`**, **`y2`**, `expect_window`, `expect_gone` |
 | [`computer.focus`](#computerfocus) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | `title`, `id`, `intent`, `target` |
-| [`computer.key`](#computerkey) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`keys`**, `intent`, `target` |
-| [`computer.move`](#computermove) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target` |
+| [`computer.key`](#computerkey) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`keys`**, `intent`, `target`, `expect_window`, `expect_gone` |
+| [`computer.move`](#computermove) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `screenshot` |
 | [`computer.screenshot`](#computerscreenshot) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `8` | `bounded` | sync | `monitor` |
-| [`computer.scroll`](#computerscroll) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `dx`, `dy` |
-| [`computer.type`](#computertype) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `20` | `bounded` | sync | **`text`**, `submit`, `intent`, `target` |
-| [`computer.wait`](#computerwait) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `12` | `bounded` | sync | `seconds` |
+| [`computer.scroll`](#computerscroll) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `10.0` | `bounded` | sync | **`x`**, **`y`**, `intent`, `target`, `screenshot`, `dx`, `dy` |
+| [`computer.type`](#computertype) | `DAVE_ENABLE_COMPUTER_USE` | `write` | exact call | `20` | `bounded` | sync | **`text`**, `submit`, `intent`, `target`, `expect_window`, `expect_gone` |
+| [`computer.wait`](#computerwait) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `15` | `bounded` | sync | `seconds`, `expect_window`, `expect_gone`, `expect_label`, `x`, `y` |
 | [`computer.windows`](#computerwindows) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | — |
+| [`computer.zoom`](#computerzoom) | `DAVE_ENABLE_COMPUTER_USE` | `read_system` | — | `10.0` | `bounded` | sync | **`x`**, **`y`**, **`x2`**, **`y2`**, `screenshot` |
 | [`contacts.lookup`](#contactslookup) | `DAVE_ENABLE_TOOLPACK` | `public_network` | — | `60` | `bounded` | async | **`query`**, **`limit`** |
 | [`data.query`](#dataquery) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`path`**, **`sql`** |
 | [`dep.audit`](#depaudit) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`recipe`** |
@@ -361,8 +362,12 @@ Click a point on the screenshot. Always set target and intent.
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
 | `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
 | `target` | string or null | no | — | The visible name of the control or window. |
+| `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 | `button` | string or null | no | enum `["left", "right", null]` | — |
 | `count` | integer or null | no | maximum `3`, minimum `1` | — |
+| `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
+| `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
+| `expect_label` | string or null | no | maxLength `200` | The name the control at x, y should have afterwards, such as Pause after clicking Play. |
 
 ### computer.drag
 
@@ -374,8 +379,11 @@ Drag from x, y to x2, y2 on the screenshot. Always set target and intent.
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
 | `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
 | `target` | string or null | no | — | The visible name of the control or window. |
+| `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 | `x2` | number | yes | — | Where to drop, across, from 0 to 1000. |
 | `y2` | number | yes | — | Where to drop, down, from 0 to 1000. |
+| `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
+| `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
 
 ### computer.focus
 
@@ -397,6 +405,8 @@ Press a key or a combination such as tab, ctrl+c or page-down.
 | `keys` | string | yes | maxLength `80`, minLength `1` | — |
 | `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
 | `target` | string or null | no | — | The visible name of the control or window. |
+| `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
+| `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
 
 ### computer.move
 
@@ -408,6 +418,7 @@ Move the pointer to a point on the screenshot.
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
 | `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
 | `target` | string or null | no | — | The visible name of the control or window. |
+| `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 
 ### computer.screenshot
 
@@ -427,6 +438,7 @@ Scroll at a point on the screenshot. A negative dy scrolls down.
 | `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
 | `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
 | `target` | string or null | no | — | The visible name of the control or window. |
+| `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 | `dx` | integer or null | no | maximum `20`, minimum `-20` | — |
 | `dy` | integer or null | no | maximum `20`, minimum `-20` | — |
 
@@ -440,20 +452,39 @@ Type text into the focused window. Set submit true to press Enter afterwards. Al
 | `submit` | boolean or null | no | — | — |
 | `intent` | string or null | no | — | What this does: routine, navigate, send, submit, delete, close, purchase, admin or other. |
 | `target` | string or null | no | — | The visible name of the control or window. |
+| `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
+| `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
 
 ### computer.wait
 
-Wait a short time, aborting immediately if the run is stopped.
+Wait for something that takes time. Name what should happen and it ends as soon as that is so.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `seconds` | number or null | no | maximum `10`, minimum `0` | — |
+| `expect_window` | string or null | no | maxLength `200` | Part of the title of the window that should be in front afterwards. |
+| `expect_gone` | string or null | no | maxLength `200` | Part of the title of a window that should have closed afterwards. |
+| `expect_label` | string or null | no | maxLength `200` | The name the control at x, y should have afterwards, such as Pause after clicking Play. |
+| `x` | number or null | no | — | Across, only with expect_label. |
+| `y` | number or null | no | — | Down, only with expect_label. |
 
 ### computer.windows
 
 List visible window titles on this desktop.
 
 No arguments.
+
+### computer.zoom
+
+Look closer at part of the screenshot, from corner x, y to corner x2, y2. The close-up comes with the next message.
+
+| Argument | Type | Required | Constraints | Description |
+|---|---|---|---|---|
+| `x` | number | yes | — | Across, from 0 at the left edge of the screenshot to 1000 at the right. |
+| `y` | number | yes | — | Down, from 0 at the top edge of the screenshot to 1000 at the bottom. |
+| `x2` | number | yes | — | The opposite corner, across, from 0 to 1000. |
+| `y2` | number | yes | — | The opposite corner, down, from 0 to 1000. |
+| `screenshot` | integer or null | no | minimum `1` | Only after a close-up: the number of the whole screenshot this point is from. |
 
 ### contacts.lookup
 
@@ -1827,18 +1858,23 @@ Public constants each module defines, including the fixed refusal messages.
 | Name | Value |
 |---|---|
 | `ACTION_TOOLS` | `["computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
-| `ALL_COMPUTER_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
+| `ALL_COMPUTER_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.zoom", "computer.move", "computer.click", "computer.drag", "computer.scroll", "computer.type", "computer.key", "computer.focus"]` |
 | `CHANGE_TILE` | `16` |
 | `CLICKABLE_ROLES` | `["button", "check box", "link", "list item", "menu item", "radio button", "tab", "tree item"]` |
+| `CLOSE_UP_PIXELS` | `1024000` |
 | `COMPUTER_TOOL_FAILURE` | `Computer Use action failed` |
+| `CONTROL_NAME_SECONDS` | `2.0` |
+| `EXPECT_POLL_SECONDS` | `0.2` |
+| `EXPECT_WAIT_SECONDS` | `5.0` |
 | `EXTENDED_KEYS` | `[33, 34, 35, 36, 37, 38, 39, 40, 45, 46, 91]` |
 | `GRID` | `1000` |
 | `INPUT_REFUSED` | `Windows did not accept the input. The screen may be locked.` |
 | `INTENTS` | `["routine", "navigate", "send", "submit", "delete", "close", "purchase", "admin", "other"]` |
 | `KEYBOARD_TOOLS` | `["computer.key", "computer.type"]` |
 | `LABEL_ROLES` | `["button", "check box", "graphic", "link", "list item", "menu item", "radio button", "tab", "text", "tree item"]` |
+| `MIN_ZOOM_EDGE` | `128` |
 | `NAME_NOISE` | `["a", "an", "button", "icon", "in", "item", "link", "menu", "of", "on", "option", "tab", "the", "to"]` |
-| `OBSERVE_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait"]` |
+| `OBSERVE_TOOLS` | `["computer.screenshot", "computer.windows", "computer.active_window", "computer.wait", "computer.zoom"]` |
 | `OWN_WINDOW_REFUSED` | `That is DaveLLM's own window, so nothing was sent. Focus the app you mean first, or choose a point outside DaveLLM.` |
 | `POINT_TOOLS` | `["computer.click", "computer.drag", "computer.move", "computer.scroll"]` |
 | `ROUTINE_COMBOS` | `[["alt", "left"], ["alt", "right"], ["alt", "tab"], ["alt", "up"], ["backspace"], ["ctrl", "+"], ["ctrl", "-"], ["ctrl", "0"], ["ctrl", "="], ["ctrl", "a"], ["ctrl", "b"], ["ctrl", "c"], ["ctrl", "down"], ["ctrl", "end"], ["ctrl", "f"], ["ctrl", "home"], ["ctrl", "i"], ["ctrl", "l"], ["ctrl", "left"], ["ctrl", "n"], ["ctrl", "o"], ["ctrl", "right"], ["ctrl", "s"], ["ctrl", "shift", "end"], ["ctrl", "shift", "home"], ["ctrl", "shift", "left"], ["ctrl", "shift", "right"], ["ctrl", "shift", "tab"], ["ctrl", "t"], ["ctrl", "tab"], ["ctrl", "u"], ["ctrl", "up"], ["ctrl", "v"], ["ctrl", "x"], ["ctrl", "y"], ["ctrl", "z"], ["down"], ["end"], ["escape"], ["f5"], ["home"], ["left"], ["pagedown"], ["pageup"], ["right"], ["shift", "down"], ["shift", "end"], ["shift", "home"], ["shift", "left"], ["shift", "pagedown"], ["shift", "pageup"], ["shift", "right"], ["shift", "tab"], ["shift", "up"], ["tab"], ["up"], ["win"], ["win", "d"], ["win", "down"], ["win", "e"], ["win", "left"], ["win", "right"], ["win", "s"], ["win", "up"]]` |
@@ -1860,7 +1896,9 @@ Public constants each module defines, including the fixed refusal messages.
 |---|---|
 | `APPROVAL_EXPIRED` | `Nobody answered the approval within 5 minutes, so the action was not sent.` |
 | `CLICKING_TOOLS` | `["computer.click", "computer.drag"]` |
+| `CLOSE_UP` | `It is a close-up of part of the screen, and points run across this close-up only. For a point from the whole screen, set screenshot to {whole}. ` |
 | `CONTROL_LOOKUP_SECONDS` | `2.0` |
+| `EXPECT_SECONDS` | `5.0` |
 | `FIRST_ACTION_ONLY` | `Only the first action in your last reply was carried out. Choose the next one from this screenshot. ` |
 | `INTERRUPTED_NOTE` | `Interrupted before it finished. Look at the new screenshot to see what happened.` |
 | `KEPT_SESSIONS` | `32` |
@@ -1875,7 +1913,8 @@ Public constants each module defines, including the fixed refusal messages.
 | `SESSION_EVENT_LIMIT` | `400` |
 | `SETTLE_LOOK_SECONDS` | `0.2` |
 | `SETTLE_SECONDS` | `1.0` |
+| `STILL_SECONDS` | `1.0` |
 | `STOP_COUNT` | `0` |
-| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.` |
+| `SYSTEM_PROMPT` | `You are DaveLLM Computer Use. You operate this PC from screenshots, one action per reply. Give every point on a scale from 0 to 1000: x is 0 at the left edge of the screenshot and 1000 at the right edge, y is 0 at the top edge and 1000 at the bottom edge. x and y are two separate numbers. Aim for the middle of the control. For every click, drag and typed text, set target to the visible name of the control and set intent to what the action does: routine or navigate for ordinary steps, and send, submit, delete, close, purchase or admin for anything that sends, submits, deletes, closes, buys or changes settings. When a step should open, close or bring up a window, name that window in expect_window or expect_gone; the next screenshot then waits for it. When something is too small to read, look at that part with computer.zoom. After each action, read the next screenshot and check that it worked before going on. Never say an action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain sentences without a tool call.` |
 | `TEN_YEARS` | `315360000.0` |
 | `UNLIMITED` | `9223372036854775807` |
