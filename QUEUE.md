@@ -22,14 +22,14 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T23:15:56+00:00 | Tasks | Count |
+| Group at 2026-12-23T23:47:51+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 8 |
-| Held by an agent (`claimed`) | DLQ-56, DLQ-61 | 2 |
+| Claimable now (`open`) | DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 6 |
+| Held by an agent (`claimed`) | DLQ-56, DLQ-57, DLQ-58 | 3 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60 | 12 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61 | 13 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -176,11 +176,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` A run whose task fails with an error of its own stays `running` in the router's memory until the store drops it an hour later. Approved work leaves a line in the recent errors since DLQ-42; the start of a run leaves nothing. Seen only in a test with a failure put in on purpose. Files: `app.py` (`create_agent_run` and the task callbacks, below the pinned handlers), `tests/test_agent_run_limits.py`. Verify: The run limit and lifecycle tests, then the check list.
 
 - [ ] **DLQ-57**: Keep the keyboard focus on a chat row when the list is drawn again
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T23:31:48+00:00`
+  - `lease_until:` `2026-12-24T01:31:48+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding Q12 of the plan phase 2 log
   - `depends_on:` none
@@ -188,11 +188,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` A chat row that has the keyboard focus loses it when the list is drawn again, for example when a reply starts or ends. DLQ-50 keeps the focus for project rows only. Files: `static/app.js` (`renderConversationList`), `tests/test_sidebar_projects.mjs`, `tests/browser_sidebar.cjs`. Verify: The sidebar node tests and the sidebar browser fixture.
 
 - [ ] **DLQ-58**: Make the output limit message name only what the app offers
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T23:47:51+00:00`
+  - `lease_until:` `2026-12-24T01:47:51+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); what is left of finding L3
   - `depends_on:` none
@@ -223,17 +223,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` The sample shows a placeholder. A hygiene test fails on any address in that range in a tracked file outside the tests, and it failed first. The line stays in Git history, which is Dave's call like the sample files of D1.
   - `notes:` `docs/OPERATIONS.md` shows a sample command with an address in the tailnet range beside a node's name. It is the only such address in a tracked file. Whether it is a real one was not checked, and it does not need to be. Files: `docs/OPERATIONS.md`, `tests/test_repository_hygiene.py`. Verify: The hygiene tests. Holder, 2026-12-23T23:13:29+00:00: done. `9d18441` (record `dabda1b`) shows the placeholder `<ollama-host>` in the sample command of `docs/OPERATIONS.md`, and `tests/test_repository_hygiene.py` now fails on an address from the tailnet range in any tracked file outside `tests/`, naming the file and the line only. The test failed first and named that one line; no other tracked file held such an address. The tests keep made up addresses, and the range's own name is allowed. CI run 51458502733 at `dabda1b` passed on Python 3.12, 3.13 and 3.14: 2,169 passed and 4 skipped each, 266 Node tests, and the browser fixtures on 3.14. Left as it is: the old line stays in Git history, which is Dave's call; the rule covers the IPv4 range only, not a tailnet's IPv6 prefix or machine names (none was in a tracked file on 2026-12-23).
 
-- [ ] **DLQ-61**: Offer the search tools together with a Markdown pick in Auto tool mode
-  - `status:` `claimed`
+- [x] **DLQ-61**: Offer the search tools together with a Markdown pick in Auto tool mode
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T22:58:16+00:00`
-  - `lease_until:` `2026-12-24T00:58:16+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `395d0d9`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding Q6 of the plan phase 2 log
   - `depends_on:` none
   - `done_when:` A draft that selects `md.outline` or `md.section` and names no path also offers `file.search` and `file.list`, filtered as today to installed tools that need no approval. A draft that names a path offers what it offers today. Tests failed first.
-  - `notes:` In the app's Auto tool mode a request such as "outline of the setup guide" selects only `md.outline`, so the model cannot look for the file first. The deeper folder map of DLQ-35 helps only two folders down. Files: `static/tool-routing.js`, its tests. Verify: The tool routing tests and the tool picker browser fixture.
+  - `notes:` In the app's Auto tool mode a request such as "outline of the setup guide" selects only `md.outline`, so the model cannot look for the file first. The deeper folder map of DLQ-35 helps only two folders down. Files: `static/tool-routing.js`, its tests. Verify: The tool routing tests and the tool picker browser fixture. Holder, 2026-12-23T23:31:41+00:00: done. `395d0d9` (record `1be9621`): in the Auto tool mode a draft that selects `md.outline` or `md.section` and names no path also gets `file.search` and `file.list`, under the same filter as before (installed, read permission, no approval) and inside the cap of four tools; `namesPath` in `static/tool-routing.js` says what a path is. Two routing tests in `tests/test_composer.mjs` and one check on the real page in `tests/browser_tool_picker.cjs` failed first, and a third routing test holds what must not change (a draft that names a path or holds a web address, and a draft with no Markdown tool). CI run 51461465123 at `1be9621` passed on Python 3.12, 3.13 and 3.14: 2,169 passed and 4 skipped each, 269 Node tests, and the browser fixtures on 3.14. Left as it is: the path check reads the form of the words only, so a product name with a dot reads as a file name and keeps the old pick; no run against a model was made, and the plain language probe sends its own fixed tool list, not the Auto pick.
 
 - [ ] **DLQ-62**: Add the three missing response headers to static files
   - `status:` `open`
