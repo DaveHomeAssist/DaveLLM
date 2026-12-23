@@ -3320,17 +3320,39 @@ from davellm_comfy import (
     SUPPORTED_SCHEDULERS,
     data_url as image_data_url,
     generate as comfy_generate,
+    is_loopback_url as comfy_is_loopback_url,
     new_seed as new_image_seed,
     status as comfy_status,
     upload_image as comfy_upload_image,
+    workflow_version as comfy_workflow_version,
 )  # noqa: E402
 import base64  # noqa: E402
+import logging  # noqa: E402
 import davellm_image_export as image_export
 import davellm_image_policy as image_policy
 import davellm_image_presets as image_presets
 from davellm_image_jobs import JobNotFound, JobQueue, QueueFull
 from davellm_image_store import ImageNotFound, ImageStore, parse_retention_days
+# DLQ-43: prompts, source images and results pass through ComfyUI, so its address has to be on this
+# machine. Any other address is refused when the router starts: one log line, the address is dropped
+# so that no later code can reach it, the image routes answer IMAGE_GENERATOR_NOT_LOCAL, and the rest
+# of the router is as it was. DAVE_COMFY_ALLOW_REMOTE is the named way to allow another host.
+IMAGE_GENERATOR_NOT_LOCAL = (
+    "Image generation is off: DAVE_COMFY_URL must be an http address on localhost or a loopback IP, "
+    "such as http://127.0.0.1:8188. Set DAVE_COMFY_ALLOW_REMOTE=true to send prompts and images to "
+    "another host."
+)
 COMFY_URL = os.getenv("DAVE_COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
+COMFY_REFUSAL: Optional[str] = None
+if not comfy_is_loopback_url(COMFY_URL):
+    if _env_flag("DAVE_COMFY_ALLOW_REMOTE"):
+        logging.getLogger("dave_llm").warning(
+            "DAVE_COMFY_ALLOW_REMOTE is set and DAVE_COMFY_URL is not a loopback address: prompts, "
+            "source images and results leave this machine."
+        )
+    else:
+        COMFY_URL, COMFY_REFUSAL = "", IMAGE_GENERATOR_NOT_LOCAL
+        logging.getLogger("dave_llm").warning(COMFY_REFUSAL)
 COMFY_CHECKPOINT = os.getenv("DAVE_COMFY_CHECKPOINT", "sd_xl_turbo_1.0_fp16.safetensors")
 # Generated images stay on this host: <DAVE_DATA_DIR>/images unless DAVE_IMAGE_DIR moves them.
 IMAGE_STORE = ImageStore(
@@ -3338,9 +3360,14 @@ IMAGE_STORE = ImageStore(
     parse_retention_days(os.getenv("DAVE_IMAGE_RETENTION_DAYS")),
 )
 IMAGE_LIMITS = image_policy.load_limits()
-# Text model used by Enhance prompt. Unset picks the first installed model alphabetically,
-# which can be a model too large to share the GPU with ComfyUI, so set it on GPU hosts.
+# Text model used by Enhance prompt. DLQ-43: with none set here or in the request, Enhance answers
+# IMAGE_ENHANCE_NO_MODEL and asks no node. It used to take the first installed model by name, which
+# can be one too large to share the GPU with ComfyUI.
 IMAGE_ENHANCE_MODEL = (os.getenv("DAVE_IMAGE_ENHANCE_MODEL") or "").strip() or None
+IMAGE_ENHANCE_NO_MODEL = (
+    "Enhance prompt has no model set. Set DAVE_IMAGE_ENHANCE_MODEL to a text model that fits beside "
+    "the image generator, then restart the router."
+)
 # One worker thread: at most one image job on the GPU at a time.
 IMAGE_QUEUE = JobQueue(max_queued=16, cancelled_error=ComfyCancelled)
 IMAGE_PRESETS = image_presets.PresetStore(BASE_DIR / "image_presets.json")
@@ -5670,7 +5697,7 @@ def _run_image(spec: ImageSpec, *, manifest: dict, save: bool, sources: Optional
     model_info = {
         "generator": "ComfyUI",
         "checkpoint": COMFY_CHECKPOINT,
-        "workflow_version": spec.workflow_version,
+        "workflow_version": comfy_workflow_version(spec, COMFY_CHECKPOINT),
         "comfyui_version": comfy_status(COMFY_URL).get("comfyui_version"),
     }
     record = {
@@ -5752,8 +5779,15 @@ def _job_runner(spec: ImageSpec, manifest: dict, save: bool, sources: dict):
     return run
 
 
+def _require_generator() -> None:
+    """Refuse image work while the configured generator address is refused (DLQ-43)."""
+    if COMFY_REFUSAL:
+        raise HTTPException(503, COMFY_REFUSAL)
+
+
 def _plan_generation(req: "ImageGenerateRequest"):
     """Policy, hardware and input checks. Returns (error response | None, specs, manifest, save, sources)."""
+    _require_generator()  # before any question about the prompt or the size
     decision = image_policy.decide(
         original=req.prompt, structured=req.structured_prompt,
         prompt_behavior=req.prompt_behavior, approval_mode=req.approval_mode, approved=req.approved,
@@ -5806,6 +5840,7 @@ def _plan_generation(req: "ImageGenerateRequest"):
 
 
 def _submit(specs, manifest, save, sources, kind: str) -> list[dict]:
+    _require_generator()  # every image job is queued here, so none is queued for a refused generator
     jobs = []
     try:
         for index, spec in enumerate(specs):
@@ -5843,8 +5878,9 @@ async def _wait_for_job(job_id: str) -> dict:
 @app.get("/image/status")
 def image_status(_auth=Depends(require_api_key)):
     # DLQ-09: reads delete nothing. Retention runs on save, at startup and on POST /image/prune.
+    generator = {"available": False, "reason": COMFY_REFUSAL} if COMFY_REFUSAL else comfy_status(COMFY_URL)
     return {
-        **comfy_status(COMFY_URL),
+        **generator,
         "checkpoint": COMFY_CHECKPOINT,
         "limits": IMAGE_LIMITS.as_dict(),
         "defaults": {
@@ -5863,20 +5899,20 @@ def image_status(_auth=Depends(require_api_key)):
 @app.post("/image/enhance")
 def image_enhance(req: ImageEnhanceRequest, _auth=Depends(require_api_key)):
     """Opt-in LLM rewrite (design 5B). Never generates an image by itself."""
+    wanted = req.model or IMAGE_ENHANCE_MODEL
+    if not wanted:
+        raise HTTPException(503, IMAGE_ENHANCE_NO_MODEL)
     try:
         node = get_node_by_id(req.node_id) if req.node_id else None
     except HTTPException:
         raise
-    wanted = req.model or IMAGE_ENHANCE_MODEL
     candidates = [
         (n, m) for n in ([node] if node else NODE_CONFIGS)
         for m in sorted(MODEL_INVENTORY.get(n.id, set()))
-        if not wanted or m == wanted
+        if m == wanted
     ]
-    if wanted and not candidates:
-        raise HTTPException(503, f"Enhancement model {wanted!r} is not installed on any connected node")
     if not candidates:
-        raise HTTPException(503, "No local text model is available to enhance the prompt")
+        raise HTTPException(503, f"Enhancement model {wanted!r} is not installed on any connected node")
     target, model_id = candidates[0]
     try:
         with NODE_ACTIVITY.track(target.url):
@@ -6142,6 +6178,7 @@ async def image_quality(image_id: str, req: ImageQualityRequest, _auth=Depends(r
     source that is not kept, so their quality pass refines the saved draft
     itself (image to image at the larger size, ``denoise = quality.denoise``).
     """
+    _require_generator()
     try:
         parent = IMAGE_STORE.manifest(image_id)
     except ImageNotFound as exc:

@@ -267,7 +267,7 @@ A pin change is a commit of its own and never part of another change, so a red r
 
 ### Notes on single pins
 
-- `httpx2` is a test tool only. Starlette's test client runs on it and warns when it has to fall back to `httpx`. The router's own calls to Ollama, ComfyUI and the web use `httpx`, and the tests mock those with `respx`.
+- `httpx2` is a test tool only. Starlette's test client runs on it and warns when it has to fall back to `httpx`. The router's own calls to Ollama and the web use `httpx`, and the tests mock those with `respx`. The image client (ComfyUI) and the model download route use `requests`.
 - `pypdf` is on its 7 line because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries) was released in 7.2.0 and not for the 6 line.
 - `pytest.ini` sets `asyncio_default_fixture_loop_scope = function`, which `pytest-asyncio` asks for. Without it every run starts with a deprecation warning.
 

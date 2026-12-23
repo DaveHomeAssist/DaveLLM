@@ -305,8 +305,14 @@ def run(args) -> int:
         with TestClient(router.app) as client:
             status = client.get("/image/status", headers=headers).json()
             if not c.check("generator reachable", status.get("available") is True,
-                           f"comfyui {status.get('comfyui_version')} on {status.get('device')}"):
+                           status.get("reason") or f"comfyui {status.get('comfyui_version')} on {status.get('device')}"):
                 return finish(c, out, args, status, timings, started_utc)
+
+            # The cases use the automatic scheduler at four steps. That takes the Turbo schedule graph
+            # on the SDXL Turbo checkpoint and the regular graph on any other, each with its own label.
+            turbo = status.get("checkpoint") == "sd_xl_turbo_1.0_fp16.safetensors"
+            draft_version = "sdxl-turbo-draft-v3" if turbo else "sdxl-turbo-draft-v2"
+            quality_version = "sdxl-turbo-quality-v3" if turbo else "sdxl-turbo-quality-v2"
 
             first = None
             for case in CASES:
@@ -326,8 +332,9 @@ def run(args) -> int:
                 fields = ["original_prompt", "structured_prompt", "negative_prompt", "seed", "settings", "model", "created_utc", "png_sha256"]
                 missing = [f for f in fields if f not in manifest]
                 c.check(f"{case['id']} manifest has provenance", not missing and manifest["seed"] == case["seed"]
-                        and manifest["model"].get("workflow_version") == "sdxl-turbo-draft-v2",
-                        "missing " + ", ".join(missing) if missing else f"id {payload['id']}")
+                        and manifest["model"].get("workflow_version") == draft_version,
+                        "missing " + ", ".join(missing) if missing
+                        else f"id {payload['id']}, workflow {manifest['model'].get('workflow_version')}")
                 stored = client.get(f"/image/{payload['id']}/file", headers=headers)
                 c.check(f"{case['id']} saved file matches", stored.status_code == 200
                         and hashlib.sha256(stored.content).hexdigest() == manifest["png_sha256"])
@@ -355,7 +362,8 @@ def run(args) -> int:
                     qpng = decode_data_url(qp["image"])
                     c.check("quality pass keeps seed and links its draft",
                             qp["seed"] == case["seed"] and qp["manifest"]["parent_id"] == payload["id"]
-                            and qp["manifest"]["model"]["workflow_version"] == "sdxl-turbo-quality-v2")
+                            and qp["manifest"]["model"]["workflow_version"] == quality_version,
+                            f"workflow {qp['manifest']['model']['workflow_version']}")
                     c.check("quality pass is 1.5x the draft", png_size(qpng) == (1152, 1152), f"got {png_size(qpng)}")
                     (out / f"{case['id']}-quality.png").write_bytes(qpng)
                     timings.append({"case": case["id"], "stage": "quality", "size": "1152x1152",
