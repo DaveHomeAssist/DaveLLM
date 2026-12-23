@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T22:53:11+00:00 | Tasks | Count |
+| Group at 2026-12-23T22:58:16+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-61, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 10 |
-| Held by an agent (`claimed`) | DLQ-60 | 1 |
+| Claimable now (`open`) | DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 9 |
+| Held by an agent (`claimed`) | DLQ-60, DLQ-61 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
@@ -224,11 +224,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` `docs/OPERATIONS.md` shows a sample command with an address in the tailnet range beside a node's name. It is the only such address in a tracked file. Whether it is a real one was not checked, and it does not need to be. Files: `docs/OPERATIONS.md`, `tests/test_repository_hygiene.py`. Verify: The hygiene tests.
 
 - [ ] **DLQ-61**: Offer the search tools together with a Markdown pick in Auto tool mode
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T22:58:16+00:00`
+  - `lease_until:` `2026-12-24T00:58:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding Q6 of the plan phase 2 log
   - `depends_on:` none
