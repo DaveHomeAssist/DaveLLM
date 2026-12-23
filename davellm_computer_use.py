@@ -2,7 +2,8 @@
 
 DaveLLM owns this module. It registers nothing and reads only the driver
 selection the host passes in. Windows uses ctypes (GDI capture, SendInput,
-per-monitor DPI awareness). Tests and CI use the mock driver. Other hosts
+per-monitor DPI awareness). A Mac uses davellm_computer_mac.py. Tests and CI
+use the mock driver. Other hosts
 get an unavailable driver that reports capability and never raises into
 the router.
 """
@@ -18,7 +19,7 @@ import threading
 import time
 import zlib
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
@@ -78,6 +79,26 @@ ROUTINE_COMBOS = frozenset(
     + [("alt", key) for key in ("tab", "left", "right", "up")]
     + [("win", key) for key in ("d", "e", "s", "up", "down", "left", "right")]
 )
+
+
+@dataclass(frozen=True)
+class KeyRules:
+    """What shortcuts mean on one desktop: which run unasked, which it answers itself, and what keys are called."""
+
+    routine: frozenset[tuple[str, ...]]
+    system: Callable[[Sequence[str]], bool]  # answered by the desktop, whichever app is in front
+    names: Mapping[str, str] = field(default_factory=dict)
+
+    def label(self, combo: Sequence[str]) -> str:
+        return "+".join(self.names.get(name, name) for name in combo)
+
+
+def _goes_to_windows(combo: Sequence[str]) -> bool:
+    """Keys that Windows answers itself, such as Start and Alt+Tab, whichever app is in front."""
+    return "win" in combo or tuple(combo) in {("alt", "tab"), ("alt", "shift", "tab"), ("ctrl", "escape")}
+
+
+WINDOWS_KEYS = KeyRules(ROUTINE_COMBOS, _goes_to_windows)
 KEY_ALIASES = {
     "control": "ctrl", "ctl": "ctrl", "cmd": "win", "command": "win", "windows": "win", "super": "win",
     "meta": "win", "option": "alt", "return": "enter", "esc": "escape", "del": "delete", "ins": "insert",
@@ -415,13 +436,13 @@ def _names_differ(target: str, label: str) -> bool:
 
 def classify_action(
     name: str, arguments: Mapping[str, Any] | None, control: Mapping[str, str] | None = None,
-    reasons: Sequence[str] = (),
+    reasons: Sequence[str] = (), keys: KeyRules = WINDOWS_KEYS,
 ) -> dict[str, Any]:
     """Whether an action must ask first, why, and a plain preview sentence.
 
     Only what is known to be routine runs by itself. A missing or unknown label asks. `control` is
     what the desktop itself reports under the pointer, and it overrides what the model called it.
-    `reasons` are any the caller already has for asking.
+    `reasons` are any the caller already has for asking. `keys` are the driver's shortcut rules.
     """
     args = dict(arguments or {})
     stated = str(args.get("intent") or "").strip().lower()
@@ -446,21 +467,21 @@ def classify_action(
                 reasons.append(f"the control is “{text}”")
         if target and label and role in CLICKABLE_ROLES and _names_differ(target, label):
             reasons.append(f"it asked for “{target}” but that point is “{label}”")
-    if name == "computer.key" and combo not in ROUTINE_COMBOS:
-        reasons.append("+".join(combo) + " can press a button, send or close something")
+    if name == "computer.key" and combo not in keys.routine:
+        reasons.append(keys.label(combo) + " can press a button, send or close something")
     if name == "computer.type":
         text = str(args.get("text") or "")
         if args.get("submit") is True or re.search(r"[\r\n]", text):
             reasons.append("it presses Enter")
         elif re.search(r"[\x00-\x1f\x7f]", text) or text[:1].isspace():
             reasons.append("it can move to a button and press it")
-    summary = _action_summary(name, args, target or label, combo)
+    summary = _action_summary(name, args, target or label, keys.label(combo))
     preview = f"{summary}. Asking first because {'; '.join(reasons)}." if reasons else summary
     return {"consequential": bool(reasons), "intent": stated or "unstated", "summary": summary, "preview": preview,
             "reasons": reasons}
 
 
-def _action_summary(name: str, args: Mapping[str, Any], label: str, combo: Sequence[str]) -> str:
+def _action_summary(name: str, args: Mapping[str, Any], label: str, combo: str) -> str:
     """One plain phrase for the approval card and the timeline."""
     on = f"“{label}”" if label else ""
     if name == "computer.click":
@@ -472,7 +493,7 @@ def _action_summary(name: str, args: Mapping[str, Any], label: str, combo: Seque
         shown = " ".join((text if len(text) <= 80 else text[:77] + "...").split())
         return f"Type “{shown}”" + (f" into {on}" if on else "") + (" and press Enter" if args.get("submit") is True else "")
     if name == "computer.key":
-        return "Press " + "+".join(combo) + (f" on {on}" if on else "")
+        return "Press " + combo + (f" on {on}" if on else "")
     if name == "computer.drag":
         return f"Drag {on or 'an unnamed item'}"
     if name == "computer.focus":
@@ -486,6 +507,8 @@ def encode_result(payload: Mapping[str, Any]) -> str:
 
 class ComputerDriver:
     name = "base"
+    keys = WINDOWS_KEYS
+    prompt_note = ""  # what the model must know about this desktop
     delivered = 0  # input steps the current action has sent, so a cut-short action can say how far it got
 
     def capability(self) -> dict[str, Any]:
@@ -1317,18 +1340,19 @@ def select_driver(choice: str | None = None) -> ComputerDriver:
             return WindowsDriver()
         except Exception:
             return UnavailableDriver("Windows desktop control could not start")
+    if selected == "mac" and sys.platform != "darwin":
+        return UnavailableDriver("Mac desktop control is only available on a Mac")
     if sys.platform == "darwin":
-        return UnavailableDriver("Computer Use desktop control is available on Windows. This Mac can open Live and read capability, but it cannot move the mouse or type.")
-    return UnavailableDriver("Computer Use desktop control is available on Windows. This host reports capability and does not crash.")
+        try:
+            from davellm_computer_mac import MacDriver
+            return MacDriver()
+        except Exception:
+            return UnavailableDriver("Mac desktop control could not start")
+    return UnavailableDriver("Computer Use desktop control is available on Windows and Mac. This host reports capability and does not crash.")
 
 
 def _expected(window: Mapping[str, Any], by_point: bool) -> ExpectedWindow:
     return ExpectedWindow(str(window.get("id") or ""), str(window.get("title") or ""), by_point)
-
-
-def _goes_to_windows(combo: Sequence[str]) -> bool:
-    """Keys that Windows answers itself, such as Start and Alt+Tab, whichever app is in front."""
-    return "win" in combo or tuple(combo) in {("alt", "tab"), ("alt", "shift", "tab"), ("ctrl", "escape")}
 
 
 class ComputerRuntime:
@@ -1430,7 +1454,7 @@ class ComputerRuntime:
                 control = dict(self.driver.control_at(x, y))
                 if name == "computer.drag":
                     control["drop"] = self.driver.control_at(*self.point(arguments, "x2", "y2"))["name"]
-            elif name == "computer.key" and _goes_to_windows(normalize_combo(str(arguments.get("keys") or ""))):
+            elif name == "computer.key" and self.driver.keys.system(normalize_combo(str(arguments.get("keys") or ""))):
                 return control
             elif name in KEYBOARD_TOOLS:
                 window, by_point = log.active, False
@@ -1523,7 +1547,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         raise ComputerUseError("Unknown Computer Use tool")
 
     frame = runtime.require_frame()
-    classification, runtime.log.described = runtime.log.described or classify_action(name, args), None
+    classification, runtime.log.described = runtime.log.described or classify_action(name, args, keys=runtime.driver.keys), None
     # On the timeline before any input, so an action that is cut short still shows.
     action = runtime.record(ActionRecord(
         name, args, window=window, consequential=classification["consequential"],
@@ -1571,7 +1595,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
                 action.result += " and pressed enter"
         elif name == "computer.key":
             driver.key(combo, runtime.gate, token)
-            action.result = "pressed " + "+".join(combo)
+            action.result = "pressed " + driver.keys.label(combo)
         else:
             focused = driver.focus(args.get("title"), args.get("id"), runtime.gate, token)
             action.window = str(focused.get("title") or window)

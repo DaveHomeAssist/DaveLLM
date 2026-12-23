@@ -1,6 +1,6 @@
 # Computer Use
 
-Computer Use lets DaveLLM carry out routine desktop steps on the PC it runs on, show what it did, and stop when you tell it to. It asks before sending anything or making a consequential change.
+Computer Use lets DaveLLM carry out routine desktop steps on the Windows PC or Mac it runs on, show what it did, and stop when you tell it to. It asks before sending anything or making a consequential change.
 
 It is off by default. Normal chat never captures the screen or moves the mouse: the desktop tools answer only to a run started from **Live**.
 
@@ -13,7 +13,18 @@ $env:DAVE_ENABLE_COMPUTER_USE = "true"
 
 Set both before you launch. `scripts/windows/launch-davellm.ps1` never turns them on by itself.
 
-**Model.** Pick one whose Ollama capabilities list both `vision` and `tools`, such as `qwen3.5` or `qwen3-vl`. `llava` and `qwen2.5vl` list no tools, so a run on them is refused before it starts.
+## Turn it on (Mac)
+
+```bash
+export DAVE_ENABLE_TOOLS=true
+export DAVE_ENABLE_COMPUTER_USE=true
+```
+
+macOS also asks a person to allow two things, in System Settings under Privacy & Security: **Screen Recording**, to see the screen and window titles, and **Accessibility**, to click, type and read control names. Allow the program that runs the router. That is DaveLLM or Terminal when one of them started it, and the Python program when a LaunchAgent did. Restart DaveLLM afterwards. Until both are on, Live says which one is missing and nothing runs.
+
+## Choose a model
+
+Pick one whose Ollama capabilities list both `vision` and `tools`, such as `qwen3.5` or `qwen3-vl`. `llava` and `qwen2.5vl` list no tools, so a run on them is refused before it starts.
 
 Open **Live**, pick the model, monitor and mode, and describe the task.
 
@@ -29,19 +40,19 @@ Open **Live**, pick the model, monitor and mode, and describe the task.
 
 - A click whose stated purpose is `routine`, `navigate`, `read` or `focus`, on a named control that carries no risky word.
 - Typed text with such a purpose, with no Enter, Tab or leading space in it.
-- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S.
+- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S, or Cmd+C and Cmd+S on a Mac.
 - Moving the pointer, scrolling, and bringing a window to the front.
 
 Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Buy, OK, Close and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
 
-The model's word is not enough. On Windows, DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that Windows cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
+The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
 
 An approval waits 5 minutes. If nobody answers, the action is not sent and the run can be continued.
 
 ## Stop, Pause and Continue
 
-- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. Stop waits for a batch already handed to Windows to finish, then returns. No input follows it, except letting go of a key or button that is already down.
-- **Ctrl+Alt+Esc** does the same from any app, in the desktop app. The Live view shows the keys only when Windows really granted them.
+- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. Stop waits for a batch already handed to the desktop to finish, then returns. No input follows it, except letting go of a key or button that is already down.
+- **Ctrl+Alt+Esc** does the same from any app, in the desktop app. The Live view shows the keys only when the system really granted them.
 - **Pause** holds before the next action. Resume takes a new screenshot and chooses again, since you may have used the PC meanwhile. Paused time does not count toward a time limit.
 - **Continue** carries on a run that stopped short, with its history.
 
@@ -53,7 +64,7 @@ One run holds the desktop at a time. A second one is refused until the first end
 
 After every action DaveLLM compares the new screenshot with the one before it. If they match, it gives the app up to one second to react and then tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
 
-DaveLLM's own window and the Windows taskbar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
+DaveLLM's own window, the Windows taskbar and the Mac menu bar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
 
 ## Clicks
 
@@ -65,7 +76,16 @@ Each reply gets one action, then a new screenshot. Input goes only to the window
 
 ## Hosts
 
-Windows is the supported desktop. macOS and Linux say so in plain words and do not crash. A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
+Windows and Mac have drivers. Linux says it has none, in plain words, and does not crash.
+
+On a Mac (`davellm_computer_mac.py`):
+
+- Shortcuts use Cmd, and the list that runs unasked is its own. Cmd+D asks because it is Don't Save, and Cmd+O and Cmd+Down ask because they open whatever is selected.
+- Letter and symbol shortcuts need a US keyboard layout, since macOS counts key positions. Typed text works on any layout.
+- Points are display points, not Retina pixels.
+- Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. A whole Live run with a model has not been tested on a Mac.
+
+A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
 
 ## Routes
 
@@ -79,7 +99,7 @@ Windows is the supported desktop. macOS and Linux say so in plain words and do n
 
 ## Tests
 
-`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`.
+`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_use_mac.py` checks the Mac driver with a made-up Mac and runs anywhere.
 
 ## Measured models (2026-12-22, local Ollama, practice window)
 

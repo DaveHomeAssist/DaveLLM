@@ -50,6 +50,13 @@ SYSTEM_PROMPT = (
     "action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain "
     "sentences without a tool call."
 )
+
+
+def system_prompt() -> str:
+    """The instructions for a run, with what the model must know about the desktop it is on."""
+    return SYSTEM_PROMPT + computer_use.RUNTIME.driver.prompt_note
+
+
 NEXT_STEP = (
     f"Points run from 0 to {GRID} across and 0 to {GRID} down. Reply with the next action, or a short final summary."
 )
@@ -453,7 +460,7 @@ async def check_clicks(session: ComputerSession, ask: "AskModel", schemas: list[
     for name, (x, y) in PRACTICE_TARGETS.items():
         await wait_if_paused(session)
         result, _ = one_action(await ask([
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt()},
             {"role": "user", "content": f"Click {name}."},
             _picture(picture, NEXT_STEP),
         ], click))
@@ -558,7 +565,7 @@ async def _describe(session: ComputerSession, name: str, arguments: dict[str, An
     check = session.click_check
     if name in CLICKING_TOOLS and check is not None and check.asks:
         reasons.append(f"this model missed {check.targets - check.hits} of {check.targets} practice clicks")
-    view = classify_action(name, arguments, control, reasons)
+    view = classify_action(name, arguments, control, reasons, computer_use.RUNTIME.driver.keys)
     session.log.described = view
     return view
 
@@ -676,7 +683,7 @@ def transcript(session: ComputerSession) -> list[dict[str, Any]]:
     """What Continue starts from: everything so far, with any unfinished call explained."""
     saved = session.harness.snapshot(session.harness_run_id).snapshot if session.harness is not None else None
     if saved is None:
-        return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": session.prompt}]
+        return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": session.prompt}]
     return close_open_calls(saved.transcript, OPEN_CALL_NOTES.get(session.status, INTERRUPTED_NOTE))
 
 
