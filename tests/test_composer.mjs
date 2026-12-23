@@ -6,6 +6,7 @@ import "../static/tool-routing.js";
 import { appSource } from "./app_source.mjs";
 
 // What the routes return for a run the node refused for missing tool support (held by tests/test_tool_capable_models.py).
+const NOT_OFFERED = JSON.parse(readFileSync(new URL("./fixtures/davellm/tool_not_offered.json", import.meta.url), "utf8"));
 const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused_tools.json", import.meta.url), "utf8"));
 // What the routes send for a reply the node ended without its final line (held by tests/test_stream_persistence.py).
 const EARLY_END = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
@@ -164,19 +165,21 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
     assert.match(restored.children[1].children[0].textContent, /file.write · not run/);
 });
 
-test("DLQ-32: a run the node refused for missing tool support keeps its cause when archived and after a reload", () => {
+for (const [name, RUN] of [["DLQ-32: a run the node refused for missing tool support", REFUSED],
+    ["L13: a run that called a tool that was not offered", NOT_OFFERED]]) {
+test(`${name} keeps its cause when archived and after a reload`, () => {
     const inlineRuns = new Map();
     const sourceList = { querySelector: () => null, cloneNode: () => ({ removeAttribute() {} }) };
-    const cause = REFUSED.saved_activity.message;
+    const cause = RUN.saved_activity.message;
     const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
         inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
         runLedgerReason: { textContent: cause },  // what the run card shows for this run
         document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
     });
-    context.archiveToolActivity({ run_id: "run_1", snapshot: { transcript: [] }, ...REFUSED.run },
+    context.archiveToolActivity({ run_id: "run_1", snapshot: { transcript: [] }, ...RUN.run },
         { conversationId: "a", index: 0, prompt: "list the files" });
     const archived = inlineRuns.get('["a",0]').details;
-    const reloaded = context.savedActivity(REFUSED.saved_activity, "list the files");
+    const reloaded = context.savedActivity(RUN.saved_activity, "list the files");
     for (const view of [archived, reloaded]) {
         const lines = view.children.map((child) => child.textContent);
         assert.equal(view.open, true);
@@ -190,6 +193,7 @@ test("DLQ-32: a run the node refused for missing tool support keeps its cause wh
     const plain = context.savedActivity({ status: "model_error", calls: [] }, "list the files");
     assert.equal(plain.children.at(-2).textContent, "The model could not finish. Check the selected node and model.");
 });
+}
 
 test("a finished run's card closes and clears; a live run's card stays", () => {
     const context = ledgerContext({ activeToolRunId: "run_1", toolRunState: { runId: "run_1", cursor: 5, events: [{}] } });

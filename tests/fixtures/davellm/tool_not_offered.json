@@ -1,0 +1,19 @@
+{
+  "about": "A tool run that ended because the model called a tool that was not offered (L13): the parts of GET /tools/agent/runs/{run_id} the run card reads, and the activity GET /conversations/{id} returns for that turn. tests/test_tool_capable_models.py holds the routes to this file.",
+  "run": {
+    "status": "model_error",
+    "reason_code": "model_error",
+    "terminal_explanation": {
+      "source": "harness",
+      "reason_code": "tool_not_offered",
+      "message": "The model called a tool that was not offered for this message, so the run stopped. That call did not run. Turn on the tool it needs, or send the message as plain chat.",
+      "tool_errors": []
+    }
+  },
+  "saved_activity": {
+    "status": "model_error",
+    "calls": [],
+    "reason_code": "tool_not_offered",
+    "message": "The model called a tool that was not offered for this message, so the run stopped. That call did not run. Turn on the tool it needs, or send the message as plain chat."
+  }
+}

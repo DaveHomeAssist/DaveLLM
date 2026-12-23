@@ -2449,7 +2449,7 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) 
             for call in result.get("message", {}).get("tool_calls", [])
         }
         if any(name not in allowed for name in called):
-            raise RuntimeError("Model called a tool that was not selected")
+            _refuse_tool_not_offered(usage)
     return result
 
 
@@ -4777,10 +4777,31 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     }
 
 
-def _refused_for_tools(result, binding: HostRunBinding) -> bool:
-    """DLQ-32: the model's capabilities were unknown, the run went to the node, and the node refused."""
-    return bool(result.status in TERMINAL_RUN_STATUSES and binding.model_usage
-                and binding.model_usage[-1]["status"] == "tools_unsupported")
+# L13: fixed text, so neither the name the model chose nor its argument is in it.
+TOOL_NOT_OFFERED = (
+    "The model called a tool that was not offered for this message, so the run stopped. That call did "
+    "not run. Turn on the tool it needs, or send the message as plain chat."
+)
+
+
+def _refuse_tool_not_offered(usage: dict) -> None:
+    """End the run's model step before the call reaches the registry, and leave its reason in the usage."""
+    usage["status"] = "tool_not_offered"
+    raise RuntimeError("Model called a tool that was not selected")
+
+
+def _run_cause(result, binding: HostRunBinding) -> dict | None:
+    """Why a run ended as `model_error`, where the router knows more than that (DLQ-32, L13).
+
+    The last model request holds it: the node refused tools for a model whose capabilities were
+    unknown, or the model called a tool that was not offered.
+    """
+    if result.status not in TERMINAL_RUN_STATUSES or not binding.model_usage:
+        return None
+    return {
+        "tools_unsupported": {"reason_code": "model_without_tools", "message": MODEL_WITHOUT_TOOLS},
+        "tool_not_offered": {"reason_code": "tool_not_offered", "message": TOOL_NOT_OFFERED},
+    }.get(binding.model_usage[-1]["status"])
 
 
 def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
@@ -4794,11 +4815,8 @@ def _lifecycle_response(run_id: str, result, binding: HostRunBinding) -> dict:
                        "This is a harness report, not a model-generated answer.",
             "tool_errors": [],
         }
-    elif _refused_for_tools(result, binding):
-        explanation = {
-            "source": "harness", "reason_code": "model_without_tools",
-            "message": MODEL_WITHOUT_TOOLS, "tool_errors": [],
-        }
+    elif cause := _run_cause(result, binding):
+        explanation = {"source": "harness", **cause, "tool_errors": []}
     return {
         "run_id": run_id,
         "status": result.status,
@@ -5182,9 +5200,8 @@ def _record_run(run_id: str, result, binding) -> dict:
     # Keep display metadata out of model history and commit it with the answer.
     updated = dict(conversation, messages=messages + added, updated_at=datetime.now().isoformat())
     activity = saved_tool_activity(snapshot, result.status)
-    if _refused_for_tools(result, binding):
-        # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
-        activity.update(reason_code="model_without_tools", message=MODEL_WITHOUT_TOOLS)
+    # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
+    activity.update(_run_cause(result, binding) or {})
     updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
     title_from_first_message(updated)
     save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
