@@ -21,14 +21,14 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T12:25:06+00:00 | Tasks | Count |
+| Group at 2026-12-23T21:52:27+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | none | 0 |
-| Held by an agent (`claimed`) | L21 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Claimable once Dave starts the window | DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71 | 14 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15 | 8 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21 | 9 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -122,17 +122,17 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `done_when:` A run whose approval lapses ends as `run_expired` within a few seconds of the 300 second limit with no request touching it, and its end time says so. A decision that arrives in time still wins, and a shutdown leaves no timer behind. Router tests failed first.
   - `notes:` One timer for each paused run. Router tests failed first. CI green at `54dbce9` (run 51287284281). Not seen on an installed router.
 
-- [ ] **L21**: A test fails when approved work takes longer than a second
-  - `status:` `claimed`
+- [x] **L21**: A test fails when approved work takes longer than a second
+  - `status:` `done`
   - `priority:` `P1`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T12:25:06+00:00`
-  - `lease_until:` `2026-12-23T14:25:06+00:00`
-  - `branch_or_pr:` none
+  - `lease_until:` `none`
+  - `branch_or_pr:` `7c4c9b1`
   - `source:` Main CI run 51322282041 at `5a28f3e`, Python 3.13 only: `tests/test_notion_adversarial.py::test_r10_the_live_acceptance_sequence_end_to_end` failed with a `TypeError`, while 3.12 and 3.14 passed. That commit changes data only. Entered by the session that delivered DLQ-42, which owns the cause
   - `depends_on:` none
   - `done_when:` A router built by the test fixture waits for approved work before it answers a decision, so no test that reads the next pause or the end of a run from that answer depends on the speed of the machine. The tests of the one second limit keep their own values. A test failed first, and the CI failure is reproduced before the fix and gone after it.
-  - `notes:` Cause: since DLQ-42 a decision is answered after one second at the latest (`DECISION_ANSWER_SECONDS`) with the run as it is. The Notion acceptance test reads the next pending call from that answer. On the runner the approved append was through, but the next pause was not reached within that second, so the answer held no pending call. Forcing a small limit gives the same error at the same lines. The product is as designed: the page follows a run that answers as running. Until the fix lands, a red run with this one failure can be run again.
+  - `notes:` Cause: since DLQ-42 a decision is answered after one second at the latest (`DECISION_ANSWER_SECONDS`) with the run as it is. The Notion acceptance test reads the next pending call from that answer. On the runner the approved append was through, but the next pause was not reached within that second, so the answer held no pending call. Forcing a small limit gives the same error at the same lines. The product is as designed: the page follows a run that answers as running. Until the fix lands, a red run with this one failure can be run again. Holder, 2026-12-23T21:52:27+00:00: done. `7c4c9b1` gives every router from the test fixture 30 seconds to answer a decision (`TEST_DECISION_ANSWER_SECONDS` in `tests/conftest.py`), and the tests of the limit keep their own values. The new test failed first (`assert 1.0 >= 30`). On unchanged main the failure came back with one scripted model step slowed to 1.3 seconds: the decision was answered as running after about one second and the test failed. With the fix the same slowed run passes. CI green at `cb97d99`, which contains it (run 51333815225: Python 3.12, 3.13 and 3.14, each with 2,154 passed and 4 skipped, and 246 Node tests). The failed job of run 51322282041 passed on a second attempt with no change, so the failure was intermittent. What made that runner slow was not found. The record is in NEXT_STEPS.json: finding L21 and `evidence.decisionAnswerInTestsL21_20261223`. The lease ran out at 14:25 UTC with the work already on main: the session was stopped from 12:39 to 21:47 UTC and closed the task when it was back.
 
 ## Phase A2: Defined by the review, claimable once Dave starts the window
 
