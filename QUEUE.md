@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T23:31:41+00:00 | Tasks | Count |
+| Group at 2026-12-23T23:31:48+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-57, DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 8 |
-| Held by an agent (`claimed`) | DLQ-56 | 1 |
+| Claimable now (`open`) | DLQ-58, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 7 |
+| Held by an agent (`claimed`) | DLQ-56, DLQ-57 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Waiting on pull request #123 | DL-14 | 1 |
@@ -176,11 +176,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` A run whose task fails with an error of its own stays `running` in the router's memory until the store drops it an hour later. Approved work leaves a line in the recent errors since DLQ-42; the start of a run leaves nothing. Seen only in a test with a failure put in on purpose. Files: `app.py` (`create_agent_run` and the task callbacks, below the pinned handlers), `tests/test_agent_run_limits.py`. Verify: The run limit and lifecycle tests, then the check list.
 
 - [ ] **DLQ-57**: Keep the keyboard focus on a chat row when the list is drawn again
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-23T23:31:48+00:00`
+  - `lease_until:` `2026-12-24T01:31:48+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding Q12 of the plan phase 2 log
   - `depends_on:` none
