@@ -1259,6 +1259,15 @@
           "what": "A first send saved its reply by itself even when the chat had been cleared or deleted while the model wrote: a cleared chat got a reply with no question, and a deleted chat came back holding only that reply. DLQ-59 had closed this for the redo route only. Now /chat/stream and /chat save a reply, and write its embeddings, artifact, cost row and performance row, only while the chat is there and the question is still its last chat turn. Otherwise /chat answers 409 with one fixed sentence, and the stream sends it with reason not_kept and the count of the chat as it is then. Partial text that an error or a Stop would keep is held to the same check. An ending with no text to keep reads as before. The page keeps the text on screen with the router's sentence under it, not marked as an incomplete reply and with no redo offered. The scorecard row of a reply that arrived is still written, as for a redo.",
           "verification": "The failing tests came first: twelve new router cases in tests/test_stream_persistence.py failed against the code as it was, one for each route and case (cleared, deleted, another turn added) reading the stored chats, the cost log, the performance rows and what was stored for search, and the page test in tests/test_composer.mjs failed against the page as it was. The events the page test reads are held to the real route by tests/fixtures/davellm/reply_not_kept.json.",
           "limits": "The page test feeds the events to the app in Node; no browser fixture draws the mark. /chat answers 409, so a caller of that route gets the sentence and not the reply's text. A clear from the same tab during a stream removes the bubble, so that reader sees no sentence. Nothing ran on an installed router or against a model."
+        },
+        {
+          "id": "DLQ-74",
+          "commits": [
+            "cc389320b9d83b7c5412cf0ac8c6bc70fad73e88"
+          ],
+          "what": "httpErrorMessage in static/composer.js answered every 422 with a line that told the reader to reload the app, although the router sends one sentence with most of them that says what to change (a thinking setting the model does not list, a model without tool support, an image request without its mask). Now a 422 whose answer carries one sentence of at most 200 characters shows it. A list of field errors, a longer text and anything that starts like markup or JSON keep the fixed line. Sending, the image dialog and the model picker share the function, so they show the same words.",
+          "verification": "The failing tests came first: five new tests in tests/test_incomplete_replies.mjs failed against the page as it was. Their answers are those of the real routes, held by tests/fixtures/davellm/refused_422.json and tests/test_refusal_words.py. tests/browser_image_dialog.cjs holds one image case on the real page.",
+          "limits": "In the browser case the answer is put in place of the one Add to chat would get, because that route has no sentence of its own to refuse with. Generate and Enhance already showed the router's detail and are unchanged. Nothing ran on an installed router."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2306,7 +2315,7 @@
       "goal": "Close the reader facing defects the window of 2026-12-23 found and did not fix",
       "items": [
         "DLQ-73 [done 2026-12-24, 5f40857] P2: Keep a reply out of a chat that was cleared or deleted while the model wrote",
-        "DLQ-74 [open since 2026-12-24] P3: Show the router's own reason when it refuses a request as not valid",
+        "DLQ-74 [done 2026-12-24, cc38932] P3: Show the router's own reason when it refuses a request as not valid",
         "DLQ-75 [open since 2026-12-24] P3: Keep what is typed into Project Home while it loads",
         "DLQ-76 [open since 2026-12-24] P3: Find a saved tool run by the router's place for its question",
         "DLQ-77 [open since 2026-12-24] P3: Show a question that was only an image the same after a reload",
