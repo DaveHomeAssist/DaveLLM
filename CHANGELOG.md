@@ -5,7 +5,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 308 first-parent commits on `main` after the baseline, through [`48928b2`](https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799) (2026-12-24). 161 of them are cited below. The other 147 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator) and the merge of pull request 128 ([`ce22bb8`](https://github.com/DaveHomeAssist/DaveLLM/commit/ce22bb86f42945b177f18dcc40623362cff941ba)), skills for Computer Use, which has no entry here yet.
+- **Coverage:** the 316 first-parent commits on `main` after the baseline, through [`eb0886e`](https://github.com/DaveHomeAssist/DaveLLM/commit/eb0886e3e218165807ba5c4d2da4889eb9b5b188) (2026-12-24). 162 of them are cited below. The other 154 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
@@ -54,6 +54,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tools
 
+- Skills for Computer Use: a Live run can follow short guides that fit its task, such as how to save a file. They are read for each run from the folder `DAVE_COMPUTER_USE_SKILLS` names, or from `computer-skills` in the data folder. DaveLLM comes with none, and a run without them works as before. Before the first screenshot the model is asked once which skills it needs. What does not fit in the room a run has for them is left out, and Live names it. A skill cannot lift a rule: what must ask first still asks. Tested with a scripted model only. [`ce22bb8`][ce22bb8] [#128][pr128] 2026-12-24
 - Computer Use, off by default: a model can carry out routine steps on a Windows PC or a Mac from the Live view, one action per screenshot, and asks before anything consequential. Emergency Stop closes input first. On a Mac it needs Screen Recording and Accessibility, and Cmd+S asks. An action can name the window or control it should lead to, the model can take a close-up of small text, and a click that lands beside its control goes back to the model with the right place. Input is refused when the desktop never said which window it is for. Continue gives a run that kept failing a new start. Long runs measure their history faster. CI now drives a real Windows desktop and a real Mac desktop. [`66fcaca`][66fcaca] [#126][pr126] 2026-12-24; [`6533ec2`][6533ec2] [#123][pr123] 2026-12-24
 - `numbered_lines`, with absolute line numbers, in `file.read_lines` and `md.section` results. [`3e0b76b`][3e0b76b] [#86][pr86] 2026-10-09
 - Readiness checkers: `scripts/check_tools100_readiness.py`, which reads no secret, and `scripts/check_notion_adapter.py`, which makes no inference call. [`203a427`][203a427] [#77][pr77] 2026-10-07; [`2a2df35`][2a2df35] [#58][pr58] 2026-10-05
@@ -407,6 +408,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [485f891]: https://github.com/DaveHomeAssist/DaveLLM/commit/485f891ae6d9243ba302de8f8283a70ca85c5d07
 [6533ec2]: https://github.com/DaveHomeAssist/DaveLLM/commit/6533ec2ec278151179e499375b8e7e44d7cac0e3
 [66fcaca]: https://github.com/DaveHomeAssist/DaveLLM/commit/66fcaca3daa83e729b2afa55f6b8c4901c87ea06
+[ce22bb8]: https://github.com/DaveHomeAssist/DaveLLM/commit/ce22bb86f42945b177f18dcc40623362cff941ba
 [4b25479]: https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0
 [b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
@@ -500,3 +502,4 @@ All user visible changes to DaveLLM since version 2.1.0.
 [pr122]: https://github.com/DaveHomeAssist/DaveLLM/pull/122
 [pr123]: https://github.com/DaveHomeAssist/DaveLLM/pull/123
 [pr126]: https://github.com/DaveHomeAssist/DaveLLM/pull/126
+[pr128]: https://github.com/DaveHomeAssist/DaveLLM/pull/128
