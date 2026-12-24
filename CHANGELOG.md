@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 304 first-parent commits on `main` after the baseline, through [`b40b918`](https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a) (2026-12-24). 160 of them are cited below. The other 144 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator) and the merge of pull request 128 ([`ce22bb8`](https://github.com/DaveHomeAssist/DaveLLM/commit/ce22bb86f42945b177f18dcc40623362cff941ba)), skills for Computer Use, which has no entry here yet.
+- **Coverage:** the 308 first-parent commits on `main` after the baseline, through [`48928b2`](https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799) (2026-12-24). 161 of them are cited below. The other 147 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator) and the merge of pull request 128 ([`ce22bb8`](https://github.com/DaveHomeAssist/DaveLLM/commit/ce22bb86f42945b177f18dcc40623362cff941ba)), skills for Computer Use, which has no entry here yet.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-67 added, 42 changed, 59 fixed, 7 removed.
+68 added, 42 changed, 59 fixed, 7 removed.
 
 ### Added
 
@@ -81,6 +81,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Images
 
+- The image dialog says what is off before anything is pressed. Each time it opens it asks the router once and shows the router's own reason at its top when image generation is off or when Enhance prompt has no model. The buttons stay usable, because a press is answered by the router as it is then, and a router that cannot be asked leaves no note. For this, `GET /image/status` gives a `reason` for a generator that does not answer too (the message an image job fails with) and says under `enhance` whether `DAVE_IMAGE_ENHANCE_MODEL` names a model. [`48928b2`][48928b2] DLQ-66 2026-12-24
 - Image tools: a gallery, remix, variations, image to image, inpainting, aspect and style presets, a job queue, export, favorites and collections. [`3e880f7`][3e880f7] [#120][pr120] 2026-11-17
 - `DAVE_IMAGE_ENHANCE_MODEL`, which picks the model behind Enhance prompt. [`3dcaa7c`][3dcaa7c] [#119][pr119] 2026-11-17
 - Local image generation through a loopback ComfyUI: a draft and an optional quality pass, review modes, and a local image store with provenance manifests. [`fc89c27`][fc89c27] [#118][pr118] 2026-11-17
@@ -409,6 +410,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [4b25479]: https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0
 [b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
+[48928b2]: https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
