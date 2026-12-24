@@ -601,11 +601,17 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 
 /* Local image generation */
 .image-dialog { width: 1040px; }
+/* L24: nothing in the image dialog is wider than the dialog, so it never scrolls sideways on a phone. Its rows of
+   buttons and the gallery heading wrap, each column of an .image-row is half the row whatever it holds, and the
+   collections field fills its column, as the fields on the left do. tests/browser_image_dialog.cjs holds this at
+   three phone sizes. */
+.image-dialog .dialog-actions, .image-library-heading { flex-wrap: wrap; }
+.image-collections-row input[type="text"] { width: 100%; }
 .image-note { color: var(--muted); font-size: 12px; margin: 4px 0 12px; }
 .image-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
 .image-controls label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 13px; }
 .image-controls textarea, .image-controls input[type="text"], .image-controls select, .image-controls input[type="number"] { width: 100%; }
-.image-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.image-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .image-check { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .image-review { border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; margin: 10px 0; }
 .image-review p { color: var(--muted); font-size: 12px; margin: 6px 0; }
