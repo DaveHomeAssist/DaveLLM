@@ -71,7 +71,7 @@ RISKY_WORDS = re.compile(
     r"|install|format (?:disk|drive)|reset|revert|overwrite|replace|merge|deploy|buy|purchase|pay|payment|checkout|check out|order"
     r"|subscribe|unsubscribe|donate|transfer|withdraw|book|reserve|confirm|ok|yes|agree|accept|allow|approve"
     r"|authorize|grant|sign in|sign out|log in|log out|login|logout|run|execute|close|quit|exit|end task"
-    r"|shut down|shutdown|restart|power off|don't save|dont save)\b",
+    r"|shut down|shutdown|restart|power off|don[’']?t save)\b",
     re.IGNORECASE,
 )
 # Every other key or combination asks first: Enter and Space press buttons, and Alt+letter picks menu items.
@@ -1448,7 +1448,9 @@ def select_driver(choice: str | None = None) -> ComputerDriver:
     if sys.platform == "darwin":
         try:
             from davellm_computer_mac import MacDriver
-            return MacDriver()
+            driver = MacDriver()
+            driver.request_access()
+            return driver
         except Exception:
             return UnavailableDriver("Mac desktop control could not start")
     return UnavailableDriver("Computer Use desktop control is available on Windows and Mac. This host reports capability and does not crash.")

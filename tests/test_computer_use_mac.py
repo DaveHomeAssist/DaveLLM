@@ -48,6 +48,9 @@ class FakeMac:
         if self.stop_after is not None and len(self.events) >= self.stop_after:
             self.gate.stop()
 
+    def request_access(self):
+        self.asked = True
+
     def permissions(self):
         return {"screen_recording": self.screen, "accessibility": self.trusted}
 
@@ -287,6 +290,19 @@ def test_the_window_under_a_point_is_the_one_that_gets_the_click(desktop):
     assert driver.window_at(5000, 100)["id"] == ""
 
 
+@pytest.mark.parametrize("rows", [
+    [row(10, 93, "Electron", "", (300, 0, 500, 300), layer=101)],  # a menu that is open
+    [row(2, 91, "Window Server", "Menubar", (0, 0, 1440, 25), layer=24)],  # its name in the menu bar
+])
+def test_davellms_own_menu_counts_as_davellm(desktop, rows):
+    api, driver, _ = desktop
+    below_the_bar = [{**item, "box": (0, 25, 1440, 900)} for item in api.rows]
+    api.rows, api.under = rows + below_the_bar, (10, [element("AXMenuItem", "Close Window")])
+    assert driver.window_at(400, 10)["title"] == "Live · DaveLLM"
+    api.under = (20, [element("AXMenuItem", "Close Window")])
+    assert not cu.OWN_WINDOW.match(driver.window_at(400, 10)["title"])
+
+
 def test_focus_finds_a_window_by_app_name_and_checks_it_came_forward(desktop):
     api, driver, gate = desktop
     api.front = 10
@@ -338,12 +354,17 @@ def test_live_auto_judges_a_click_by_the_real_mac_control(runtime, chain, asks):
 # Mac shortcuts ----------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("combo, asks", [
-    ("cmd+c", False), ("cmd+s", False), ("cmd+z", False), ("cmd+tab", False), ("option+left", False), ("tab", False),
+    ("cmd+c", False), ("cmd+s", True), ("cmd+z", False), ("cmd+tab", False), ("option+left", False), ("tab", False),
     ("cmd+d", True), ("cmd+q", True), ("cmd+w", True), ("cmd+backspace", True), ("cmd+down", True), ("cmd+o", True),
     ("cmd+e", True), ("ctrl+o", True), ("enter", True), ("space", True),
 ])
 def test_mac_shortcuts_have_their_own_routine_list(combo, asks):
     assert classify_action("computer.key", {"keys": combo}, keys=mac.MAC_KEYS)["consequential"] is asks
+
+
+def test_a_curly_apostrophe_does_not_hide_dont_save():
+    for name in ("Don't Save", "Don’t Save"):
+        assert cu.RISKY_WORDS.search(name)
 
 
 def test_an_approval_names_the_key_as_it_is_printed_on_a_mac():
@@ -393,6 +414,16 @@ def test_a_mac_gets_the_mac_driver(monkeypatch):
     assert isinstance(cu.select_driver("mac"), mac.MacDriver)
 
 
+@pytest.mark.parametrize("trusted, asked", [(False, True), (True, False)])
+def test_macos_is_asked_only_for_what_is_missing(monkeypatch, trusted, asked):
+    api = FakeMac()
+    api.trusted, api.asked = trusted, False
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(mac, "MacApi", lambda: api)
+    cu.select_driver("auto")
+    assert api.asked is asked
+
+
 def test_a_mac_driver_that_cannot_start_says_so(monkeypatch):
     def broken():
         raise OSError("private detail")
@@ -426,6 +457,13 @@ def test_only_the_menu_bar_and_davellm_redraw_by_themselves(desktop, x, y, front
     api, driver, _ = desktop
     api.rows = [item for item in (front, *MENU_BAR) if item] + api.rows
     assert driver.redraws_by_itself(x, y) is by_itself
+
+
+def test_the_dock_window_that_covers_the_screen_hides_nothing(desktop):
+    """It is mostly unseen, so DaveLLM's own window under it still redraws by itself."""
+    api, driver, _ = desktop
+    api.rows = [row(3, 94, "Dock", "Dock", layer=mac.DOCK_LAYER), row(10, 3, "Electron", "Live · DaveLLM")]
+    assert driver.redraws_by_itself(700, 400) is True
 
 
 def with_change(runtime, look, left, top, right, bottom):

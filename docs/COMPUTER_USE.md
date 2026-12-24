@@ -20,7 +20,7 @@ export DAVE_ENABLE_TOOLS=true
 export DAVE_ENABLE_COMPUTER_USE=true
 ```
 
-macOS also asks a person to allow two things, in System Settings under Privacy & Security: **Screen Recording**, to see the screen and window titles, and **Accessibility**, to click, type and read control names. Allow the program that runs the router. That is DaveLLM or Terminal when one of them started it, and the Python program when a LaunchAgent did. Restart DaveLLM afterwards. Until both are on, Live says which one is missing and nothing runs.
+macOS also asks a person to allow two things, in System Settings under Privacy & Security: **Screen Recording**, to see the screen and window titles, and **Accessibility**, to click, type and read control names. Allow the program that runs the router. That is DaveLLM or Terminal when one of them started it, and the Python program when a LaunchAgent did. The first start with Computer Use on makes macOS ask for both, which also puts the program in the two lists. Only a person can grant them, and they go to the whole program: everything else started from that Terminal gets them too. Restart DaveLLM afterwards. Until both are on, Live says which one is missing and nothing runs.
 
 ## Choose a model
 
@@ -40,7 +40,7 @@ Open **Live**, pick the model, monitor and mode, and describe the task.
 
 - A click whose stated purpose is `routine`, `navigate`, `read` or `focus`, on a named control that carries no risky word.
 - Typed text with such a purpose, with no Enter, Tab or leading space in it.
-- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S, or Cmd+C and Cmd+S on a Mac.
+- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S, or Cmd+C and Cmd+Z on a Mac.
 - Moving the pointer, scrolling, and bringing a window to the front.
 
 Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Buy, OK, Close and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
@@ -112,7 +112,7 @@ Windows and Mac have drivers. Linux says it has none, in plain words, and does n
 
 On a Mac (`davellm_computer_mac.py`):
 
-- Shortcuts use Cmd, and the list that runs unasked is its own. Cmd+D asks because it is Don't Save, and Cmd+O and Cmd+Down ask because they open whatever is selected.
+- Shortcuts use Cmd, and the list that runs unasked is its own. Cmd+S asks because it replaces the saved file without a dialog, Cmd+D because it is Don't Save, and Cmd+O and Cmd+Down ask because they open whatever is selected.
 - Letter and symbol shortcuts need a US keyboard layout, since macOS counts key positions. Typed text works on any layout.
 - Points are display points, not Retina pixels.
 - Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. The same day `qwen3.6:35b-a3b-nvfp4` finished a three part task there without a needless question, stopped partway through typing on Stop, read tiny text from a close-up and asked before Send. Its first try, before the instructions said what typing does, ended before it typed. Other apps' windows, a person taking over from a model, and what a missed click gets told are not proven on a real Mac desktop.
@@ -131,7 +131,7 @@ A locked screen or an administrator prompt cannot be captured or controlled; the
 
 ## Tests
 
-`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_use_mac.py` checks the Mac driver with a made-up Mac and runs anywhere.
+`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_use_mac.py` checks the Mac driver with a made-up Mac and runs anywhere. `tests/test_computer_mac_desktop.py` drives a real window on a Mac; CI runs it on `macos-latest`.
 
 ## Measured models (2026-12-22, local Ollama, practice window)
 

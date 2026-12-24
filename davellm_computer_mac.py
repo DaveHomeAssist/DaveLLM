@@ -6,7 +6,7 @@ windows, and the Accessibility API names what is under a point. Coordinates are 
 points, the unit CoreGraphics events use; a Retina picture is scaled to them.
 
 macOS gates this twice. Screen Recording covers capture and window titles, Accessibility covers input
-and control names. A person grants both in System Settings; this module only reads that state.
+and control names. A person grants both in System Settings. `request_access` has macOS ask, and grants nothing.
 """
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ CAPTURE_TIMEOUT_SECONDS = 6
 AX_TIMEOUT_SECONDS = 0.5  # one answer from an app. The whole lookup has two seconds before the run asks instead.
 WINDOWS_KEPT_SECONDS = 0.2  # comparing two screenshots asks about thousands of points in the same moment
 MENU_BAR_LAYERS = frozenset({24, 25})  # the bar itself, and the clock and icons on it
+DOCK_LAYER = 20  # its window can cover the whole screen, mostly unseen
 MENU_BAR_TALLEST = 60  # panels that open from an icon share its layer but are taller
 UTF8 = 0x08000100
 HID_TAP = 0
@@ -63,13 +64,14 @@ US_KEYS = {
 US_LAYOUTS = {"com.apple.keylayout.US", "com.apple.keylayout.ABC", "com.apple.keylayout.USInternational-PC",
               "com.apple.keylayout.USExtended"}
 US_SHIFTED = dict(zip('!@#$%^&*()_+{}|:"<>?~', "1234567890-=[]\\;',./`"))
-# Shortcuts that run unasked on a Mac. Cmd+D is Don't Save, and Cmd+O and Cmd+Down open whatever is selected.
+# Shortcuts that run unasked on a Mac. Not Cmd+S, which replaces the saved file without a dialog, nor Cmd+D, which is
+# Don't Save, nor Cmd+O and Cmd+Down, which open whatever is selected.
 MAC_KEYS = KeyRules(
     routine=frozenset(
         [(key,) for key in ("tab", "escape", "backspace", "up", "down", "left", "right", "home", "end",
                             "pageup", "pagedown")]
         + [("shift", key) for key in ("tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown")]
-        + [("win", key) for key in ("a", "c", "x", "v", "z", "f", "g", "l", "t", "n", "s", "b", "i", "u", "0", "+",
+        + [("win", key) for key in ("a", "c", "x", "v", "z", "f", "g", "l", "t", "n", "b", "i", "u", "0", "+",
                                     "-", "=", "`", "tab", "space", "up", "left", "right")]
         + [("win", "shift", key) for key in ("z", "tab", "up", "down", "left", "right")]
         + [("alt", key) for key in ("up", "down", "left", "right")]
@@ -136,6 +138,11 @@ class MacDriver(ComputerDriver):
         self.api = api or MacApi()
         self._capture_lock = threading.Lock()
         self._kept: tuple[float, list[dict[str, Any]]] = (float("-inf"), [])
+
+    def request_access(self) -> None:
+        """Have macOS ask for what is missing. That also puts the program in the two lists a person turns on."""
+        if not all(self.api.permissions().values()):
+            self.api.request_access()
 
     def capability(self) -> dict[str, Any]:
         granted = self.api.permissions()
@@ -223,6 +230,11 @@ class MacDriver(ComputerDriver):
         # Some windows on top let clicks through. The app that answers for the point is the one that gets them.
         pid = self.api.elements_at(x, y)[0]
         found = next((row for row in under if row["pid"] == pid), under[0])
+        if found["layer"]:
+            # A menu acts on its app's front window, so a menu of DaveLLM's own window counts as that window.
+            owner = next((row for row in rows if row["pid"] == pid and row["layer"] == 0), None)
+            if owner and OWN_WINDOW.match(owner["name"]):
+                found = owner
         return self._window(found, found is self._front(rows))
 
     @staticmethod
@@ -237,7 +249,7 @@ class MacDriver(ComputerDriver):
         """
         read_at, rows = self._kept
         if time.monotonic() - read_at > WINDOWS_KEPT_SECONDS:
-            rows = self.api.window_rows()
+            rows = [row for row in self.api.window_rows() if row["layer"] != DOCK_LAYER]
             self._kept = (time.monotonic(), rows)
         top = next(iter(self._under(rows, x, y)), None)
         if top is None:
@@ -399,6 +411,7 @@ class MacApi:
             (self.cf, "CFDictionaryGetValue", ref, [ref, ref]),
             (self.cf, "CFBooleanGetValue", c.c_bool, [ref]),
             (self.cf, "CFNumberGetValue", c.c_bool, [ref, c.c_long, ref]),
+            (self.cf, "CFDictionaryCreate", ref, [ref, ref, ref, c.c_long, ref, ref]),
             (self.cf, "CFURLCreateFromFileSystemRepresentation", ref, [ref, c.c_char_p, c.c_long, c.c_bool]),
             (self.cg, "CGGetActiveDisplayList", c.c_int32, [c.c_uint32, ref, ref]),
             (self.cg, "CGDisplayBounds", CGRect, [c.c_uint32]),
@@ -406,6 +419,7 @@ class MacApi:
             (self.cg, "CGDisplayCopyDisplayMode", ref, [c.c_uint32]),
             (self.cg, "CGDisplayModeGetPixelWidth", c.c_size_t, [ref]),
             (self.cg, "CGPreflightScreenCaptureAccess", c.c_bool, []),
+            (self.cg, "CGRequestScreenCaptureAccess", c.c_bool, []),
             (self.cg, "CGEventSourceCreate", ref, [c.c_int32]),
             (self.cg, "CGEventCreateMouseEvent", ref, [ref, c.c_uint32, CGPoint, c.c_uint32]),
             (self.cg, "CGEventCreateKeyboardEvent", ref, [ref, c.c_uint16, c.c_bool]),
@@ -425,6 +439,7 @@ class MacApi:
             (self.io, "CGImageSourceCreateWithURL", ref, [ref, ref]),
             (self.io, "CGImageSourceCreateImageAtIndex", ref, [ref, c.c_size_t, ref]),
             (self.ax, "AXIsProcessTrusted", c.c_bool, []),
+            (self.ax, "AXIsProcessTrustedWithOptions", c.c_bool, [ref]),
             (self.ax, "AXUIElementCreateSystemWide", ref, []),
             (self.ax, "AXUIElementCreateApplication", ref, [c.c_int32]),
             (self.ax, "AXUIElementSetMessagingTimeout", c.c_int32, [ref, c.c_float]),
@@ -466,6 +481,18 @@ class MacApi:
     def permissions(self) -> dict[str, bool]:
         return {"screen_recording": bool(self.cg.CGPreflightScreenCaptureAccess()),
                 "accessibility": bool(self.ax.AXIsProcessTrusted())}
+
+    def request_access(self) -> None:
+        self.cg.CGRequestScreenCaptureAccess()
+        keys = (ctypes.c_void_p * 1)(self._name("AXTrustedCheckOptionPrompt"))
+        values = (ctypes.c_void_p * 1)(self._true)
+        options = self.cf.CFDictionaryCreate(
+            None, keys, values, 1,
+            ctypes.addressof(ctypes.c_char.in_dll(self.cf, "kCFTypeDictionaryKeyCallBacks")),
+            ctypes.addressof(ctypes.c_char.in_dll(self.cf, "kCFTypeDictionaryValueCallBacks")),
+        )
+        self.ax.AXIsProcessTrustedWithOptions(options)
+        self.cf.CFRelease(options)
 
     def locked(self) -> bool:
         session = self.cg.CGSessionCopyCurrentDictionary()
