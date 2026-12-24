@@ -80,6 +80,21 @@ test("DLQ-32: a run the node refused for missing tool support says so, in the ro
     assert.equal(context.runLedgerReason.textContent, "Finished: model error");
 });
 
+test("DLQ-56: a run the router ended after its task failed says so, in the router's words", () => {
+    const context = ledgerHarness();
+    // What the run route returns for such a run; tests/test_agent_run_limits.py holds the route to this file.
+    const failed = JSON.parse(readFileSync(new URL("./fixtures/davellm/run_task_failed.json", import.meta.url), "utf8")).run;
+    context.TERMINAL_TOOL_RUNS.add("cancellation_failed");
+    const run = { run_id: "run_t20", snapshot: { transcript: [], steps: 1, pending_call: null }, ...failed };
+    context.renderToolRun(run);
+    assert.equal(context.runLedgerStatus.textContent, "cancellation failed");
+    assert.equal(context.runLedgerReason.textContent, failed.terminal_explanation.message);
+    assert.match(context.runLedgerReason.textContent, /^The router ended this run after an error of its own\./);
+    // The same ending without that cause keeps the plain reason line.
+    context.renderToolRun({ ...run, terminal_explanation: null });
+    assert.equal(context.runLedgerReason.textContent, "Finished: cancellation failed");
+});
+
 // DLQ-32: the composer's tool modes for a model that cannot call tools.
 const PLAIN = { id: "plain", capabilities: ["completion"] };      // Ollama listed it without tools
 const ABLE = { id: "able", capabilities: ["completion", "tools"] };

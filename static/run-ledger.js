@@ -506,10 +506,11 @@ function renderToolRun(run) {
 }
 
 // The router's fixed message for a run the node refused because the model cannot use tools (DLQ-32),
-// or that ended because the model called a tool that was not offered (L13). A run's harness report
-// and the activity saved with the chat carry it in the same two fields.
+// that ended because the model called a tool that was not offered (L13), or that the router ended
+// after an error of its own (DLQ-56). A run's harness report and the activity saved with the chat
+// carry it in the same two fields.
 function runCause(report) {
-    return ["model_without_tools", "tool_not_offered"].includes(report?.reason_code) && typeof report.message === "string" ? report.message : "";
+    return ["model_without_tools", "tool_not_offered", "run_task_failed"].includes(report?.reason_code) && typeof report.message === "string" ? report.message : "";
 }
 
 function liveRunCause(run) {

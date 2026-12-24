@@ -5017,13 +5017,28 @@ def _refuse_tool_not_offered(usage: dict) -> None:
     raise RuntimeError("Model called a tool that was not selected")
 
 
-def _run_cause(result, binding: HostRunBinding) -> dict | None:
-    """Why a run ended as `model_error`, where the router knows more than that (DLQ-32, L13).
+# DLQ-56: fixed text, so nothing of the error is in it.
+RUN_TASK_FAILED = (
+    "The router ended this run after an error of its own. Steps shown as done were done, and a step that "
+    "was in progress may not have finished. Check the result before you send the request again."
+)
+# DLQ-56: the runs the router ended because their task failed. A run leaves it when the store drops it.
+HOST_RUN_TASK_FAILED: set[str] = set()
+HARNESS_STORE.add_remove_listener(HOST_RUN_TASK_FAILED.discard)
 
-    The last model request holds it: the node refused tools for a model whose capabilities were
-    unknown, or the model called a tool that was not offered.
+
+def _run_cause(result, binding: HostRunBinding) -> dict | None:
+    """Why a run ended, where the router knows more than its status says (DLQ-32, L13, DLQ-56).
+
+    The router ended the run because its task failed, or the last model request holds the cause: the
+    node refused tools for a model whose capabilities were unknown, or the model called a tool that
+    was not offered.
     """
-    if result.status not in TERMINAL_RUN_STATUSES or not binding.model_usage:
+    if result.status not in TERMINAL_RUN_STATUSES:
+        return None
+    if binding.run_id in HOST_RUN_TASK_FAILED:
+        return {"reason_code": "run_task_failed", "message": RUN_TASK_FAILED}
+    if not binding.model_usage:
         return None
     return {
         "tools_unsupported": {"reason_code": "model_without_tools", "message": MODEL_WITHOUT_TOOLS},
@@ -5090,11 +5105,41 @@ async def _decide_harness_run(decision: ApprovalDecision, binding: HostRunBindin
     return decided
 
 
-def _decided_work_ended(task: asyncio.Task) -> None:
-    """Free the task's place under the run cap, and leave a trace of a failure: the request may be gone."""
+async def _end_run_of_failed_task(run_id: str, error: Exception) -> None:
+    """Leave a trace of a run task's failure, and end the run if the failure left it `running` (DLQ-56).
+
+    A task that has ended does no more work, so a run it left `running` would say that work goes on
+    until the store drops it an hour later. The harness ends it: as `cancelled`, or as
+    `cancellation_failed` when its record still holds a model step or a call as in progress, because
+    it cannot say that the step ended. A run that waits for an approval is left to that approval,
+    which ends it when it runs out, and a run that had ended keeps its own end. Only the error's type
+    name is kept.
+    """
+    record_error("tool_run_task", type(error).__name__)
+    try:
+        if HARNESS.snapshot(run_id).status != "running":
+            return
+        if (await HARNESS.cancel(run_id)).status in {"cancelled", "cancellation_failed"}:
+            HOST_RUN_TASK_FAILED.add(run_id)
+        _record_if_finished(run_id)
+    except Exception as exc:  # the fault that ended the task may refuse this too
+        record_error("tool_run_task_end", type(exc).__name__)
+
+
+async def _run_task(run_id: str, work):
+    """Do the work of a run as its task: the start of a run, or what follows an approval (DLQ-56)."""
+    try:
+        return await work
+    except Exception as exc:
+        await _end_run_of_failed_task(run_id, exc)
+        raise
+
+
+def _run_task_ended(task: asyncio.Task) -> None:
+    """Free the task's place under the run cap. The task has dealt with its own failure (DLQ-56)."""
     HOST_RUN_TASKS.discard(task)
-    if not task.cancelled() and task.exception() is not None:
-        record_error("tool_run_task", type(task.exception()).__name__)
+    if not task.cancelled():
+        task.exception()  # read here, so the event loop never logs the error's text for a dropped task
 
 
 @app.post("/tools/agent/runs")
@@ -5192,13 +5237,16 @@ async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_
     if len(request.messages_json.encode("utf-8")) > MAX_HARNESS_INPUT_BYTES:
         raise HTTPException(413, "Tool run input is too large")
     HOST_RUN_BINDINGS[run_id] = binding
-    task = asyncio.create_task(_start_harness_run(request, binding))
+    task = asyncio.create_task(_run_task(run_id, _start_harness_run(request, binding)))
     HOST_RUN_TASKS.add(task)
-    task.add_done_callback(HOST_RUN_TASKS.discard)
+    task.add_done_callback(_run_task_ended)
     await asyncio.sleep(0)
     if task.done() and task.exception() is not None:
-        HOST_RUN_BINDINGS.pop(run_id, None)
-        raise HTTPException(500, "Run could not be started")
+        # DLQ-56: a run that was stored and then ended is answered as the ended run it is.
+        started = HARNESS.snapshot(run_id)
+        if started.snapshot is None or started.status not in TERMINAL_RUN_STATUSES:
+            HOST_RUN_BINDINGS.pop(run_id, None)
+            raise HTTPException(500, "Run could not be started")
     result, _ = _lifecycle_run(run_id, user_id)
     return _lifecycle_response(run_id, result, binding)
 
@@ -5291,9 +5339,9 @@ async def decide_agent_run(
     # MAX_ACTIVE_HARNESS_RUNS, and it goes on when this request has been answered or has gone away.
     HOST_RUN_DECIDING.add(run_id)
     try:
-        task = asyncio.create_task(_decide_harness_run(decision, binding))
+        task = asyncio.create_task(_run_task(run_id, _decide_harness_run(decision, binding)))
         HOST_RUN_TASKS.add(task)
-        task.add_done_callback(_decided_work_ended)
+        task.add_done_callback(_run_task_ended)
         await asyncio.sleep(0)  # the task's first step: the decision is applied or refused
     finally:
         HOST_RUN_DECIDING.discard(run_id)
@@ -5302,7 +5350,9 @@ async def decide_agent_run(
         await asyncio.wait({task}, timeout=DECISION_ANSWER_SECONDS)
     if task.done():
         HOST_RUN_TASKS.discard(task)  # its done callback runs a turn later; the count is exact now
-        return _lifecycle_response(run_id, task.result(), binding)
+        if task.cancelled() or task.exception() is None:
+            return _lifecycle_response(run_id, task.result(), binding)
+        # DLQ-56: the work failed and the task has dealt with it. The answer is the run as it is now.
     result, _ = _lifecycle_run(run_id, user_id)
     return _lifecycle_response(run_id, result, binding)
 

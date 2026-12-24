@@ -1,9 +1,11 @@
 """Opt-in lifecycle limits, exercised with fake providers only."""
 
 import asyncio
+import gc
 import json
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -415,7 +417,12 @@ async def test_approved_work_that_fails_after_the_answer_leaves_a_trace_and_free
             assert answer.status_code == 200 and len(router.HOST_RUN_TASKS) == 1
             reached.set()
             await until(lambda: not router.HOST_RUN_TASKS)
+            later = (await client.get(f"/tools/agent/runs/{run_id}")).json()
     assert [(item["event"], item["detail"]) for item in router.RECENT_ERRORS] == [("tool_run_task", "RuntimeError")]
+    # DLQ-56: the decision was never applied, so the run still waits for one. Its approval ends it
+    # when it runs out, and nothing says that the router ended it.
+    assert (later["status"], later["terminal_explanation"]) == ("approval_required", None)
+    assert later["snapshot"]["pending_call"]["call_id"] == "call_note"
 
 
 def test_a_router_from_the_fixture_waits_for_approved_work_before_it_answers(router_factory):
@@ -498,3 +505,187 @@ async def test_shutdown_leaves_no_approval_timer_behind(router_factory, tmp_path
             assert len(timers) == 1 and not timers[0].done()
             await router.shutdown_event()
     assert timers[0].done() and not router.APPROVAL_TIMERS
+
+
+# DLQ-56: a run whose task failed ------------------------------------------------------------------
+
+TASK_FAILED_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "run_task_failed.json"
+FAULT = "the run store refused the write to /srv/private/runs"
+TRACE = [("tool_run_task", "RuntimeError")]
+
+
+def refuse_one_write(router, monkeypatch, when):
+    """Make the run store refuse one write with an error of its own: the first one ``when`` is true for.
+
+    This is a failure put in on purpose. No part of the router raises it by itself, and the harness
+    does not expect it, so it ends the run's task and leaves the run in the store as it was.
+    """
+    real = router.HARNESS_STORE.compare_and_swap
+    refused = []
+
+    def swap(run_id, expected_version, snapshot):
+        if not refused and when(snapshot):
+            refused.append(run_id)
+            raise RuntimeError(FAULT)
+        return real(run_id, expected_version, snapshot)
+
+    monkeypatch.setattr(router.HARNESS_STORE, "compare_and_swap", swap)
+    return refused
+
+
+def saved_chat(router, conversation_id):
+    router.CONVERSATIONS[conversation_id] = {
+        "conversation_id": conversation_id, "user_id": "default", "title": "New Conversation", "messages": [],
+    }
+    return conversation_id
+
+
+def traces(router):
+    return [(item["event"], item["detail"]) for item in router.RECENT_ERRORS]
+
+
+def ending(run):
+    return run["status"], (run["terminal_explanation"] or {}).get("reason_code")
+
+
+def tool_router(router_factory):
+    router, _, _ = router_factory(tools=True)
+    router.MODEL_INVENTORY["node-test"] = {MODEL}
+    return router
+
+
+def answer(content="", tool_calls=None):
+    message = {"role": "assistant", "content": content, **({"tool_calls": tool_calls} if tool_calls else {})}
+    return httpx.Response(200, json={"message": message, "done": True})
+
+
+@pytest.mark.asyncio
+async def test_a_run_whose_task_fails_is_ended_with_a_fixed_cause_and_recorded(router_factory, monkeypatch, caplog):
+    router = tool_router(router_factory)
+    conversation_id = saved_chat(router, "conv_failed_task")
+    # The model answers, and the write that would complete the run is the one that fails.
+    refused = refuse_one_write(router, monkeypatch, lambda snapshot: snapshot.status == "completed")
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=answer("Done."))
+        async with lifecycle_client(router) as client:
+            created = await client.post("/tools/agent/runs", json={
+                "messages": [{"role": "user", "content": "Say done"}], "node_id": "node-test", "model": MODEL,
+                "conversation_id": conversation_id})
+            assert created.status_code == 200, created.text
+            run_id = created.json()["run_id"]
+            await until(lambda: not router.HOST_RUN_TASKS)
+            ended = (await client.get(f"/tools/agent/runs/{run_id}")).json()
+            shown = (await client.get(f"/conversations/{conversation_id}")).json()
+    assert refused == [run_id]
+    fixture = json.loads(TASK_FAILED_FIXTURE.read_text(encoding="utf-8"))
+    # The harness's record still held the model step as in progress, so it cannot say that the step ended.
+    assert {key: ended[key] for key in fixture["run"]} == fixture["run"]
+    assert ended["terminal_explanation"]["message"] == router.RUN_TASK_FAILED
+    assert traces(router) == TRACE
+    # Recorded like any other ended run: the question, once, with what the run card showed.
+    assert [message["role"] for message in shown["messages"]] == ["user"]
+    assert shown["tool_activity"]["0"] == fixture["saved_activity"]
+    # Nothing that is shown or saved holds the error's own text.
+    for told in (ended, shown, router.RECENT_ERRORS, router.CONVERSATIONS[conversation_id]):
+        assert FAULT not in json.dumps(told) and "/srv/private" not in json.dumps(told)
+    # Nor does the log: the event loop writes a failed task's error there when nobody has read it.
+    gc.collect()
+    assert "/srv/private" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_fails_between_two_steps_ends_as_cancelled_and_keeps_the_step_that_ran(
+        router_factory, monkeypatch):
+    router = tool_router(router_factory)
+    conversation_id = saved_chat(router, "conv_failed_between")
+    # The first step's call runs and is saved; the write that begins the second model step fails.
+    refuse_one_write(router, monkeypatch, lambda snapshot: snapshot.model_inflight and snapshot.steps == 2)
+    with respx.mock(assert_all_called=True) as mock:
+        chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=answer(tool_calls=[
+            {"id": "call_info", "type": "function", "function": {"name": "system.info", "arguments": {}}}]))
+        async with lifecycle_client(router) as client:
+            created = await client.post("/tools/agent/runs", json={
+                "messages": [{"role": "user", "content": "Which system is this?"}], "node_id": "node-test",
+                "model": MODEL, "selected_tools": ["system.info"], "conversation_id": conversation_id})
+            assert created.status_code == 200, created.text
+            run_id = created.json()["run_id"]
+            await until(lambda: not router.HOST_RUN_TASKS)
+            ended = (await client.get(f"/tools/agent/runs/{run_id}")).json()
+    # Nothing was in progress in the harness's record, so the run ends as stopped.
+    assert ending(ended) == ("cancelled", "run_task_failed")
+    assert ended["snapshot"]["executed_call_ids"] == ["call_info"] and chat.call_count == 1
+    saved = router.CONVERSATIONS[conversation_id]["tool_activity"]["0"]
+    assert [(step["name"], step["status"]) for step in saved["calls"]] == [("system.info", "success")]
+    assert (saved["status"], saved["reason_code"], saved["message"]) == (
+        "cancelled", "run_task_failed", router.RUN_TASK_FAILED)
+    assert traces(router) == TRACE
+
+
+@pytest.mark.asyncio
+async def test_approved_work_that_fails_ends_its_run_and_the_decision_answers_with_that_end(
+        router_factory, tmp_path, monkeypatch):
+    router, node = approval_router(router_factory, tmp_path, answer_seconds=5)
+    node.release.set()
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        async with lifecycle_client(router) as client:
+            run_id, body = await paused_run(router, client, "note")
+            refuse_one_write(router, monkeypatch, lambda snapshot: snapshot.status == "completed")
+            decided = await client.post(f"/tools/agent/runs/{run_id}/decisions", json=body)
+            await until(lambda: not router.HOST_RUN_TASKS)
+            later = (await client.get(f"/tools/agent/runs/{run_id}")).json()
+    # The answer is the run as it ended, and never the error.
+    assert decided.status_code == 200, decided.text
+    assert FAULT not in decided.text
+    for told in (decided.json(), later):
+        assert told["status"] == "cancellation_failed"
+        assert told["terminal_explanation"] == {
+            "source": "harness", "reason_code": "run_task_failed", "message": router.RUN_TASK_FAILED,
+            "tool_errors": []}
+    # The approved write ran before the failure, and the run's record says so.
+    assert node.target("note").read_text() == "approved"
+    assert later["snapshot"]["executed_call_ids"] == ["call_note"]
+    assert traces(router) == TRACE
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_could_not_be_started_leaves_a_trace_and_nothing_else(router_factory, monkeypatch):
+    router = tool_router(router_factory)
+    conversation_id = saved_chat(router, "conv_not_started")
+
+    async def failing_start(_request):
+        raise RuntimeError(FAULT)
+
+    monkeypatch.setattr(router.HARNESS, "start", failing_start)
+    async with lifecycle_client(router) as client:
+        refusal = await client.post("/tools/agent/runs", json={
+            "messages": [{"role": "user", "content": "Say done"}], "node_id": "node-test", "model": MODEL,
+            "conversation_id": conversation_id})
+        await until(lambda: not router.HOST_RUN_TASKS)
+    assert (refusal.status_code, refusal.json()) == (500, {"detail": "Run could not be started"})
+    assert traces(router) == TRACE
+    # No run was handed out, so there is none to read and no question to save.
+    assert not router.HOST_RUN_BINDINGS and router.HARNESS_STORE.run_count == 0
+    assert router.CONVERSATIONS[conversation_id]["messages"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_run_that_fails_in_its_first_turn_after_it_was_stored_is_answered_as_an_ended_run(
+        router_factory, monkeypatch):
+    router = tool_router(router_factory)
+    conversation_id = saved_chat(router, "conv_failed_first_turn")
+    # The run is stored and running; the write that begins its first model step fails.
+    refuse_one_write(router, monkeypatch, lambda snapshot: snapshot.model_inflight and snapshot.steps == 1)
+    with respx.mock(assert_all_called=False) as mock:
+        chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=answer("Done."))
+        async with lifecycle_client(router) as client:
+            created = await client.post("/tools/agent/runs", json={
+                "messages": [{"role": "user", "content": "Say done"}], "node_id": "node-test", "model": MODEL,
+                "conversation_id": conversation_id})
+            await until(lambda: not router.HOST_RUN_TASKS)
+    assert created.status_code == 200, created.text
+    ended = created.json()
+    assert ending(ended) == ("cancelled", "run_task_failed")
+    assert chat.call_count == 0, "no model was asked"
+    assert [message["role"] for message in router.CONVERSATIONS[conversation_id]["messages"]] == ["user"]
+    assert traces(router) == TRACE
