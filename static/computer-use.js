@@ -228,6 +228,10 @@ function renderLiveRun(run) {
     liveEl("liveClickCheck").hidden = !check?.asks;
     liveEl("liveClickCheck").textContent = check?.asks
         ? `This model hit ${check.hits} of ${check.targets} practice targets, so it asks before every click.` : "";
+    const { loaded = [], left_out: leftOut = [] } = run.skills || {};
+    liveEl("liveSkills").hidden = !loaded.length && !leftOut.length;
+    liveEl("liveSkills").textContent = `Skills: ${loaded.join(", ") || "none"}.${leftOut.length
+        ? ` Left out because the model's window is too small: ${leftOut.join(", ")}.` : ""}`;
     renderLiveTimeline(run.history || []);
     liveEl("liveApproval").hidden = !run.pending;
     liveEl("liveApprovalPreview").textContent = run.pending?.preview || "";

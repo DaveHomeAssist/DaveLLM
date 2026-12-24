@@ -23,6 +23,7 @@ The separately enabled [Tools100 expansion](TOOLS100.md) implements all 100 appr
 | `DAVE_ENABLE_TOOL_INFERENCE` | `false` | Separate opt-in for exact-approved secondary model calls; at most three per lifecycle run. Does not authorize H9. |
 | `DAVE_ENABLE_TOOL_JOBS` | `false` | Separate opt-in for fixed operator-configured SSH jobs. No agents or caller commands. |
 | `DAVE_ENABLE_COMPUTER_USE` | `false` | Adds Computer Use observe and desktop-input tools. Honored only when `DAVE_ENABLE_TOOLS` is also on. See [COMPUTER_USE.md](COMPUTER_USE.md). |
+| `DAVE_COMPUTER_USE_SKILLS` | Not set | Folder with skills for Computer Use, or `off`. Not set uses `computer-skills` in the data folder when it is there. See [COMPUTER_USE.md](COMPUTER_USE.md#skills). |
 
 ```bash
 export DAVE_ENABLE_TOOLS=true

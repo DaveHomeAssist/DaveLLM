@@ -7995,8 +7995,11 @@ def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_i
 
 # Computer Use live runs ----------------------------------------------------------------
 
+from davellm_computer_skills import SkillSet, SkillsError, read_skills, skills_folder  # noqa: E402
+
 CLICK_CHECKS: dict[tuple[str, str], computer_loop.ClickCheck] = {}
 COMPUTER_USE_OFF = "Computer Use is off. Set DAVE_ENABLE_TOOLS=true and DAVE_ENABLE_COMPUTER_USE=true."
+COMPUTER_SKILLS_SETTING = os.getenv("DAVE_COMPUTER_USE_SKILLS", "")
 DESKTOP_BUSY = "A Computer Use run is already using this desktop. Stop it before starting another."
 
 
@@ -8059,6 +8062,18 @@ async def _ask_computer_model(messages: List[Dict], schemas: List[Dict]) -> dict
                                    "does not allow.") from exc
 
 
+def _computer_skills(mode: str, room: int) -> Optional[SkillSet]:
+    """The skills for a new run, read from their files now. Observe only gets none: they describe input."""
+    folder = None if mode == "observe" else skills_folder(COMPUTER_SKILLS_SETTING, BASE_DIR)
+    if folder is None:
+        return None
+    try:
+        skills = read_skills(folder)
+    except SkillsError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return SkillSet(skills, mac=computer_loop.computer_use.RUNTIME.driver.name == "mac", room=room)
+
+
 def _drive_computer_run(session: computer_loop.ComputerSession, binding: HostRunBinding, messages: List[Dict]) -> None:
     async def drive() -> None:
         HOST_RUN_CONTEXT.set(binding)  # this task's own context: tools and model calls below see it
@@ -8110,6 +8125,9 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
     if len(HOST_RUN_TASKS) >= MAX_ACTIVE_HARNESS_RUNS:
         raise HTTPException(429, "Too many active tool runs")
     node = get_node_by_id(req.node_id)
+    # What the window leaves after the answer, the tool list and one screenshot, at 3 characters a token.
+    history_chars = max(6_000, (chat_num_ctx(req.model) - req.max_tokens - 5_000) * 3)
+    skills = await asyncio.to_thread(_computer_skills, req.mode, history_chars // 2)
     stops = computer_loop.STOP_COUNT
     await _require_computer_model(node, req.model)
     if computer_loop.STOP_COUNT != stops:
@@ -8121,8 +8139,7 @@ async def create_computer_run(req: ComputerRunRequest, user_id: str = Depends(ge
         run_id=run_id, user_id=user_id, mode=req.mode, prompt=req.prompt, node_id=req.node_id, model=req.model,
         started_at=time.time(), log=computer_loop.RunLog(monitor_id=req.monitor), step_limit=req.step_limit,
         time_limit=req.total_wall_seconds, failure_limit=req.error_budget,
-        # What the window leaves after the answer, the tool list and one screenshot, at 3 characters a token.
-        history_chars=max(6_000, (chat_num_ctx(req.model) - req.max_tokens - 5_000) * 3),
+        history_chars=history_chars, skills=skills,
     )
     binding = HostRunBinding(
         user_id, node.url, req.model, req.max_tokens, req.temperature, None, None, None, {}, run_id,

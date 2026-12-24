@@ -27,7 +27,7 @@ const READY = {
 };
 const RUN = {
     run_id: "run_1", mode: "live", status: "running", reason: "", finished: false, can_continue: false, step: 1, elapsed_s: 2,
-    thought: "", summary: "", pending: null, frame: null, overlay: null, history: [], click_check: null, step_limit: null, time_limit: null,
+    thought: "", summary: "", pending: null, frame: null, overlay: null, history: [], click_check: null, skills: null, step_limit: null, time_limit: null,
 };
 
 // A page with just the Live view's elements and a server that answers from `routes`.
@@ -202,6 +202,17 @@ test("the page says when this model has to ask before clicking", async () => {
     await view.context.showLiveRun("run_1");
     assert.match(view.elements.liveClickCheck.textContent, /2 of 4/);
     assert.equal(view.elements.liveClickCheck.hidden, false);
+});
+
+test("the page names the skills a run follows, and the ones that did not fit", async () => {
+    const skills = { loaded: ["desktop-basics", "text-and-forms"], left_out: ["browser-basics"] };
+    const { elements, context } = page({ "/computer/runs/run_1": { ...RUN, skills } });
+    await context.showLiveRun("run_1");
+    assert.equal(elements.liveSkills.hidden, false);
+    assert.equal(elements.liveSkills.textContent, "Skills: desktop-basics, text-and-forms. Left out because the model's window is too small: browser-basics.");
+    const without = page({ "/computer/runs/run_1": RUN });
+    await without.context.showLiveRun("run_1");
+    assert.equal(without.elements.liveSkills.hidden, true);
 });
 
 test("the Stop hotkey is shown only when the desktop app registered it", async () => {
