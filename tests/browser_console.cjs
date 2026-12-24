@@ -305,6 +305,14 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.equal(await replyActions.last().getAttribute('aria-label'),
             'Regenerate this reply with the selected node and model. The attached images are not kept, so the model gets only the text of your message');
         await page.setViewportSize({ width: 390, height: 844 });
+        // DLQ-77: the question of a loaded chat says what became of its images, whole inside its bubble.
+        const note = page.locator('.message-user .message-images-note');
+        assert.equal((await note.innerText()).trim(), '2 images were attached. They were not kept.');
+        assert.equal(await note.evaluate((element) => {
+            const own = element.getBoundingClientRect();
+            const bubble = element.closest('.message-user').getBoundingClientRect();
+            return own.width > 0 && own.left >= bubble.left && own.right <= bubble.right && bubble.right <= window.innerWidth;
+        }), true, 'the images note stays inside its bubble at phone width');
         assert.deepEqual(await brokenLabels(replyActions), [], 'labels that break onto a second line');
         await insideMessage(pictured, replyActions);
         await page.setViewportSize({ width: 1440, height: 900 });

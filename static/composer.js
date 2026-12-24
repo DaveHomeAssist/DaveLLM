@@ -933,7 +933,16 @@ function fillMessageContent(contentSpan, m) {
     } else if (typeof m.content === "string" && m.content.startsWith("data:image")) {
         renderImage(m.content);
     } else {
-        appendMarkdown(contentSpan, m.content);
+        // DLQ-77: the router keeps the number of a question's images and never the images. A question
+        // that was only an image is kept as "[image]", and the note stands in its place.
+        const kept = m.role === "user" && Number.isInteger(m.image_count) && m.image_count > 0 ? m.image_count : 0;
+        if (!kept || m.content !== "[image]") appendMarkdown(contentSpan, m.content);
+        if (kept) {
+            const note = document.createElement("span");
+            note.className = "message-images-note";
+            note.textContent = kept === 1 ? "1 image was attached. It was not kept." : `${kept} images were attached. They were not kept.`;
+            contentSpan.appendChild(note);
+        }
     }
 
     if (m.isStreaming && !m.content && m.statusText) {

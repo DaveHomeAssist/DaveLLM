@@ -422,3 +422,36 @@ test("DLQ-59: Ask again is not offered on a question the router marks as sent wi
     assert.deepEqual([...context.redoActions([{ ...asked, image_count: 0 }], 0, false)], ["answer"]);
     assert.deepEqual([...context.redoActions([asked], 0, false)], ["answer"]);
 });
+
+// ---------------------------------------------------------------------------
+// DLQ-77: a saved question says what became of its images
+// ---------------------------------------------------------------------------
+function drawn(message) {
+    const parts = [];
+    const ctx = vm.createContext({
+        window: {},
+        appendMarkdown: (target, text) => target.appendChild({ textContent: text }),
+        document: { createElement: () => ({ style: {}, setAttribute() {} }) },
+    });
+    vm.runInContext(`${extract("fillMessageContent")}\nglobalThis.fill = fillMessageContent;`, ctx);
+    ctx.fill({ replaceChildren: () => { parts.length = 0; }, appendChild: (node) => parts.push(node) }, message);
+    return parts.map((node) => [node.className || "", node.textContent]);
+}
+const oneKept = ["message-images-note", "1 image was attached. It was not kept."];
+
+test("DLQ-77: a question that was only an image shows the note in place of [image]", () => {
+    assert.deepEqual(drawn({ role: "user", content: "[image]", image_count: 1 }), [oneKept]);
+    assert.deepEqual(drawn({ role: "user", content: "[image]", image_count: 3 }),
+        [["message-images-note", "3 images were attached. They were not kept."]]);
+});
+
+test("DLQ-77: a question with words and images shows both", () => {
+    assert.deepEqual(drawn({ role: "user", content: "What is this?", image_count: 1 }), [["", "What is this?"], oneKept]);
+});
+
+test("DLQ-77: an unmarked question, a reply and a mark that is no whole number read as before", () => {
+    assert.deepEqual(drawn({ role: "user", content: "[image]" }), [["", "[image]"]]);
+    assert.deepEqual(drawn({ role: "assistant", content: "[image]", image_count: 1 }), [["", "[image]"]]);
+    assert.deepEqual(drawn({ role: "user", content: "[image]", image_count: "1" }), [["", "[image]"]]);
+    assert.deepEqual(drawn({ role: "user", content: "[image]", image_count: 0 }), [["", "[image]"]]);
+});
