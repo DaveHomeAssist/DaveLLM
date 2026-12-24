@@ -6258,6 +6258,9 @@ def image_status(_auth=Depends(require_api_key)):
                      "modes": ["txt2img", "img2img", "inpaint"], "max_variations": 4},
         "storage": IMAGE_STORE.summary(),
         "queue": IMAGE_QUEUE.summary(),
+        # DLQ-66: whether Enhance prompt has a model, with the words a press gets when it has none.
+        "enhance": {"model_set": bool(IMAGE_ENHANCE_MODEL),
+                    "reason": None if IMAGE_ENHANCE_MODEL else IMAGE_ENHANCE_NO_MODEL},
     }
 
 

@@ -589,6 +589,10 @@
 <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogHeading">
     <div class="section-heading"><h2 id="imageDialogHeading">Generate image</h2><button type="button" data-close-dialog="imageDialog">Done</button></div>
     <p class="image-note">Runs on the local image host, one job at a time. Saved images stay on that machine's disk; nothing is uploaded.</p>
+    <div class="image-off" role="status" aria-live="polite">
+    <p id="imageGenerateOff" class="image-off-note" hidden></p>
+    <p id="imageEnhanceOff" class="image-off-note" hidden></p>
+    </div>
     <div class="image-layout">
     <div class="image-controls">
     <label for="imagePrompt">Prompt</label>

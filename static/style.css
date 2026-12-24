@@ -608,6 +608,8 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .image-dialog .dialog-actions, .image-library-heading { flex-wrap: wrap; }
 .image-collections-row input[type="text"] { width: 100%; }
 .image-note { color: var(--muted); font-size: 12px; margin: 4px 0 12px; }
+/* DLQ-66: what the router says is off. At the top of the image dialog, so that it shows at every size. */
+.image-off-note { margin: 0 0 10px; border-left: 3px solid var(--warning); padding: 6px 10px; background: color-mix(in srgb, var(--warning) 7%, transparent); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .image-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
 .image-controls label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 13px; }
 .image-controls textarea, .image-controls input[type="text"], .image-controls select, .image-controls input[type="number"] { width: 100%; }

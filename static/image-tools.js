@@ -114,8 +114,17 @@
         return { path: id ? `/image/${id}/file` : null, missingText: "Image no longer in the library" };
     }
 
+    // DLQ-66: what the image dialog says before a press, from the answer of GET /image/status. A note is
+    // the router's own reason and nothing else. A part the answer does not mark as off, a part that is
+    // off with no reason, and a read that failed all give no note: not known is not off.
+    function offNotes(status) {
+        const reason = (part, mark) => (part && part[mark] === false && typeof part.reason === "string" ? part.reason.trim() : "");
+        const answer = status && typeof status === "object" ? status : {};
+        return { generate: reason(answer, "available"), enhance: reason(answer.enhance, "model_set") };
+    }
+
     const api = { chatImageRef, remixFields, sizeOptions, sizeLabel, libraryQuery, jobStatusText, jobFraction,
-        parseCollections, appendNegative, maskFromAlpha, hasMaskPixels };
+        parseCollections, appendNegative, maskFromAlpha, hasMaskPixels, offNotes };
     root.DaveImageTools = api;
     if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

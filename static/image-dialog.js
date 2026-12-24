@@ -53,6 +53,8 @@ const imageUi = {
     variations: imageEl("imageVariationsBtn"),
     generate: imageEl("imageGenerateBtn"),
     status: imageEl("imageDialogStatus"),
+    generateOff: imageEl("imageGenerateOff"),
+    enhanceOff: imageEl("imageEnhanceOff"),
     queue: imageEl("imageQueue"),
     queueMeta: imageEl("imageQueueMeta"),
     frame: imageEl("imageResultFrame"),
@@ -920,6 +922,41 @@ async function imageAddToChat() {
     if (imageStatus) imageStatus.textContent = `Generated locally · seed ${current.seed}`;
 }
 
+// DLQ-66: what is off is said before a press. Each time the dialog opens it asks the router once
+// (GET /image/status) and shows the router's own reasons at its top; offNotes in image-tools.js says
+// what counts as a reason. The buttons stay usable, because a press is answered by the router as it
+// is then. An answer counts only for the opening that asked for it, so an older answer never replaces
+// a newer one, and a router that cannot be asked leaves no note.
+let imageStatusAsked = 0;
+function imageShowOff(notes) {
+    const parts = [
+        [imageUi.generateOff, notes.generate, [imageUi.generate, imageUi.variations]],
+        [imageUi.enhanceOff, notes.enhance, [imageUi.enhance]],
+    ];
+    for (const [note, text, buttons] of parts) {
+        if (!note) continue;
+        if (note.textContent !== text) note.textContent = text;
+        note.hidden = !text;
+        for (const button of buttons) {
+            if (!button) continue;
+            if (text) button.setAttribute("aria-describedby", note.id);
+            else button.removeAttribute("aria-describedby");
+        }
+    }
+}
+
+async function imageAskWhatIsOff() {
+    const asked = ++imageStatusAsked;
+    let answer = null;
+    try {
+        const { response, payload } = await imageCall("/image/status");
+        if (response.ok) answer = payload;
+    } catch (_error) {
+        answer = null;
+    }
+    if (asked === imageStatusAsked) imageShowOff(imageTools.offNotes(answer));
+}
+
 function openImageDialog() {
     if (!imageUi.dialog) return;
     const composerText = promptInput.value.trim();
@@ -928,10 +965,13 @@ function openImageDialog() {
     imageHidePanels();
     imageUpdateModeUi();
     if (!imageUi.dialog.open) imageUi.dialog.showModal();
+    imageAskWhatIsOff();
     imageLoadPresets();
     imageRefreshLibrary();
     imageSchedulePoll(50);
-    imageUi.prompt.focus();
+    // The dialog opens at its top, where it says what is off (DLQ-66). On a small screen those notes can
+    // push the prompt field below the part that shows, and a focus that scrolls to it would hide them.
+    imageUi.prompt.focus({ preventScroll: true });
 }
 
 let imageSearchTimer = null;

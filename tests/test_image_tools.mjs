@@ -77,3 +77,51 @@ test("an image added to a chat loads by library id and never inlines image data 
     assert.equal(tools.chatImageRef({ type: "image_ref" }).path, null);
     assert.equal(tools.chatImageRef({ type: "image", content: "data:image/png;base64,AAAA" }), null);
 });
+
+// DLQ-66: what the image dialog says before a press comes from the answer of GET /image/status alone.
+const GENERATOR_OFF = "Image generation is off: DAVE_COMFY_URL must be an http address on localhost or a loopback IP.";
+const NO_MODEL = "Enhance prompt has no model set. Set DAVE_IMAGE_ENHANCE_MODEL to a text model.";
+const notes = (status) => ({ ...tools.offNotes(status) });
+
+test("what is off is said in the router's own words (DLQ-66)", () => {
+    assert.deepEqual(notes({ available: false, reason: GENERATOR_OFF, enhance: { model_set: false, reason: NO_MODEL } }),
+        { generate: GENERATOR_OFF, enhance: NO_MODEL });
+    // Each part stands by itself.
+    assert.deepEqual(notes({ available: false, reason: GENERATOR_OFF, enhance: { model_set: true, reason: null } }),
+        { generate: GENERATOR_OFF, enhance: "" });
+    assert.deepEqual(notes({ available: true, enhance: { model_set: false, reason: NO_MODEL } }),
+        { generate: "", enhance: NO_MODEL });
+    // Blanks around the words are dropped. The words are not changed.
+    assert.deepEqual(notes({ available: false, reason: `  ${GENERATOR_OFF}\n`, enhance: { model_set: false, reason: `\t${NO_MODEL} ` } }),
+        { generate: GENERATOR_OFF, enhance: NO_MODEL });
+});
+
+test("an answer that does not mark a part as off gives no note for it (DLQ-66)", () => {
+    const none = { generate: "", enhance: "" };
+    assert.deepEqual(notes({ available: true, enhance: { model_set: true, reason: null } }), none);
+    // The mark decides, not the text: a reason beside a part that is on is not shown.
+    assert.deepEqual(notes({ available: true, reason: GENERATOR_OFF, enhance: { model_set: true, reason: NO_MODEL } }), none);
+    // Not known is not off. A missing mark, or one of another type, gives no note.
+    for (const status of [{}, { reason: GENERATOR_OFF }, { available: 0, reason: GENERATOR_OFF },
+        { available: "false", reason: GENERATOR_OFF }, { available: null, reason: GENERATOR_OFF },
+        { enhance: { reason: NO_MODEL } }, { enhance: { model_set: 0, reason: NO_MODEL } },
+        { enhance: { model_set: null, reason: NO_MODEL } }, { enhance: NO_MODEL }, { enhance: [false, NO_MODEL] },
+        { enhance: null }]) {
+        assert.deepEqual(notes(status), none, JSON.stringify(status));
+    }
+});
+
+test("the page has no words of its own for a part that is off (DLQ-66)", () => {
+    const none = { generate: "", enhance: "" };
+    // An older router marks the generator as off without a reason and says nothing about Enhance prompt.
+    assert.deepEqual(notes({ available: false }), none);
+    assert.deepEqual(notes({ available: false, enhance: { model_set: false } }), none);
+    // A reason that is no text, or only blanks, is no reason.
+    for (const reason of [null, undefined, 42, true, {}, ["x"], "", "   \n"]) {
+        assert.deepEqual(notes({ available: false, reason, enhance: { model_set: false, reason } }), none, JSON.stringify(reason));
+    }
+    // A read that failed, or an answer that is no object.
+    for (const status of [null, undefined, "", GENERATOR_OFF, 503, false, true, [], [{ available: false, reason: GENERATOR_OFF }]]) {
+        assert.deepEqual(notes(status), none, JSON.stringify(status));
+    }
+});

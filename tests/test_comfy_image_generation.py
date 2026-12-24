@@ -105,7 +105,9 @@ def test_status_reports_defaults_limits_and_local_storage(image_router):
 def test_status_when_generator_is_down(router_factory, monkeypatch):
     monkeypatch.setenv("DAVE_COMFY_URL", "http://127.0.0.1:9")
     _router, client, _data_dir = router_factory()
-    assert client.get("/image/status", headers=AUTH).json()["available"] is False
+    status = client.get("/image/status", headers=AUTH).json()
+    # DLQ-66: the status gives the words an image job gets, so a page can say them before a press.
+    assert (status["available"], status["reason"]) == (False, "Local image generator is unavailable")
     res = client.post("/image/generate", headers=AUTH, json={"prompt": "x", "width": 256, "height": 256})
     assert res.status_code == 503
     assert res.json()["detail"] == "Local image generator is unavailable"
@@ -211,7 +213,8 @@ def test_the_named_override_allows_a_generator_on_another_host(router_factory, m
     with caplog.at_level(logging.WARNING, logger="dave_llm"):
         router, client, _data_dir = router_factory()
         status = client.get("/image/status", headers=AUTH).json()
-        assert status["available"] is False and "reason" not in status  # it was asked, and nothing answered
+        # It was asked, and nothing answered: the reason is the one a job gets, not the refused address.
+        assert (status["available"], status["reason"]) == (False, "Local image generator is unavailable")
         res = client.post("/image/generate", headers=AUTH, json={"prompt": "x", "width": 256, "height": 256})
         assert (res.status_code, res.json()["detail"]) == (503, "Local image generator is unavailable")
     assert router.COMFY_URL == OTHER_HOST
@@ -570,6 +573,46 @@ def test_enhance_says_that_no_model_is_set_before_it_looks_at_the_node(image_rou
     setting = client.post("/image/enhance", headers=AUTH, json=unknown_node)
     assert (setting.status_code, setting.json()["detail"]) == (404, "Node 'no-such-node' not found"), setting.text
     assert asked == [] and fake.graphs == []
+
+
+# -- what is off, said before a press (DLQ-66) ----------------------------------------
+
+NO_ENHANCE_MODEL = ("Enhance prompt has no model set. Set DAVE_IMAGE_ENHANCE_MODEL to a text model that fits beside "
+                    "the image generator, then restart the router.")
+
+
+def test_status_says_whether_enhance_has_a_model(image_router, monkeypatch):
+    """A page reads the status when its dialog opens, and can say what is off before a press."""
+    router, client, _data_dir, fake = image_router
+    asked = []
+    monkeypatch.setattr(router, "ollama_chat", lambda url, model, messages, **_kw: asked.append(model))
+    status = client.get("/image/status", headers=AUTH).json()
+    assert status["available"] is True and "reason" not in status
+    assert status["enhance"] == {"model_set": False, "reason": NO_ENHANCE_MODEL}
+    # The reason is word for word what a press on Enhance gets.
+    press = client.post("/image/enhance", headers=AUTH, json={"prompt": "a red bicycle"})
+    assert (press.status_code, press.json()["detail"]) == (503, status["enhance"]["reason"])
+    # A model in the setting leaves no reason. The status says that one is set and asks no node.
+    monkeypatch.setattr(router, "IMAGE_ENHANCE_MODEL", "llama3:latest")
+    assert client.get("/image/status", headers=AUTH).json()["enhance"] == {"model_set": True, "reason": None}
+    assert asked == [] and fake.graphs == []
+
+
+def test_status_reads_the_enhance_model_from_the_setting(router_factory, monkeypatch, fake_comfy):
+    monkeypatch.setenv("DAVE_COMFY_URL", fake_comfy.url)
+    monkeypatch.setenv("DAVE_IMAGE_ENHANCE_MODEL", "llama3:latest")
+    _router, client, _data_dir = router_factory()
+    assert client.get("/image/status", headers=AUTH).json()["enhance"] == {"model_set": True, "reason": None}
+
+
+def test_status_names_both_reasons_when_both_are_off(router_factory, monkeypatch, generator_calls):
+    """The state of a router whose generator address is on another host and that has no Enhance model."""
+    monkeypatch.setenv("DAVE_COMFY_URL", OTHER_HOST)
+    _router, client, _data_dir = router_factory()
+    status = client.get("/image/status", headers=AUTH).json()
+    assert (status["available"], status["reason"]) == (False, NOT_LOCAL)
+    assert status["enhance"] == {"model_set": False, "reason": NO_ENHANCE_MODEL}
+    assert generator_calls == []  # reading the status asks the refused address nothing
 
 
 # -- workflow and store units ---------------------------------------------------------

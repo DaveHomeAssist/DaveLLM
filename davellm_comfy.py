@@ -65,6 +65,9 @@ THUMB_SIDE = 256
 SUPPORTED_SAMPLERS = ("euler", "euler_ancestral", "dpmpp_2m", "dpmpp_sde")
 SUPPORTED_SCHEDULERS = ("auto", "simple", "normal", "karras", "sgm_uniform")
 _NO_PROXY = {"http": None, "https": None}
+# The one sentence for a generator that does not answer: an image job that meets it fails with it, and
+# status() gives it as the reason, so a page can say it before a press (DLQ-66).
+GENERATOR_UNAVAILABLE = "Local image generator is unavailable"
 
 
 class ComfyError(RuntimeError):
@@ -438,7 +441,7 @@ def status(base_url: str, timeout: float = 2.0) -> dict[str, Any]:
             "device": (devices[0].get("name") if devices and isinstance(devices[0], dict) else None),
         }
     except (requests.RequestException, ValueError):
-        return {"available": False}
+        return {"available": False, "reason": GENERATOR_UNAVAILABLE}
 
 
 def generate(
@@ -520,7 +523,7 @@ def generate(
     except ComfyError:
         raise
     except (KeyError, ValueError, TypeError, requests.RequestException) as exc:
-        raise ComfyError("Local image generator is unavailable") from exc
+        raise ComfyError(GENERATOR_UNAVAILABLE) from exc
     finally:
         if watcher:
             watcher.stop()
