@@ -142,11 +142,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` A reply that reaches the output limit with no visible text saves no reply (DLQ-58). `/chat` and `/chat/stream` then write no row to `reply_outcomes`, and `/chat/redo` writes an `ok` row before its own check. So the 7 day scorecard misses this ending on two routes and counts it as a success on the third. Files: `davellm_scorecard.py` (`OUTCOMES`), `app.py` (the three chat routes, below the pinned handlers), the Cluster view's script for the label, `tests/test_vision_thinking_budget.py`, `tests/test_reply_redo.py`, `tests/test_model_scorecard.mjs`, `tests/fixtures/davellm/output_limit.json` (change it only together with its readers). Verify: Failing tests first, one per route, each reading `reply_outcomes` afterwards, and a test of the monitoring route and of the label in the Cluster view.
 
 - [ ] **DLQ-80**: Send `nosniff` with the stored files and pictures the router hands out
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:54:21+00:00`
+  - `lease_until:` `2026-12-24T12:54:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-62
   - `depends_on:` none
