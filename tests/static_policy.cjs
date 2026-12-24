@@ -20,7 +20,8 @@ const CONSTANTS = {
 // A value is one quoted piece on the line of its name, or quoted pieces between parentheses,
 // one a line and four spaces in.
 function constant(name) {
-    const source = readFileSync(path.resolve(__dirname, "..", "app.py"), "utf8");
+    // A Windows checkout ends its lines with CRLF (DLQ-82: the shell start check runs there).
+    const source = readFileSync(path.resolve(__dirname, "..", "app.py"), "utf8").replace(/\r\n/g, "\n");
     const short = new RegExp(`^${name} = "([^"\\n]*)"\\n`, "m").exec(source);
     if (short) return short[1];
     const block = new RegExp(`^${name} = \\(\\n((?: {4}"[^"\\n]*"\\n)+)\\)\\n`, "m").exec(source);
