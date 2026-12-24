@@ -431,9 +431,59 @@ async function nothingOff(browser, router, generator) {
     }
     assert.equal(seen.status, 10);
 
+    // DLQ-78: a router that answers a press with a server error has been reached, and the dialog says
+    // what it said before. A press that reaches no router says so in the app's own words, never in the
+    // browser's, on Generate and on Enhance prompt.
+    const line = page.locator("#imageDialogStatus");
+    await close();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await opened();
+    await page.locator("#imagePrompt").fill("A lighthouse at dusk");
+    const read = async (button) => {
+        await page.evaluate(() => { document.getElementById("imageDialogStatus").textContent = ""; });
+        await page.locator(button).click();
+        await page.waitForFunction((id) => {
+            const text = document.getElementById("imageDialogStatus").textContent;
+            return !document.querySelector(id).disabled && text && !text.startsWith("Asking");
+        }, button);
+        return line.innerText();
+    };
+    for (const route of ["**/image/jobs", "**/image/enhance"]) {
+        await page.route(route, (request) => (request.request().method() === "POST"
+            ? request.fulfill({ status: 500, contentType: "text/plain", body: "Internal Server Error" }) : request.continue()));
+    }
+    assert.equal(await read("#imageGenerateBtn"), "Image generation failed");
+    assert.equal(await read("#imageEnhanceBtn"), "Prompt enhancement failed");
+    await page.unroute("**/image/jobs");
+    await page.unroute("**/image/enhance");
+    assert.deepEqual((await api("/image/jobs")).jobs, []);
+    await router.stop();
+    const unreachable = "The router cannot be reached. Check that it is running, then try again.";
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        for (const button of ["#imageGenerateBtn", "#imageVariationsBtn", "#imageEnhanceBtn"]) {
+            assert.equal(await read(button), unreachable, `${width}x${height} ${button}`);
+        }
+        await line.scrollIntoViewIfNeeded();
+        assert.equal(await fits(line), true, `${width}x${height}: the sentence is cut off at the side`);
+        assert.equal(await sideways(), 0, `${width}x${height}: the dialog scrolls sideways`);
+    }
+    // A press whose request has no handler of its own says the same, and leaves no error behind.
+    // Delete all is off in an empty gallery, so it is turned on by hand.
+    page.on("dialog", (question) => question.accept());
+    for (const id of ["imagePresetReset", "imagePurgeBtn"]) {
+        await page.evaluate((button) => { document.getElementById("imageDialogStatus").textContent = ""; document.getElementById(button).disabled = false; document.getElementById(button).click(); }, id);
+        await page.waitForFunction((text) => document.getElementById("imageDialogStatus").textContent === text, unreachable);
+    }
+    // Opened again with no router, the dialog says nothing about what is off (DLQ-66).
+    await close();
+    await open();
+    await settle();
+    assert.deepEqual(await notes(), said("", ""));
+    assert.deepEqual(seen.errors, []);
+
     // The router asked the generator for its state and for nothing else, and queued no job.
     assert.deepEqual([...new Set(generator.asked)], ["GET /system_stats"]);
-    assert.deepEqual((await api("/image/jobs")).jobs, []);
     assert.deepEqual(seen.outside, [], "a request left the fixture's router");
     assert.deepEqual(seen.errors, []);
     await policy.check(page, "image dialog fixture, nothing off");
