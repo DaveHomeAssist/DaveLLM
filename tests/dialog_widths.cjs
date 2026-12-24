@@ -40,10 +40,11 @@ async function holdDialogWidths(page) {
                     && (el === dialog || ["auto", "scroll"].includes(getComputedStyle(el).overflowX)));
                 const off = frame.left < -0.5 || frame.right > innerWidth + 0.5;
                 if (off || scrolls.length) {
-                    const edge = Math.min(frame.right, innerWidth) + 1;
-                    const widest = parts.slice(1).filter((el) => el.getBoundingClientRect().right > edge)
-                        .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
-                    problems.push(`${off ? "is wider than the screen" : `${name(scrolls[0])} scrolls sideways`}; widest element: ${widest ? name(widest) : "none past the edge"}`);
+                    // Widths from the layout, which an opening animation that scales the dialog does not change.
+                    const room = Math.min(dialog.clientWidth, innerWidth);
+                    const widest = parts.slice(1).filter((el) => el.offsetWidth > room).sort((x, y) => y.offsetWidth - x.offsetWidth)[0]
+                        || parts.slice(1).find((el) => el.getBoundingClientRect().right > Math.min(frame.right, innerWidth) + 1);
+                    problems.push(`${off ? "is wider than the screen" : `${name(scrolls[0])} scrolls sideways`}; widest element: ${widest ? `${name(widest)} (${widest.offsetWidth}px of ${room}px)` : "none past the edge"}`);
                 }
                 dialog.close();
                 return problems;

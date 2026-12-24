@@ -144,6 +144,10 @@ node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs test
 # node tests/browser_navigation.cjs, browser_workspace.cjs, browser_console.cjs, browser_tool_picker.cjs, browser_project_files.cjs, browser_sidebar.cjs, browser_computer_use.cjs
 # Every tests/browser_*.cjs runs in CI and README.md and PROJECT_SPEC.md count them (tests/test_ci_workflow.py). Each can
 # be run again on the same data folder: the console fixture removes the projects of its earlier runs first (DLQ-84).
+# DLQ-85: CI runs each fixture twice, with a wide and with a narrow default font (FONTCONFIG_FILE=tests/font_wide.conf
+# or font_narrow.conf, Linux only). Run a layout change with both. tests/dialog_widths.cjs holds every dialog to no
+# sideways scroll at 390 and 320 pixels and names each dialog, so a new one is added there. CI empties CHROME_BIN,
+# which GitHub's runners point at their Google Chrome, so the fixtures run on Playwright's Chromium (DLQ-81).
 # node tests/browser_image_dialog.cjs starts two routers of its own (FIXTURE_PYTHON names the Python that has the router's packages; CI passes python).
 # Each of them holds the pages it opens to the content security policy (DLQ-41) and to the three other headers of the static mount (DLQ-62); tests/policy_watch.cjs and tests/static_policy.cjs are their helpers.
 # The navigation fixture also starts the real desktop shell and holds the hosts it asks for to docs/OPERATIONS.md (DLQ-67); tests/shell_node_connections.cjs is its recorder.
