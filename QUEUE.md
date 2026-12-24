@@ -226,11 +226,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` The `checks` job has no time limit of its own, so a hang would run until GitHub's limit of six hours on each of three Python versions. The browser install is a download with no second try, and a failed download fails the whole run. Files: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `docs/OPERATIONS.md` (Actions in the CI workflow). Verify: Wrong change runs of the test (a job without its limit, an install without its second try) and the job logs of the next main run.
 
 - [ ] **DLQ-87**: Widen the address rule to the tailnet's IPv6 range and its machine names
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:35:21+00:00`
+  - `lease_until:` `2026-12-24T13:35:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-60
   - `depends_on:` none
