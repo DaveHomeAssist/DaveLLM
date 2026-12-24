@@ -70,11 +70,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-59 closed this for Regenerate, Continue and Ask again. A first send still saves its reply by itself into a chat that was cleared in the meantime, and a chat that was deleted in the meantime comes back holding only that reply. Seen on `/chat/stream` in a one-off run on 2026-12-24; `/chat` was not tried. Files: `app.py` (`chat_stream`, `chat` and the code that saves a reply, all below the pinned handlers; `still_unanswered` and `in_place` are the checks the redo route already has), `static/composer.js` (the words for the ending), `tests/test_stream_persistence.py`, `tests/test_composer.mjs`, one fixture under `tests/fixtures/davellm/` taken from the real routes, `CLAUDE.md`. Verify: Failing tests first: one per route and per case (cleared, deleted), each reading the stored chats, the cost log and the performance rows afterwards, and a page test that feeds the fixture's events to the app. The contract tests of the unchanged endings stay green. Holder, 2026-12-24T10:21:15+00:00: taken over before the lease ran out, on Dave's word. The session that claimed it at 10:04Z stopped at its model's usage limit with nothing pushed, and Dave chose to continue the eighteen tasks in a new session on another model.
 
 - [ ] **DLQ-74**: Show the router's own reason when it refuses a request as not valid
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:39:44+00:00`
+  - `lease_until:` `2026-12-24T12:39:44+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-58
   - `depends_on:` none

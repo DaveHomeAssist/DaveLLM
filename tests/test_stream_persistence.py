@@ -9,6 +9,7 @@ The reply is not complete, so the text shown is kept marked incomplete with one 
 
 import asyncio
 import json
+import sqlite3
 from pathlib import Path
 
 import httpx
@@ -420,3 +421,136 @@ def test_chat_titles_a_first_message_whose_reply_was_cut_off_empty(router_factor
     assert response.status_code == 422
     assert saved(router, "cut") == [{"role": "user", "content": "Name three lights"}]
     assert title(router, "cut") == "Name three lights"
+
+
+# DLQ-73: a chat that was cleared or deleted while the model wrote keeps nothing ----------------
+
+NOT_KEPT_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "reply_not_kept.json"
+NOT_KEPT = "The chat changed while the reply was being written, so the reply was not kept"
+
+
+def performance_rows(router):
+    with sqlite3.connect(router.PERFORMANCE_DB) as conn:
+        return conn.execute("SELECT conversation_id FROM performance").fetchall()
+
+
+def send_while(router, client, monkeypatch, route, cid, meanwhile, reply):
+    """One send during which `meanwhile` happens before the node's reply ends. Returns the answer and what was stored."""
+    stored = []
+    monkeypatch.setattr(router, "store_message_embedding", lambda *args: stored.append(args))
+    monkeypatch.setattr(router, "capture_project_artifact", lambda *args: stored.append(args))
+
+    def node(request):
+        meanwhile(router.CONVERSATIONS[cid]["user_id"])
+        return reply() if callable(reply) else reply
+
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        response = client.post(route, headers=AUTH, json=chat_body(cid))
+    return response, stored
+
+
+def assert_nothing_written(router, cid, how, stored):
+    if how == "cleared":
+        assert router.CONVERSATIONS[cid]["messages"] == [] and saved(router, cid) == []
+    else:
+        assert cid not in router.CONVERSATIONS and cid not in json.loads(router.DATA_FILE.read_text())
+    assert stored == []
+    assert not router.COST_LOG.exists() and performance_rows(router) == []
+
+
+def vanishing(router, how, cid):
+    act = {"cleared": router.clear_conversation, "deleted": router.delete_conversation}[how]
+    return lambda owner: act(cid, user_id=owner)
+
+
+REPLIES = {
+    "complete": lambda: ends_early(line("Late answer"), line("", done=True)),
+    "cut short": lambda: ends_early(line("Half ")),
+    "broken": lambda: broken_reply(httpx.ReadError("reset by peer"), line("Half ")),
+}
+
+
+@pytest.mark.parametrize("how", ["cleared", "deleted"])
+@pytest.mark.parametrize("ending", sorted(REPLIES))
+def test_a_streamed_reply_to_a_chat_that_was_cleared_or_deleted_is_not_kept(router_factory, monkeypatch, how, ending):
+    router, client, _ = router_factory()
+    response, stored = send_while(router, client, monkeypatch, "/chat/stream", "gone",
+                                  vanishing(router, how, "gone"), REPLIES[ending])
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": NOT_KEPT, "reason": "not_kept", "done": True}]
+    assert not any("stats" in e or "sources" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 0}
+    assert_nothing_written(router, "gone", how, stored)
+
+
+@pytest.mark.parametrize("how", ["cleared", "deleted"])
+def test_a_reply_of_chat_to_a_chat_that_was_cleared_or_deleted_is_not_kept(router_factory, monkeypatch, how):
+    router, client, _ = router_factory()
+    response, stored = send_while(router, client, monkeypatch, "/chat", "gone", vanishing(router, how, "gone"),
+                                  ollama_chat_json("Late answer"))
+    assert (response.status_code, response.json()) == (409, {"detail": NOT_KEPT})
+    assert_nothing_written(router, "gone", how, stored)
+
+
+@pytest.mark.parametrize("route", ["/chat/stream", "/chat"])
+def test_a_reply_is_not_kept_when_another_turn_followed_its_question(router_factory, monkeypatch, route):
+    router, client, _ = router_factory()
+    other = {"role": "user", "content": "Another window asked this"}
+
+    def add(owner):
+        router.CONVERSATIONS["busy"]["messages"].append(other)
+
+    reply = ends_early(line("Late", done=True)) if route == "/chat/stream" else ollama_chat_json("Late")
+    response, stored = send_while(router, client, monkeypatch, route, "busy", add, reply)
+    assert NOT_KEPT in response.text
+    assert [m["role"] for m in router.CONVERSATIONS["busy"]["messages"]] == ["user", "user"]
+    assert stored == [] and performance_rows(router) == []
+    if route == "/chat/stream":
+        assert events(response.text)[-1]["message_count"] == 2
+
+
+@pytest.mark.parametrize("how", ["cleared", "deleted"])
+def test_a_failure_with_nothing_to_keep_reads_as_before_for_a_chat_that_is_gone(router_factory, monkeypatch, how):
+    router, client, _ = router_factory()
+    response, stored = send_while(router, client, monkeypatch, "/chat/stream", "gone", vanishing(router, how, "gone"),
+                                  lambda: broken_reply(httpx.ReadTimeout("idle")))
+    assert [e for e in events(response.text) if "error" in e] == [{"error": "Node timed out", "done": True}]
+    assert_nothing_written(router, "gone", how, stored)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["cleared", "deleted"])
+async def test_stop_keeps_nothing_in_a_chat_that_was_cleared_or_deleted(router_factory, how):
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(
+            return_value=broken_reply(asyncio.CancelledError(), line("Half ")),
+        )
+        response = await router.chat_stream(router.ChatRequest(**chat_body("gone")), None, "default")
+        body = response.body_iterator
+        async for chunk in body:
+            if json.loads(chunk[6:]).get("token"):
+                break
+        vanishing(router, how, "gone")(router.CONVERSATIONS["gone"]["user_id"])
+        await body.aclose()
+    assert_nothing_written(router, "gone", how, [])
+
+
+def not_kept_exchange(router, client, monkeypatch):
+    """What /chat/stream sends when the chat is cleared while the model writes."""
+    response, _ = send_while(router, client, monkeypatch, "/chat/stream", "cleared-mid-reply",
+                             vanishing(router, "cleared", "cleared-mid-reply"),
+                             lambda: ends_early(line("Late "), line("answer", done=True)))
+    return {"events": [e for e in events(response.text) if "status" not in e]}
+
+
+def test_the_stored_not_kept_reply_is_what_the_routes_send(router_factory, monkeypatch):
+    """tests/test_composer.mjs feeds these events to the app."""
+    router, client, _ = router_factory()
+    fixture = json.loads(NOT_KEPT_FIXTURE.read_text(encoding="utf-8"))
+    assert not_kept_exchange(router, client, monkeypatch) == {"events": fixture["events"]}
