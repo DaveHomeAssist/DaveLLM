@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T03:16:35+00:00 | Tasks | Count |
+| Group at 2026-12-24T03:30:14+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-67, DL-14 | 2 |
-| Held by an agent (`claimed`) | DLQ-64, DLQ-65 | 2 |
+| Held by an agent (`claimed`) | DLQ-65 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63 | 21 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63, DLQ-64 | 22 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -270,17 +270,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` The four actions are on their current major versions, read from their release pages on the day. The browser install has a step and a time limit of its own. No check is dropped and the coverage commands are unchanged. One CI run shows 0 deprecation notices from the actions.
   - `notes:` The four GitHub actions the workflow uses target a Node version GitHub has deprecated and print a notice on each run. One step installs the browser and runs three fixtures under a single five minute limit, so a slow download fails the job before a fixture starts. That happened once, on 12-22. Files: `.github/workflows/ci.yml`, `tests/test_coverage_gate.py` only if a command line moves. Verify: Main CI on the three Python versions, read back. Holder, 2026-12-24T03:16:24+00:00: done. `11579ba` (record `636d060`): the four GitHub actions the checks use are on their current major version, 7, in all three jobs: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. The browser install for the fixtures is a step of its own with ten minutes of its own, ahead of every step that runs a browser fixture; before, it shared one five minute limit with three fixtures. No command of any job was dropped or changed, and the coverage commands are as they were (the 48 command lines of the three jobs are the same before and after). `tests/test_ci_workflow.py` (5 tests, four failed first) holds every `uses:` line to one table of versions and the install to its own step. `docs/OPERATIONS.md` has the routine for raising an action and `CLAUDE.md` the rule. Proof: run 51492371255 on main, all five jobs green, 2,652 passed and 6 skipped on Python 3.12, 3.13 and 3.14, 309 Node tests, 269 passed on the Windows desktop and 138 on the Mac desktop, the fixtures with 0 policy violations, and 0 lines that say `deprecat` in the five job logs against 57 in the run before (51483230373); each job's setup names the actions at v7, and the install took 30 seconds. Left open: the release pages were read as stored copies, not copies of the day (a search of the day found no major 8, and the run shows that 7 exists and runs); the actions are named by major version and not pinned to a commit; no retry and no browser cache for the install.
 
-- [ ] **DLQ-64**: Bring the spec's browser storage rule in line with the app
-  - `status:` `claimed`
+- [x] **DLQ-64**: Bring the spec's browser storage rule in line with the app
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T02:33:28+00:00`
-  - `lease_until:` `2026-12-24T04:33:28+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `f2183ed`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding Q11 of the plan phase 2 log
   - `depends_on:` none
   - `done_when:` The section lists every key the scripts write to lasting storage and keeps the rule that none holds message text, names of attachments, addresses or the key. A test compares the list with the scripts, and it failed first.
-  - `notes:` `PROJECT_SPEC.md` section 8 allows only the suggestion preferences in the browser's lasting storage. The app keeps more than a dozen other settings there (the theme, the sort, the open project rows and others), each built on a decided task. None is meant to hold message content. Files: `PROJECT_SPEC.md`, a documentation contract test. Verify: The documentation contract tests.
+  - `notes:` `PROJECT_SPEC.md` section 8 allows only the suggestion preferences in the browser's lasting storage. The app keeps more than a dozen other settings there (the theme, the sort, the open project rows and others), each built on a decided task. None is meant to hold message content. Files: `PROJECT_SPEC.md`, a documentation contract test. Verify: The documentation contract tests. Holder, 2026-12-24T03:30:14+00:00: done. `f2183ed` (record `42e4d8f`): `PROJECT_SPEC.md` section 8 has a part of its own for the browser: a table of the sixteen keys the page's scripts write to `localStorage`, with what each holds and the script that writes it, the two keys that last only as long as the tab (`sessionStorage`), and the five keys the page removes at startup and no longer writes. The rule is kept and covers every key now: none holds message text, the name or the body of an attachment, an address, the API key or a system prompt, and a key holds a setting or IDs. Three new tests in `tests/test_documentation_contracts.py` read the writes out of `static/*.js` and compare them with the tables, so a key added without a row fails; the comparison failed first with fifteen keys written and not listed, and 23 wrong changes to the section and the scripts each fail a test. `CLAUDE.md` has the rule for a new key and the README points to the list. No script, page or router file changed. Proof: run 51498595026 on main, all five jobs green, 2,689 passed and 6 skipped on Python 3.12, 3.13 and 3.14, 310 Node tests, 269 passed on the Windows desktop and 138 on the Mac desktop, the fixtures with 0 policy violations, 0 deprecation notices. Left open: the tests compare key names and writing scripts, and what a value holds is read by a person; the suggestion record's own check accepts any short string as an ID; a comment in a script that names a store fails the test on purpose; where a browser or the desktop app keeps that storage, and when it is cleared, was not looked at.
 
 - [ ] **DLQ-65**: Hold the image dialog and a saved run in browser fixtures
   - `status:` `claimed`
