@@ -619,5 +619,13 @@ app.whenReady().then(async () => {
         server.closeAllConnections();
         await closed;
     }
+    // DLQ-84: a passing run leaves no profile folder behind. A failed one keeps it.
+    if (!failed) {
+        try {
+            rmSync(app.getPath("userData"), { recursive: true, force: true, maxRetries: 3 });
+        } catch (error) {
+            console.log(`The fixture's profile folder could not be removed: ${error.message}`);
+        }
+    }
     app.exit(failed ? 1 : 0);
 });

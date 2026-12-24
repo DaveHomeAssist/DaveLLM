@@ -55,6 +55,8 @@ const server = http.createServer((request, response) => {
     }
     if (Object.hasOwn(api, pathname)) {
         response.setHeader("Content-Type", "application/json");
+        // DLQ-84: the models arrive after the reader has opened Live, as they can from a slow node.
+        if (pathname === "/nodes/fixture/models") return void setTimeout(() => response.end(JSON.stringify(api[pathname])), 800);
         response.end(JSON.stringify(api[pathname]));
         return;
     }
@@ -82,9 +84,8 @@ const server = http.createServer((request, response) => {
         await page.locator("#liveView").waitFor({ state: "visible" });
         await page.locator('#liveStatusPill[data-status="waiting_approval"]').waitFor();
         assert.equal(await page.locator("#liveStop").innerText(), "Emergency Stop");
-        await page.locator("#livePreflight").waitFor();
-        const preflight = await page.locator("#livePreflight").innerText();
-        assert.match(preflight, /^Ready · qwen3-vl:8b$/);
+        // The line is on the page before the models are, so its text is waited for.
+        await page.waitForFunction(() => document.getElementById("livePreflight").innerText === "Ready · qwen3-vl:8b");
         // Stop and the approval stay on screen, wherever the page is scrolled to.
         const onScreen = (id) => page.locator(id).evaluate((element) => {
             const box = element.getBoundingClientRect();

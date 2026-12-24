@@ -248,6 +248,8 @@ async function loadModelsFromNode(preferredModelId = null) {
         updateImageSupportNotice();
         updateContextStrip();
         renderPredictions();
+        // DLQ-84: the Live view's Ready line follows the list, which is set here without a change event.
+        if (typeof renderLivePreflight === "function") renderLivePreflight();
         return modelSelect.value;
     } catch (err) {
         if (stale()) return null;
@@ -258,6 +260,8 @@ async function loadModelsFromNode(preferredModelId = null) {
         renderModelCapabilities();
         updateContextStrip();
         renderPredictions();
+        // DLQ-84: the Live view's Ready line follows the list, which is set here without a change event.
+        if (typeof renderLivePreflight === "function") renderLivePreflight();
         return null;
     }
 }
