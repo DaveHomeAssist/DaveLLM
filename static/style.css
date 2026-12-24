@@ -436,6 +436,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .instructions-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dialog-status, .component-status { color: var(--muted); font-size: 12px; margin: 8px 0; }
 .project-home-dialog { width: 1200px; }
+.project-home-dialog [inert] { opacity: .6; }  /* DLQ-75: not loaded yet */
 .project-home-ambient { display: none; }
 .project-home-header, .project-home-toolbar, .context-budget-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .project-home-header p { color: var(--muted); font-size: 13px; }
