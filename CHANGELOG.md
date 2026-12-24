@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 316 first-parent commits on `main` after the baseline, through [`eb0886e`](https://github.com/DaveHomeAssist/DaveLLM/commit/eb0886e3e218165807ba5c4d2da4889eb9b5b188) (2026-12-24). 162 of them are cited below. The other 154 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 319 first-parent commits on `main` after the baseline, through [`4069edd`](https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f) (2026-12-24). 163 of them are cited below. The other 156 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-68 added, 42 changed, 59 fixed, 7 removed.
+68 added, 43 changed, 59 fixed, 7 removed.
 
 ### Added
 
@@ -124,6 +124,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- A Computer Use run keeps why a model's answer held no action: how the answer ended, its token counts and the length of its reasoning, never the words. The run's reason says so when the model ran into its output limit. After a single click on a text field that changes nothing on the screen, the model is told that the field may already be active and to type. Not tested with a real model yet. [`4069edd`][4069edd] [#129][pr129] 2026-12-24
 - In the Auto tool mode a draft that asks for the outline or a section of a Markdown file without naming its path also gets `file.search` and `file.list`, so the model can find the file first. Such a draft used to get the Markdown tool alone, which needs a path. A draft that names a path, or holds a web address, gets what it got before, and Auto still sends at most four tools. [`395d0d9`][395d0d9] DLQ-61 2026-12-23
 - An approval is answered while the approved work goes on. `POST /tools/agent/runs/{run_id}/decisions` used to stay open until the run ended or paused again. It now answers within about a second with the run as it is, which is `running` while the work goes on, and the run's events and state show how it ends. Work that ends or pauses again inside that second is in the answer as before, so the next edit of a step still shows at once. Approved work goes on when the page that approved it goes away. The run card follows the run after an approval, never goes back to an older state than the one it shows, and keeps one watch on a run. [`9170363`][9170363] DLQ-42 2026-12-23
 - The folder map a tool run starts with also names the Markdown files one folder further down, inside its existing size limits, and `file.read_lines`, `md.outline`, `md.section` and `file.edit` tell the model to take a path from `file.search` or `file.list` instead of guessing it. [`1e51cdf`][1e51cdf] DLQ-35 2026-12-22
@@ -413,6 +414,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
 [48928b2]: https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799
+[4069edd]: https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
@@ -503,3 +505,4 @@ All user visible changes to DaveLLM since version 2.1.0.
 [pr123]: https://github.com/DaveHomeAssist/DaveLLM/pull/123
 [pr126]: https://github.com/DaveHomeAssist/DaveLLM/pull/126
 [pr128]: https://github.com/DaveHomeAssist/DaveLLM/pull/128
+[pr129]: https://github.com/DaveHomeAssist/DaveLLM/pull/129
