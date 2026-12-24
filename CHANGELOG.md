@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 262 first-parent commits on `main` after the baseline, through [`395d0d9`](https://github.com/DaveHomeAssist/DaveLLM/commit/395d0d9a4f24a2a494fb130a5cae4337673cb1e8) (2026-12-23). 152 of them are cited below. The other 110 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 268 first-parent commits on `main` after the baseline, through [`a928f12`](https://github.com/DaveHomeAssist/DaveLLM/commit/a928f12b357da6ed3f665d101f42d1cdcd75d7e7) (2026-12-24). 153 of them are cited below. The other 115 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 41 changed, 54 fixed, 7 removed.
+66 added, 41 changed, 55 fixed, 7 removed.
 
 ### Added
 
@@ -193,6 +193,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- A tool run whose own task in the router fails now ends at once and says so, in the run, the chat and the saved summary, with one fixed message and the reason code `run_task_failed`. It used to stay `running` until the router dropped it an hour later, and the start of a run left no trace. The error's type name goes to the recent errors, never its text. [`a928f12`][a928f12] DLQ-56 2026-12-24
 - A run whose approval nobody answers ends when the 300 seconds are over. It used to end when something next read it. [`f5c866d`][f5c866d] L15 2026-12-23
 - A tool run that ends because the model called a tool that was not offered says so, in the run, the chat and the saved summary. [`cd940e7`][cd940e7] L13 2026-12-23
 - A fifth tool run is refused while four runs are working, the work that follows an approval included. That work ran inside the approval request and was not counted, so more than four runs could use the nodes at once. A run that waits for an approval holds no place, and an approval is never refused for capacity, so approving runs that waited while four others work can still pass four. [`9170363`][9170363] DLQ-42 2026-12-23
@@ -394,6 +395,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [4c96008]: https://github.com/DaveHomeAssist/DaveLLM/commit/4c96008b72c8f6a820ec8be1a0c2edfb4f52b496
 [8825187]: https://github.com/DaveHomeAssist/DaveLLM/commit/88251871857e9983515fbf4e9e58ca851146d8f7
 [395d0d9]: https://github.com/DaveHomeAssist/DaveLLM/commit/395d0d9a4f24a2a494fb130a5cae4337673cb1e8
+[a928f12]: https://github.com/DaveHomeAssist/DaveLLM/commit/a928f12b357da6ed3f665d101f42d1cdcd75d7e7
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
