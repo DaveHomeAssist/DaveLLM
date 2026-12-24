@@ -28,6 +28,7 @@
 | Held by an agent (`claimed`) | DLQ-73 | 1 |
 | Waiting on another task of the window | DLQ-90 | 1 |
 | Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-68, DLQ-69, DLQ-70, DL-FP-01, R7, L18, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L14 | 19 |
+| Proposed, not started | DLQ-91 to DLQ-108 | 18 |
 | Done in the window of 2026-12-24 | none | 0 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
 
@@ -522,6 +523,210 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
 ## Phase D: Waiting on other work
 
 None.
+
+---
+
+## Phase E: Proposed by the user journey audit, not started
+
+The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eighteen. Dave has not started any of them: none may be claimed until Dave says so. The plan in NEXT_STEPS.json does not hold them yet. The window that DLQ-90 defines numbers its own tasks after them.
+
+- [ ] **DLQ-91**: Make long chats honest and better at remembering
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-01
+  - `depends_on:` Dave's word to start
+  - `done_when:` The page marks where the model's memory ends, and the summary covers all older messages using the chat's own model.
+
+- [ ] **DLQ-92**: Refuse files the app cannot read
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-02
+  - `depends_on:` Dave's word to start
+  - `done_when:` A PDF or Word file gets a clear message before sending, in chats and in projects.
+
+- [ ] **DLQ-93**: Make search find each exact match and chat titles
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-03
+  - `depends_on:` Dave's word to start
+  - `done_when:` A word in two chats returns both; a title returns its chat.
+
+- [ ] **DLQ-94**: Check the key when it is entered
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-04
+  - `depends_on:` Dave's word to start
+  - `done_when:` A wrong key keeps the dialog open and says so.
+
+- [ ] **DLQ-95**: Explain file tools in a project with no output folder
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-05
+  - `depends_on:` Dave's word to start
+  - `done_when:` The app says to set the output folder, before or instead of the failed call.
+
+- [ ] **DLQ-96**: Say when a plain request cannot change a file
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-06
+  - `depends_on:` Dave's word to start
+  - `done_when:` Auto mode points to file.edit; approval stays required.
+
+- [ ] **DLQ-97**: Read text from PDF and Word files
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-07
+  - `depends_on:` Dave's word to start
+  - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
+
+- [ ] **DLQ-98**: Paste, drag and attach several files
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-08
+  - `depends_on:` Dave's word to start
+  - `done_when:` Up to three images and several text files in one message.
+
+- [ ] **DLQ-99**: Rename and delete projects in the app
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-09
+  - `depends_on:` Dave's word to start
+  - `done_when:` Both work from Project Home, and delete asks first. It also needs from Dave: what happens to the project's chats.
+
+- [ ] **DLQ-100**: Add backup and restore
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-10
+  - `depends_on:` Dave's word to start
+  - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
+
+- [ ] **DLQ-101**: Clear the small faults
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-11
+  - `depends_on:` Dave's word to start
+  - `done_when:` Feedback confirms or goes away, the $0.00 cost is hidden, photo size is checked before sending, the Whisper message is plain, a phone leaves more room to read.
+
+- [ ] **DLQ-102**: Watch two real people use it
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-12
+  - `depends_on:` Dave's word to start
+  - `done_when:` Two people who did not build it try audit journeys 1, 3, 8, 11 and 17, with notes. It also needs from Dave: who and when.
+
+- [ ] **DLQ-103**: Add a journey map to the repository
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-01
+  - `depends_on:` Dave's word to start
+  - `done_when:` Each journey has its state, evidence and test, and the specification links to it.
+
+- [ ] **DLQ-104**: Correct the specification
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-02
+  - `depends_on:` Dave's word to start
+  - `done_when:` FR-09 is unique, the screens match the app, section 3 matches the journey map.
+
+- [ ] **DLQ-105**: Bring the project queue file up to date
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-03
+  - `depends_on:` Dave's word to start
+  - `done_when:` It says the window started and lists the finished tasks.
+
+- [ ] **DLQ-106**: Write a short user guide
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-04
+  - `depends_on:` Dave's word to start
+  - `done_when:` Someone who did not install DaveLLM can finish audit journeys 1, 3, 7, 11 and 15 from it.
+
+- [ ] **DLQ-107**: List known limits
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-05
+  - `depends_on:` Dave's word to start
+  - `done_when:` Limits still open after the fixes are in the guide and the specification.
+
+- [ ] **DLQ-108**: Update the landing page
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-06
+  - `depends_on:` Dave's word to start
+  - `done_when:` It mentions projects, tools and approvals, not only chat.
 
 ---
 
