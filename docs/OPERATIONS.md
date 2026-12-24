@@ -271,6 +271,19 @@ A pin change is a commit of its own and never part of another change, so a red r
 - `pypdf` is on its 7 line because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries) was released in 7.2.0 and not for the 6 line.
 - `pytest.ini` sets `asyncio_default_fixture_loop_scope = function`, which `pytest-asyncio` asks for. Without it every run starts with a deprecation warning.
 
+### Actions in the CI workflow
+
+`.github/workflows/ci.yml` uses four GitHub actions: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one in all three jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
+
+Each version of an action names the Node release it runs on. When GitHub retires that release, the runner forces the action onto a newer one and every job log gains deprecation notices. That is the sign to raise it:
+
+1. Search the job logs of a run on `main` for `deprecat`. A notice that begins `Node.js <version> is deprecated` names the actions it is about. The logs come from `gh api repos/<owner>/<repository>/actions/jobs/<job id>/logs`.
+2. Read the release notes of every major version between the one in use and the newest. These actions follow semantic versioning, so an input is removed or a default changed at a major version: check each input the workflow sets (`python-version`, `cache`, `node-version`, `name`, `path`, `if-no-files-found`).
+3. Change the version in `ACTIONS` and in every job of the workflow in one commit, with nothing else in it.
+4. Deliver as usual, then search the job logs of the run on `main` again. The step "Set up job" of each job names every action it downloaded, with the commit the version stood for at that time.
+
+The same test file holds the browser install to a step and a time limit of its own. The install fetches system packages and the browser from other hosts, about half a minute on a usual day. A fixture step that also installed the browser once failed on a slow download before any fixture had started, so keep new fixture steps behind the install step and under its condition.
+
 ## Completion evidence
 
 An operational verification report should record:
