@@ -1010,3 +1010,27 @@ test("Send is free again before the title arrives", async () => {
     await settle();
     assert.equal(state.conversations.c1.title, "Hello there");
 });
+
+// DLQ-73: the chat was cleared or deleted while the model wrote, so the router kept none of the reply.
+const NOT_KEPT = JSON.parse(readFileSync(new URL("./fixtures/davellm/reply_not_kept.json", import.meta.url), "utf8"));
+test("DLQ-73: a reply the router did not keep says so, and offers no redo", async () => {
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+        streamFetch: async () => eventStream(...NOT_KEPT.events),
+        titleReply: routerTitle("Lights"),
+    });
+    await context.sendMessage();
+    await settle();
+    const said = NOT_KEPT.events.find((event) => event.error).error;
+    const messages = state.conversations.c1.messages;
+    const shown = messages.at(-1);
+    assert.deepEqual([shown.role, shown.content, shown.notKept, shown.error, shown.incomplete],
+        ["assistant", "Late answer", true, said, undefined]);
+    load(["redoActions", "notKeptNotice"], context);
+    assert.deepEqual([...context.redoActions(messages, messages.length - 1, state.streaming)], []);
+    context.document = { createElement: () => ({ attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } }) };
+    const notice = context.notKeptNotice(shown);
+    assert.equal(notice.textContent, said);
+    assert.equal(notice.attributes.role, "note");
+    assert.match(extract("renderMessages"), /if \(!m\.isStreaming && m\.notKept\) \{[\s\S]*?notKeptNotice\(m\)/);
+});

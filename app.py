@@ -6659,7 +6659,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
     user_msg_idx = len(raw_history)
-    raw_history.append(question_as_saved(user_text, req.images))
+    user_turn = question_as_saved(user_text, req.images)
+    raw_history.append(user_turn)
     history = prepare_history_for_prompt(raw_history)
 
     conversation = CONVERSATIONS[req.conversation_id]
@@ -6769,6 +6770,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         for img in req.images:
             if img in assistant_msg:
                 assistant_msg = assistant_msg.replace(img, "[image]")
+
+    # DLQ-73: the chat may have been cleared or deleted while the model wrote.
+    if not question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn):
+        raise HTTPException(409, REPLY_NOT_KEPT)
 
     # Save assistant response to history using persisted raw-history indexes.
     assistant_msg_idx = len(raw_history)
@@ -7168,6 +7173,10 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
             # From here on every ending saves (or deliberately skips) the reply itself.
             reply_kept = True
 
+            # DLQ-73: a chat that was cleared or deleted while the model wrote gets nothing of this
+            # reply, neither the whole one nor the partial text an error would keep.
+            not_kept = False
+
             # A tool-call-only reply gets a visible notice and saves only the user turn.
             notice = None if had_error else tool_call_only_notice(full_response, tool_calls)
             if notice is not None:
@@ -7182,6 +7191,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
             # Post-process and persist only if we actually got a response (and no fatal stream error)
             if not had_error and notice is None:
+                not_kept = not question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn)
+            if not had_error and notice is None and not not_kept:
                 try:
                     full_response = re.sub(
                         r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+",
@@ -7247,19 +7258,28 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                     record_error("stream_finalize", str(e))
 
             if interrupted is not None:
-                interrupted = keep_incomplete_reply(conversation, full_response, interrupted, {"model": preferred_model, "node_id": node.id})
-                yield error_event(interrupted, output_limit)
+                if question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn):
+                    interrupted = keep_incomplete_reply(conversation, full_response, interrupted, {"model": preferred_model, "node_id": node.id})
+                    yield error_event(interrupted, output_limit)
+                elif full_response.strip():
+                    not_kept = True
+                else:  # no text to keep, so the ending reads as it always did
+                    yield error_event(interrupted, output_limit)
+            if not_kept:
+                yield f"data: {json.dumps({'error': REPLY_NOT_KEPT, 'reason': 'not_kept', 'done': True})}\n\n"
+                had_error = True
 
             if sources and not had_error and notice is None:
                 yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
             if stats and not had_error and notice is None:
                 yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
             # Always send terminal event so client doesn’t see incomplete chunked encoding
-            yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+            count = kept_message_count(req.conversation_id, conversation) if not_kept else len(raw_history)
+            yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': count})}\n\n"
         except (asyncio.CancelledError, GeneratorExit):
             # DLQ-01: the client went away (Stop or a closed window) mid reply. Keep what it was
             # shown, marked as stopped, so a reload matches the screen.
-            if not reply_kept:
+            if not reply_kept and question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn):
                 keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, {"model": preferred_model, "node_id": node.id})
             raise
     
@@ -7349,6 +7369,27 @@ def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
     """Whether `question` is still the conversation's last chat turn, so a reply to it can be saved."""
     messages = conversation.get("messages") or []
     return last_chat_turn(messages) == index and messages[index] is question
+
+
+# DLQ-73: a first send, checked the way a redo is (DLQ-59).
+REPLY_NOT_KEPT = "The chat changed while the reply was being written, so the reply was not kept"
+
+
+def question_still_waits(conversation_id: str, conversation: dict, index: int, question: dict) -> bool:
+    """Whether the chat is still there and `question` is still its last chat turn.
+
+    Clear puts a new list in the chat and Delete takes the chat away while the model writes, so
+    this reads the chat as it is kept now. A reply to a question that does not wait any more is
+    not saved, and nothing about it is stored.
+    """
+    return CONVERSATIONS.get(conversation_id) is conversation and still_unanswered(conversation, index, question)
+
+
+def kept_message_count(conversation_id: str, conversation: dict) -> int:
+    """The count of the chat as it is kept now, which is none for a chat that is gone."""
+    if CONVERSATIONS.get(conversation_id) is not conversation:
+        return 0
+    return len(conversation.get("messages") or [])
 
 
 def log_reply_usage(
@@ -7624,9 +7665,8 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:
             yield error_event(failure, output_limit)
-        # DLQ-59: the count of the chat as it is kept now, which is none for a chat that is gone.
-        kept = (conversation.get("messages") or []) if CONVERSATIONS.get(req.conversation_id) is conversation else []
-        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(kept)})}\n\n"
+        count = kept_message_count(req.conversation_id, conversation)  # DLQ-59
+        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': count})}\n\n"
 
     return StreamingResponse(redo_generator(), media_type="text/event-stream")
 
