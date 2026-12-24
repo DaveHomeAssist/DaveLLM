@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T10:03:38+00:00 | Tasks | Count |
+| Group at 2026-12-24T10:04:05+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-73, DLQ-74, DLQ-75, DLQ-76, DLQ-77, DLQ-78, DLQ-79, DLQ-80, DLQ-81, DLQ-82, DLQ-83, DLQ-84, DLQ-85, DLQ-86, DLQ-87, DLQ-88, DLQ-89, DL-14 | 18 |
-| Held by an agent (`claimed`) | none | 0 |
+| Claimable now (`open`) | DLQ-74, DLQ-75, DLQ-76, DLQ-77, DLQ-78, DLQ-79, DLQ-80, DLQ-81, DLQ-82, DLQ-83, DLQ-84, DLQ-85, DLQ-86, DLQ-87, DLQ-88, DLQ-89, DL-14 | 17 |
+| Held by an agent (`claimed`) | DLQ-73 | 1 |
 | Waiting on another task of the window | DLQ-90 | 1 |
 | Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-68, DLQ-69, DLQ-70, DL-FP-01, R7, L18, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L14 | 19 |
 | Done in the window of 2026-12-24 | none | 0 |
@@ -58,11 +58,11 @@ One task is open. It waits on no decision and on no start: take it by the claim 
 The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decision. Dave started them on 2026-12-24: his word is recorded in NEXT_STEPS.json (`evidence.windowStart_20261224`), and each is `open` here and can be claimed like a Phase A task. One waits on the other tasks of the window and stays `blocked` until they are done: DLQ-90, the review. The order and the exit gates of the window are in the first three phases of NEXT_STEPS.json. DLQ-73 to DLQ-79 belong to its phase 2, the rest to its phase 3, and DLQ-90, the review, comes last. Each came out of a task of the window of 2026-12-23, which its `source` names, and its notes carry what is needed. DLQ-81, DLQ-83, DLQ-84 and DLQ-85 all change the browser fixtures: check who holds the others before starting, and keep each change small. DLQ-80 and DLQ-83 touch files of the Computer Use work, which other sessions built: tell its owner first.
 
 - [ ] **DLQ-73**: Keep a reply out of a chat that was cleared or deleted while the model wrote
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:04:05+00:00`
+  - `lease_until:` `2026-12-24T12:04:05+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-59
   - `depends_on:` none
