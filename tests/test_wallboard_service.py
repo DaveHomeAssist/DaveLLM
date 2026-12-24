@@ -30,6 +30,13 @@ def running(tmp_path):
         thread.join(timeout=3)
 
 
+# The page uses none of these, so it takes them all away from itself and from anything inside it.
+PERMISSIONS = (
+    "accelerometer=(), camera=(), clipboard-read=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), "
+    "idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"
+)
+
+
 def request(server, path, method="GET"):
     connection = HTTPConnection(*server.server_address, timeout=2)
     try:
@@ -48,6 +55,8 @@ def test_loopback_assets_status_headers_and_head(running):
         assert code == 200 and body
         assert headers["Cache-Control"] == "no-store"
         assert headers["X-Content-Type-Options"] == "nosniff"
+        assert headers["Referrer-Policy"] == "no-referrer"  # DLQ-80
+        assert headers["Permissions-Policy"] == PERMISSIONS
     code, headers, body = request(server, "/", "HEAD")
     assert code == 200 and body == b"" and int(headers["Content-Length"]) > 0
 

@@ -6437,7 +6437,7 @@ def image_export_zip(req: ImageExportRequest, _auth=Depends(require_api_key)):
     except image_export.PngError as exc:
         raise HTTPException(422, f"Could not export: {exc}") from exc
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return Response(payload, media_type="application/zip", headers={
+    return file_answer(payload, "application/zip", {
         "Content-Disposition": f'attachment; filename="davellm-images-{stamp}.zip"', "Cache-Control": "no-store"})
 
 
@@ -6453,10 +6453,10 @@ def image_manifest(image_id: str, _auth=Depends(require_api_key)):
 def image_file(image_id: str, _auth=Depends(require_api_key)):
     try:
         path = IMAGE_STORE.image_path(image_id)
-        content_type = IMAGE_STORE.manifest(image_id).get("output", {}).get("content_type", "image/png")
     except ImageNotFound as exc:
         raise HTTPException(404, "Image not found") from exc
-    return Response(path.read_bytes(), media_type=content_type, headers={"Cache-Control": "no-store"})
+    # DLQ-80: the store keeps every picture as PNG. The type the manifest recorded is the generator's.
+    return file_answer(path.read_bytes(), "image/png", {"Cache-Control": "no-store"})
 
 
 @app.get("/image/{image_id}/thumb")
@@ -6465,7 +6465,7 @@ def image_thumb(image_id: str, _auth=Depends(require_api_key)):
         path = IMAGE_STORE.thumb_path(image_id)
     except ImageNotFound as exc:
         raise HTTPException(404, "Image not found") from exc
-    return Response(path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+    return file_answer(path.read_bytes(), "image/png", {"Cache-Control": "no-store"})
 
 
 @app.get("/image/{image_id}/export")
@@ -6478,7 +6478,7 @@ def image_export_one(image_id: str, metadata: Literal["embed", "strip"] = "embed
         raise HTTPException(404, "Image not found") from exc
     except image_export.PngError as exc:
         raise HTTPException(422, f"Could not export: {exc}") from exc
-    return Response(payload, media_type="image/png", headers={
+    return file_answer(payload, "image/png", {
         "Content-Disposition": f'attachment; filename="{_export_name(image_id, metadata)}"', "Cache-Control": "no-store"})
 
 
@@ -7465,6 +7465,12 @@ def continuation_gap(partial: str, continuation: str, reasoned: bool) -> str:
     return " " if reasoned or (left in words and right in words) else ""
 
 
+def file_answer(content: bytes | str, media_type: str, headers: dict[str, str] | None = None) -> Response:
+    """DLQ-80: an answer of raw bytes names its type and tells the browser not to guess another."""
+    return Response(content, media_type=media_type,
+                    headers={**(headers or {}), "X-Content-Type-Options": STATIC_CONTENT_TYPE_OPTIONS})
+
+
 @app.post("/chat/redo")
 async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str = Depends(get_current_user)):
     """Stream a new version of the last reply. The earlier reply stays until the new one completes.
@@ -7719,11 +7725,7 @@ def export_conversation(conversation_id: str, format: str = "markdown", user_id:
             md_lines.append("")
         md = "\n".join(md_lines)
         filename = re.sub(r"[^A-Za-z0-9._-]+", "-", convo.get("title", "conversation")).strip("-") or "conversation"
-        return Response(
-            content=md,
-            media_type="text/markdown",
-            headers={"Content-Disposition": f'attachment; filename="{filename}.md"'},
-        )
+        return file_answer(md, "text/markdown", {"Content-Disposition": f'attachment; filename="{filename}.md"'})
     raise HTTPException(400, "Unsupported format")
 
 # ============================================================
@@ -8235,7 +8237,7 @@ def get_computer_frame(run_id: str, thumb: bool = False, user_id: str = Depends(
     if frame is None:
         raise HTTPException(404, "No screenshot has been captured yet")
     png = computer_loop.computer_use.thumbnail_png(frame) if thumb else frame.png
-    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+    return file_answer(png, "image/png", {"Cache-Control": "no-store"})
 
 
 @app.get("/computer/runs/{run_id}/events")
