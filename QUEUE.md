@@ -28,6 +28,7 @@
 | Held by an agent (`claimed`) | DLQ-73 | 1 |
 | Waiting on another task of the window | DLQ-90 | 1 |
 | Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-68, DLQ-69, DLQ-70, DL-FP-01, R7, L18, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L14 | 19 |
+| Proposed, not started | DLQ-91 to DLQ-108 | 18 |
 | Done in the window of 2026-12-24 | none | 0 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
 
@@ -202,11 +203,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `tests/browser_console.cjs` makes one project on every run and fails on about the tenth run against one data folder, because its phone check needs that project's row inside the screen. The navigation fixture leaves a profile folder in the temp folder on every run. L22 and L23 were two races in fixtures (a result read before its request had to arrive), and the other fixtures were not searched for the same pattern. Files: `tests/browser_console.cjs`, `tests/browser_navigation.cjs`, the other `tests/browser_*.cjs` files as the search finds, `AGENTS.md` for one paragraph on writing a fixture step. Verify: The 20 runs. The temp folder counted before and after. Each race that is fixed is shown failing first with the router slowed by 400 ms, as L22 was.
 
 - [ ] **DLQ-85**: Hold the layout checks with a second default font and every dialog to no sideways scroll
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:38:56+00:00`
+  - `lease_until:` `2026-12-24T13:38:56+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with L24
   - `depends_on:` none
@@ -214,11 +215,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` L24: a layout check written with one default font passed where it was written and failed in CI, where the default font is wider. The fixtures still run with one font each. Of the nine dialogs only the image dialog is held to no sideways scroll; the other eight showed none at 390 and 320 px in one scan and no check holds them. Files: `tests/browser_image_dialog.cjs`, `tests/browser_console.cjs`, `tests/browser_workspace.cjs`, `.github/workflows/ci.yml` (a second run of the layout steps with another default font), `tests/test_ci_workflow.py`, a font settings file under `tests/`. Verify: One wrong change run per check: a rule that makes one dialog wider than the screen must fail by name. The CI log shows both font runs.
 
 - [ ] **DLQ-86**: CI upkeep: a time limit for every job and a second try for the browser install
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:38:19+00:00`
+  - `lease_until:` `2026-12-24T13:38:19+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-63
   - `depends_on:` none
@@ -226,11 +227,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` The `checks` job has no time limit of its own, so a hang would run until GitHub's limit of six hours on each of three Python versions. The browser install is a download with no second try, and a failed download fails the whole run. Files: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `docs/OPERATIONS.md` (Actions in the CI workflow). Verify: Wrong change runs of the test (a job without its limit, an install without its second try) and the job logs of the next main run.
 
 - [ ] **DLQ-87**: Widen the address rule to the tailnet's IPv6 range and its machine names
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:35:21+00:00`
+  - `lease_until:` `2026-12-24T13:35:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-60
   - `depends_on:` none
@@ -238,11 +239,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-60 holds tracked files outside `tests/` to no address from the tailnet's IPv4 range. The same network gives each machine an IPv6 address and a name under its own domain as well, and nothing holds those out (0 of either in tracked files outside `tests/` on 12-24). Files: `tests/test_repository_hygiene.py`, `CLAUDE.md` (the DLQ-60 sentence). Verify: Failing test first, with a made up address and a made up name in a tracked file of a throwaway copy. The whole hygiene file is green on main.
 
 - [ ] **DLQ-88**: Find out where the desktop app keeps its browser storage and what clears it
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:37:38+00:00`
+  - `lease_until:` `2026-12-24T13:37:38+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
@@ -250,11 +251,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `PROJECT_SPEC.md` section 8 lists every key the page writes: settings and IDs for the browser, and the unsent draft for the tab only. For the desktop app nobody has looked where those two stores live between starts, or what a restart, an update or a reinstall does to them. Files: `PROJECT_SPEC.md` (section 8) or `docs/OPERATIONS.md`, `tests/test_desktop_lifecycle.mjs` or `tests/browser_navigation.cjs` if a check can hold it. `desktop/main.js` is read, not changed. Verify: A one-off run that writes a made up value to each store, starts the test shell again on the same profile and reads both back, held to the test machine as DLQ-67 does. The document's statements are read against that run.
 
 - [ ] **DLQ-89**: Two small storage points: ID shaped values only, and one README line
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:36:16+00:00`
+  - `lease_until:` `2026-12-24T13:36:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
@@ -522,6 +523,210 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
 ## Phase D: Waiting on other work
 
 None.
+
+---
+
+## Phase E: Proposed by the user journey audit, not started
+
+The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eighteen. Dave has not started any of them: none may be claimed until Dave says so. The plan in NEXT_STEPS.json does not hold them yet. The window that DLQ-90 defines numbers its own tasks after them.
+
+- [ ] **DLQ-91**: Make long chats honest and better at remembering
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-01
+  - `depends_on:` Dave's word to start
+  - `done_when:` The page marks where the model's memory ends, and the summary covers all older messages using the chat's own model.
+
+- [ ] **DLQ-92**: Refuse files the app cannot read
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-02
+  - `depends_on:` Dave's word to start
+  - `done_when:` A PDF or Word file gets a clear message before sending, in chats and in projects.
+
+- [ ] **DLQ-93**: Make search find each exact match and chat titles
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-03
+  - `depends_on:` Dave's word to start
+  - `done_when:` A word in two chats returns both; a title returns its chat.
+
+- [ ] **DLQ-94**: Check the key when it is entered
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-04
+  - `depends_on:` Dave's word to start
+  - `done_when:` A wrong key keeps the dialog open and says so.
+
+- [ ] **DLQ-95**: Explain file tools in a project with no output folder
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-05
+  - `depends_on:` Dave's word to start
+  - `done_when:` The app says to set the output folder, before or instead of the failed call.
+
+- [ ] **DLQ-96**: Say when a plain request cannot change a file
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-06
+  - `depends_on:` Dave's word to start
+  - `done_when:` Auto mode points to file.edit; approval stays required.
+
+- [ ] **DLQ-97**: Read text from PDF and Word files
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-07
+  - `depends_on:` Dave's word to start
+  - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
+
+- [ ] **DLQ-98**: Paste, drag and attach several files
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-08
+  - `depends_on:` Dave's word to start
+  - `done_when:` Up to three images and several text files in one message.
+
+- [ ] **DLQ-99**: Rename and delete projects in the app
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-09
+  - `depends_on:` Dave's word to start
+  - `done_when:` Both work from Project Home, and delete asks first. It also needs from Dave: what happens to the project's chats.
+
+- [ ] **DLQ-100**: Add backup and restore
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-10
+  - `depends_on:` Dave's word to start
+  - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
+
+- [ ] **DLQ-101**: Clear the small faults
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-11
+  - `depends_on:` Dave's word to start
+  - `done_when:` Feedback confirms or goes away, the $0.00 cost is hidden, photo size is checked before sending, the Whisper message is plain, a phone leaves more room to read.
+
+- [ ] **DLQ-102**: Watch two real people use it
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UJ-12
+  - `depends_on:` Dave's word to start
+  - `done_when:` Two people who did not build it try audit journeys 1, 3, 8, 11 and 17, with notes. It also needs from Dave: who and when.
+
+- [ ] **DLQ-103**: Add a journey map to the repository
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-01
+  - `depends_on:` Dave's word to start
+  - `done_when:` Each journey has its state, evidence and test, and the specification links to it.
+
+- [ ] **DLQ-104**: Correct the specification
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-02
+  - `depends_on:` Dave's word to start
+  - `done_when:` FR-09 is unique, the screens match the app, section 3 matches the journey map.
+
+- [ ] **DLQ-105**: Bring the project queue file up to date
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-03
+  - `depends_on:` Dave's word to start
+  - `done_when:` It says the window started and lists the finished tasks.
+
+- [ ] **DLQ-106**: Write a short user guide
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-04
+  - `depends_on:` Dave's word to start
+  - `done_when:` Someone who did not install DaveLLM can finish audit journeys 1, 3, 7, 11 and 15 from it.
+
+- [ ] **DLQ-107**: List known limits
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-05
+  - `depends_on:` Dave's word to start
+  - `done_when:` Limits still open after the fixes are in the guide and the specification.
+
+- [ ] **DLQ-108**: Update the landing page
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` user journey audit, UD-06
+  - `depends_on:` Dave's word to start
+  - `done_when:` It mentions projects, tools and approvals, not only chat.
 
 ---
 
