@@ -25,10 +25,10 @@
 | Group at 2026-12-24T01:29:21+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 6 |
-| Held by an agent (`claimed`) | DLQ-58, DLQ-59 | 2 |
+| Held by an agent (`claimed`) | DLQ-59 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57 | 15 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58 | 16 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -186,17 +186,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` The focused chat row, or the control inside it that had the focus, has it again after a redraw. Tests failed first.
   - `notes:` A chat row that has the keyboard focus loses it when the list is drawn again, for example when a reply starts or ends. DLQ-50 keeps the focus for project rows only. Files: `static/app.js` (`renderConversationList`), `tests/test_sidebar_projects.mjs`, `tests/browser_sidebar.cjs`. Verify: The sidebar node tests and the sidebar browser fixture. Holder, 2026-12-24T01:29:21+00:00: done. `adf162f` (record `05530b5`): a chat row that held the focus has it again after the list is drawn anew, and so has an action inside it, whether the keyboard or the pointer put it there. A chat row carries `data-conversation-id` and each of its four actions `data-action`; `focusedChatRow` reads the place before the list is built again and `focusChatRow` gives the focus back without scrolling the list, to the row first and then to the action. The box of a rename gives the focus back to its row. The style rule for a row's actions changed with it: they show under the pointer, for a focus the keyboard reached, or while the focus is inside the row. Four tests in `tests/test_sidebar_projects.mjs` and a check on the real page in `tests/browser_sidebar.cjs` failed first. Pushed in one push with DLQ-58 and the test repair L23, so one CI run is the evidence for the three: run 51480168422 at `fb0e73d`, which contains them, passed on Python 3.12, 3.13 and 3.14 (2,602 passed and 6 skipped each), with 305 Node tests, the browser fixtures on 3.14, and the Windows and macOS desktop jobs. Left as it is: a chat that leaves the list takes the focus with it, and a row pressed with the pointer keeps the focus without showing its actions, which rests on `:focus-visible` and was seen in Chromium only.
 
-- [ ] **DLQ-58**: Make the output limit message name only what the app offers
-  - `status:` `claimed`
+- [x] **DLQ-58**: Make the output limit message name only what the app offers
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T23:47:51+00:00`
-  - `lease_until:` `2026-12-24T02:35:44+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `485f891`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); what is left of finding L3
   - `depends_on:` none
   - `done_when:` The message a reader sees names a step the app offers for the model that answered: the Thinking control when the model lists a lower setting, otherwise a plain statement that the reply hit its limit. The router's error string for other clients is unchanged or changed in one place with its tests. Tests failed first.
-  - `notes:` When a model spends its whole output limit on thinking, the router answers "Disable thinking or increase max_tokens". The app has no control for the limit, and some models list thinking levels with no off value. Files: `app.py` (the message, below the pinned handlers), `static/composer.js`, the contract tests that pin the message. Verify: The contract tests and `tests/test_thinking_control.mjs`.
+  - `notes:` When a model spends its whole output limit on thinking, the router answers "Disable thinking or increase max_tokens". The app has no control for the limit, and some models list thinking levels with no off value. Files: `app.py` (the message, below the pinned handlers), `static/composer.js`, the contract tests that pin the message. Verify: The contract tests and `tests/test_thinking_control.mjs`. Holder, 2026-12-24T01:29:21+00:00: done. `485f891` (record `26dd77a`): when a model spends its whole output limit before it answers, the router's sentence now gives only advice the model allows (disable thinking where an off value is listed or no list is held, lower thinking where only named levels are below, increase `max_tokens` alone otherwise), and on `/chat/stream` and `/chat/redo` the error event also carries `reason` `output_limit` and `lower_thinking`; every other error event is as it was. The page never shows that sentence: `streamErrorText` in `static/composer.js` names the Thinking control with the lower settings it offers, only while the control shows the model that answered, and otherwise states that the reply reached its length limit. Router tests in `tests/test_vision_thinking_budget.py` and ten page tests failed first; `tests/fixtures/davellm/output_limit.json` holds the stream's events that both sides read, and a step of `tests/browser_console.cjs` replays them on the real page. Lines 1 to 1601 of `app.py` are unchanged. Pushed in one push with DLQ-57 and L23: CI run 51480168422 at `fb0e73d`, which contains it, passed on Python 3.12, 3.13 and 3.14 (2,602 passed and 6 skipped each), with 305 Node tests, the browser fixtures on 3.14, and the Windows and macOS desktop jobs. Left as it is: only the level names low, medium and high are ranked; `/chat` keeps a plain sentence as its 422 detail; no run against a real model.
 
 - [ ] **DLQ-59**: Close four gaps of Regenerate, Continue and Ask again
   - `status:` `claimed`
