@@ -3,7 +3,8 @@
 A checkout can be its own data folder (`DAVE_DATA_DIR` defaults to the current directory), so
 every file the router writes there has to be ignored, or a routine commit can publish it.
 
-No tracked file outside the tests holds a node's tailnet address either (DLQ-60).
+No tracked file outside the tests holds a node's tailnet address either (DLQ-60), in either address
+family, or a machine's name under the tailnet's domain (DLQ-87).
 """
 from __future__ import annotations
 
@@ -47,12 +48,21 @@ TAILNET_RANGE = b"100.64.0.0/10"
 TAILNET_ADDRESS = re.compile(
     rb"(?<![0-9.])100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(?:\.[0-9]{1,3}){2}(?!\.?[0-9])"
 )
+# DLQ-87: the same network's IPv6 range, and a machine's name under its domain. A placeholder such as
+# <machine>.<tailnet>.ts.net holds no name, and so is allowed, as are the range's and the domain's own names.
+TAILNET_IPV6_RANGE = b"fd7a:115c:a1e0::/48"
+TAILNET_PATTERNS = (
+    TAILNET_ADDRESS,
+    re.compile(rb"(?<![0-9a-f:])fd7a:115c:a1e0:[0-9a-f:]+", re.IGNORECASE),
+    re.compile(rb"[A-Za-z0-9-]\.ts\.net(?![A-Za-z0-9-]|\.[A-Za-z0-9])", re.IGNORECASE),
+)
 
 
 def tailnet_address_lines(data: bytes) -> list[int]:
-    """The lines of `data` that hold an address from the tailnet range. The range's own name is not one."""
-    named = data.replace(TAILNET_RANGE, b"")
-    return sorted({named.count(b"\n", 0, found.start()) + 1 for found in TAILNET_ADDRESS.finditer(named)})
+    """The lines of `data` that hold a tailnet address or a machine's name in the tailnet."""
+    named = data.replace(TAILNET_RANGE, b"").replace(TAILNET_IPV6_RANGE, b"")
+    return sorted({named.count(b"\n", 0, found.start()) + 1
+                   for pattern in TAILNET_PATTERNS for found in pattern.finditer(named)})
 
 
 def git(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -118,6 +128,30 @@ def test_other_numbers_are_not_taken_for_a_tailnet_address(text):
     assert tailnet_address_lines(text) == []
 
 
+# DLQ-87: the same machines have an IPv6 address and a name each. The addresses are made up.
+@pytest.mark.parametrize("text, lines", [
+    (b"--target Walter http://[fd7a:115c:a1e0::1]:11434", [1]),
+    (b"one\nFD7A:115C:A1E0:ab12:4843:cd96:6258:1234\n", [2]),
+    (b"fd7a:115c:a1e0::/48 is the range and fd7a:115c:a1e0::9 is in it", [1]),
+    (b"ssh walter.tail1a2b.ts.net", [1]),
+    (b"one\ntwo\nhttp://Dominic.example-fish.ts.net:11434/api/tags\n", [3]),
+    (b"The node is called duncan.ts.net.", [1]),
+], ids=["ipv6 in a url", "ipv6 in capitals", "the range and an address", "name", "name in a url", "end of a sentence"])
+def test_an_ipv6_address_or_a_machine_name_is_found_by_its_line(text, lines):
+    assert tailnet_address_lines(text) == lines
+
+
+@pytest.mark.parametrize("text", [
+    b"the ranges are fd7a:115c:a1e0::/48 and 100.64.0.0/10",
+    b"names under ts.net, .ts.net or *.ts.net",
+    b"http://<machine>.<tailnet>.ts.net:11434",
+    b"fd00::1 and fe80::1",
+    b"accounts.net and results.ts.network and a.ts.net.example.org",
+], ids=["the range's name", "the domain's name", "a placeholder", "other ipv6", "other names"])
+def test_the_names_of_the_range_and_the_domain_are_allowed(text):
+    assert tailnet_address_lines(text) == []
+
+
 def test_no_tracked_file_outside_the_tests_holds_a_tailnet_address(checkout):
     tracked = git("ls-files", "-z")
     assert tracked.returncode == 0
@@ -130,7 +164,7 @@ def test_no_tracked_file_outside_the_tests_holds_a_tailnet_address(checkout):
         found += [f"{name}:{line}" for line in tailnet_address_lines(path.read_bytes())]
 
     # Only the place is named, so that neither this message nor a CI log repeats the address.
-    assert found == [], "write a placeholder such as <ollama-host> in place of the address"
+    assert found == [], "write a placeholder such as <ollama-host> in place of the address or the name"
 
 
 def test_the_projects_example_is_neutral_and_complete():
