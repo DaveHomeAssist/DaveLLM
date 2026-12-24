@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { watchPolicy } = require('./policy_watch.cjs');
+const { holdDialogWidths } = require('./dialog_widths.cjs');
 const { launchHeld } = require('./held_browser.cjs');
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 const output = process.env.CONSOLE_SCREENSHOTS || '/tmp/davellm-console-acceptance';
@@ -762,6 +763,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
         const phoneRoot = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]);
         assert.ok(phoneRoot[0] <= phoneRoot[2] && phoneRoot[1] <= phoneRoot[3], `touch phone: the page overflows ${JSON.stringify(phoneRoot)}`);
+        await holdDialogWidths(phone);
         await touchPolicy.check(phone, 'console fixture, touch page');
         await touch.close();
         // DLQ-55: Edit names a question by the place the router keeps it at. The error line under a reply
