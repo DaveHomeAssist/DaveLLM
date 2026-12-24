@@ -10,7 +10,7 @@
 > 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A push that starts a CI run cancels the run in progress on `main`, because the workflow cancels in progress runs of the same branch: before you push code, wait until no run is in progress there. If a later push cancelled your run, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
 > 7. **Close.** Tick the box, set `status: done`, put the commit in `branch_or_pr` and the evidence in `notes`, and push `queue: complete <ID> (<agent>) [skip ci]`. Record the result in [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) and, for a change a user can see, in [CHANGELOG.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md). If you cannot finish, set `status: open` with what you learned, or `status: blocked` with the exact blocker, and clear the claim fields.
 >
-> **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D19, L18, L20, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, cut a release, or merge pull request #123. Also never spend money, send anything outside the repository, or start subagents.
+> **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D19, L18, L20, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. Also never spend money, send anything outside the repository, or start subagents.
 
 **Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. If they disagree on who is working on it, this file wins.
 
@@ -22,14 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-23T23:47:51+00:00 | Tasks | Count |
+| Group at 2026-12-24T00:35:44+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67 | 6 |
-| Held by an agent (`claimed`) | DLQ-56, DLQ-57, DLQ-58 | 3 |
+| Claimable now (`open`) | DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 7 |
+| Held by an agent (`claimed`) | DLQ-57, DLQ-58 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
-| Waiting on pull request #123 | DL-14 | 1 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61 | 13 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56 | 14 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -163,24 +162,24 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` Edit names the message in a way that does not depend on what the page shows, and the copy ends just before that message when an image bubble or an error bubble sits before it. A message the router does not hold offers no Edit. Tests failed first.
   - `notes:` Edit sends the position of a message on the screen. A bubble the router does not hold shifts that position: an image sent in a chat that already has a title, or an error shown with no reply text. Until the chat is opened again, Edit on a later message can answer 400 or open a copy cut at the wrong place. Files: `static/composer.js` (the fork call), `app.py` (`POST /conversations/{id}/fork`, below the pinned handlers), `tests/test_edit_resend.mjs`, the fork tests. Verify: The node and router tests for Edit, then the check list. Holder, 2026-12-23T22:53:11+00:00: done. `8825187` (record `05be605`) makes Edit name a message by the place the router keeps it at: `/chat/stream` answers with the header `X-Dave-Message-Index`, loaded messages carry their place, Edit sends the place and the text, and the router answers 409 and copies nothing when the two do not match. The page then loads the chat again. A question it had no place for is found in the fresh copy and tried once more, and words the router does not hold stay in the chat as a message that was not sent. Tests failed first: four router tests, the page tests in `tests/test_edit_resend.mjs` and `tests/test_composer.mjs`, and a check on the real page with an error line above the question. CI green at `05be605` (run 51455612448: Python 3.12, 3.13 and 3.14, each with 2,158 passed and 4 skipped, and 266 Node tests; the browser fixtures passed on 3.14). Left open for the review (DLQ-71): the tool activity under a question and the kept view of a tool run are still looked up by the position on the screen, and whether that can go wrong was not checked.
 
-- [ ] **DLQ-56**: End a tool run whose task failed
-  - `status:` `claimed`
+- [x] **DLQ-56**: End a tool run whose task failed
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T23:15:56+00:00`
-  - `lease_until:` `2026-12-24T01:15:56+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `a928f12`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding R12 of the plan phase 3 log
   - `depends_on:` none (L15, which changed the same part of `app.py`, is done at `f5c866d`: read its change first)
   - `done_when:` A run whose task raised ends in a terminal state with one fixed message and a reason code, is recorded like any other ended run, and leaves the error's type name in the recent errors. No message holds exception text. Tests failed first.
-  - `notes:` A run whose task fails with an error of its own stays `running` in the router's memory until the store drops it an hour later. Approved work leaves a line in the recent errors since DLQ-42; the start of a run leaves nothing. Seen only in a test with a failure put in on purpose. Files: `app.py` (`create_agent_run` and the task callbacks, below the pinned handlers), `tests/test_agent_run_limits.py`. Verify: The run limit and lifecycle tests, then the check list.
+  - `notes:` A run whose task fails with an error of its own stays `running` in the router's memory until the store drops it an hour later. Approved work leaves a line in the recent errors since DLQ-42; the start of a run leaves nothing. Seen only in a test with a failure put in on purpose. Files: `app.py` (`create_agent_run` and the task callbacks, below the pinned handlers), `tests/test_agent_run_limits.py`. Verify: The run limit and lifecycle tests, then the check list. Holder, 2026-12-24T00:35:44+00:00: done. `a928f12` (record `13b9604`): both run tasks, the start of a run and the work that follows an approval, run inside `_run_task`. A task that fails with an error of its own leaves `tool_run_task` with the exception's type name in the recent errors, never its text, and when the failure left the run `running` the router ends it through the harness's own cancel and records it like any other ended run. The run then names its cause, reason code `run_task_failed` with one fixed message, which `runCause` in `static/run-ledger.js` lists. Five router tests in `tests/test_agent_run_limits.py` and two page tests failed first; `tests/fixtures/davellm/run_task_failed.json` is the run and its saved activity that both sides read. The first CI run at `13b9604` (51470104503) was cancelled when pull request #123 was merged into `main`. CI run 51471531460 at `6533ec2`, the merge that contains both commits, passed on Python 3.12, 3.13 and 3.14: 2,503 passed and 6 skipped each, 289 Node tests, the browser fixtures on 3.14, and the Windows and macOS desktop jobs. Left as it is: a run whose task fails before its first write is stored stays `created` in the store until the store drops it, because the harness has no operation that ends such a run.
 
 - [ ] **DLQ-57**: Keep the keyboard focus on a chat row when the list is drawn again
   - `status:` `claimed`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T23:31:48+00:00`
-  - `lease_until:` `2026-12-24T01:31:48+00:00`
+  - `lease_until:` `2026-12-24T02:35:44+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding Q12 of the plan phase 2 log
   - `depends_on:` none
@@ -192,7 +191,7 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T23:47:51+00:00`
-  - `lease_until:` `2026-12-24T01:47:51+00:00`
+  - `lease_until:` `2026-12-24T02:35:44+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); what is left of finding L3
   - `depends_on:` none
@@ -335,7 +334,7 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` Each gated item is answered or deferred in writing in NEXT_STEPS.json, the next window is defined there, and this file is brought in line with it.
   - `notes:` Entered by the author of this file, not by the holder: the Claude session that delivers the plan has committed to `main` task by task up to the baseline and names DLQ-48 as its next step. The lease is an estimate. If it runs out and step 2 allows a takeover, treat the task as open. Holder, 2026-12-23T06:58:40+00:00: claim confirmed and lease renewed. The review is in work; its result goes to NEXT_STEPS.json first, and this file follows it. Holder, 2026-12-23T08:05:08+00:00: done. NEXT_STEPS.json at `aa580a2` holds the review (`evidence.planReview_20261223`: 23 of 29 plan tasks done, 2 done in part, 4 moved on their decisions, none dropped, and the three exit gates with numbers) and the next window (its first three phases, 41 entries). Main CI: the run for that commit (51274593370) passed on Python 3.13 and 3.14, and later pushes to `main` cancelled its 3.12 job twice. Run 51280488582 at `ab805ca`, which contains `aa580a2`, passed on Python 3.12, 3.13 and 3.14. Deferred in writing: DLQ-30 (D4), DLQ-45 (D7), DLQ-46 (D8), DLQ-47 (D9), and the second parts of DLQ-29 (as DLQ-13) and DLQ-39. This file was brought in line in the commit that closes the task: the group table, Phase A2, five entries added to Phase C, D15 to D19 in the list of decisions no agent acts on, and one rule in step 6 about pushes that cancel a CI run.
 
-Also owned elsewhere, and not a task here: **pull request [#123](https://github.com/DaveHomeAssist/DaveLLM/pull/123)** (Computer Use, branch `cursor/computer-use-live-agent-f09a`). Other sessions hold it, and it waits on a live test on a Windows PC. Do not push to it, merge it or rebase it.
+Not a task here: **Computer Use**. It is on `main` since 2026-12-24 and off by default. Pull request [#123](https://github.com/DaveHomeAssist/DaveLLM/pull/123) was merged at `6533ec2` (with [#127](https://github.com/DaveHomeAssist/DaveLLM/pull/127), a macOS port that had gone into its branch), and [#125](https://github.com/DaveHomeAssist/DaveLLM/pull/125) and [#126](https://github.com/DaveHomeAssist/DaveLLM/pull/126) at `66fcaca`. Other sessions built it, and further work on it is not a task in this file.
 
 ---
 
@@ -578,14 +577,14 @@ Added by the review of 2026-12-23. Two more decisions it opened have no task yet
 ## Phase D: Waiting on other work
 
 - [ ] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding DL-14 (the rest of it is DLQ-30 and DLQ-46)
-  - `depends_on:` pull request #123, which edits the same line, is merged or closed
+  - `depends_on:` none (pull request #123, which edited the same line, was merged on 2026-12-24 at `6533ec2`; the line now also names `static/computer-use.js`)
   - `done_when:` The line in CLAUDE.md names the same files as the JavaScript syntax check in CI.
   - `notes:` Missing at the baseline: `static/console.js`, `static/on-call.js` and `static/wallboard.js`. A note under the list names them meanwhile.
 
