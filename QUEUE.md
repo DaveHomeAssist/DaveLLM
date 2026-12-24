@@ -106,11 +106,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` Since DLQ-55 the page knows where the router keeps each message (`routerIndex`), because the screen shows bubbles the router does not keep. `toolRunView` in `static/composer.js` still looks a run's activity up by the position on the screen, so after an attached image, an error line or a notice the activity could be drawn under another question or not at all. Not reproduced yet. One more point was not checked: when a run is saved while the reader is in another chat, the button that returns to the active run may stay until the next redraw. Files: `static/composer.js` (`toolRunView`), `static/run-ledger.js` (`inlineRuns`, `recordToolRun`), `tests/test_composer.mjs`, `tests/test_run_ledger_watch.mjs`, `tests/browser_console.cjs`, `tests/fixtures/davellm/run_saved.json` (change it only together with its readers). Verify: Where there is a defect, a failing test first: a page test with a chat whose screen positions and router places differ, and the same on the real page in the console fixture.
 
 - [ ] **DLQ-77**: Show a question that was only an image the same after a reload
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:46:19+00:00`
+  - `lease_until:` `2026-12-24T12:46:19+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-59
   - `depends_on:` none
