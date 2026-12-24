@@ -48,6 +48,11 @@ $env:DAVE_COMFY_CHECKPOINT = 'sd_xl_turbo_1.0_fp16.safetensors'
 if (-not $env:DAVE_IMAGE_ENHANCE_MODEL) { $env:DAVE_IMAGE_ENHANCE_MODEL = 'llama3:latest' }
 $env:DAVE_PYTHON = $davePython
 $env:PYTHONIOENCODING = 'utf-8'
+# Computer Use stays off unless you opt in before launch:
+#   $env:DAVE_ENABLE_TOOLS = 'true'
+#   $env:DAVE_ENABLE_COMPUTER_USE = 'true'
+# Then open Live, pick a model with vision and tools such as qwen3.5 or qwen3-vl, and describe the task.
+# See docs/COMPUTER_USE.md.
 
 Set-Location $repo
 npm start

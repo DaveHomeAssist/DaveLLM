@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, session, shell } = require("electron");
 const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -6,6 +6,7 @@ const path = require("path");
 let backend = null;
 let backendReady = false;
 let shuttingDown = false;
+let stopHotkey = "";
 const PORT = process.env.DAVE_PORT || "8000";
 const HOST = "127.0.0.1";
 const API_BASE = `http://${HOST}:${PORT}`;
@@ -100,6 +101,53 @@ function installApiKeyInjection() {
   );
 }
 
+function requestBackend(method, route) {
+  return new Promise((resolve, reject) => {
+    const request = http.request(`${API_BASE}${route}`, {
+      method, timeout: 2000, headers: { "X-API-Key": process.env.DAVE_API_KEY, "Content-Length": 0 },
+    }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => { body += chunk; });
+      response.on("end", () => {
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          reject(new Error(`DaveLLM answered ${response.statusCode}`));
+          return;
+        }
+        try { resolve(JSON.parse(body)); } catch (error) { reject(error); }
+      });
+    });
+    request.on("timeout", () => request.destroy(new Error("DaveLLM did not answer")));
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+async function stopComputerUse() {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await requestBackend("POST", "/computer/stop");
+      return;
+    } catch (error) {
+      if (attempt === 3) {
+        dialog.showErrorBox("Stop did not get through", `${error.message}. Press the hotkey again, or quit DaveLLM.`);
+        return;
+      }
+    }
+  }
+}
+
+// While Computer Use drives another app, the Live view's Stop button may be out of reach. The keys
+// are taken only when Computer Use is on, and the page offers them only if the system really gave them.
+async function registerStopHotkey() {
+  try {
+    if (!(await requestBackend("GET", "/computer/status")).enabled) return;
+    if (globalShortcut.register("Control+Alt+Escape", stopComputerUse)) stopHotkey = "Ctrl+Alt+Esc";
+  } catch (error) {
+    console.error(`Stop hotkey is not available: ${error.message}`);
+  }
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -147,6 +195,7 @@ async function startDesktop() {
         app.quit();
       }
     });
+    await registerStopHotkey();
     createWindow();
     const smokeExitMs = Number(process.env.DAVE_ELECTRON_SMOKE_EXIT_MS || 0);
     if (smokeExitMs > 0) setTimeout(() => app.quit(), smokeExitMs);
@@ -180,6 +229,8 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
 
+  ipcMain.handle("dave:stop-hotkey", () => stopHotkey);
+
   app.whenReady().then(() => {
     startDesktop();
 
@@ -188,6 +239,8 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 }
+
+app.on("will-quit", () => globalShortcut.unregisterAll());
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

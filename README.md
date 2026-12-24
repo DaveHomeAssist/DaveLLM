@@ -12,6 +12,7 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 | [CLAUDE.md](CLAUDE.md) | Maintainer architecture, trust boundaries, and repository constraints. |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Placeholder-only launch, health, inventory, persistence, and troubleshooting runbook. |
 | [docs/DAVELLM_TOOLS.md](docs/DAVELLM_TOOLS.md) | Tool settings, the qualified tools, and the extended tools' arguments, limits, path rules, and approved edits. |
+| [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md) | Opt-in Computer Use, Live modes, approval gates, Stop, and Windows and macOS setup. |
 | [docs/TOOLS100.md](docs/TOOLS100.md) | Opt-in 100-tool expansion, named configuration, runner contract, approvals and acceptance boundaries. |
 | [docs/DAVELLM_GIT_SECURITY_REVIEW.md](docs/DAVELLM_GIT_SECURITY_REVIEW.md) | Independent security review of the read-only Git tools, its findings, and their fixes. |
 | [docs/DAVEHARNESS_CAPABILITIES.md](docs/DAVEHARNESS_CAPABILITIES.md) | Generated capabilities manifest: every tool, flag, run budget, host limit, `/tools` route, and tool-module constant, with a JSON twin for tooling. |
@@ -189,6 +190,10 @@ The manifest's `model.workflow_version` names the graph that made the image, and
 ComfyUI is not started or exposed by DaveLLM. Prompts, source images and results pass through it, so the router accepts only a ComfyUI address on its own machine: `DAVE_COMFY_URL` has to be an `http` or `https` address whose host is `localhost` or a loopback IP, and no name is looked up. With any other address the router still starts. It logs one line, answers `POST /image/generate`, `POST /image/jobs` and `POST /image/{id}/quality` with 503 and a message that names the setting, gives the same reason in `GET /image/status`, and never contacts that address. Chat and the saved image library work as before. `DAVE_COMFY_ALLOW_REMOTE=true` allows another host and logs one line that says so. Use it only behind a separately reviewed network boundary: the image client sends no credentials, and its step progress connection is not encrypted. Keep ComfyUI itself bound to loopback.
 
 Walter's local launcher is `scripts/windows/launch-davellm.ps1`. It starts the loopback-only portable ComfyUI service when needed, creates a fresh in-memory API key, points DaveLLM at its repo-local Python environment, stores runtime data under `%LOCALAPPDATA%\DaveLLM\data`, and starts Electron. It does not store the key or create a startup task.
+
+## Computer Use
+
+Computer Use is off by default. On a Windows PC or a Mac, set `DAVE_ENABLE_TOOLS=true` and `DAVE_ENABLE_COMPUTER_USE=true` before launch, open **Live**, and select a model that lists both vision and tools, such as `qwen3.5` or `qwen3-vl`. Tell DaveLLM the routine steps to carry out. Live Auto runs only steps known to be routine and asks before anything else. Emergency Stop, or Ctrl+Alt+Esc from any app, ends the run and blocks any later mouse or keyboard action. See [docs/COMPUTER_USE.md](docs/COMPUTER_USE.md).
 
 ### When no models load
 

@@ -39,6 +39,13 @@
     </svg>
     <span>Cluster</span>
     </button>
+    <button type="button" data-view="live" aria-controls="liveView">
+    <svg aria-hidden="true">
+    <use href="vendor/lucide/lucide.svg#bot">
+    </use>
+    </svg>
+    <span>Live</span>
+    </button>
     <button type="button" data-view="settings" aria-controls="settingsView">
     <svg aria-hidden="true">
     <use href="vendor/lucide/lucide.svg#settings">
@@ -466,6 +473,82 @@
     </dialog>
 
 
+<main id="liveView" class="subject-view live-view" aria-labelledby="liveHeading" tabindex="-1" hidden>
+    <div class="section-heading live-heading">
+        <div>
+            <h2 id="liveHeading">Live Computer Use</h2>
+            <p>Tell DaveLLM what to do on this PC. In Live Auto, steps known to be routine run by themselves. Anything that may send, submit, delete, close or buy, and anything unclear, waits for your approval.</p>
+        </div>
+    </div>
+    <div class="live-bar">
+        <div class="live-bar-row">
+            <span id="liveStatusPill" class="live-pill" data-status="idle">Idle</span>
+            <span id="liveHotkey" class="live-note" hidden></span>
+            <button type="button" id="liveStop" class="live-stop">Emergency Stop</button>
+        </div>
+        <div id="liveApproval" class="live-approval" role="alert" hidden>
+            <h3>Approval required</h3>
+            <p id="liveApprovalPreview"></p>
+            <div class="live-buttons">
+                <button type="button" id="liveApprove" class="primary">Approve this action</button>
+                <button type="button" id="liveReject">Reject</button>
+            </div>
+        </div>
+    </div>
+    <div id="livePreflight" class="live-preflight" role="status">Checking Computer Use capability…</div>
+    <p id="liveClickCheck" class="live-note" role="status" hidden></p>
+    <div class="live-layout">
+        <section class="live-stage card" aria-labelledby="liveViewportHeading">
+            <div class="live-stage-bar">
+                <h3 id="liveViewportHeading">Screen</h3>
+                <span id="liveFrameMeta" class="live-meta">No frame yet</span>
+            </div>
+            <div id="liveViewport" class="live-viewport">
+                <img id="liveFrame" alt="Latest Computer Use screenshot" hidden>
+                <div id="liveReticle" class="live-reticle" hidden></div>
+                <div id="liveActionBadge" class="live-badge" hidden></div>
+                <p id="liveViewportEmpty" class="live-empty">The latest captured frame appears here, with a reticle on the last click, drag, or type target.</p>
+            </div>
+            <div class="live-controls">
+                <label>Mode
+                    <select id="liveMode" aria-label="Computer Use mode">
+                        <option value="observe">Observe only</option>
+                        <option value="step" selected>Step approve</option>
+                        <option value="live">Live Auto</option>
+                    </select>
+                </label>
+                <label>Monitor
+                    <select id="liveMonitor" aria-label="Monitor to work on"></select>
+                </label>
+                <details class="live-limits">
+                    <summary>Limits (none unless you set one)</summary>
+                    <div class="live-limit-fields">
+                        <label>Steps <input type="number" id="liveStepLimit" min="1" step="1" inputmode="numeric" placeholder="No limit"></label>
+                        <label>Working minutes <input type="number" id="liveTimeLimit" min="1" step="1" inputmode="numeric" placeholder="No limit"></label>
+                    </div>
+                </details>
+                <label class="live-prompt-label">Task
+                    <textarea id="livePrompt" rows="2" maxlength="8000" placeholder="Open Notepad and type the shopping list. Do not send anything."></textarea>
+                </label>
+                <div class="live-buttons">
+                    <button type="button" id="liveStart" class="primary">Start</button>
+                    <button type="button" id="liveContinue" hidden>Continue</button>
+                    <button type="button" id="livePause" disabled>Pause</button>
+                    <button type="button" id="liveResume" disabled>Resume</button>
+                </div>
+            </div>
+        </section>
+        <section class="live-feed card" aria-labelledby="liveFeedHeading">
+            <div class="live-stage-bar">
+                <h3 id="liveFeedHeading">Run</h3>
+                <span id="liveRunMeta" class="live-meta">Step 0 · 0.0 s</span>
+            </div>
+            <p id="liveThought" class="live-thought">What the model says, and each step it takes, will show here.</p>
+            <ol id="liveTimeline" class="live-timeline"></ol>
+            <div id="liveSummary" class="live-summary" hidden></div>
+        </section>
+    </div>
+</main>
 <main id="projectsView" class="subject-view" aria-labelledby="projectsHeading" tabindex="-1" hidden><div class="section-heading"><div><h2 id="projectsHeading">Projects</h2><p>Instructions, references, artifacts, and BRAIN.</p></div><button id="newProjectButton" class="primary">New project</button></div><div id="projectCards" class="project-cards"></div></main>
 <main id="settingsView" class="subject-view" aria-labelledby="settingsHeading" tabindex="-1" hidden>
     <h2 id="settingsHeading">Settings</h2>
@@ -678,6 +761,7 @@
     <script src="image-dialog.js"></script>
     <script src="command-palette.js"></script>
     <script src="notifications.js"></script>
+    <script src="computer-use.js"></script>
 </body>
 
 </html>

@@ -269,9 +269,10 @@ def test_displayed_prompt_contract_and_renderer_security():
     assert 'class="status-dot status-unknown"' in index_source
     assert "topbarRuntime" not in index_source + app_source
     assert 'class="skip-link" href="#chatView">Skip to main content' in index_source
-    assert index_source.count("<main ") == 4
+    assert index_source.count("<main ") == 5
     for view, heading in (("chat", "chatHeading"), ("projects", "projectsHeading"),
-                          ("cluster", "runtimeHeading"), ("settings", "settingsHeading")):
+                          ("cluster", "runtimeHeading"), ("live", "liveHeading"),
+                          ("settings", "settingsHeading")):
         assert f'<main id="{view}View"' in index_source
         assert f'aria-labelledby="{heading}" tabindex="-1"' in index_source
     assert '<section id="chatPanel"' in index_source

@@ -208,7 +208,7 @@ function skipToConsoleContent(event) {
 }
 
 function setConsoleView(view, { fromHistory = false } = {}) {
-    const nextView = ["chat", "projects", "cluster", "settings"].includes(view) ? view : "chat";
+    const nextView = ["chat", "projects", "cluster", "live", "settings"].includes(view) ? view : "chat";
     const changed = nextView !== consoleView;
     consoleView = nextView;
     // DL-11: a view change the user made gets a history entry, so Back stays in the app.
@@ -216,7 +216,7 @@ function setConsoleView(view, { fromHistory = false } = {}) {
     document.body.dataset.view = consoleView;
     // DLQ-36: the tab or window title says which view is open.
     document.title = `${consoleView[0].toUpperCase()}${consoleView.slice(1)} · DaveLLM`;
-    for (const name of ["chat", "projects", "cluster", "settings"]) {
+    for (const name of ["chat", "projects", "cluster", "live", "settings"]) {
         document.getElementById(`${name}View`).hidden = name !== consoleView;
     }
     document.querySelectorAll("[data-view]").forEach((button) => {
@@ -227,6 +227,7 @@ function setConsoleView(view, { fromHistory = false } = {}) {
     document.querySelector(".skip-link").setAttribute("href", `#${consoleView}View`);
     if (consoleView === "projects") renderProjectCards();
     if (consoleView === "cluster") refreshCluster();
+    if (consoleView === "live" && typeof refreshComputerUse === "function") refreshComputerUse();
     updateConsoleContext();
     if (changed) focusConsoleView();
 }
