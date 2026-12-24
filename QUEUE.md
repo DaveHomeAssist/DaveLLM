@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T02:33:28+00:00 | Tasks | Count |
+| Group at 2026-12-24T03:16:24+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-65, DLQ-67, DL-14 | 3 |
-| Held by an agent (`claimed`) | DLQ-63, DLQ-64 | 2 |
+| Held by an agent (`claimed`) | DLQ-64 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62 | 20 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63 | 21 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -258,17 +258,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` Every file the static mount sends, and every 304, carries the three headers with fixed values. API routes are unchanged. Tests failed first, and the seven browser fixtures still pass.
   - `notes:` No answer of the router carries `X-Content-Type-Options`, `Referrer-Policy` or `Permissions-Policy`. The security policy of DLQ-41 does not replace them. Files: `app.py` (`RevalidatedStaticFiles`, below the pinned handlers), `tests/test_static_policy.py`, `CLAUDE.md`. Verify: The static policy tests and the browser fixtures. Holder, 2026-12-24T02:21:38+00:00: done. `b2fb797` (record `f0944bb`): every file the static mount sends, and every 304, carries three more headers beside the content security policy, from one table in `app.py` (`STATIC_SECURITY_HEADERS`). `X-Content-Type-Options: nosniff`, so a browser never guesses the type of a file, with the types of the pages, scripts, style sheets and SVG images fixed in `STATIC_CONTENT_TYPES`, because the framework takes a type from the host's own table and a host that calls a script plain text would have it refused. `Referrer-Policy: no-referrer`, so no request of the page and no followed link names the address the page came from. `Permissions-Policy` takes thirteen device and sensor features the page does not use away from it and keeps the microphone for voice input. API routes, FastAPI's own documentation routes and the mount's 404 and 405 are unchanged. `tests/test_static_policy.py` (51 tests, seven failed first) holds the headers on every file of the bundle, on a 304, on a part of a file and on a HEAD answer, holds the types on a host whose table calls every file plain text, and fails on a first use of a feature the header takes away. The fixtures get all four headers from `staticHeaders()` and `watchPolicy` asks the browser what they did: no request named its page, and the page's own feature policy says what the header says. Main CI run 51488685634 at `f0944bb` passed on all five jobs: 2,647 passed and 6 skipped on Python 3.12, 3.13 and 3.14, 309 Node tests, the seven Chromium fixtures and the desktop fixture on 3.14 with the new checks, 269 passed on the Windows desktop job and 138 on the Mac one. Left open: API routes carry none of the three, the routes that send stored files and images among them; only browsers built on Chromium read `Permissions-Policy`; `bluetooth` is not on the list; the wallboard service sends `nosniff` and its own policy only; no check on macOS, on Windows, in an installed desktop app or on an installed router, which sends the headers only after its next update.
 
-- [ ] **DLQ-63**: CI upkeep: current action versions, and the browser install in a step of its own
-  - `status:` `claimed`
+- [x] **DLQ-63**: CI upkeep: current action versions, and the browser install in a step of its own
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T02:08:46+00:00`
-  - `lease_until:` `2026-12-24T04:08:46+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `11579ba`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R5 and P11
   - `depends_on:` none
   - `done_when:` The four actions are on their current major versions, read from their release pages on the day. The browser install has a step and a time limit of its own. No check is dropped and the coverage commands are unchanged. One CI run shows 0 deprecation notices from the actions.
-  - `notes:` The four GitHub actions the workflow uses target a Node version GitHub has deprecated and print a notice on each run. One step installs the browser and runs three fixtures under a single five minute limit, so a slow download fails the job before a fixture starts. That happened once, on 12-22. Files: `.github/workflows/ci.yml`, `tests/test_coverage_gate.py` only if a command line moves. Verify: Main CI on the three Python versions, read back.
+  - `notes:` The four GitHub actions the workflow uses target a Node version GitHub has deprecated and print a notice on each run. One step installs the browser and runs three fixtures under a single five minute limit, so a slow download fails the job before a fixture starts. That happened once, on 12-22. Files: `.github/workflows/ci.yml`, `tests/test_coverage_gate.py` only if a command line moves. Verify: Main CI on the three Python versions, read back. Holder, 2026-12-24T03:16:24+00:00: done. `11579ba` (record `636d060`): the four GitHub actions the checks use are on their current major version, 7, in all three jobs: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. The browser install for the fixtures is a step of its own with ten minutes of its own, ahead of every step that runs a browser fixture; before, it shared one five minute limit with three fixtures. No command of any job was dropped or changed, and the coverage commands are as they were (the 48 command lines of the three jobs are the same before and after). `tests/test_ci_workflow.py` (5 tests, four failed first) holds every `uses:` line to one table of versions and the install to its own step. `docs/OPERATIONS.md` has the routine for raising an action and `CLAUDE.md` the rule. Proof: run 51492371255 on main, all five jobs green, 2,652 passed and 6 skipped on Python 3.12, 3.13 and 3.14, 309 Node tests, 269 passed on the Windows desktop and 138 on the Mac desktop, the fixtures with 0 policy violations, and 0 lines that say `deprecat` in the five job logs against 57 in the run before (51483230373); each job's setup names the actions at v7, and the install took 30 seconds. Left open: the release pages were read as stored copies, not copies of the day (a search of the day found no major 8, and the run shows that 7 exists and runs); the actions are named by major version and not pinned to a commit; no retry and no browser cache for the install.
 
 - [ ] **DLQ-64**: Bring the spec's browser storage rule in line with the app
   - `status:` `claimed`
