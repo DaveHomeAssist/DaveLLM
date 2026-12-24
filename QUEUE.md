@@ -24,8 +24,8 @@
 
 | Group at 2026-12-24T05:28:32+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-66, DLQ-67, DL-14 | 3 |
-| Held by an agent (`claimed`) | none | 0 |
+| Claimable now (`open`) | DLQ-67, DL-14 | 2 |
+| Held by an agent (`claimed`) | DLQ-66 | 1 |
 | Waiting on another task of the window | DLQ-71 | 1 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
 | Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, L24 | 24 |
@@ -307,11 +307,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` No browser fixture opens the image dialog, so its two refusal messages are held only by route tests. The console fixture has no route for saving a run, so it never shows a run that saved. No test holds which refusal Enhance gives when the node is unknown and no model is set. Files: `tests/browser_console.cjs` or a fixture of its own with the policy watch, `tests/test_comfy_image_generation.py`. Verify: The fixtures on Python 3.14 in CI. Holder, 2026-12-24T05:28:19+00:00: done. `b468fc6` (record `3788e8c`): `tests/browser_image_dialog.cjs` starts a router of its own whose generator address is refused and that has no Enhance model, opens the image dialog the way a reader does, and reads both refusals on the real page, word for word. The console fixture shows one tool run that saved to its chat, held to `tests/fixtures/davellm/run_saved.json` together with the route tests. One route test pins that Enhance names the missing model before it looks at the node. Each was seen failing first. The first CI run (51506740905) FAILED in the Python 3.14 job at the new fixture, at phone width: the image dialog was wider than a phone screen, and the fixture compared with the screen alone, which held only with the narrower default font of the workspace it was written in. Repaired by L24 (`b40b918`, record `b2d0e24`). CI green at `b2d0e24` (run 51514744733: Python 3.12, 3.13 and 3.14 with 2691 passed and 6 skipped, Node 310, real Windows desktop 269, real Mac desktop 138; on 3.14 the image dialog fixture and the fixture step after it passed in Chrome for Testing 149). Left as it is: the fixture holds the dialog as it opens and with the rows for a source image, not every state of it; the image button stays two presses away, which is a point for the interface list and no defect; nothing was looked at on an installed router.
 
 - [ ] **DLQ-66**: Say in the image dialog what is off before a press
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T05:28:32+00:00`
+  - `lease_until:` `2026-12-24T07:28:32+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R18 of the plan phase 3 log
   - `depends_on:` none
