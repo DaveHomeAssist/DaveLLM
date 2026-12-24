@@ -130,11 +130,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` When the read of `GET /image/status` fails, the dialog shows no note (DLQ-66 chose that), and a press then puts the browser's own error text into the status line. How that reads was not checked. Files: `static/image-dialog.js` (`imageAskWhatIsOff` and the code behind the two buttons), `static/image-tools.js` (`offNotes` stays the one place for the router's reasons), `tests/test_image_tools.mjs`, `tests/browser_image_dialog.cjs`, `CLAUDE.md` (the DLQ-66 paragraph). Verify: Failing test first. The image dialog fixture stops its stand-in for the router and reads the sentence at desktop width and at one phone size.
 
 - [ ] **DLQ-79**: Count a reply that used its whole output limit in the scorecard
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:51:54+00:00`
+  - `lease_until:` `2026-12-24T12:51:54+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-58
   - `depends_on:` none
