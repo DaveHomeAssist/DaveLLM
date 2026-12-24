@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T00:35:44+00:00 | Tasks | Count |
+| Group at 2026-12-24T01:13:22+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 7 |
-| Held by an agent (`claimed`) | DLQ-57, DLQ-58 | 2 |
+| Claimable now (`open`) | DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 6 |
+| Held by an agent (`claimed`) | DLQ-57, DLQ-58, DLQ-59 | 3 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
 | Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56 | 14 |
@@ -199,11 +199,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` When a model spends its whole output limit on thinking, the router answers "Disable thinking or increase max_tokens". The app has no control for the limit, and some models list thinking levels with no off value. Files: `app.py` (the message, below the pinned handlers), `static/composer.js`, the contract tests that pin the message. Verify: The contract tests and `tests/test_thinking_control.mjs`.
 
 - [ ] **DLQ-59**: Close four gaps of Regenerate, Continue and Ask again
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T01:13:22+00:00`
+  - `lease_until:` `2026-12-24T03:13:22+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); findings P4 to P7 of the plan phase 1 log
   - `depends_on:` none (SHOT-2, L12 and L17, which changed the same functions, are done: read their changes first)
