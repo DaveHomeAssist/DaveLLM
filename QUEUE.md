@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T07:13:44+00:00 | Tasks | Count |
+| Group at 2026-12-24T08:23:48+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DL-14 | 1 |
-| Held by an agent (`claimed`) | DLQ-67 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Waiting on another task of the window | DLQ-71 | 1 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, L24, DLQ-66 | 25 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, L24, DLQ-66, DLQ-67 | 26 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -318,17 +318,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` Opening the dialog reads the status once. Generate and Enhance say why they are not available before a press, in the router's own fixed words. Tests failed first.
   - `notes:` The page reads `/image/status` nowhere. That image generation is off, or that Enhance has no model, reaches a reader only after a press on Generate or Enhance. After its next update the router Mac will be in exactly that state. Files: `static/image-dialog.js`, `static/image-tools.js`, their tests. Verify: `tests/test_image_tools.mjs` and the fixture of DLQ-65. Holder, 2026-12-24T06:12:43+00:00: done. done. `48928b2` (record `7cafc12`): `GET /image/status` gives a `reason` for a generator that does not answer too, and says under `enhance` whether a model is set, with the message a request without one gets. The image dialog asks once each time it opens and shows the router's own reason at its top when image generation is off or Enhance prompt has no model. The buttons stay usable, a router that cannot be asked leaves no note, and the dialog opens at its top, so the notes are not scrolled away on a small phone. `tests/browser_image_dialog.cjs` starts two routers (both parts off; nothing off, with a stand-in for the generator that can stop answering) and holds this on the real page at seven sizes, `tests/test_image_tools.mjs` holds the function that words the notes, and `tests/test_comfy_image_generation.py` the route. Each was seen failing first. CI run 51520800557 passed in all five jobs: Python 2694 passed and 6 skipped on 3.12, 3.13 and 3.14, Node 313, every browser fixture on 3.14, real Windows desktop 269, real Mac desktop 138. Not checked: a real phone, where the keyboard may move the view. At its first opening the notes arrive after the dialog is drawn and push the form down once.
 
-- [ ] **DLQ-67**: Find out what the desktop shell contacts at start
-  - `status:` `claimed`
+- [x] **DLQ-67**: Find out what the desktop shell contacts at start
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T05:49:08+00:00`
-  - `lease_until:` `2026-12-24T09:13:44+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `9b707e9`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R10 of the plan phase 3 log
   - `depends_on:` none
   - `done_when:` The fixture records every host the shell asks for at start. Each is either switched off with a documented Electron setting or listed in the operations doc with its reason. The window settings of DLQ-41 are unchanged.
-  - `notes:` In the Electron fixture the desktop shell tried to reach an update host of the browser engine at start. It comes from the engine inside Electron and not from DaveLLM code. What an installed desktop app does was not seen. Files: `desktop/main.js`, `tests/browser_navigation.cjs`, `docs/OPERATIONS.md`. Verify: The navigation fixture and `tests/test_desktop_lifecycle.mjs`.
+  - `notes:` In the Electron fixture the desktop shell tried to reach an update host of the browser engine at start. It comes from the engine inside Electron and not from DaveLLM code. What an installed desktop app does was not seen. Files: `desktop/main.js`, `tests/browser_navigation.cjs`, `docs/OPERATIONS.md`. Verify: The navigation fixture and `tests/test_desktop_lifecycle.mjs`. Holder, 2026-12-24T08:23:48+00:00: done. done. `9b707e9` (record `5ffea56`): at start the real desktop shell asks for one outside host apart from its router, `redirector.gvt1.com`, the browser engine's spelling dictionary download (seen on Linux with Electron 44.9.1; Windows too and macOS not, by Electron's documentation). No DaveLLM code makes the request and Electron documents no setting that switches it off, so `desktop/main.js` is unchanged and the window settings of DLQ-41 are as they were. `docs/OPERATIONS.md` (What the desktop shell contacts at start) lists the host with its reason, and `verifyShellStart` in `tests/browser_navigation.cjs` holds that table: it starts the real shell, sends every outside request of the engine to a dead end on the test machine, reads the engine's network log, records the shell's own Node connections with the new `tests/shell_node_connections.cjs`, and fails when the hosts it saw are not the rows of the table. Also found: a session of the engine follows the system's proxy setting for its first moment, whatever the command line says; the fixture closes that moment where the setting comes from the environment, and the doc says what holds elsewhere. 35 wrong changes were each caught by the test meant for it. CI run 51541698841 passed in all five jobs: Python 2694 passed and 6 skipped on 3.12, 3.13 and 3.14, Node 315, every browser fixture on 3.14 (the new case saw the same one host on the runner as in the workspace), real Windows desktop 269, real Mac desktop 138, 0 deprecation notices. Left open: whether the shell should stop the download, which ends spell checking on Windows and Linux, is the new decision D20 for Dave; Windows, macOS and an installed app were not seen.
 
 - [ ] **DLQ-71**: Review the window and define the next
   - `status:` `blocked`
