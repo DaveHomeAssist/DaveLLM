@@ -94,11 +94,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `openProjectHome` in `static/app.js` shows the dialog and only then waits for the project's data, so a field that is typed into in between is replaced when the load ends. Files: `static/app.js` (`openProjectHome`, `refreshProjectHomepage`), `tests/test_notepad_loads.mjs` or a test file beside it, `tests/browser_workspace.cjs`. Verify: A failing test first that types during a slowed load and reads the field after it. The workspace fixture holds the same on the real page, under the policy watch.
 
 - [ ] **DLQ-76**: Find a saved tool run by the router's place for its question
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:44:15+00:00`
+  - `lease_until:` `2026-12-24T12:44:15+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-55 and DLQ-65
   - `depends_on:` none
