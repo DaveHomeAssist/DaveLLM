@@ -1304,6 +1304,15 @@
           "what": "What a reader saw before: with no router, Generate, Variations and Enhance prompt showed the browser's own text, Failed to fetch (seen in Chromium), and presses with no error handling of their own (Delete all, Restore defaults and others) showed nothing. With a router that answers 500, Generate shows Image generation failed and Enhance prompt shows Prompt enhancement failed; those two are unchanged. Now a press that reaches no router shows one sentence on the status line: The router cannot be reached. Check that it is running, then try again. A failed status read still leaves no note and is tried again at the next opening.",
           "verification": "The failing test came first: tests/browser_image_dialog.cjs stops its router and read Failed to fetch against the page as it was. It now reads the sentence for Generate, Variations, Enhance prompt, Restore defaults and Delete all at desktop width and, for the first three, at phone width, and reads the two 500 texts.",
           "limits": "Only Chromium was run. Cancel, favorite, collections, delete and the exports take the same path and were not pressed one by one. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-79",
+          "commits": [
+            "3158118eba9199bb76fb1861b9cb8d21f246e38b"
+          ],
+          "what": "A reply that used its whole output limit with no visible text now writes exactly one row of the kind output_limit on /chat, /chat/stream and /chat/redo, and no ok row. GET /monitoring/models returns the count as output_limit, it is part of the failures, and the Cluster view names it on the model's line. The row holds the model, node id, kind and timings, never text. Model health is not touched, because the node answered.",
+          "verification": "Failing tests came first: one per route in tests/test_vision_thinking_budget.py, reading reply_outcomes and the monitoring route, and one for the Cluster line in tests/test_model_scorecard.mjs.",
+          "limits": "A mocked node. No model was run."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2356,7 +2365,7 @@
         "DLQ-76 [done 2026-12-24, bf5a167] P3: Find a saved tool run by the router's place for its question",
         "DLQ-77 [done 2026-12-24, acdb36b] P3: Show a question that was only an image the same after a reload",
         "DLQ-78 [done 2026-12-24, e5c3604] P3: Use the app's own words when the image dialog cannot reach the router",
-        "DLQ-79 [open since 2026-12-24] P3: Count a reply that used its whole output limit in the scorecard"
+        "DLQ-79 [done 2026-12-24, 3158118] P3: Count a reply that used its whole output limit in the scorecard"
       ],
       "gate": "0 open defects of priority P2 in the claim file (1 on 12-24: DLQ-73). Each fix names in its claim file notes a test that failed first (12 of 13 on 12-24). A reply that used its whole output limit writes one scorecard row on each of the three chat routes (0 of 3 on 12-24: none on two, a wrong one on the third). CI green"
     },
