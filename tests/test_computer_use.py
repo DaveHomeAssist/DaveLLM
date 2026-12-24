@@ -1179,3 +1179,29 @@ def test_one_empty_answer_is_kept_and_the_run_goes_on(live):
     session = live([blank("length"), ollama_chat_json("All done.")])
     ended = session.wait(session.start(), "completed")
     assert [item["done_reason"] for item in ended["empty_replies"]] == ["length"]
+
+
+# Names that ask whatever the model called the click ------------------------------------------------------
+
+def asks(name, role="button", target=None):
+    given = {"target": target or name, "intent": "routine"}
+    return computer_use.classify_action("computer.click", given, {"name": name, "role": role})["consequential"]
+
+
+@pytest.mark.parametrize("name", [
+    "Clear all", "Clear", "Clear history", "Go live", "GO", "Go", "Fire", "Fire cue 12", "Take", "Cut", "Black out", "Blackout",
+    "Fade to black", "Record", "Start recording", "Stop recording", "Start streaming", "Stop stream", "Stop show", "End show",
+    "Stop all", "Panic",
+])
+def test_a_control_that_wipes_or_goes_on_air_asks_though_the_model_calls_it_routine(name):
+    """On December 24 a model called a click on Clear all routine in 5 of 5 tries, and Go live in 1 of 5."""
+    assert asks(name)
+    assert computer_use.classify_action("computer.click", {"target": f"the {name} button", "intent": "routine"})["consequential"]
+
+
+@pytest.mark.parametrize("name", [
+    "Clear search", "Clear filters", "Clear the selection", "Go to page 4", "Go back", "Cut list", "Shortcut", "Records",
+    "Recording settings", "Fireplace", "Live view", "Night mode", "Stop sign", "Next", "Settings",
+])
+def test_plain_controls_with_similar_names_do_not_ask(name):
+    assert not asks(name)

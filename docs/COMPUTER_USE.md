@@ -73,9 +73,9 @@ Tested with a scripted model only. Which skills a real model picks, and whether 
 - A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S, or Cmd+C and Cmd+Z on a Mac.
 - Moving the pointer, scrolling, and bringing a window to the front.
 
-Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Buy, OK, Close and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
+Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Clear all, Buy, OK, Close, Go live, Fire, Take, Record and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
 
-The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
+The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Some apps publish no names, so every click in them asks. The list of words cannot hold every name: a control outside it, such as one an app invented, runs unasked when the model calls the click routine. Use **Step approve** where a wrong click matters.
 
 A click that lands beside its control is not sent. When the point holds no control, or one with a different name, DaveLLM looks for a control with exactly the name the model gave, within 100 screen pixels and in the same window. If it finds one, the model gets its position and chooses again. Its next click is judged like any other, so Send still asks. After two misses in a row, or when nothing close by has that name, you are asked instead.
 
