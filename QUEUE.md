@@ -154,120 +154,120 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `done_when:` Every route of the router that answers with raw bytes sends `nosniff` and a fixed content type (0 of 6 on 12-24), and a test finds those routes in the source by itself and fails for a new one without the header. The wallboard's server sends `Referrer-Policy: no-referrer` and a permissions policy that fits its page. Answers in JSON and the event streams are unchanged.
   - `notes:` DLQ-62 gave the static files `X-Content-Type-Options: nosniff`. Six answers that carry raw bytes do not send it: an image file, its thumbnail, the image export as an archive and as a picture, the chat export, and the Computer Use frame. The wallboard's own server sends `nosniff` and its policy and neither the referrer nor the permissions header. Files: `app.py` (the routes that answer with raw bytes, below the pinned handlers), `scripts/serve_wallboard.py`, `tests/test_static_policy.py` or a test file beside it, `tests/browser_wallboard_service.cjs`, `CLAUDE.md` (the DLQ-62 paragraph). Verify: Failing tests first: one request per route against a router that holds a stored image and a chat, and the wallboard service fixture reading the two new headers. The Computer Use frame route belongs to the Computer Use work: tell its owner before the change. Holder, 2026-12-24T11:13:47+00:00: done. Main CI run 51570879750 on 52334f9 passed. The failing tests came first.
 
-- [ ] **DLQ-81**: Keep the test browsers and the Python tests on the test machine
-  - `status:` `claimed`
+- [x] **DLQ-81**: Keep the test browsers and the Python tests on the test machine
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:01:20+00:00`
-  - `lease_until:` `2026-12-24T13:01:20+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `820ede3`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-67
   - `depends_on:` none
   - `done_when:` 0 requests to another machine from the browsers of the fixtures during one run of all fixtures, read at a dead end on the test machine as DLQ-67 does (2 to 4 at each start on 12-24). 0 unmocked requests from the Python suite with an http proxy variable set (2 on 12-24), and a guard in `tests/conftest.py` fails a test that opens a connection to another machine.
-  - `notes:` DLQ-67 held the desktop shell's first seconds to the test machine. Two more senders were seen on 2026-12-24. The browser the Playwright fixtures drive asks for `accounts.google.com` two to four times at each start (seen in a cloud workspace, not looked at on the CI runner). And with an http proxy variable set, two Python tests send a real request for a made up node host. Files: A shared helper for the launch arguments beside `tests/policy_watch.cjs`, the `tests/browser_*.cjs` fixtures, `tests/conftest.py`, the two tests (to be found: seven test files name that host), `docs/OPERATIONS.md` (one paragraph on what the tests contact), `CLAUDE.md`. Verify: The dead end's record before and after. One wrong change run for each guard (a fixture without the helper, a test without its mock), which must fail by name. In such a run the name rule of a browser is weakened and never taken away.
+  - `notes:` DLQ-67 held the desktop shell's first seconds to the test machine. Two more senders were seen on 2026-12-24. The browser the Playwright fixtures drive asks for `accounts.google.com` two to four times at each start (seen in a cloud workspace, not looked at on the CI runner). And with an http proxy variable set, two Python tests send a real request for a made up node host. Files: A shared helper for the launch arguments beside `tests/policy_watch.cjs`, the `tests/browser_*.cjs` fixtures, `tests/conftest.py`, the two tests (to be found: seven test files name that host), `docs/OPERATIONS.md` (one paragraph on what the tests contact), `CLAUDE.md`. Verify: The dead end's record before and after. One wrong change run for each guard (a fixture without the helper, a test without its mock), which must fail by name. In such a run the name rule of a browser is weakened and never taken away. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-82**: Run the shell start check on Windows and on a Mac
-  - `status:` `claimed`
+- [x] **DLQ-82**: Run the shell start check on Windows and on a Mac
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:16:35+00:00`
-  - `lease_until:` `2026-12-24T13:16:35+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `d98c918`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-67
   - `depends_on:` none
   - `done_when:` The shell start case runs in CI on Windows and on macOS as well as on Linux (1 of 3 systems on 12-24). Each run holds the hosts it saw to the table's rows for its system, and each row says that it was seen and with which Electron version. A host the table does not list fails the run and gets its row and its reason in the same change.
-  - `notes:` `docs/OPERATIONS.md` lists what the desktop shell asks for at start for each system, and only the Linux row was seen (Electron 44.9.1). The Windows row rests on the engine being the same and the Mac row on Electron's documentation. The check runs in the Linux job only. D20, whether to stop the spelling dictionary download, is easier to answer with all three seen. Files: `.github/workflows/ci.yml` (the two desktop jobs), `tests/test_ci_workflow.py`, `tests/browser_navigation.cjs` (`verifyShellStart`), `tests/shell_node_connections.cjs`, `docs/OPERATIONS.md` (the table and what holds on a desktop system), `CLAUDE.md` (the DLQ-67 paragraph). Verify: The job logs of one main CI run, each naming the hosts it saw, and one wrong change run per system (a row taken out) that must fail. Limit to state: on a desktop system the first moment of a session follows the system's proxy setting, so there the check on the engine's log is the one that counts.
+  - `notes:` `docs/OPERATIONS.md` lists what the desktop shell asks for at start for each system, and only the Linux row was seen (Electron 44.9.1). The Windows row rests on the engine being the same and the Mac row on Electron's documentation. The check runs in the Linux job only. D20, whether to stop the spelling dictionary download, is easier to answer with all three seen. Files: `.github/workflows/ci.yml` (the two desktop jobs), `tests/test_ci_workflow.py`, `tests/browser_navigation.cjs` (`verifyShellStart`), `tests/shell_node_connections.cjs`, `docs/OPERATIONS.md` (the table and what holds on a desktop system), `CLAUDE.md` (the DLQ-67 paragraph). Verify: The job logs of one main CI run, each naming the hosts it saw, and one wrong change run per system (a row taken out) that must fail. Limit to state: on a desktop system the first moment of a session follows the system's proxy setting, so there the check on the engine's log is the one that counts. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-83**: Run the Computer Use browser fixture in CI, under the policy watch
-  - `status:` `claimed`
+- [x] **DLQ-83**: Run the Computer Use browser fixture in CI, under the policy watch
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:20:54+00:00`
-  - `lease_until:` `2026-12-24T13:20:54+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `2d8d8a9`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-62 and DLQ-65
   - `depends_on:` none
   - `done_when:` 10 of 10 `tests/browser_*.cjs` files run in CI (9 on 12-24). Each opens its pages under `watchPolicy` and ends with its check (9 of 10 on 12-24). A test fails when a fixture file is in no CI step and when a document's count differs from the files.
-  - `notes:` `tests/browser_computer_use.cjs` came with Computer Use (pull request #123). No CI job runs it, so nothing keeps it green, and it opens its pages without the policy watch the other nine fixtures use (DLQ-41, DLQ-62). README and PROJECT_SPEC count nine fixtures, and no test compares that count with the workflow. Files: `.github/workflows/ci.yml`, `tests/browser_computer_use.cjs`, `tests/test_ci_workflow.py`, `README.md`, `PROJECT_SPEC.md`, `CLAUDE.md`. Verify: A wrong change run: a fixture file that is added and not listed must fail the new test. The fixture's own run in CI on Python 3.14. The fixture belongs to the Computer Use work: tell its owner first and change only what the watch needs.
+  - `notes:` `tests/browser_computer_use.cjs` came with Computer Use (pull request #123). No CI job runs it, so nothing keeps it green, and it opens its pages without the policy watch the other nine fixtures use (DLQ-41, DLQ-62). README and PROJECT_SPEC count nine fixtures, and no test compares that count with the workflow. Files: `.github/workflows/ci.yml`, `tests/browser_computer_use.cjs`, `tests/test_ci_workflow.py`, `README.md`, `PROJECT_SPEC.md`, `CLAUDE.md`. Verify: A wrong change run: a fixture file that is added and not listed must fail the new test. The fixture's own run in CI on Python 3.14. The fixture belongs to the Computer Use work: tell its owner first and change only what the watch needs. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-84**: Make the browser fixtures repeatable on one machine
-  - `status:` `claimed`
+- [x] **DLQ-84**: Make the browser fixtures repeatable on one machine
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:21:42+00:00`
-  - `lease_until:` `2026-12-24T13:21:42+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `52d1c5c`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-65, DLQ-67, L22 and L23
   - `depends_on:` none
   - `done_when:` 20 runs in a row of the console fixture against one data folder pass (about 10 on 12-24). 0 profile folders are left in the temp folder after a passing run of the navigation fixture (1 per run on 12-24); a failed shell start check still keeps its folder and names it. The roadmap record lists every place where a fixture reads a result before the page must have made its request, each fixed or explained.
-  - `notes:` `tests/browser_console.cjs` makes one project on every run and fails on about the tenth run against one data folder, because its phone check needs that project's row inside the screen. The navigation fixture leaves a profile folder in the temp folder on every run. L22 and L23 were two races in fixtures (a result read before its request had to arrive), and the other fixtures were not searched for the same pattern. Files: `tests/browser_console.cjs`, `tests/browser_navigation.cjs`, the other `tests/browser_*.cjs` files as the search finds, `AGENTS.md` for one paragraph on writing a fixture step. Verify: The 20 runs. The temp folder counted before and after. Each race that is fixed is shown failing first with the router slowed by 400 ms, as L22 was.
+  - `notes:` `tests/browser_console.cjs` makes one project on every run and fails on about the tenth run against one data folder, because its phone check needs that project's row inside the screen. The navigation fixture leaves a profile folder in the temp folder on every run. L22 and L23 were two races in fixtures (a result read before its request had to arrive), and the other fixtures were not searched for the same pattern. Files: `tests/browser_console.cjs`, `tests/browser_navigation.cjs`, the other `tests/browser_*.cjs` files as the search finds, `AGENTS.md` for one paragraph on writing a fixture step. Verify: The 20 runs. The temp folder counted before and after. Each race that is fixed is shown failing first with the router slowed by 400 ms, as L22 was. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-85**: Hold the layout checks with a second default font and every dialog to no sideways scroll
-  - `status:` `claimed`
+- [x] **DLQ-85**: Hold the layout checks with a second default font and every dialog to no sideways scroll
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:38:56+00:00`
-  - `lease_until:` `2026-12-24T13:38:56+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `820ede3`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with L24
   - `depends_on:` none
   - `done_when:` The fixtures that compare positions or sizes pass in CI with two default fonts (1 on 12-24). 9 of 9 dialogs are held to no sideways scroll at 390 and at 320 px wide (1 of 9 on 12-24). A failure names the dialog, the width and the element that is too wide.
-  - `notes:` L24: a layout check written with one default font passed where it was written and failed in CI, where the default font is wider. The fixtures still run with one font each. Of the nine dialogs only the image dialog is held to no sideways scroll; the other eight showed none at 390 and 320 px in one scan and no check holds them. Files: `tests/browser_image_dialog.cjs`, `tests/browser_console.cjs`, `tests/browser_workspace.cjs`, `.github/workflows/ci.yml` (a second run of the layout steps with another default font), `tests/test_ci_workflow.py`, a font settings file under `tests/`. Verify: One wrong change run per check: a rule that makes one dialog wider than the screen must fail by name. The CI log shows both font runs.
+  - `notes:` L24: a layout check written with one default font passed where it was written and failed in CI, where the default font is wider. The fixtures still run with one font each. Of the nine dialogs only the image dialog is held to no sideways scroll; the other eight showed none at 390 and 320 px in one scan and no check holds them. Files: `tests/browser_image_dialog.cjs`, `tests/browser_console.cjs`, `tests/browser_workspace.cjs`, `.github/workflows/ci.yml` (a second run of the layout steps with another default font), `tests/test_ci_workflow.py`, a font settings file under `tests/`. Verify: One wrong change run per check: a rule that makes one dialog wider than the screen must fail by name. The CI log shows both font runs. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-86**: CI upkeep: a time limit for every job and a second try for the browser install
-  - `status:` `claimed`
+- [x] **DLQ-86**: CI upkeep: a time limit for every job and a second try for the browser install
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:38:19+00:00`
-  - `lease_until:` `2026-12-24T13:38:19+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `5339446`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-63
   - `depends_on:` none
   - `done_when:` 3 of 3 jobs have a `timeout-minutes` of their own (2 of 3 on 12-24), set from the slowest green run of the last 20 with room to spare. The browser install is tried a second time when the first try fails, inside its own time limit. `tests/test_ci_workflow.py` holds both, and the next main run shows 0 deprecation notices, as today.
-  - `notes:` The `checks` job has no time limit of its own, so a hang would run until GitHub's limit of six hours on each of three Python versions. The browser install is a download with no second try, and a failed download fails the whole run. Files: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `docs/OPERATIONS.md` (Actions in the CI workflow). Verify: Wrong change runs of the test (a job without its limit, an install without its second try) and the job logs of the next main run.
+  - `notes:` The `checks` job has no time limit of its own, so a hang would run until GitHub's limit of six hours on each of three Python versions. The browser install is a download with no second try, and a failed download fails the whole run. Files: `.github/workflows/ci.yml`, `tests/test_ci_workflow.py`, `docs/OPERATIONS.md` (Actions in the CI workflow). Verify: Wrong change runs of the test (a job without its limit, an install without its second try) and the job logs of the next main run. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-87**: Widen the address rule to the tailnet's IPv6 range and its machine names
-  - `status:` `claimed`
+- [x] **DLQ-87**: Widen the address rule to the tailnet's IPv6 range and its machine names
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:35:21+00:00`
-  - `lease_until:` `2026-12-24T13:35:21+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `6dc40bf`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-60
   - `depends_on:` none
   - `done_when:` The hygiene test fails on an address from the tailnet's IPv6 range and on a machine name under the tailnet's domain in any tracked file outside `tests/`. It names the file and the line only, and it allows the names of the range and of the domain themselves. 0 hits on main.
-  - `notes:` DLQ-60 holds tracked files outside `tests/` to no address from the tailnet's IPv4 range. The same network gives each machine an IPv6 address and a name under its own domain as well, and nothing holds those out (0 of either in tracked files outside `tests/` on 12-24). Files: `tests/test_repository_hygiene.py`, `CLAUDE.md` (the DLQ-60 sentence). Verify: Failing test first, with a made up address and a made up name in a tracked file of a throwaway copy. The whole hygiene file is green on main.
+  - `notes:` DLQ-60 holds tracked files outside `tests/` to no address from the tailnet's IPv4 range. The same network gives each machine an IPv6 address and a name under its own domain as well, and nothing holds those out (0 of either in tracked files outside `tests/` on 12-24). Files: `tests/test_repository_hygiene.py`, `CLAUDE.md` (the DLQ-60 sentence). Verify: Failing test first, with a made up address and a made up name in a tracked file of a throwaway copy. The whole hygiene file is green on main. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-88**: Find out where the desktop app keeps its browser storage and what clears it
-  - `status:` `claimed`
+- [x] **DLQ-88**: Find out where the desktop app keeps its browser storage and what clears it
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:37:38+00:00`
-  - `lease_until:` `2026-12-24T13:37:38+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `9b78779`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
   - `done_when:` The document says for the desktop app where the two stores live and what happens to each at a restart of the app, at an update and at a reinstall. Each statement is marked as seen (on Linux, in the test shell with a profile of its own) or as taken from Electron's documentation (Windows, macOS). If the store for the tab outlives the window, that is named as a finding with its home and is not fixed here.
-  - `notes:` `PROJECT_SPEC.md` section 8 lists every key the page writes: settings and IDs for the browser, and the unsent draft for the tab only. For the desktop app nobody has looked where those two stores live between starts, or what a restart, an update or a reinstall does to them. Files: `PROJECT_SPEC.md` (section 8) or `docs/OPERATIONS.md`, `tests/test_desktop_lifecycle.mjs` or `tests/browser_navigation.cjs` if a check can hold it. `desktop/main.js` is read, not changed. Verify: A one-off run that writes a made up value to each store, starts the test shell again on the same profile and reads both back, held to the test machine as DLQ-67 does. The document's statements are read against that run.
+  - `notes:` `PROJECT_SPEC.md` section 8 lists every key the page writes: settings and IDs for the browser, and the unsent draft for the tab only. For the desktop app nobody has looked where those two stores live between starts, or what a restart, an update or a reinstall does to them. Files: `PROJECT_SPEC.md` (section 8) or `docs/OPERATIONS.md`, `tests/test_desktop_lifecycle.mjs` or `tests/browser_navigation.cjs` if a check can hold it. `desktop/main.js` is read, not changed. Verify: A one-off run that writes a made up value to each store, starts the test shell again on the same profile and reads both back, held to the test machine as DLQ-67 does. The document's statements are read against that run. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
-- [ ] **DLQ-89**: Two small storage points: ID shaped values only, and one README line
-  - `status:` `claimed`
+- [x] **DLQ-89**: Two small storage points: ID shaped values only, and one README line
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T11:36:16+00:00`
-  - `lease_until:` `2026-12-24T13:36:16+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `6f5d0f2`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
   - `done_when:` `stableId` refuses a value with white space or a line break, and a test names every caller and what it passes. The README line says what is kept (one chat ID, for a suggestion) and what is not (the chat is not opened again).
-  - `notes:` `stableId` in `static/anticipation.js` accepts any text up to 200 characters, so the rule that the suggestion record holds IDs and never message text rests on what its callers pass. README says that navigation state is not kept, beside a key that keeps the last chat's ID for a suggestion: true, and easy to misread. Files: `static/anticipation.js`, the test file of that script, `README.md`, `PROJECT_SPEC.md` (section 8, if its wording changes). Verify: Failing test first. The three storage tests of `tests/test_documentation_contracts.py` stay green.
+  - `notes:` `stableId` in `static/anticipation.js` accepts any text up to 200 characters, so the rule that the suggestion record holds IDs and never message text rests on what its callers pass. README says that navigation state is not kept, beside a key that keeps the last chat's ID for a suggestion: true, and easy to misread. Files: `static/anticipation.js`, the test file of that script, `README.md`, `PROJECT_SPEC.md` (section 8, if its wording changes). Verify: Failing test first. The three storage tests of `tests/test_documentation_contracts.py` stay green. Holder, 2026-12-24T13:11:37+00:00: done. Main run 51587910820 at e440656: all five jobs green, 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.
 
 - [ ] **DLQ-90**: Review the window and define the next
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T13:11:37+00:00`
+  - `lease_until:` `2026-12-24T15:11:37+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24)
   - `depends_on:` every other task of the window that needs no decision (DLQ-73 to DLQ-89) is done, moved or dropped
