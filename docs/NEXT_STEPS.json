@@ -1295,6 +1295,15 @@
           "what": "A saved question the router marks with image_count now says how many images were attached and that they were not kept, below its words. A question that was only an image shows the note in place of [image]. A question with no mark reads as before. The mark still never reaches a model: nothing in the router changed.",
           "verification": "Page tests in tests/test_reply_redo.mjs for one image, several, words with images and an unmarked question; the two tests with a mark failed against the page as it was. tests/browser_console.cjs reads the note on the real page at phone width.",
           "limits": "Edit and Copy on a question that was only an image still take the saved text [image]. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-78",
+          "commits": [
+            "e5c36042a327cbc97769fb9d460c36465cedc5b1"
+          ],
+          "what": "What a reader saw before: with no router, Generate, Variations and Enhance prompt showed the browser's own text, Failed to fetch (seen in Chromium), and presses with no error handling of their own (Delete all, Restore defaults and others) showed nothing. With a router that answers 500, Generate shows Image generation failed and Enhance prompt shows Prompt enhancement failed; those two are unchanged. Now a press that reaches no router shows one sentence on the status line: The router cannot be reached. Check that it is running, then try again. A failed status read still leaves no note and is tried again at the next opening.",
+          "verification": "The failing test came first: tests/browser_image_dialog.cjs stops its router and read Failed to fetch against the page as it was. It now reads the sentence for Generate, Variations, Enhance prompt, Restore defaults and Delete all at desktop width and, for the first three, at phone width, and reads the two 500 texts.",
+          "limits": "Only Chromium was run. Cancel, favorite, collections, delete and the exports take the same path and were not pressed one by one. Nothing ran on an installed router."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2346,7 +2355,7 @@
         "DLQ-75 [done 2026-12-24, b25c5e7] P3: Keep what is typed into Project Home while it loads",
         "DLQ-76 [done 2026-12-24, bf5a167] P3: Find a saved tool run by the router's place for its question",
         "DLQ-77 [done 2026-12-24, acdb36b] P3: Show a question that was only an image the same after a reload",
-        "DLQ-78 [open since 2026-12-24] P3: Use the app's own words when the image dialog cannot reach the router",
+        "DLQ-78 [done 2026-12-24, e5c3604] P3: Use the app's own words when the image dialog cannot reach the router",
         "DLQ-79 [open since 2026-12-24] P3: Count a reply that used its whole output limit in the scorecard"
       ],
       "gate": "0 open defects of priority P2 in the claim file (1 on 12-24: DLQ-73). Each fix names in its claim file notes a test that failed first (12 of 13 on 12-24). A reply that used its whole output limit writes one scorecard row on each of the three chat routes (0 of 3 on 12-24: none on two, a wrong one on the third). CI green"

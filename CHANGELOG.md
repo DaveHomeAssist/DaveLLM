@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 336 first-parent commits on `main` after the baseline, through [`acdb36b`](https://github.com/DaveHomeAssist/DaveLLM/commit/acdb36bc7efab91ac6cfc1aa0066a3f9d220604d) (2026-12-24). 168 of them are cited below. The other 168 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 339 first-parent commits on `main` after the baseline, through [`e5c3604`](https://github.com/DaveHomeAssist/DaveLLM/commit/e5c36042a327cbc97769fb9d460c36465cedc5b1) (2026-12-24). 169 of them are cited below. The other 170 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-68 added, 43 changed, 64 fixed, 7 removed.
+68 added, 43 changed, 65 fixed, 7 removed.
 
 ### Added
 
@@ -236,6 +236,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Images
 
+- When the router cannot be reached, the image dialog says so in plain words instead of showing the browser's error text or nothing. [`e5c3604`][e5c3604] DLQ-78 2026-12-24
 - On a phone the image dialog stays inside the screen. Its rows of buttons and the gallery heading wrap, and the two fields of a row share its width, the file field for a source image among them. The dialog used to be wider than a narrow screen and scrolled sideways, more so once Image to image or Inpaint was chosen, so a part of each row and of the status line was cut off. On a desktop the dialog looks as before. [`b40b918`][b40b918] L24 2026-12-24
 - An image manifest's `model.workflow_version` names the graph that made the image. Text to image on the Turbo noise schedule, added on 2026-11-24, was saved under the labels of the regular sampler graph (`sdxl-turbo-draft-v2`, `sdxl-turbo-quality-v2`). It now has labels of its own, `sdxl-turbo-draft-v3` and `sdxl-turbo-quality-v3`, and a test holds every label to its graph. In manifests saved in between, `settings.scheduler` `auto` with ten steps or fewer on the SDXL Turbo checkpoint marks the Turbo schedule. Older manifests are read as they are. [`3114f60`][3114f60] DLQ-43 2026-12-23
 - `python scripts/check_image_generation.py --stub` no longer fails now and then at its cancel step. The stub generator answered at once, so the job to cancel could already be finished. [`2c6528b`][2c6528b] 2026-12-23
@@ -257,6 +258,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[e5c3604]: https://github.com/DaveHomeAssist/DaveLLM/commit/e5c36042a327cbc97769fb9d460c36465cedc5b1
 [acdb36b]: https://github.com/DaveHomeAssist/DaveLLM/commit/acdb36bc7efab91ac6cfc1aa0066a3f9d220604d
 [bf5a167]: https://github.com/DaveHomeAssist/DaveLLM/commit/bf5a16709cd0a423eaca70760137d3f18a79a806
 [b25c5e7]: https://github.com/DaveHomeAssist/DaveLLM/commit/b25c5e7ae72db4c6dc6564a8527f2fd33b01d58c
