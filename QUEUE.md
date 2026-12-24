@@ -22,7 +22,7 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T06:12:43+00:00 | Tasks | Count |
+| Group at 2026-12-24T07:13:44+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DL-14 | 1 |
 | Held by an agent (`claimed`) | DLQ-67 | 1 |
@@ -323,7 +323,7 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T05:49:08+00:00`
-  - `lease_until:` `2026-12-24T07:49:08+00:00`
+  - `lease_until:` `2026-12-24T09:13:44+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R10 of the plan phase 3 log
   - `depends_on:` none
