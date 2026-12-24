@@ -293,6 +293,7 @@ async def ollama_chat_bounded(
     temperature: Optional[float] = None,
     options: Optional[Mapping[str, Any]] = None,
     keep_alive: Optional[KeepAlive] = None,
+    think: Optional[Think] = None,
 ) -> dict:
     """One non-streaming ``/api/chat`` call for the tool loop, read with a byte cap.
 
@@ -304,7 +305,7 @@ async def ollama_chat_bounded(
     """
     payload = build_ollama_chat_payload(
         model, native_tool_messages(messages), stream=False, num_predict=num_predict,
-        temperature=temperature, options=options, keep_alive=keep_alive, tools=tools,
+        temperature=temperature, options=options, keep_alive=keep_alive, think=think, tools=tools,
     )
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream(
