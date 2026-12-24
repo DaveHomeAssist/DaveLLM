@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T01:13:22+00:00 | Tasks | Count |
+| Group at 2026-12-24T01:29:21+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 6 |
-| Held by an agent (`claimed`) | DLQ-57, DLQ-58, DLQ-59 | 3 |
+| Held by an agent (`claimed`) | DLQ-58, DLQ-59 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56 | 14 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57 | 15 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -174,17 +174,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` A run whose task raised ends in a terminal state with one fixed message and a reason code, is recorded like any other ended run, and leaves the error's type name in the recent errors. No message holds exception text. Tests failed first.
   - `notes:` A run whose task fails with an error of its own stays `running` in the router's memory until the store drops it an hour later. Approved work leaves a line in the recent errors since DLQ-42; the start of a run leaves nothing. Seen only in a test with a failure put in on purpose. Files: `app.py` (`create_agent_run` and the task callbacks, below the pinned handlers), `tests/test_agent_run_limits.py`. Verify: The run limit and lifecycle tests, then the check list. Holder, 2026-12-24T00:35:44+00:00: done. `a928f12` (record `13b9604`): both run tasks, the start of a run and the work that follows an approval, run inside `_run_task`. A task that fails with an error of its own leaves `tool_run_task` with the exception's type name in the recent errors, never its text, and when the failure left the run `running` the router ends it through the harness's own cancel and records it like any other ended run. The run then names its cause, reason code `run_task_failed` with one fixed message, which `runCause` in `static/run-ledger.js` lists. Five router tests in `tests/test_agent_run_limits.py` and two page tests failed first; `tests/fixtures/davellm/run_task_failed.json` is the run and its saved activity that both sides read. The first CI run at `13b9604` (51470104503) was cancelled when pull request #123 was merged into `main`. CI run 51471531460 at `6533ec2`, the merge that contains both commits, passed on Python 3.12, 3.13 and 3.14: 2,503 passed and 6 skipped each, 289 Node tests, the browser fixtures on 3.14, and the Windows and macOS desktop jobs. Left as it is: a run whose task fails before its first write is stored stays `created` in the store until the store drops it, because the harness has no operation that ends such a run.
 
-- [ ] **DLQ-57**: Keep the keyboard focus on a chat row when the list is drawn again
-  - `status:` `claimed`
+- [x] **DLQ-57**: Keep the keyboard focus on a chat row when the list is drawn again
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-23T23:31:48+00:00`
-  - `lease_until:` `2026-12-24T02:35:44+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `adf162f`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); finding Q12 of the plan phase 2 log
   - `depends_on:` none
   - `done_when:` The focused chat row, or the control inside it that had the focus, has it again after a redraw. Tests failed first.
-  - `notes:` A chat row that has the keyboard focus loses it when the list is drawn again, for example when a reply starts or ends. DLQ-50 keeps the focus for project rows only. Files: `static/app.js` (`renderConversationList`), `tests/test_sidebar_projects.mjs`, `tests/browser_sidebar.cjs`. Verify: The sidebar node tests and the sidebar browser fixture.
+  - `notes:` A chat row that has the keyboard focus loses it when the list is drawn again, for example when a reply starts or ends. DLQ-50 keeps the focus for project rows only. Files: `static/app.js` (`renderConversationList`), `tests/test_sidebar_projects.mjs`, `tests/browser_sidebar.cjs`. Verify: The sidebar node tests and the sidebar browser fixture. Holder, 2026-12-24T01:29:21+00:00: done. `adf162f` (record `05530b5`): a chat row that held the focus has it again after the list is drawn anew, and so has an action inside it, whether the keyboard or the pointer put it there. A chat row carries `data-conversation-id` and each of its four actions `data-action`; `focusedChatRow` reads the place before the list is built again and `focusChatRow` gives the focus back without scrolling the list, to the row first and then to the action. The box of a rename gives the focus back to its row. The style rule for a row's actions changed with it: they show under the pointer, for a focus the keyboard reached, or while the focus is inside the row. Four tests in `tests/test_sidebar_projects.mjs` and a check on the real page in `tests/browser_sidebar.cjs` failed first. Pushed in one push with DLQ-58 and the test repair L23, so one CI run is the evidence for the three: run 51480168422 at `fb0e73d`, which contains them, passed on Python 3.12, 3.13 and 3.14 (2,602 passed and 6 skipped each), with 305 Node tests, the browser fixtures on 3.14, and the Windows and macOS desktop jobs. Left as it is: a chat that leaves the list takes the focus with it, and a row pressed with the pointer keeps the focus without showing its actions, which rests on `:focus-visible` and was seen in Chromium only.
 
 - [ ] **DLQ-58**: Make the output limit message name only what the app offers
   - `status:` `claimed`
