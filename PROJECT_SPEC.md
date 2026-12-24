@@ -243,9 +243,45 @@ All runtime paths resolve beneath `DAVE_DATA_DIR`; when unset, they resolve bene
 | `run_journal.jsonl` | Metadata-only tool-run events (DLQ-16), rotated once at 2 MiB; history only, never used to resume a run. |
 | `project_uploads/` | Project-owned uploaded file bodies. |
 
-The browser may persist only the versioned, allowlisted suggestion preferences in `localStorage`. The API key, unsent composer, mobile tab, and other session state must remain session-only. Prompt/response content, attachment names or bodies, node URLs, credentials, and system prompts are forbidden from the suggestion record.
-
 Conversation JSON and core project metadata remain compatibility stores. A full conversation migration to SQLite is not part of the current implementation.
+
+### Browser storage
+
+The page keeps settings of the interface in the browser's `localStorage`, which outlives the tab and the browser session. These are all the keys its scripts write there:
+
+| Key in `localStorage` | Holds | Written by |
+|---|---|---|
+| `dave_theme` | The theme, `light` or `dark`. | `static/app.js` |
+| `davellm_anticipation_v1` | The suggestion preferences: one versioned record that is normalized on every read and write and holds only stable IDs, booleans, capped counters and timestamps. | `static/app.js`, schema in `static/anticipation.js` |
+| `dave_project_id` | The ID of the project the next new chat starts in, or nothing. | `static/app.js` |
+| `dave_last_session` | The ID of the chat that was open last. | `static/app.js` |
+| `dave_thinking_by_model` | The Thinking choice for each model: model IDs, each with a switch or a level name. | `static/app.js` |
+| `dave_convo_project_filter` | The ID of the one project the chat list is narrowed to, or nothing. | `static/app.js` |
+| `dave_open_project_rows` | The IDs of the projects whose rows are open in the chat list. | `static/app.js` |
+| `dave_unread_conversations` | The IDs of the chats that hold an unread reply. | `static/app.js` |
+| `dave_convo_sort` | The name of the chat list's sort order. | `static/app.js` |
+| `dave_convo_density` | The chat list's view, `compact` or `detailed`. | `static/app.js` |
+| `dave_node_auto` | Whether Auto node is on. | `static/composer.js` |
+| `dave_panel_widths` | The widths of the conversations panel and of the context inspector, in pixels. | `static/console.js` |
+| `dave_image_modes` | The image dialog's two choices, prompt behavior and approvals. | `static/image-dialog.js` |
+| `dave_notify_background` | Whether background notifications are on. | `static/notifications.js` |
+| `davellm.toolMode` | The tool mode: `chat`, `auto`, `pack` or `custom`. | `static/run-ledger.js` |
+| `davellm-wallboard-theme` | The wallboard's theme, `light` or `dark`. | `static/wallboard.js` |
+
+No key in `localStorage` holds message text (a prompt, a reply or a draft), the name or the body of an attachment, the address of a node or of another host, the API key or another credential, or a system prompt. A key holds a setting, or the IDs of projects, chats, nodes and models, and nothing else. A change that adds a write adds its row here and is checked against that rule.
+
+Two values last no longer than the browser tab. They are in `sessionStorage`:
+
+| Key in `sessionStorage` | Holds | Written by |
+|---|---|---|
+| `dave_api_key_session` | The API key that the page asked for (section 9). | `static/app.js` |
+| `davellm_draft_session` | The unsent draft in the message box. | `static/app.js` |
+
+The mobile tab and other session state are in neither store. They stay in the page's memory, and the open view is named by the address (`#chat`, `#projects`, `#cluster` or `#settings`).
+
+At startup the page removes the keys that earlier versions wrote and that it no longer writes: `dave_convos` and `dave_feedback`, which held browser copies of conversations and of feedback text, and the retired settings `dave_route_max_cost`, `dave_route_min_quality` and `dave_routing_stats`.
+
+`tests/test_documentation_contracts.py` reads every write to the two stores out of `static/*.js` and fails when a key is written and not listed here, listed and not written, or removed at startup and not named here.
 
 ## 9. Security and privacy requirements
 
