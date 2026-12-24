@@ -23,7 +23,7 @@ async function launchHeld(chromium, options = {}) {
     await new Promise((resolve, reject) => { deadEnd.once("error", reject); deadEnd.listen(0, "127.0.0.1", resolve); });
     deadEnd.unref();
     const browser = await chromium.launch({
-        executablePath: process.env.CHROME_BIN || undefined,  // CI uses Playwright's own Chromium
+        executablePath: process.env.CHROME_BIN || undefined,  // empty in CI, which uses Playwright's own Chromium
         ...options,
         args: [
             `--proxy-server=http://127.0.0.1:${deadEnd.address().port}`,
@@ -32,12 +32,13 @@ async function launchHeld(chromium, options = {}) {
             ...(options.args || []),
         ],
     });
+    const version = browser.version();
     const close = browser.close.bind(browser);
     browser.close = async (...reason) => {
         await close(...reason);
         await new Promise((resolve) => deadEnd.close(resolve));
         if (asked.length) {
-            console.error(`${path.basename(process.argv[1])}: a test browser asked for another machine: ${[...new Set(asked)].join("; ")}`);
+            console.error(`${path.basename(process.argv[1])}: a test browser (${version}) asked for another machine: ${[...new Set(asked)].join("; ")}`);
             process.exitCode = 1;
         }
     };

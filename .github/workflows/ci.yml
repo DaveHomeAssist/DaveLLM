@@ -15,6 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     # The slowest of the last 20 green runs on main took 18 minutes (DLQ-86).
     timeout-minutes: 35
+    env:
+      # GitHub's runners set this to the Google Chrome they carry, which asks Google's hosts for things on
+      # its own. The fixtures run on Playwright's Chromium (DLQ-81).
+      CHROME_BIN: ""
     strategy:
       fail-fast: false
       matrix:
@@ -108,46 +112,71 @@ jobs:
 
       - name: Compact workspace browser fixture
         if: matrix.python == '3.14'
-        timeout-minutes: 5
+        timeout-minutes: 10
+        # DLQ-85: every layout fixture runs with a wide and with a narrow default font.
         run: |
-          node tests/browser_workspace.cjs
-          node tests/browser_wallboard.cjs
-          node tests/browser_wallboard_service.cjs
-          node tests/browser_computer_use.cjs
+          set -euo pipefail
+          for font in wide narrow; do
+            export FONTCONFIG_FILE="$PWD/tests/font_$font.conf"
+            echo "default font: $(fc-match -f '%{family}' sans-serif)"
+            node tests/browser_workspace.cjs
+            node tests/browser_wallboard.cjs
+            node tests/browser_wallboard_service.cjs
+            node tests/browser_computer_use.cjs
+          done
 
       - name: Console, tool picker, project files and sidebar fixtures
         if: matrix.python == '3.14'
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/console-data" "$RUNNER_TEMP/files-data" /tmp/project-output
-          DAVE_DATA_DIR="$RUNNER_TEMP/console-data" DAVE_API_KEY=console-fixture-key DAVE_NODES='[]' \
-            python -m uvicorn app:app --host 127.0.0.1 --port 8769 > "$RUNNER_TEMP/console-router.log" 2>&1 &
-          DAVE_DATA_DIR="$RUNNER_TEMP/files-data" DAVE_API_KEY=project-files-fixture DAVE_NODES='[]' \
-            DAVE_ENABLE_TOOLS=true DAVE_TOOL_ROOTS='["/tmp/project-output"]' \
-            python -m uvicorn app:app --host 127.0.0.1 --port 18879 > "$RUNNER_TEMP/files-router.log" 2>&1 &
-          for port in 8769 18879; do
-            for _ in $(seq 1 40); do curl -fs "http://127.0.0.1:$port/health" > /dev/null && break; sleep 0.5; done
+          for font in wide narrow; do
+            export FONTCONFIG_FILE="$PWD/tests/font_$font.conf"
+            echo "default font: $(fc-match -f '%{family}' sans-serif)"
+            mkdir -p "$RUNNER_TEMP/console-data-$font" "$RUNNER_TEMP/files-data-$font" /tmp/project-output
+            DAVE_DATA_DIR="$RUNNER_TEMP/console-data-$font" DAVE_API_KEY=console-fixture-key DAVE_NODES='[]' \
+              python -m uvicorn app:app --host 127.0.0.1 --port 8769 > "$RUNNER_TEMP/console-router.log" 2>&1 &
+            console_router=$!
+            DAVE_DATA_DIR="$RUNNER_TEMP/files-data-$font" DAVE_API_KEY=project-files-fixture DAVE_NODES='[]' \
+              DAVE_ENABLE_TOOLS=true DAVE_TOOL_ROOTS='["/tmp/project-output"]' \
+              python -m uvicorn app:app --host 127.0.0.1 --port 18879 > "$RUNNER_TEMP/files-router.log" 2>&1 &
+            files_router=$!
+            for port in 8769 18879; do
+              for _ in $(seq 1 40); do curl -fs "http://127.0.0.1:$port/health" > /dev/null && break; sleep 0.5; done
+            done
+            CONSOLE_SCREENSHOTS="$RUNNER_TEMP/console-shots" node tests/browser_console.cjs
+            node tests/browser_tool_picker.cjs
+            PROJECT_FILES_SCREENSHOTS="$RUNNER_TEMP" node tests/browser_project_files.cjs
+            node tests/browser_sidebar.cjs
+            kill "$console_router" "$files_router"
+            wait "$console_router" "$files_router" || true
           done
-          CONSOLE_SCREENSHOTS="$RUNNER_TEMP/console-shots" node tests/browser_console.cjs
-          node tests/browser_tool_picker.cjs
-          PROJECT_FILES_SCREENSHOTS="$RUNNER_TEMP" node tests/browser_project_files.cjs
-          node tests/browser_sidebar.cjs
 
       # This fixture starts a router of its own, because it needs one whose image generator is off and whose
       # Enhance prompt has no model.
       - name: Image dialog fixture
         if: matrix.python == '3.14'
-        timeout-minutes: 3
-        run: FIXTURE_PYTHON=python node tests/browser_image_dialog.cjs
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          for font in wide narrow; do
+            export FONTCONFIG_FILE="$PWD/tests/font_$font.conf"
+            echo "default font: $(fc-match -f '%{family}' sans-serif)"
+            FIXTURE_PYTHON=python node tests/browser_image_dialog.cjs
+          done
 
       - name: Console keyboard and landmark fixtures
         if: matrix.python == '3.14'
-        timeout-minutes: 2
+        timeout-minutes: 4
         run: |
+          set -euo pipefail
           node --check tests/browser_navigation.cjs
           git fetch --no-tags --depth=1 origin 179a79c0459a77976249bbf1f7a3672496726dcc
-          xvfb-run -a node_modules/.bin/electron --no-sandbox tests/browser_navigation.cjs
+          for font in wide narrow; do
+            export FONTCONFIG_FILE="$PWD/tests/font_$font.conf"
+            echo "default font: $(fc-match -f '%{family}' sans-serif)"
+            xvfb-run -a node_modules/.bin/electron --no-sandbox tests/browser_navigation.cjs
+          done
 
       - name: Whitespace check
         run: git diff --check

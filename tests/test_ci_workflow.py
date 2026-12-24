@@ -167,6 +167,20 @@ def test_the_shell_start_check_runs_on_all_three_systems():
             assert setting(steps[download], "timeout-minutes"), name
 
 
+def test_every_layout_fixture_runs_with_a_wide_and_a_narrow_default_font():
+    # DLQ-85: a layout check can pass with one face and fail with a wider one, so each runs with both.
+    for step in (step for step in job_steps(workflow())["checks"] if FIXTURE.search(step)):
+        assert "for font in wide narrow; do" in step and 'FONTCONFIG_FILE="$PWD/tests/font_$font.conf"' in step, \
+            setting(step, "- name")
+    for face, family in (("wide", "DejaVu Sans"), ("narrow", "Liberation Sans")):
+        assert f"<string>{family}</string>" in (ROOT / "tests" / f"font_{face}.conf").read_text(), face
+
+
+def test_the_fixtures_run_on_playwrights_own_chromium():
+    # DLQ-81: the runner sets CHROME_BIN to its Google Chrome, which asks Google's hosts for things.
+    assert re.search(r'^      CHROME_BIN: ""$', workflow(), re.M)
+
+
 def fixture_files() -> list[Path]:
     return sorted((ROOT / "tests").glob("browser_*.cjs"))
 
