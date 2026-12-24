@@ -746,12 +746,26 @@ function archiveToolActivity(run, turn) {
     if (inlineRuns.size > 50) inlineRuns.delete(inlineRuns.keys().next().value);
 }
 
+// DLQ-76: the save loads the router's copy of the chat, where bubbles only this window held (an
+// unsent message, an error line) are gone. The record this tab made of the run moves from the
+// position its question had on screen to the place the router keeps it at.
+function placeToolActivity(turn) {
+    const old = JSON.stringify([turn.conversationId, turn.index]);
+    const kept = inlineRuns.get(old);
+    if (!kept) return;
+    inlineRuns.delete(old);
+    const messages = state.conversations[turn.conversationId]?.messages || [];
+    const place = messages.findLastIndex((m) => m.role === "user" && m.content === kept.prompt);
+    if (place >= 0) inlineRuns.set(JSON.stringify([turn.conversationId, place]), kept);
+}
+
 async function recordToolRun(run) {
     const conversationId = toolRunConversations.get(run.run_id);
     if (!conversationId) return;
     toolRunConversations.delete(run.run_id);
     const turn = liveTurn;
-    if (turn && activeToolRunId === run.run_id) archiveToolActivity(run, turn);
+    const archived = Boolean(turn) && activeToolRunId === run.run_id;
+    if (archived) archiveToolActivity(run, turn);
     try {
         await toolRunRequest(`/tools/agent/runs/${run.run_id}/record`, { method: "POST" });
         if (await loadConversationHistory(conversationId)) {
@@ -760,7 +774,9 @@ async function recordToolRun(run) {
                 runLedger.classList.add("hidden");
                 runLedger.remove();
             }
-            if (state.sessionId === conversationId) renderMessages();
+            if (archived) placeToolActivity(turn);
+            // Whatever chat is open: the button back to an active run goes with the run.
+            renderMessages();
             renderConversationList();
         } else if (activeToolRunId === run.run_id) {
             showToolRunNotice("Run saved. Reload this conversation to see the answer.");

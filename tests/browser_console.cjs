@@ -556,8 +556,16 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await page.locator('#newConvoBtn').click();
         await page.waitForFunction((earlier) => state.sessionId !== earlier && state.conversations[state.sessionId]?.messages.length === 0,
             toolRunBody.conversation_id);
+        // DLQ-76: an unsent message and its error line, which only this window holds, sit above the run's
+        // question, so on screen it is third where the router keeps it first. The load after the save
+        // takes them away, and the run's record has to stay under its own question.
+        await page.evaluate(() => {
+            state.conversations[state.sessionId].messages.push(
+                { role: 'user', content: 'Never sent.', unsent: true }, { role: 'error', content: '❌ Error: not sent' });
+            renderMessages();
+        });
         await startRun('run_saved', savedQuestion);
-        assert.deepEqual(await page.evaluate(() => [liveTurn.conversationId === state.sessionId, liveTurn.index]), [true, 0]);
+        assert.deepEqual(await page.evaluate(() => [liveTurn.conversationId === state.sessionId, liveTurn.index]), [true, 2]);
         await page.getByRole('button', { name: 'Approve once', exact: true }).click();
         await cardShows('running');
         runStatus = 'completed'; runVersion = 6;
