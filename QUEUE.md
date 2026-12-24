@@ -118,11 +118,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` The router keeps such a question as the text `[image]` with `image_count` (DLQ-59), and images are never kept. Before a reload the page shows the image; after it the reader sees the literal `[image]`. Files: `static/composer.js` (`questionImageCount` and the code that draws a message), `static/style.css`, `tests/test_reply_redo.mjs`, `tests/test_composer.mjs`, `tests/browser_console.cjs`. Verify: Failing page tests first for one image, several images, text with images and an unmarked question. The console fixture reads the note on the real page at phone width.
 
 - [ ] **DLQ-78**: Use the app's own words when the image dialog cannot reach the router
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:48:16+00:00`
+  - `lease_until:` `2026-12-24T12:48:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-66
   - `depends_on:` none
