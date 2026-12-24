@@ -5,3 +5,5 @@ Read [the project guide](CLAUDE.md) before editing. It owns project architecture
 Task queue: before you start work that Dave has not asked you for directly, claim an open task in [QUEUE.md](QUEUE.md) and follow its How to Claim steps. Leave blocked tasks and tasks another agent holds alone.
 
 Delivery: push tested work straight to main when CI is green; leave no pull requests open.
+
+Writing a browser fixture step: a page element that is there before the router has answered holds the wrong text for a moment. Wait for the text or state the step is about (`waitForFunction`, a locator with that text), not for the element, and never read a request counter right after a click without first waiting for what the request changes. To look for such a race, delay the fixture's answers by a few hundred milliseconds.

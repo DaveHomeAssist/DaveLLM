@@ -76,6 +76,13 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
     });
     const errors = [];
     try {
+        // DLQ-84: each run makes one project in the router behind the fixture, and the phone check needs
+        // its row inside the screen, so the projects of earlier runs are taken away first.
+        const api = { headers: { 'X-API-Key': 'console-fixture-key' } };
+        const listed = await (await fetch(`${base}/projects`, api)).json();
+        for (const left of listed.projects.filter((entry) => entry.name.startsWith('Design acceptance '))) {
+            assert.ok((await fetch(`${base}/projects/${left.project_id}`, { ...api, method: 'DELETE' })).ok, `could not remove ${left.name}`);
+        }
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
         // DLQ-41: every page this fixture opens is held to the router's content security policy.
