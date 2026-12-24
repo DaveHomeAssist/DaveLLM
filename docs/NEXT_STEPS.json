@@ -1245,6 +1245,86 @@
       "notCovered": "Every open decision (D4, D7 to D12, D15 to D20, L18, R7, DL-FP-01) and each task that waits on one, DLQ-72 and anything else on an installed router or on a node, Notion, a release and a branch deletion. DL-14 stays open to any agent.",
       "order": "In the order of the phases, which is also the claim file's order of priority: DLQ-73, the one P2 task of phase 2, then DLQ-74 to DLQ-79, then DLQ-80 to DLQ-89, and DLQ-90, the review, last. DLQ-80 and DLQ-83 touch files of the Computer Use work, and its owner is told before either is opened. DLQ-81, DLQ-83, DLQ-84 and DLQ-85 all change the browser fixtures and are worked one at a time.",
       "limits": "Work on the eighteen began at 2026-12-24T09:42Z, the minute after his word. Main stood at 4069edd then: another session had merged pull request #129, a change to Computer Use, a minute earlier, and its CI run 51557873108 was in progress then and passed in all five jobs at 2026-12-24T10:00Z. This record was pushed only after that run had ended, because a push that starts a run cancels the run in progress on main."
+    },
+    "windowTasks_20261224": {
+      "checkedOn": "2026-12-24",
+      "authority": "Dave's start of 2026-12-24 (evidence.windowStart_20261224): the eighteen tasks of the window that wait on no decision. No open decision is taken by any of them.",
+      "scope": "The tasks of the window as they are delivered to main: one commit series each, with the failing test written first where a task changes behavior. Each is claimed and closed in QUEUE.md, where the notes name the main CI run.",
+      "tasks": [
+        {
+          "id": "DLQ-73",
+          "commits": [
+            "5f4085788682269f0f5925eefb4316ba2a3b49fe"
+          ],
+          "what": "A first send saved its reply by itself even when the chat had been cleared or deleted while the model wrote: a cleared chat got a reply with no question, and a deleted chat came back holding only that reply. DLQ-59 had closed this for the redo route only. Now /chat/stream and /chat save a reply, and write its embeddings, artifact, cost row and performance row, only while the chat is there and the question is still its last chat turn. Otherwise /chat answers 409 with one fixed sentence, and the stream sends it with reason not_kept and the count of the chat as it is then. Partial text that an error or a Stop would keep is held to the same check. An ending with no text to keep reads as before. The page keeps the text on screen with the router's sentence under it, not marked as an incomplete reply and with no redo offered. The scorecard row of a reply that arrived is still written, as for a redo.",
+          "verification": "The failing tests came first: twelve new router cases in tests/test_stream_persistence.py failed against the code as it was, one for each route and case (cleared, deleted, another turn added) reading the stored chats, the cost log, the performance rows and what was stored for search, and the page test in tests/test_composer.mjs failed against the page as it was. The events the page test reads are held to the real route by tests/fixtures/davellm/reply_not_kept.json.",
+          "limits": "The page test feeds the events to the app in Node; no browser fixture draws the mark. /chat answers 409, so a caller of that route gets the sentence and not the reply's text. A clear from the same tab during a stream removes the bubble, so that reader sees no sentence. Nothing ran on an installed router or against a model."
+        },
+        {
+          "id": "DLQ-74",
+          "commits": [
+            "cc389320b9d83b7c5412cf0ac8c6bc70fad73e88"
+          ],
+          "what": "httpErrorMessage in static/composer.js answered every 422 with a line that told the reader to reload the app, although the router sends one sentence with most of them that says what to change (a thinking setting the model does not list, a model without tool support, an image request without its mask). Now a 422 whose answer carries one sentence of at most 200 characters shows it. A list of field errors, a longer text and anything that starts like markup or JSON keep the fixed line. Sending, the image dialog and the model picker share the function, so they show the same words.",
+          "verification": "The failing tests came first: five new tests in tests/test_incomplete_replies.mjs failed against the page as it was. Their answers are those of the real routes, held by tests/fixtures/davellm/refused_422.json and tests/test_refusal_words.py. tests/browser_image_dialog.cjs holds one image case on the real page.",
+          "limits": "In the browser case the answer is put in place of the one Add to chat would get, because that route has no sentence of its own to refuse with. Generate and Enhance already showed the router's detail and are unchanged. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-75",
+          "commits": [
+            "b25c5e7ae72db4c6dc6564a8527f2fd33b01d58c"
+          ],
+          "what": "openProjectHome in static/app.js showed the dialog and only then waited for the project's data, so a field typed into in between was replaced when the load ended. Now the dialog still opens at once and says it is loading, and its toolbar, budget panel and component grid are inert until that project's data is shown. Close stays usable. Only the newest opening lets the parts go, and a failed load keeps them held, since they hold nothing of that project.",
+          "verification": "The failing tests came first: three tests in tests/test_notepad_loads.mjs and a new part of tests/browser_workspace.cjs, which holds the data back for two seconds and types into the instructions field on the real page. Both failed against the page as it was, the fixture with the typed text in the field.",
+          "limits": "The fixture answers for the router with made up project data. A reload of the dialog after a save writes the fields as before and is not held. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-76",
+          "commits": [
+            "bf5a16709cd0a423eaca70760137d3f18a79a806"
+          ],
+          "what": "Both cases of the task were looked into. Activity under the wrong question: it happens, in the tab that ran the run. That tab filed its record under the position of the question on screen, which bubbles the router does not keep (an unsent message, an error line) move. The load after the save then left the record at the old position, so the question showed the router's shorter summary and a later question with the same words at that position showed the old run's activity. A second tab does not have the fault: it reads the router's summary from a loaded copy, where screen and router places agree. The button back to an active run: it stayed on screen when the run was saved while the reader was in another chat, until something else redrew the chat. Now the record moves to the router's place after the load (placeToolActivity in static/run-ledger.js), and the open chat is drawn again whichever chat it is.",
+          "verification": "The failing tests came first: two new tests in tests/test_composer.mjs failed against the page as it was. tests/browser_console.cjs now puts an unsent message and its error line above the saved run's question; with the old script it failed there.",
+          "limits": "The second tab's case is shown by reading the code and by the fixture's existing second tab, whose chat holds no local bubble. The fixture answers the run for the router. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-77",
+          "commits": [
+            "acdb36bc7efab91ac6cfc1aa0066a3f9d220604d"
+          ],
+          "what": "A saved question the router marks with image_count now says how many images were attached and that they were not kept, below its words. A question that was only an image shows the note in place of [image]. A question with no mark reads as before. The mark still never reaches a model: nothing in the router changed.",
+          "verification": "Page tests in tests/test_reply_redo.mjs for one image, several, words with images and an unmarked question; the two tests with a mark failed against the page as it was. tests/browser_console.cjs reads the note on the real page at phone width.",
+          "limits": "Edit and Copy on a question that was only an image still take the saved text [image]. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-78",
+          "commits": [
+            "e5c36042a327cbc97769fb9d460c36465cedc5b1"
+          ],
+          "what": "What a reader saw before: with no router, Generate, Variations and Enhance prompt showed the browser's own text, Failed to fetch (seen in Chromium), and presses with no error handling of their own (Delete all, Restore defaults and others) showed nothing. With a router that answers 500, Generate shows Image generation failed and Enhance prompt shows Prompt enhancement failed; those two are unchanged. Now a press that reaches no router shows one sentence on the status line: The router cannot be reached. Check that it is running, then try again. A failed status read still leaves no note and is tried again at the next opening.",
+          "verification": "The failing test came first: tests/browser_image_dialog.cjs stops its router and read Failed to fetch against the page as it was. It now reads the sentence for Generate, Variations, Enhance prompt, Restore defaults and Delete all at desktop width and, for the first three, at phone width, and reads the two 500 texts.",
+          "limits": "Only Chromium was run. Cancel, favorite, collections, delete and the exports take the same path and were not pressed one by one. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-79",
+          "commits": [
+            "3158118eba9199bb76fb1861b9cb8d21f246e38b"
+          ],
+          "what": "A reply that used its whole output limit with no visible text now writes exactly one row of the kind output_limit on /chat, /chat/stream and /chat/redo, and no ok row. GET /monitoring/models returns the count as output_limit, it is part of the failures, and the Cluster view names it on the model's line. The row holds the model, node id, kind and timings, never text. Model health is not touched, because the node answered.",
+          "verification": "Failing tests came first: one per route in tests/test_vision_thinking_budget.py, reading reply_outcomes and the monitoring route, and one for the Cluster line in tests/test_model_scorecard.mjs.",
+          "limits": "A mocked node. No model was run."
+        },
+        {
+          "id": "DLQ-80",
+          "commits": [
+            "ecf14ce9cb5f2e8f8359a7c7d3594ac0408016f3"
+          ],
+          "what": "The six routes that answer with raw bytes (image file, thumbnail, one-picture export, archive export, chat export, Computer Use frame) send X-Content-Type-Options nosniff and a fixed content type through file_answer in app.py. The image file is served as PNG, which is what the store keeps, whatever type the manifest recorded. The wallboard's server sends Referrer-Policy no-referrer and a permissions policy that turns off everything on the list, the microphone included. JSON answers and event streams are unchanged.",
+          "verification": "The failing tests came first in tests/test_raw_answers.py: it finds the routes in app.py by itself, and all six answered without the header. The wallboard service fixture reads the two new headers and asks the browser what they did.",
+          "limits": "A mock desktop and a fake image generator. Nothing ran on an installed router."
+        }
+      ],
+      "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
     }
   },
   "shipped": [
@@ -2288,13 +2368,13 @@
       "name": "Next window, phase 2: Fix what a reader hits (Tue 12-29 to Thu 12-31, defined 2026-12-24, started 2026-12-24)",
       "goal": "Close the reader facing defects the window of 2026-12-23 found and did not fix",
       "items": [
-        "DLQ-73 [open since 2026-12-24] P2: Keep a reply out of a chat that was cleared or deleted while the model wrote",
-        "DLQ-74 [open since 2026-12-24] P3: Show the router's own reason when it refuses a request as not valid",
-        "DLQ-75 [open since 2026-12-24] P3: Keep what is typed into Project Home while it loads",
-        "DLQ-76 [open since 2026-12-24] P3: Find a saved tool run by the router's place for its question",
-        "DLQ-77 [open since 2026-12-24] P3: Show a question that was only an image the same after a reload",
-        "DLQ-78 [open since 2026-12-24] P3: Use the app's own words when the image dialog cannot reach the router",
-        "DLQ-79 [open since 2026-12-24] P3: Count a reply that used its whole output limit in the scorecard"
+        "DLQ-73 [done 2026-12-24, 5f40857] P2: Keep a reply out of a chat that was cleared or deleted while the model wrote",
+        "DLQ-74 [done 2026-12-24, cc38932] P3: Show the router's own reason when it refuses a request as not valid",
+        "DLQ-75 [done 2026-12-24, b25c5e7] P3: Keep what is typed into Project Home while it loads",
+        "DLQ-76 [done 2026-12-24, bf5a167] P3: Find a saved tool run by the router's place for its question",
+        "DLQ-77 [done 2026-12-24, acdb36b] P3: Show a question that was only an image the same after a reload",
+        "DLQ-78 [done 2026-12-24, e5c3604] P3: Use the app's own words when the image dialog cannot reach the router",
+        "DLQ-79 [done 2026-12-24, 3158118] P3: Count a reply that used its whole output limit in the scorecard"
       ],
       "gate": "0 open defects of priority P2 in the claim file (1 on 12-24: DLQ-73). Each fix names in its claim file notes a test that failed first (12 of 13 on 12-24). A reply that used its whole output limit writes one scorecard row on each of the three chat routes (0 of 3 on 12-24: none on two, a wrong one on the third). CI green"
     },
@@ -2302,7 +2382,7 @@
       "name": "Next window, phase 3: Hold what was built, carry out what Dave decides, and review (Fri 01-01 to Wed 01-06, defined 2026-12-24, the tasks that need no decision started 2026-12-24)",
       "goal": "Close the gaps in what the tests and CI hold, carry out what Dave decides, and review",
       "items": [
-        "DLQ-80 [open since 2026-12-24] P3: Send `nosniff` with the stored files and pictures the router hands out",
+        "DLQ-80 [done 2026-12-24, ecf14ce] P3: Send `nosniff` with the stored files and pictures the router hands out",
         "DLQ-81 [open since 2026-12-24] P3: Keep the test browsers and the Python tests on the test machine",
         "DLQ-82 [open since 2026-12-24] P3: Run the shell start check on Windows and on a Mac",
         "DLQ-83 [open since 2026-12-24] P3: Run the Computer Use browser fixture in CI, under the policy watch",

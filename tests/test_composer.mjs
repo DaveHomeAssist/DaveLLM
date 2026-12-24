@@ -1010,3 +1010,71 @@ test("Send is free again before the title arrives", async () => {
     await settle();
     assert.equal(state.conversations.c1.title, "Hello there");
 });
+
+// DLQ-73: the chat was cleared or deleted while the model wrote, so the router kept none of the reply.
+const NOT_KEPT = JSON.parse(readFileSync(new URL("./fixtures/davellm/reply_not_kept.json", import.meta.url), "utf8"));
+test("DLQ-73: a reply the router did not keep says so, and offers no redo", async () => {
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+        streamFetch: async () => eventStream(...NOT_KEPT.events),
+        titleReply: routerTitle("Lights"),
+    });
+    await context.sendMessage();
+    await settle();
+    const said = NOT_KEPT.events.find((event) => event.error).error;
+    const messages = state.conversations.c1.messages;
+    const shown = messages.at(-1);
+    assert.deepEqual([shown.role, shown.content, shown.notKept, shown.error, shown.incomplete],
+        ["assistant", "Late answer", true, said, undefined]);
+    load(["redoActions", "notKeptNotice"], context);
+    assert.deepEqual([...context.redoActions(messages, messages.length - 1, state.streaming)], []);
+    context.document = { createElement: () => ({ attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } }) };
+    const notice = context.notKeptNotice(shown);
+    assert.equal(notice.textContent, said);
+    assert.equal(notice.attributes.role, "note");
+    assert.match(extract("renderMessages"), /if \(!m\.isStreaming && m\.notKept\) \{[\s\S]*?notKeptNotice\(m\)/);
+});
+
+// DLQ-76: the screen can hold bubbles the router does not keep (an unsent question, an error line), so
+// the position a run's question had on screen is not the router's place for it. The save loads the
+// router's copy, and the run's activity has to move with its question.
+function savedRunHarness(readerIn) {
+    const inlineRuns = new Map();
+    const source = { querySelector: () => null, cloneNode: () => ({ removeAttribute() {} }) };
+    const drawn = [];
+    const local = [{ role: "user", content: "never sent", unsent: true }, { role: "error", content: "❌ Error" },
+        { role: "user", content: "list the files" }];
+    const state = { sessionId: readerIn, conversations: { a: { messages: local }, b: { messages: [] } } };
+    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity",
+        "placeToolActivity", "recordToolRun", "toolRunView"], {
+        inlineRuns, state, runLedgerEvents: source, runLedgerTranscript: source, runLedgerReason: { textContent: "" },
+        document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },
+        toolRunConversations: new Map([["run_1", "a"]]), activeToolRunId: "run_1",
+        liveTurn: { conversationId: "a", index: 2, prompt: "list the files" },
+        runLedger: { classList: { add() {} }, remove() {} }, toolRunRequest: async () => ({}),
+        loadConversationHistory: async (cid) => {
+            state.conversations[cid] = { messages: [{ role: "user", content: "list the files", routerIndex: 0 },
+                { role: "assistant", content: "two files", routerIndex: 1 }], toolActivity: {} };
+            return true;
+        },
+        renderMessages: () => drawn.push(context.liveTurn), renderConversationList: () => {}, showToolRunNotice: () => {},
+    });
+    return { context, inlineRuns, state, drawn };
+}
+
+test("DLQ-76: a saved run's activity stays under its own question when the router's places differ from the screen", async () => {
+    const { context, inlineRuns, state } = savedRunHarness("a");
+    await context.recordToolRun({ run_id: "run_1", status: "completed", snapshot: { transcript: [] } });
+    assert.deepEqual([...inlineRuns.keys()], ['["a",0]']);
+    const convo = state.conversations.a;
+    assert.equal(context.toolRunView(convo, 0, convo.messages[0]), inlineRuns.get('["a",0]').details);
+    // A later plain question with the same words, at the position the run's question had before.
+    convo.messages.push({ role: "user", content: "list the files", routerIndex: 2 });
+    assert.equal(context.toolRunView(convo, 2, convo.messages[2]), null);
+});
+
+test("DLQ-76: a run saved while the reader is in another chat takes its return button away", async () => {
+    const { context, drawn } = savedRunHarness("b");
+    await context.recordToolRun({ run_id: "run_1", status: "completed", snapshot: { transcript: [] } });
+    assert.deepEqual(drawn, [null], "the open chat is drawn again, with no active run left");
+});

@@ -10,6 +10,8 @@ const {watchPolicy} = require('./policy_watch.cjs');
 const root = path.resolve(__dirname, '..');
 // The staged service sends a policy of its own, narrower than the router's: it shows no images.
 const SERVICE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+const SERVICE_PERMISSIONS = "accelerometer=(), camera=(), clipboard-read=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), "
+    + "idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()";
 
 (async () => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wallboard-service-'));
@@ -33,8 +35,11 @@ const SERVICE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self';
         browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_BIN || undefined, args: ['--no-sandbox']});
         const page = await browser.newPage({viewport: {width: 1440, height: 900}});
         const errors = [], external = [];
-        // The service is a server of its own: it sends its own policy and nosniff, and not the router's other two headers.
-        const policy = await watchPolicy(page.context(), {headers: {'Content-Security-Policy': SERVICE_POLICY, 'X-Content-Type-Options': 'nosniff'}});
+        // The service is a server of its own: it sends its own policy and permissions list, with nosniff and no referrer.
+        const policy = await watchPolicy(page.context(), {headers: {
+            'Content-Security-Policy': SERVICE_POLICY, 'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer', 'Permissions-Policy': SERVICE_PERMISSIONS,
+        }});
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => {if (message.type() === 'error' && /content security|refused to/i.test(message.text())) errors.push(message.text());});
         await page.route('**/*', route => {

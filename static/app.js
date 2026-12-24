@@ -2269,6 +2269,15 @@ async function openProjectHomepage() {
     return openProjectHome(projectHomeTarget());
 }
 
+// DLQ-75: a load writes over the dialog's fields, so until the project's data is shown they take no
+// input. Close stays usable. Only the newest opening lets them go.
+let projectHomeOpening = 0;
+
+function holdProjectHome(held) {
+    projectHomeDialog.querySelectorAll(".project-home-toolbar, .context-budget-panel, .project-component-grid")
+        .forEach((part) => { part.inert = held; });
+}
+
 async function openProjectHome(projectId) {
     if (!projectId) {
         notifyConsole("Choose a project in the menu above the chat list first.");
@@ -2277,13 +2286,18 @@ async function openProjectHome(projectId) {
     }
     projectHomeProjectId = projectId;
     projectHomeStatus.textContent = "Loading project context...";
+    const opening = ++projectHomeOpening;
+    holdProjectHome(true);
     if (!projectHomeDialog.open) projectHomeDialog.showModal();
     try {
         await refreshProjectHomepage();
+        if (opening !== projectHomeOpening) return;
+        holdProjectHome(false);
         projectHomeStatus.textContent = "All four project components are loaded.";
         animateProjectHomepageIn();
         requestAnimationFrame(() => projectHomeInstructions.focus());
     } catch (error) {
+        if (opening !== projectHomeOpening) return;
         console.error("Failed to load Project Homepage:", error);
         projectHomeStatus.textContent = `Load failed: ${error.message}`;
     }

@@ -24,6 +24,18 @@ const api = {
     "/monitoring/models": { days: 7, models: [] },
     "/monitoring/runs": { runs: [], write_failures: 0 },
 };
+// What a project's homepage route answers, cut to what the dialog reads.
+const homepage = {
+    project_id: "fixture-project",
+    project: { project_id: "fixture-project", name: "Fixture project", description: "", output_directory: "" },
+    attached_conversation_ids: [],
+    context_budget: { total: 16384, quotas: { project_instructions: 4096, brain: 4096, file_context: 4915, artifact_history: 3277 },
+        usage: { project_instructions: 3, brain: 0, file_context: 0, artifact_history: 0 } },
+    components: {
+        project_instructions: { content: "Saved instructions", token_count: 3 }, file_context_uploads: [], artifact_history: [],
+        brain: { pinned_text: "", active_text: "", recent_text: "", compact_threshold: 3072, token_count: 0, revision: 1, deleted_at: null, should_compact: false },
+    },
+};
 const rejected = [];
 const server = http.createServer((request, response) => {
     const pathname = new URL(request.url, "http://fixture.invalid").pathname;
@@ -96,6 +108,30 @@ const server = http.createServer((request, response) => {
         });
         assert.ok(row.aligned && row.height <= 44 && row.nowrap === "nowrap" && row.title.includes("deliberately long"));
         await page.locator("#toolPickerToggle").click();
+        // DLQ-75: with the project's data held back, Project Home opens at once, says that it is loading
+        // and takes nothing that is typed into it, so the load has nothing of the reader's to replace.
+        let release;
+        const held = new Promise((resolve) => { release = resolve; });
+        await page.route(`${base}/projects/fixture-project/**`, async (route) => {
+            if (route.request().url().endsWith("/brain/revisions")) return route.fulfill({ json: { revisions: [] } });
+            await held;
+            return route.fulfill({ json: homepage });
+        });
+        await page.evaluate(() => { openProjectHome("fixture-project"); });
+        await page.locator("#projectHomeDialog[open]").waitFor();
+        assert.equal(await page.locator("#projectHomeStatus").innerText(), "Loading project context...");
+        const instructions = page.locator("#projectHomeInstructions");
+        await instructions.click({ force: true });
+        await page.keyboard.type("typed during the load");
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        assert.equal(await instructions.inputValue(), "");
+        assert.equal(await instructions.evaluate((field) => document.activeElement === field), false);
+        release();
+        await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
+        assert.equal(await instructions.inputValue(), homepage.components.project_instructions.content);
+        await instructions.fill("typed after the load");
+        assert.equal(await instructions.inputValue(), "typed after the load");
+        await page.locator("#projectHomeClose").click();
         await page.locator("#inspectorToggle").click();
         const history = page.locator("#historyResize");
         const inspector = page.locator("#inspectorResize");

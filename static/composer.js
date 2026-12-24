@@ -220,6 +220,8 @@ async function sendPreparedMessage(resend = null) {
                     console.warn("Ignoring malformed SSE event:", error);
                     continue;
                 }
+                // DLQ-73: the chat changed meanwhile, so the router kept none of this reply.
+                if (data.reason === "not_kept") streamingMsg.notKept = true;
                 if (data.error) throw new Error(streamErrorText(data, answering));
 
                 if (data.status) {
@@ -428,7 +430,7 @@ function redoActions(messages, index, streaming, toolTurn = false) {
     let last = -1;
     messages.forEach((m, i) => { if (isTurn(m)) last = i; });
     const m = messages[index];
-    if (index !== last || !m || m.isStreaming) return [];
+    if (index !== last || !m || m.isStreaming || m.notKept) return [];  // DLQ-73: not the router's
     if (m.role === "user") {
         if (toolTurn) return [];
         if (m.unsent) return ["resend"];
@@ -638,7 +640,12 @@ function httpErrorMessage(status, bodyText) {
     }
     if (status === 401) return "The API key was not accepted. Enter it again.";
     if (status === 413) return "This message is too large for the model's context window. Shorten it or start a new chat.";
-    if (status === 422) return "The request was not valid. Reload the app and try again.";
+    // DLQ-74: most 422 answers carry one sentence that says what to change. A list of field errors, a
+    // long text and anything that looks like markup or JSON keep the fixed line.
+    if (status === 422) {
+        const sentence = detail.trim() && detail.length <= 200 && !/^\s*[<{[]/.test(detail);
+        return sentence ? detail : "The request was not valid. Reload the app and try again.";
+    }
     if (status === 429) return "Too many messages in a short time. Wait a moment, then send again.";
     if (detail) return detail;
     if (status >= 500) return `The router hit an error (${status}). Try again; if it repeats, check the router log.`;
@@ -665,7 +672,7 @@ function streamErrorText(data, meta) {
 // a failure before any text replaces the bubble with the error.
 function endReplyWithError(msg, errorText) {
     if (String(msg.content || "").trim()) {
-        msg.incomplete = true;
+        if (!msg.notKept) msg.incomplete = true;  // DLQ-73: there is no copy to continue
         msg.error = errorText;
     } else {
         msg.content = `❌ Error: ${errorText}`;
@@ -700,6 +707,15 @@ function incompleteNotice(m) {
     notice.className = "message-incomplete";
     notice.setAttribute("role", "note");
     notice.textContent = `Incomplete reply: ${m.error || "the model stopped before finishing."}`;
+    return notice;
+}
+
+// DLQ-73: the text stays on screen, with the router's sentence that it was not kept.
+function notKeptNotice(m) {
+    const notice = document.createElement("div");
+    notice.className = "message-incomplete";
+    notice.setAttribute("role", "note");
+    notice.textContent = m.error;
     return notice;
 }
 
@@ -917,7 +933,16 @@ function fillMessageContent(contentSpan, m) {
     } else if (typeof m.content === "string" && m.content.startsWith("data:image")) {
         renderImage(m.content);
     } else {
-        appendMarkdown(contentSpan, m.content);
+        // DLQ-77: the router keeps the number of a question's images and never the images. A question
+        // that was only an image is kept as "[image]", and the note stands in its place.
+        const kept = m.role === "user" && Number.isInteger(m.image_count) && m.image_count > 0 ? m.image_count : 0;
+        if (!kept || m.content !== "[image]") appendMarkdown(contentSpan, m.content);
+        if (kept) {
+            const note = document.createElement("span");
+            note.className = "message-images-note";
+            note.textContent = kept === 1 ? "1 image was attached. It was not kept." : `${kept} images were attached. They were not kept.`;
+            contentSpan.appendChild(note);
+        }
     }
 
     if (m.isStreaming && !m.content && m.statusText) {
@@ -1100,6 +1125,11 @@ function renderMessages() {
         if (!m.isStreaming && m.incomplete) {
             msgDiv.classList.add("message-is-incomplete");
             msgDiv.appendChild(incompleteNotice(m));
+        }
+
+        if (!m.isStreaming && m.notKept) {
+            msgDiv.classList.add("message-is-incomplete");
+            msgDiv.appendChild(notKeptNotice(m));
         }
 
         const sourcesView = m.isStreaming ? null : replySourcesView(m.sources);

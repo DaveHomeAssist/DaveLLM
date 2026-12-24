@@ -5,6 +5,7 @@ answered allows. The router's sentence gives a client advice that fits the model
 event of a stream lists the thinking settings below the one the reply used.
 """
 import json
+import sqlite3
 from pathlib import Path
 
 import httpx
@@ -194,6 +195,22 @@ def test_every_chat_route_says_what_the_model_that_answered_allows(router_factor
         assert sent[-1]["done"] is True and sent[-1]["token"] == ""
     # No empty reply is saved, as before.
     assert not any(m.get("role") == "assistant" for chat in router.CONVERSATIONS.values() for m in chat["messages"])
+
+
+@pytest.mark.parametrize("endpoint", ["/chat", "/chat/stream", "/chat/redo"])
+def test_a_reply_that_used_its_whole_limit_is_one_scorecard_row_of_its_own_kind(router_factory, endpoint):
+    """DLQ-79: one row, no `ok` row, and the scorecard names the kind."""
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        describe(mock, SWITCH)
+        limit_failure(router, client, mock, endpoint, MODEL, None)
+    with sqlite3.connect(router.PERFORMANCE_DB) as conn:
+        rows = conn.execute("SELECT model_id, node_id, outcome, latency_ms FROM reply_outcomes").fetchall()
+    assert [row[:3] for row in rows] == [(MODEL, "node-test", "output_limit")]
+    assert rows[0][3] >= 0
+    [row] = client.get("/monitoring/models", headers=AUTH).json()["models"]
+    assert (row["replies"], row["failures"], row["output_limit"]) == (1, 1, 1)
+    assert MODEL not in router.MODEL_HEALTH  # the node answered: this is no node failure
 
 
 def test_an_image_question_whose_thinking_the_router_turned_off_is_offered_nothing_lower(router_factory):

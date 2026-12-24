@@ -57,24 +57,24 @@ One task is open. It waits on no decision and on no start: take it by the claim 
 
 The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decision. Dave started them on 2026-12-24: his word is recorded in NEXT_STEPS.json (`evidence.windowStart_20261224`), and each is `open` here and can be claimed like a Phase A task. One waits on the other tasks of the window and stays `blocked` until they are done: DLQ-90, the review. The order and the exit gates of the window are in the first three phases of NEXT_STEPS.json. DLQ-73 to DLQ-79 belong to its phase 2, the rest to its phase 3, and DLQ-90, the review, comes last. Each came out of a task of the window of 2026-12-23, which its `source` names, and its notes carry what is needed. DLQ-81, DLQ-83, DLQ-84 and DLQ-85 all change the browser fixtures: check who holds the others before starting, and keep each change small. DLQ-80 and DLQ-83 touch files of the Computer Use work, which other sessions built: tell its owner first.
 
-- [ ] **DLQ-73**: Keep a reply out of a chat that was cleared or deleted while the model wrote
-  - `status:` `claimed`
+- [x] **DLQ-73**: Keep a reply out of a chat that was cleared or deleted while the model wrote
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T10:21:15+00:00`
-  - `lease_until:` `2026-12-24T12:21:15+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `fc154b2`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-59
   - `depends_on:` none
   - `done_when:` On `/chat/stream` and on `/chat`, a reply whose question is no longer the last turn of its chat when the reply ends is not saved: a cleared chat stays empty and a deleted chat stays deleted, and no cost row, performance row, embedding or artifact is written for it. The same holds for the partial text an error or a Stop would keep. The stream ends with one fixed text and the `message_count` of the chat as it is then (0 for one that is gone), and the page says in plain words that the reply was not kept. Every other ending is unchanged.
-  - `notes:` DLQ-59 closed this for Regenerate, Continue and Ask again. A first send still saves its reply by itself into a chat that was cleared in the meantime, and a chat that was deleted in the meantime comes back holding only that reply. Seen on `/chat/stream` in a one-off run on 2026-12-24; `/chat` was not tried. Files: `app.py` (`chat_stream`, `chat` and the code that saves a reply, all below the pinned handlers; `still_unanswered` and `in_place` are the checks the redo route already has), `static/composer.js` (the words for the ending), `tests/test_stream_persistence.py`, `tests/test_composer.mjs`, one fixture under `tests/fixtures/davellm/` taken from the real routes, `CLAUDE.md`. Verify: Failing tests first: one per route and per case (cleared, deleted), each reading the stored chats, the cost log and the performance rows afterwards, and a page test that feeds the fixture's events to the app. The contract tests of the unchanged endings stay green. Holder, 2026-12-24T10:21:15+00:00: taken over before the lease ran out, on Dave's word. The session that claimed it at 10:04Z stopped at its model's usage limit with nothing pushed, and Dave chose to continue the eighteen tasks in a new session on another model.
+  - `notes:` DLQ-59 closed this for Regenerate, Continue and Ask again. A first send still saves its reply by itself into a chat that was cleared in the meantime, and a chat that was deleted in the meantime comes back holding only that reply. Seen on `/chat/stream` in a one-off run on 2026-12-24; `/chat` was not tried. Files: `app.py` (`chat_stream`, `chat` and the code that saves a reply, all below the pinned handlers; `still_unanswered` and `in_place` are the checks the redo route already has), `static/composer.js` (the words for the ending), `tests/test_stream_persistence.py`, `tests/test_composer.mjs`, one fixture under `tests/fixtures/davellm/` taken from the real routes, `CLAUDE.md`. Verify: Failing tests first: one per route and per case (cleared, deleted), each reading the stored chats, the cost log and the performance rows afterwards, and a page test that feeds the fixture's events to the app. The contract tests of the unchanged endings stay green. Holder, 2026-12-24T10:21:15+00:00: taken over before the lease ran out, on Dave's word. The session that claimed it at 10:04Z stopped at its model's usage limit with nothing pushed, and Dave chose to continue the eighteen tasks in a new session on another model. Holder, 2026-12-24T11:00:41+00:00: done. Code 5f40857 and fc154b2 (the test file the first commit left out). Main CI run 51567923139 on fc154b2 passed. Failing tests came first.
 
 - [ ] **DLQ-74**: Show the router's own reason when it refuses a request as not valid
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:39:44+00:00`
+  - `lease_until:` `2026-12-24T12:39:44+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-58
   - `depends_on:` none
@@ -94,11 +94,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `openProjectHome` in `static/app.js` shows the dialog and only then waits for the project's data, so a field that is typed into in between is replaced when the load ends. Files: `static/app.js` (`openProjectHome`, `refreshProjectHomepage`), `tests/test_notepad_loads.mjs` or a test file beside it, `tests/browser_workspace.cjs`. Verify: A failing test first that types during a slowed load and reads the field after it. The workspace fixture holds the same on the real page, under the policy watch.
 
 - [ ] **DLQ-76**: Find a saved tool run by the router's place for its question
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:44:15+00:00`
+  - `lease_until:` `2026-12-24T12:44:15+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-55 and DLQ-65
   - `depends_on:` none
@@ -106,11 +106,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` Since DLQ-55 the page knows where the router keeps each message (`routerIndex`), because the screen shows bubbles the router does not keep. `toolRunView` in `static/composer.js` still looks a run's activity up by the position on the screen, so after an attached image, an error line or a notice the activity could be drawn under another question or not at all. Not reproduced yet. One more point was not checked: when a run is saved while the reader is in another chat, the button that returns to the active run may stay until the next redraw. Files: `static/composer.js` (`toolRunView`), `static/run-ledger.js` (`inlineRuns`, `recordToolRun`), `tests/test_composer.mjs`, `tests/test_run_ledger_watch.mjs`, `tests/browser_console.cjs`, `tests/fixtures/davellm/run_saved.json` (change it only together with its readers). Verify: Where there is a defect, a failing test first: a page test with a chat whose screen positions and router places differ, and the same on the real page in the console fixture.
 
 - [ ] **DLQ-77**: Show a question that was only an image the same after a reload
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:46:19+00:00`
+  - `lease_until:` `2026-12-24T12:46:19+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-59
   - `depends_on:` none
@@ -118,11 +118,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` The router keeps such a question as the text `[image]` with `image_count` (DLQ-59), and images are never kept. Before a reload the page shows the image; after it the reader sees the literal `[image]`. Files: `static/composer.js` (`questionImageCount` and the code that draws a message), `static/style.css`, `tests/test_reply_redo.mjs`, `tests/test_composer.mjs`, `tests/browser_console.cjs`. Verify: Failing page tests first for one image, several images, text with images and an unmarked question. The console fixture reads the note on the real page at phone width.
 
 - [ ] **DLQ-78**: Use the app's own words when the image dialog cannot reach the router
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:48:16+00:00`
+  - `lease_until:` `2026-12-24T12:48:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-66
   - `depends_on:` none
@@ -130,11 +130,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` When the read of `GET /image/status` fails, the dialog shows no note (DLQ-66 chose that), and a press then puts the browser's own error text into the status line. How that reads was not checked. Files: `static/image-dialog.js` (`imageAskWhatIsOff` and the code behind the two buttons), `static/image-tools.js` (`offNotes` stays the one place for the router's reasons), `tests/test_image_tools.mjs`, `tests/browser_image_dialog.cjs`, `CLAUDE.md` (the DLQ-66 paragraph). Verify: Failing test first. The image dialog fixture stops its stand-in for the router and reads the sentence at desktop width and at one phone size.
 
 - [ ] **DLQ-79**: Count a reply that used its whole output limit in the scorecard
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:51:54+00:00`
+  - `lease_until:` `2026-12-24T12:51:54+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-24); found with DLQ-58
   - `depends_on:` none
@@ -142,11 +142,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` A reply that reaches the output limit with no visible text saves no reply (DLQ-58). `/chat` and `/chat/stream` then write no row to `reply_outcomes`, and `/chat/redo` writes an `ok` row before its own check. So the 7 day scorecard misses this ending on two routes and counts it as a success on the third. Files: `davellm_scorecard.py` (`OUTCOMES`), `app.py` (the three chat routes, below the pinned handlers), the Cluster view's script for the label, `tests/test_vision_thinking_budget.py`, `tests/test_reply_redo.py`, `tests/test_model_scorecard.mjs`, `tests/fixtures/davellm/output_limit.json` (change it only together with its readers). Verify: Failing tests first, one per route, each reading `reply_outcomes` afterwards, and a test of the monitoring route and of the label in the Cluster view.
 
 - [ ] **DLQ-80**: Send `nosniff` with the stored files and pictures the router hands out
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T10:54:21+00:00`
+  - `lease_until:` `2026-12-24T12:54:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-62
   - `depends_on:` none

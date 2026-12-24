@@ -6437,7 +6437,7 @@ def image_export_zip(req: ImageExportRequest, _auth=Depends(require_api_key)):
     except image_export.PngError as exc:
         raise HTTPException(422, f"Could not export: {exc}") from exc
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return Response(payload, media_type="application/zip", headers={
+    return file_answer(payload, "application/zip", {
         "Content-Disposition": f'attachment; filename="davellm-images-{stamp}.zip"', "Cache-Control": "no-store"})
 
 
@@ -6453,10 +6453,10 @@ def image_manifest(image_id: str, _auth=Depends(require_api_key)):
 def image_file(image_id: str, _auth=Depends(require_api_key)):
     try:
         path = IMAGE_STORE.image_path(image_id)
-        content_type = IMAGE_STORE.manifest(image_id).get("output", {}).get("content_type", "image/png")
     except ImageNotFound as exc:
         raise HTTPException(404, "Image not found") from exc
-    return Response(path.read_bytes(), media_type=content_type, headers={"Cache-Control": "no-store"})
+    # DLQ-80: the store keeps every picture as PNG. The type the manifest recorded is the generator's.
+    return file_answer(path.read_bytes(), "image/png", {"Cache-Control": "no-store"})
 
 
 @app.get("/image/{image_id}/thumb")
@@ -6465,7 +6465,7 @@ def image_thumb(image_id: str, _auth=Depends(require_api_key)):
         path = IMAGE_STORE.thumb_path(image_id)
     except ImageNotFound as exc:
         raise HTTPException(404, "Image not found") from exc
-    return Response(path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+    return file_answer(path.read_bytes(), "image/png", {"Cache-Control": "no-store"})
 
 
 @app.get("/image/{image_id}/export")
@@ -6478,7 +6478,7 @@ def image_export_one(image_id: str, metadata: Literal["embed", "strip"] = "embed
         raise HTTPException(404, "Image not found") from exc
     except image_export.PngError as exc:
         raise HTTPException(422, f"Could not export: {exc}") from exc
-    return Response(payload, media_type="image/png", headers={
+    return file_answer(payload, "image/png", {
         "Content-Disposition": f'attachment; filename="{_export_name(image_id, metadata)}"', "Cache-Control": "no-store"})
 
 
@@ -6659,7 +6659,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
     user_msg_idx = len(raw_history)
-    raw_history.append(question_as_saved(user_text, req.images))
+    user_turn = question_as_saved(user_text, req.images)
+    raw_history.append(user_turn)
     history = prepare_history_for_prompt(raw_history)
 
     conversation = CONVERSATIONS[req.conversation_id]
@@ -6732,9 +6733,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         result.content, result.tool_calls, result.done_reason,
         node=node, model_id=preferred_model, sent=think, thought=bool(result.thinking),
     )
-    if output_error is None:
-        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
-                       latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
+    # DLQ-79: a reply that used its whole output limit is a row of its own kind, never `ok`.
+    record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id,
+                   outcome="ok" if output_error is None else "output_limit",
+                   latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
     if output_error is not None:
         conversation["updated_at"] = datetime.now().isoformat()
         title_from_first_message(conversation)
@@ -6769,6 +6771,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         for img in req.images:
             if img in assistant_msg:
                 assistant_msg = assistant_msg.replace(img, "[image]")
+
+    # DLQ-73: the chat may have been cleared or deleted while the model wrote.
+    if not question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn):
+        raise HTTPException(409, REPLY_NOT_KEPT)
 
     # Save assistant response to history using persisted raw-history indexes.
     assistant_msg_idx = len(raw_history)
@@ -7162,11 +7168,18 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 track_model_failure(preferred_model, failure_kind)
                 record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=failure_kind,
                                latency_ms=(time.time() - start_time) * 1000)
+            elif output_limit is not None:
+                record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="output_limit",
+                               latency_ms=(time.time() - start_time) * 1000)
             elif not had_error:
                 record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
                                latency_ms=(time.time() - start_time) * 1000, stats=stats)
             # From here on every ending saves (or deliberately skips) the reply itself.
             reply_kept = True
+
+            # DLQ-73: a chat that was cleared or deleted while the model wrote gets nothing of this
+            # reply, neither the whole one nor the partial text an error would keep.
+            not_kept = False
 
             # A tool-call-only reply gets a visible notice and saves only the user turn.
             notice = None if had_error else tool_call_only_notice(full_response, tool_calls)
@@ -7182,6 +7195,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
             # Post-process and persist only if we actually got a response (and no fatal stream error)
             if not had_error and notice is None:
+                not_kept = not question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn)
+            if not had_error and notice is None and not not_kept:
                 try:
                     full_response = re.sub(
                         r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+",
@@ -7247,19 +7262,28 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                     record_error("stream_finalize", str(e))
 
             if interrupted is not None:
-                interrupted = keep_incomplete_reply(conversation, full_response, interrupted, {"model": preferred_model, "node_id": node.id})
-                yield error_event(interrupted, output_limit)
+                if question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn):
+                    interrupted = keep_incomplete_reply(conversation, full_response, interrupted, {"model": preferred_model, "node_id": node.id})
+                    yield error_event(interrupted, output_limit)
+                elif full_response.strip():
+                    not_kept = True
+                else:  # no text to keep, so the ending reads as it always did
+                    yield error_event(interrupted, output_limit)
+            if not_kept:
+                yield f"data: {json.dumps({'error': REPLY_NOT_KEPT, 'reason': 'not_kept', 'done': True})}\n\n"
+                had_error = True
 
             if sources and not had_error and notice is None:
                 yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
             if stats and not had_error and notice is None:
                 yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
             # Always send terminal event so client doesn’t see incomplete chunked encoding
-            yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+            count = kept_message_count(req.conversation_id, conversation) if not_kept else len(raw_history)
+            yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': count})}\n\n"
         except (asyncio.CancelledError, GeneratorExit):
             # DLQ-01: the client went away (Stop or a closed window) mid reply. Keep what it was
             # shown, marked as stopped, so a reload matches the screen.
-            if not reply_kept:
+            if not reply_kept and question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn):
                 keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, {"model": preferred_model, "node_id": node.id})
             raise
     
@@ -7351,6 +7375,27 @@ def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
     return last_chat_turn(messages) == index and messages[index] is question
 
 
+# DLQ-73: a first send, checked the way a redo is (DLQ-59).
+REPLY_NOT_KEPT = "The chat changed while the reply was being written, so the reply was not kept"
+
+
+def question_still_waits(conversation_id: str, conversation: dict, index: int, question: dict) -> bool:
+    """Whether the chat is still there and `question` is still its last chat turn.
+
+    Clear puts a new list in the chat and Delete takes the chat away while the model writes, so
+    this reads the chat as it is kept now. A reply to a question that does not wait any more is
+    not saved, and nothing about it is stored.
+    """
+    return CONVERSATIONS.get(conversation_id) is conversation and still_unanswered(conversation, index, question)
+
+
+def kept_message_count(conversation_id: str, conversation: dict) -> int:
+    """The count of the chat as it is kept now, which is none for a chat that is gone."""
+    if CONVERSATIONS.get(conversation_id) is not conversation:
+        return 0
+    return len(conversation.get("messages") or [])
+
+
 def log_reply_usage(
     user_id: str, conversation_id: str, model_id: str, node_id: str,
     written: str, user_text: str, turns: int, started: float,
@@ -7418,6 +7463,12 @@ def continuation_gap(partial: str, continuation: str, reasoned: bool) -> str:
     if left + right in words:
         return ""
     return " " if reasoned or (left in words and right in words) else ""
+
+
+def file_answer(content: bytes | str, media_type: str, headers: dict[str, str] | None = None) -> Response:
+    """DLQ-80: an answer of raw bytes names its type and tells the browser not to guess another."""
+    return Response(content, media_type=media_type,
+                    headers={**(headers or {}), "X-Content-Type-Options": STATIC_CONTENT_TYPE_OPTIONS})
 
 
 @app.post("/chat/redo")
@@ -7568,14 +7619,16 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         # DLQ-21: a redo is a reply like any other, so it feeds model health and the scorecard.
         if failure_kind:
             track_model_failure(preferred_model, failure_kind)
-        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=failure_kind or "ok",
-                       latency_ms=(time.time() - start_time) * 1000, stats=None if failure_kind else stats)
-
         if failure is None:
             output_limit = empty_output_limit_error(
                 full_response, tool_calls, done_reason, node=node, model_id=preferred_model, sent=think, thought=thought,
             )
             failure = output_limit["error"] if output_limit else None
+        # DLQ-79: one row for this reply, of the output limit's own kind when that is how it ended.
+        outcome = failure_kind or ("output_limit" if output_limit else "ok")
+        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=outcome,
+                       latency_ms=(time.time() - start_time) * 1000, stats=stats if outcome == "ok" else None)
+
         notice = None if failure else tool_call_only_notice(full_response, tool_calls)
         if failure is None and notice is None and not full_response.strip():
             failure = ANSWER_EMPTY if answering else REDO_EMPTY
@@ -7624,9 +7677,8 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:
             yield error_event(failure, output_limit)
-        # DLQ-59: the count of the chat as it is kept now, which is none for a chat that is gone.
-        kept = (conversation.get("messages") or []) if CONVERSATIONS.get(req.conversation_id) is conversation else []
-        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(kept)})}\n\n"
+        count = kept_message_count(req.conversation_id, conversation)  # DLQ-59
+        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': count})}\n\n"
 
     return StreamingResponse(redo_generator(), media_type="text/event-stream")
 
@@ -7673,11 +7725,7 @@ def export_conversation(conversation_id: str, format: str = "markdown", user_id:
             md_lines.append("")
         md = "\n".join(md_lines)
         filename = re.sub(r"[^A-Za-z0-9._-]+", "-", convo.get("title", "conversation")).strip("-") or "conversation"
-        return Response(
-            content=md,
-            media_type="text/markdown",
-            headers={"Content-Disposition": f'attachment; filename="{filename}.md"'},
-        )
+        return file_answer(md, "text/markdown", {"Content-Disposition": f'attachment; filename="{filename}.md"'})
     raise HTTPException(400, "Unsupported format")
 
 # ============================================================
@@ -8189,7 +8237,7 @@ def get_computer_frame(run_id: str, thumb: bool = False, user_id: str = Depends(
     if frame is None:
         raise HTTPException(404, "No screenshot has been captured yet")
     png = computer_loop.computer_use.thumbnail_png(frame) if thumb else frame.png
-    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+    return file_answer(png, "image/png", {"Cache-Control": "no-store"})
 
 
 @app.get("/computer/runs/{run_id}/events")

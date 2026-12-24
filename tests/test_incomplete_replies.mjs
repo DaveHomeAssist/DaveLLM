@@ -122,3 +122,27 @@ test("a refused send shows a plain sentence, never a raw JSON body", () => {
         assert.ok(!httpErrorMessage(status, '{"detail":[1]}').includes("{"), status);
     }
 });
+
+// DLQ-74: the router sends one sentence with most of its 422 answers, and that sentence says what to
+// change. These are answers of the real routes (held by tests/test_refusal_words.py).
+const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/refused_422.json", import.meta.url), "utf8")).answers;
+const RELOAD = "The request was not valid. Reload the app and try again.";
+
+for (const name of ["thinking_not_listed", "thinking_levels_unknown", "model_without_tools", "image_without_mask"]) {
+    test(`DLQ-74: a 422 shows the router's own sentence (${name})`, () => {
+        const { httpErrorMessage } = harness();
+        const { status, body } = REFUSED[name];
+        assert.equal(httpErrorMessage(status, JSON.stringify(body)), body.detail);
+    });
+}
+
+test("DLQ-74: a list of field errors, long text and markup keep the fixed line", () => {
+    const { httpErrorMessage } = harness();
+    const field = REFUSED.field_list;
+    assert.equal(httpErrorMessage(field.status, JSON.stringify(field.body)), RELOAD);
+    for (const detail of ["x".repeat(201), "<b>No</b>", '{"loc":["body"]}', "[1]", "  "]) {
+        assert.equal(httpErrorMessage(422, JSON.stringify({ detail })), RELOAD, detail.slice(0, 20));
+    }
+    assert.equal(httpErrorMessage(422, JSON.stringify({ detail: "x".repeat(200) })), "x".repeat(200));
+    assert.equal(httpErrorMessage(422, "<html>no</html>"), RELOAD);
+});

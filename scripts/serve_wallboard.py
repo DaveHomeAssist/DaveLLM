@@ -28,6 +28,13 @@ def read_regular(path: Path) -> bytes:
     return content
 
 
+# DLQ-80: the page uses none of these, so it takes them all away from itself and from anything inside it.
+PERMISSIONS_POLICY = (
+    "accelerometer=(), camera=(), clipboard-read=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), "
+    "idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"
+)
+
+
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, root: Path, status_file: Path, **kwargs):
         self.root, self.status_file = root, status_file
@@ -69,6 +76,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", PERMISSIONS_POLICY)
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         if not head:

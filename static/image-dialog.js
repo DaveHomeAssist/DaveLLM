@@ -205,8 +205,31 @@ function imageSetFavoriteButton(button, on) {
     button.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
+// DLQ-78: a request that reaches no router fails with the browser's own words. The dialog says it in
+// the app's words instead. A router that answered, with whatever status, is worded by each caller.
+const IMAGE_ROUTER_UNREACHABLE = "The router cannot be reached. Check that it is running, then try again.";
+
+async function imageFetch(path, options) {
+    try {
+        return await fetch(routerEndpoint(path), options);
+    } catch (_error) {
+        throw new Error(IMAGE_ROUTER_UNREACHABLE);
+    }
+}
+
+// For a press that has no error handling of its own: the sentence goes to the status line and the
+// press is over.
+async function imageAsk(path, options) {
+    try {
+        return await imageCall(path, options);
+    } catch (error) {
+        imageSetStatus(error.message);
+        return null;
+    }
+}
+
 async function imageCall(path, options = {}) {
-    const response = await fetch(routerEndpoint(path), {
+    const response = await imageFetch(path, {
         ...options,
         headers: authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) }),
     });
@@ -309,7 +332,7 @@ function imageSchedulePoll(delay = 400) {
 }
 
 async function imageCancelJob(id) {
-    await imageCall(`/image/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+    if (!(await imageAsk(`/image/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" }))) return;
     imageSchedulePoll(50);
 }
 
@@ -652,7 +675,9 @@ async function imagePresetDelete() {
 
 async function imagePresetReset() {
     if (!window.confirm("Replace your style and negative presets with the defaults?")) return;
-    const { response, payload } = await imageCall("/image/presets/reset", { method: "POST" });
+    const answer = await imageAsk("/image/presets/reset", { method: "POST" });
+    if (!answer) return;
+    const { response, payload } = answer;
     if (response.ok) { imageApplyPresets(payload); imageSetStatus("Presets restored to the defaults."); }
 }
 
@@ -689,7 +714,9 @@ async function imageRemix(manifest) {
 }
 
 async function imageToggleFavorite(id, on) {
-    const { response, payload } = await imageCall(`/image/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ favorite: on }) });
+    const answer = await imageAsk(`/image/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ favorite: on }) });
+    if (!answer) return null;
+    const { response, payload } = answer;
     if (!response.ok) { imageSetStatus("Could not update favorite"); return null; }
     if (imageState.current && imageState.current.id === id) {
         imageState.current.manifest = payload;
@@ -708,7 +735,9 @@ async function imageSaveCollections() {
     const current = imageState.current;
     if (!current || !current.id) return;
     const collections = imageTools.parseCollections(imageUi.collections.value);
-    const { response, payload } = await imageCall(`/image/${encodeURIComponent(current.id)}`, { method: "PATCH", body: JSON.stringify({ collections }) });
+    const answer = await imageAsk(`/image/${encodeURIComponent(current.id)}`, { method: "PATCH", body: JSON.stringify({ collections }) });
+    if (!answer) return;
+    const { response, payload } = answer;
     if (!response.ok) { imageSetStatus(imageErrorText(payload && payload.detail, "Could not save collections")); return; }
     current.manifest = payload;
     imageUi.collections.value = payload.library.collections.join(", ");
@@ -717,7 +746,7 @@ async function imageSaveCollections() {
 }
 
 async function imageDownload(path, options, fallbackName) {
-    const response = await fetch(routerEndpoint(path), { ...options, headers: authHeaders({ "Content-Type": "application/json", ...((options && options.headers) || {}) }) });
+    const response = await imageFetch(path, { ...options, headers: authHeaders({ "Content-Type": "application/json", ...((options && options.headers) || {}) }) });
     if (!response.ok) throw new Error("Export failed");
     const disposition = response.headers.get("Content-Disposition") || "";
     const match = disposition.match(/filename="([^"]+)"/);
@@ -751,7 +780,7 @@ async function imageExportZip() {
 // -- gallery and detail view ---------------------------------------------------------
 
 async function imageFetchBlobUrl(id, kind = "file") {
-    const response = await fetch(routerEndpoint(`/image/${encodeURIComponent(id)}/${kind}`), { headers: authHeaders() });
+    const response = await imageFetch(`/image/${encodeURIComponent(id)}/${kind}`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Image unavailable");
     const url = URL.createObjectURL(await response.blob());
     imageState.objectUrls.push(url);
@@ -875,7 +904,9 @@ function imageDetailAsResult(item) {
 }
 
 async function imageDelete(id) {
-    const { response } = await imageCall(`/image/${encodeURIComponent(id)}`, { method: "DELETE" });
+    const answer = await imageAsk(`/image/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!answer) return;
+    const { response } = answer;
     if (!response.ok) { imageSetStatus("Delete failed"); return; }
     if (imageState.current && imageState.current.id === id) {
         imageState.current = null;
@@ -891,7 +922,9 @@ async function imageDelete(id) {
 
 async function imagePurge() {
     if (!window.confirm("Delete every saved image and its prompt record from this machine, favorites included? This cannot be undone.")) return;
-    const { response, payload } = await imageCall("/image/purge", { method: "POST", body: JSON.stringify({ confirm: "DELETE ALL IMAGES" }) });
+    const answer = await imageAsk("/image/purge", { method: "POST", body: JSON.stringify({ confirm: "DELETE ALL IMAGES" }) });
+    if (!answer) return;
+    const { response, payload } = answer;
     imageSetStatus(response.ok ? `Deleted ${payload.deleted} images.` : "Purge failed");
     imageState.selected.clear();
     imageUi.detail.hidden = true;
@@ -907,11 +940,17 @@ async function imageAddToChat() {
         convo = currentConversation();
     }
     // DLQ-10: the router stores a reference to the library image, so it survives a reload.
-    const res = await fetch(routerEndpoint(`/conversations/${encodeURIComponent(state.sessionId)}/images`), {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ image_id: current.id }),
-    });
+    let res;
+    try {
+        res = await imageFetch(`/conversations/${encodeURIComponent(state.sessionId)}/images`, {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ image_id: current.id }),
+        });
+    } catch (error) {
+        imageSetStatus(error.message);
+        return;
+    }
     if (!res.ok) {
         imageSetStatus(httpErrorMessage(res.status, await res.text()));
         return;

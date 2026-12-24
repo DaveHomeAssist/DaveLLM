@@ -305,6 +305,14 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.equal(await replyActions.last().getAttribute('aria-label'),
             'Regenerate this reply with the selected node and model. The attached images are not kept, so the model gets only the text of your message');
         await page.setViewportSize({ width: 390, height: 844 });
+        // DLQ-77: the question of a loaded chat says what became of its images, whole inside its bubble.
+        const note = page.locator('.message-user .message-images-note');
+        assert.equal((await note.innerText()).trim(), '2 images were attached. They were not kept.');
+        assert.equal(await note.evaluate((element) => {
+            const own = element.getBoundingClientRect();
+            const bubble = element.closest('.message-user').getBoundingClientRect();
+            return own.width > 0 && own.left >= bubble.left && own.right <= bubble.right && bubble.right <= window.innerWidth;
+        }), true, 'the images note stays inside its bubble at phone width');
         assert.deepEqual(await brokenLabels(replyActions), [], 'labels that break onto a second line');
         await insideMessage(pictured, replyActions);
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -556,8 +564,16 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await page.locator('#newConvoBtn').click();
         await page.waitForFunction((earlier) => state.sessionId !== earlier && state.conversations[state.sessionId]?.messages.length === 0,
             toolRunBody.conversation_id);
+        // DLQ-76: an unsent message and its error line, which only this window holds, sit above the run's
+        // question, so on screen it is third where the router keeps it first. The load after the save
+        // takes them away, and the run's record has to stay under its own question.
+        await page.evaluate(() => {
+            state.conversations[state.sessionId].messages.push(
+                { role: 'user', content: 'Never sent.', unsent: true }, { role: 'error', content: '❌ Error: not sent' });
+            renderMessages();
+        });
         await startRun('run_saved', savedQuestion);
-        assert.deepEqual(await page.evaluate(() => [liveTurn.conversationId === state.sessionId, liveTurn.index]), [true, 0]);
+        assert.deepEqual(await page.evaluate(() => [liveTurn.conversationId === state.sessionId, liveTurn.index]), [true, 2]);
         await page.getByRole('button', { name: 'Approve once', exact: true }).click();
         await cardShows('running');
         runStatus = 'completed'; runVersion = 6;
