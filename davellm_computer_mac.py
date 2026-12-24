@@ -1,17 +1,16 @@
 """macOS driver for Computer Use: capture, window list, control names and input.
 
-Uses only what ships with macOS, through ctypes: `screencapture` for the picture, CoreGraphics for
-events and window lists, and the Accessibility API for "what is under this point". Coordinates are
-global display points, the unit CoreGraphics events use; a Retina picture is scaled to them.
+`MacDriver` holds the rules and can be tested anywhere. `MacApi` holds the system calls: only what ships
+with macOS, through ctypes. `screencapture` takes the picture, CoreGraphics sends events and lists
+windows, and the Accessibility API names what is under a point. Coordinates are global display
+points, the unit CoreGraphics events use; a Retina picture is scaled to them.
 
-macOS gates this twice. Screen Recording covers capture and window titles, Accessibility covers
-input and lookups. A person grants both in System Settings, to the app that started the router.
-`request_access` asks macOS to show its prompts, which also puts that app in the two lists.
+macOS gates this twice. Screen Recording covers capture and window titles, Accessibility covers input
+and control names. A person grants both in System Settings. `request_access` has macOS ask, and grants nothing.
 """
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import os
 import plistlib
 import subprocess
@@ -20,17 +19,24 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 
 from davellm_computer_use import (
-    OWN_WINDOW, VIRTUAL_KEYS, VISION_MAX_EDGE, WINDOW_LIST_LIMIT, ActionGate, ComputerDriver, ComputerUseError,
-    Frame, MonitorInfo, encode_png, typing_units,
+    CLICKABLE_ROLES, OWN_WINDOW, VIRTUAL_KEYS, VISION_MAX_EDGE, WINDOW_LIST_LIMIT, ActionGate, ComputerDriver,
+    ComputerUseError, Frame, KeyRules, MonitorInfo, closeup_size, typing_units,
 )
 
+LOCKED = "This Mac's screen is locked, so nothing can be seen or controlled."
+NEEDS_SCREEN_RECORDING = "macOS has not given DaveLLM Screen Recording, so it cannot see the screen."
+NEEDS_ACCESSIBILITY = "macOS has not given DaveLLM Accessibility, so it cannot click or type."
 CAPTURE_TIMEOUT_SECONDS = 6
-AX_TIMEOUT_SECONDS = 1.0
+AX_TIMEOUT_SECONDS = 0.5  # one answer from an app. The whole lookup has two seconds before the run asks instead.
+WINDOWS_KEPT_SECONDS = 0.2  # comparing two screenshots asks about thousands of points in the same moment
+MENU_BAR_LAYERS = frozenset({24, 25})  # the bar itself, and the clock and icons on it
+DOCK_LAYER = 20  # its window can cover the whole screen, mostly unseen
+MENU_BAR_TALLEST = 60  # panels that open from an icon share its layer but are taller
 UTF8 = 0x08000100
 HID_TAP = 0
 PRIVATE_SOURCE = -1
@@ -55,46 +61,39 @@ US_KEYS = {
     "j": 0x26, "'": 0x27, "k": 0x28, ";": 0x29, "\\": 0x2A, ",": 0x2B, "/": 0x2C, "n": 0x2D, "m": 0x2E,
     ".": 0x2F, "`": 0x32,
 }
-# Symbols that need Shift on a US keyboard, by the key that carries them.
-SHIFTED_KEYS = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./"))
 US_LAYOUTS = {"com.apple.keylayout.US", "com.apple.keylayout.ABC", "com.apple.keylayout.USInternational-PC",
               "com.apple.keylayout.USExtended"}
-LINE_KEYS = {VIRTUAL_KEYS["enter"]: "enter", VIRTUAL_KEYS["tab"]: "tab"}  # typing_units names them by Windows code
-
-# Cmd is "win" here, as normalize_combo writes it. Every combination that is not listed asks first. Cmd+S is not:
-# it replaces the saved file without a dialog. Neither are Cmd+Down and Cmd+O, which open what Finder has selected,
-# nor Cmd+D, which is Don't Save in a save dialog.
-ROUTINE_COMBOS = frozenset(
-    [(key,) for key in ("tab", "escape", "backspace", "up", "down", "left", "right", "home", "end", "pageup", "pagedown")]
-    + [("shift", key) for key in ("tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown")]
-    + [("win", key) for key in ("a", "c", "x", "v", "z", "f", "l", "t", "n", "b", "i", "u", "0", "+", "-", "=", "[", "]",
-                                "`", "space", "tab", "up", "left", "right")]
-    + [("win", "shift", key) for key in ("z", "tab", "up", "down", "left", "right")]
-    + [("alt", key) for key in ("left", "right", "up", "down")]
-    + [("alt", "shift", key) for key in ("left", "right", "up", "down")]
+US_SHIFTED = dict(zip('!@#$%^&*()_+{}|:"<>?~', "1234567890-=[]\\;',./`"))
+# Shortcuts that run unasked on a Mac. Not Cmd+S, which replaces the saved file without a dialog, nor Cmd+D, which is
+# Don't Save, nor Cmd+O and Cmd+Down, which open whatever is selected.
+MAC_KEYS = KeyRules(
+    routine=frozenset(
+        [(key,) for key in ("tab", "escape", "backspace", "up", "down", "left", "right", "home", "end",
+                            "pageup", "pagedown")]
+        + [("shift", key) for key in ("tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown")]
+        + [("win", key) for key in ("a", "c", "x", "v", "z", "f", "g", "l", "t", "n", "b", "i", "u", "0", "+",
+                                    "-", "=", "`", "tab", "space", "up", "left", "right")]
+        + [("win", "shift", key) for key in ("z", "tab", "up", "down", "left", "right")]
+        + [("alt", key) for key in ("up", "down", "left", "right")]
+        + [("alt", "shift", key) for key in ("up", "down", "left", "right")]
+        + [("ctrl", "tab"), ("ctrl", "shift", "tab")]
+    ),
+    system=lambda combo: tuple(combo) in {("win", "tab"), ("win", "shift", "tab"), ("win", "space")},
+    names={"win": "cmd", "alt": "option"},
 )
-# macOS answers these itself, whichever app is in front.
-SYSTEM_COMBOS = frozenset({("win", "space"), ("win", "tab"), ("win", "shift", "tab"), ("alt", "win", "escape"),
-                           ("ctrl", "up"), ("ctrl", "down"), ("ctrl", "left"), ("ctrl", "right")})
-
-# Accessibility roles in the words classify_action knows. A role that is not here names no control.
+# Accessibility roles, in the words the approval rules use. A role that is not here cannot confirm a click.
 ROLES = {
-    "AXButton": "button", "AXPopUpButton": "button", "AXMenuButton": "button", "AXDisclosureTriangle": "button",
-    "AXDockItem": "button", "AXLink": "link", "AXMenuItem": "menu item", "AXMenuBarItem": "menu item",
-    "AXCheckBox": "check box", "AXRadioButton": "radio button", "AXRow": "list item", "AXCell": "list item",
+    "AXButton": "button", "AXPopUpButton": "button", "AXMenuButton": "button", "AXLink": "link",
+    "AXMenuItem": "menu item", "AXMenuBarItem": "menu item", "AXCheckBox": "check box",
+    "AXRadioButton": "radio button", "AXRow": "list item", "AXCell": "list item",
     "AXTextField": "text field", "AXTextArea": "text field", "AXComboBox": "text field",
+    "AXStaticText": "text", "AXImage": "graphic",
 }
 SUBROLES = {"AXSecureTextField": "password field", "AXTabButton": "tab", "AXOutlineRow": "tree item"}
-INNER_ROLES = {"AXStaticText": "text", "AXImage": "graphic"}  # often sit inside the control that takes the click
-PASS_THROUGH_ROLES = {*INNER_ROLES, "AXGroup", "AXUnknown", ""}
-WINDOW_BUTTONS = {"AXCloseButton": "Close", "AXMinimizeButton": "Minimize", "AXZoomButton": "Zoom",
-                  "AXFullScreenButton": "Full screen"}
-MENU_BAR_LAYERS = (24, 25)  # the bar itself, and the status items with the clock
-DOCK_LAYER = 20  # its window can cover the whole screen, mostly unseen
-SCREEN_LOCKED = "The Mac is locked, so nothing can be seen or controlled. Unlock it yourself first."
-INPUT_REFUSED = "macOS did not accept the input."
-NO_SCREEN = "macOS has not given DaveLLM Screen Recording, so it cannot see the screen"
-NO_INPUT = "macOS has not given DaveLLM Accessibility, so it cannot click or type"
+# The window buttons have no title of their own.
+SUBROLE_NAMES = {"AXCloseButton": "Close", "AXMinimizeButton": "Minimize", "AXZoomButton": "Zoom",
+                 "AXFullScreenButton": "Full screen"}
+PASS_THROUGH_ROLES = frozenset({"AXStaticText", "AXGroup", "AXImage", "AXUnknown", ""})
 
 
 class CGPoint(ctypes.Structure):
@@ -106,56 +105,289 @@ class CGRect(ctypes.Structure):
                 ("width", ctypes.c_double), ("height", ctypes.c_double)]
 
 
-def key_codes(combo: tuple[str, ...], layout: str = "") -> tuple[list[str], int]:
+def key_codes(combo: Sequence[str], layout: str) -> tuple[list[str], int]:
     """Split a combination into its modifiers and one key code, or refuse it."""
     modifiers = [part for part in combo if part in MODIFIER_KEYS]
-    keys = [part for part in combo if part not in MODIFIER_KEYS]
-    if len(keys) > 1 or not combo:
-        raise ComputerUseError("Key is not supported")
-    if not keys:
-        last = modifiers[-1]
-        return modifiers[:-1], MODIFIER_KEYS[last]
-    if keys[0] in NAMED_KEYS:
-        return modifiers, NAMED_KEYS[keys[0]]
-    key = keys[0]
-    if key in SHIFTED_KEYS:
-        key, modifiers = SHIFTED_KEYS[key], list(dict.fromkeys([*modifiers, "shift"]))
-    if key in US_KEYS:
-        if layout and layout not in US_LAYOUTS:
-            raise ComputerUseError("Letter and punctuation hotkeys need a US keyboard layout on this Mac")
-        return modifiers, US_KEYS[key]
-    raise ComputerUseError("Key is not supported")
-
-
-def active_layout() -> str:
-    """The keyboard layout macOS last recorded for this user, or an empty string."""
-    try:
-        path = Path.home() / "Library/Preferences/com.apple.HIToolbox.plist"
-        return str(plistlib.loads(path.read_bytes()).get("AppleCurrentKeyboardLayoutInputSourceID") or "")
-    except Exception:
-        return ""
+    others = [part for part in combo if part not in MODIFIER_KEYS]
+    if len(others) != 1:
+        if others or not modifiers:
+            raise ComputerUseError("Press one key at a time, with cmd, shift, option or ctrl if needed.")
+        return modifiers[:-1], MODIFIER_KEYS[modifiers[-1]]
+    key = others[0]
+    if key in NAMED_KEYS:
+        return modifiers, NAMED_KEYS[key]
+    if key in US_SHIFTED:
+        key = US_SHIFTED[key]
+        modifiers = list(dict.fromkeys([*modifiers, "shift"]))
+    if key not in US_KEYS:
+        raise ComputerUseError(f"Key is not supported: {key[:20]}")
+    if layout and layout not in US_LAYOUTS:
+        raise ComputerUseError("Letter and symbol shortcuts need a US keyboard layout on this Mac.")
+    return modifiers, US_KEYS[key]
 
 
 class MacDriver(ComputerDriver):
     name = "mac"
-    routine_combos = ROUTINE_COMBOS
-    key_labels = {"win": "cmd"}
-    model_note = (
-        "This PC is a Mac. Its shortcuts use cmd where Windows uses ctrl, such as cmd+c to copy. "
-        "The menus of the app in front are in the bar at the top of the screen."
+    keys = MAC_KEYS
+    prompt_note = (
+        " This computer is a Mac. Its shortcuts use cmd, not ctrl: cmd+c copies, cmd+v pastes and cmd+s saves. "
+        "The menu bar is at the top of the screen."
     )
 
+    def __init__(self, api: Any = None) -> None:
+        self.api = api or MacApi()
+        self._capture_lock = threading.Lock()
+        self._kept: tuple[float, list[dict[str, Any]]] = (float("-inf"), [])
+
+    def request_access(self) -> None:
+        """Have macOS ask for what is missing. That also puts the program in the two lists a person turns on."""
+        if not all(self.api.permissions().values()):
+            self.api.request_access()
+
+    def capability(self) -> dict[str, Any]:
+        granted = self.api.permissions()
+        missing = [label for key, label in (("screen_recording", "Screen Recording"),
+                                            ("accessibility", "Accessibility")) if not granted[key]]
+        reason = ""
+        if missing:
+            reason = (
+                f"macOS has not given DaveLLM {' and '.join(missing)}. In System Settings, open Privacy & Security "
+                f"and turn it on for the program that runs the router ({os.path.realpath(sys.executable)}, or the app "
+                "that started it), then restart DaveLLM."
+            )
+        monitors = [monitor.__dict__ for monitor in self.monitors()]
+        if not missing and not monitors:
+            reason = "No monitors were reported"
+        return {
+            "available": not reason,
+            "driver": self.name,
+            "platform": sys.platform,
+            "reason": reason,
+            "dpi_aware": True,
+            "monitors": monitors,
+        }
+
+    # Capture --------------------------------------------------------------------------------
+
+    def monitors(self) -> list[MonitorInfo]:
+        monitors = []
+        for index, display in enumerate(self.api.displays()):
+            left, top, right, bottom = display["box"]
+            scale = display["pixels"] / (right - left) if display["pixels"] and right > left else 1.0
+            monitors.append(MonitorInfo(index, f"Display {index + 1}", left, top, right - left, bottom - top,
+                                        round(72 * scale), scale, display["main"]))
+        return monitors
+
+    def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> Frame:
+        if not self.api.permissions()["screen_recording"]:
+            raise ComputerUseError(NEEDS_SCREEN_RECORDING)
+        if self.api.locked():
+            raise ComputerUseError(LOCKED)
+        monitor = next((item for item in self.monitors()
+                        if item.id == monitor_id or (monitor_id is None and item.primary)), None)
+        if monitor is None:
+            raise ComputerUseError("Monitor is not available")
+        left, top, across, down = region or (0, 0, monitor.width, monitor.height)
+        if region is None:
+            ratio = min(1.0, VISION_MAX_EDGE / max(across, down))
+            width, height = max(1, round(across * ratio)), max(1, round(down * ratio))
+        else:
+            width, height = closeup_size(across, down, monitor.scale)  # a Retina display has more pixels than points
+        with self._capture_lock:
+            rgb = self.api.screenshot((monitor.origin_x + left, monitor.origin_y + top, across, down), width, height)
+        return Frame(monitor, across, down, width, height, b"", time.time(), rgb, region)
+
+    # Windows and controls -------------------------------------------------------------------
+
+    @staticmethod
+    def _window(row: dict[str, Any], active: bool) -> dict[str, Any]:
+        return {"id": f"{row['pid']}:{row['number']}", "title": (row["name"] or row["app"])[:200],
+                "active": active, "app": row["app"][:80]}
+
+    def _front(self, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The window that gets the keys: the front one of the app macOS says is in front."""
+        ordinary = [row for row in rows if row["layer"] == 0]
+        pid = self.api.front_pid()
+        if not pid:
+            return ordinary[0] if ordinary else None
+        return next((row for row in ordinary if row["pid"] == pid), {"pid": pid, "number": 0, "app": "", "name": ""})
+
+    def windows(self) -> list[dict[str, Any]]:
+        rows = self.api.window_rows()
+        front = self._front(rows)
+        return [self._window(row, row is front) for row in rows
+                if row["layer"] == 0 and (row["name"] or row["app"])][:WINDOW_LIST_LIMIT]
+
+    def active_window(self) -> dict[str, Any]:
+        front = self._front(self.api.window_rows())
+        return self._window(front, True) if front else {"id": "", "title": "", "active": False, "app": ""}
+
+    def window_at(self, x: int, y: int) -> dict[str, Any]:
+        rows = self.api.window_rows()
+        under = self._under(rows, x, y)
+        if not under:
+            return {"id": "", "title": "", "active": False, "app": ""}
+        # Some windows on top let clicks through. The app that answers for the point is the one that gets them.
+        pid = self.api.elements_at(x, y)[0]
+        found = next((row for row in under if row["pid"] == pid), under[0])
+        if found["layer"]:
+            # A menu acts on its app's front window, so a menu of DaveLLM's own window counts as that window.
+            owner = next((row for row in rows if row["pid"] == pid and row["layer"] == 0), None)
+            if owner and OWN_WINDOW.match(owner["name"]):
+                found = owner
+        return self._window(found, found is self._front(rows))
+
+    @staticmethod
+    def _under(rows: list[dict[str, Any]], x: int, y: int) -> list[dict[str, Any]]:
+        return [row for row in rows if row["alpha"] > 0
+                and row["box"][0] <= x < row["box"][2] and row["box"][1] <= y < row["box"][3]]
+
+    def redraws_by_itself(self, x: int, y: int) -> bool:
+        """DaveLLM's own window and the menu bar, whose clock ticks.
+
+        This goes by the window list alone, kept for a moment. Asking an app about each point is too slow here.
+        """
+        read_at, rows = self._kept
+        if time.monotonic() - read_at > WINDOWS_KEPT_SECONDS:
+            rows = [row for row in self.api.window_rows() if row["layer"] != DOCK_LAYER]
+            self._kept = (time.monotonic(), rows)
+        top = next(iter(self._under(rows, x, y)), None)
+        if top is None:
+            return False
+        if top["layer"] in MENU_BAR_LAYERS:
+            return top["box"][3] - top["box"][1] <= MENU_BAR_TALLEST
+        return bool(OWN_WINDOW.match(top["name"]))
+
+    def control_at(self, x: int, y: int) -> dict[str, str]:
+        """The nearest real control at a point, looking through the text and groups inside it."""
+        text = {"name": "", "role": ""}
+        for item in self.api.elements_at(x, y)[1]:
+            role = SUBROLES.get(item["subrole"]) or ROLES.get(item["role"], "")
+            name = (item["title"] or item["description"] or SUBROLE_NAMES.get(item["subrole"], "")
+                    or (item["value"] if item["role"] == "AXStaticText" else "")).strip()
+            if item["role"] not in PASS_THROUGH_ROLES:
+                if role in CLICKABLE_ROLES:
+                    return {"name": name or text["name"], "role": role}
+                return {"name": name, "role": role} if role and not text["name"] else text
+            if name and not text["name"]:
+                text = {"name": name, "role": role or "text"}
+        return text
+
+    def focus(self, title: str | None, window_id: str | None, gate: ActionGate, token: int) -> dict[str, Any]:
+        self._require_input()
+        rows = [row for row in self.api.window_rows() if row["layer"] == 0 or window_id]
+        if window_id:
+            match = next((row for row in rows if f"{row['pid']}:{row['number']}" == window_id), None)
+        else:
+            wanted = (title or "").lower()
+            match = next((row for row in rows if wanted and wanted in f"{row['app']}: {row['name']}".lower()), None)
+        if match is None:
+            raise ComputerUseError("Window was not found")
+        gate.run(token, lambda: self.api.bring_forward(match["pid"], match["number"], match["name"]))
+        deadline = time.monotonic() + 1.0
+        while True:
+            now = self.active_window()
+            if now["id"] == f"{match['pid']}:{match['number']}":
+                self.delivered += 1
+                return now
+            if time.monotonic() >= deadline:
+                shown = self._window(match, False)["title"][:80]
+                raise ComputerUseError(f"macOS did not let “{shown}” come to the front")
+            gate.wait(0.05, token)
+
+    # Input ----------------------------------------------------------------------------------
+
+    def _require_input(self) -> None:
+        if not self.api.permissions()["accessibility"]:
+            raise ComputerUseError(NEEDS_ACCESSIBILITY)
+        if self.api.locked():
+            raise ComputerUseError(LOCKED)
+
+    def _send(self, deliver: Callable[[], None], gate: ActionGate, token: int) -> None:
+        """One batch. Each lets go of what it presses, and Stop waits for a batch already started."""
+        gate.run(token, deliver)
+        self.delivered += 1
+
+    def move(self, x: int, y: int, gate: ActionGate, token: int) -> None:
+        self._require_input()
+        self._send(lambda: self.api.mouse(MOVED, x, y, 0, 0), gate, token)
+
+    def click(self, x: int, y: int, button: str, count: int, gate: ActionGate, token: int) -> None:
+        self.move(x, y, gate, token)
+        down, up, number = (RIGHT_DOWN, RIGHT_UP, 1) if button == "right" else (LEFT_DOWN, LEFT_UP, 0)
+
+        def presses() -> None:
+            for press in range(1, max(1, count) + 1):
+                try:
+                    self.api.mouse(down, x, y, number, press)
+                    time.sleep(0.03)  # some apps ignore a press with no length
+                finally:
+                    self.api.mouse(up, x, y, number, press)
+
+        gate.wait(0.05, token)
+        self._send(presses, gate, token)
+
+    def drag(self, x: int, y: int, x2: int, y2: int, gate: ActionGate, token: int) -> None:
+        self.move(x, y, gate, token)
+        gate.wait(0.05, token)
+        try:
+            self._send(lambda: self.api.mouse(LEFT_DOWN, x, y, 0, 1), gate, token)
+            steps = 12
+            for index in range(1, steps + 1):
+                gate.wait(0.02, token)  # apps start a drag only after they have seen the pointer move
+                at = round(x + (x2 - x) * index / steps), round(y + (y2 - y) * index / steps)
+                self._send(lambda: self.api.mouse(LEFT_DRAGGED, *at, 0, 1), gate, token)
+            gate.wait(0.05, token)
+            self._send(lambda: self.api.mouse(LEFT_UP, x2, y2, 0, 1), gate, token)
+        except BaseException:
+            # Let go where the drag began, so what was being dragged is not dropped somewhere new.
+            self.api.mouse(LEFT_DRAGGED, x, y, 0, 1)
+            self.api.mouse(LEFT_UP, x, y, 0, 1)
+            raise
+
+    def scroll(self, x: int, y: int, dx: int, dy: int, gate: ActionGate, token: int) -> None:
+        self.move(x, y, gate, token)
+        gate.wait(0.05, token)
+        # One notch is three lines, as with a wheel. A Mac counts scrolling right as negative.
+        self._send(lambda: self.api.scroll(int(dy) * 3, -int(dx) * 3), gate, token)
+
+    def _press(self, modifiers: Sequence[str], code: int, units: Sequence[int] = ()) -> None:
+        flags, held = 0, []
+        try:
+            for name in modifiers:
+                held.append((MODIFIER_KEYS[name], flags, ()))
+                flags |= MODIFIER_FLAGS[name]
+                self.api.key(MODIFIER_KEYS[name], True, flags, ())
+            held.append((code, flags, units))
+            self.api.key(code, True, flags, units)
+        finally:
+            for pressed, after, text in reversed(held):
+                self.api.key(pressed, False, after, text)
+
+    def type_text(self, text: str, gate: ActionGate, token: int) -> None:
+        self._require_input()
+        for kind, values in typing_units(text):
+            if kind == "key":
+                name = "enter" if values[0] == VIRTUAL_KEYS["enter"] else "tab"
+                self._send(lambda: self._press((), NAMED_KEYS[name]), gate, token)
+            else:
+                self._send(lambda: self._press((), 0, values), gate, token)
+            gate.wait(0.004, token)
+
+    def key(self, combo: tuple[str, ...], gate: ActionGate, token: int) -> None:
+        self._require_input()
+        modifiers, code = key_codes(combo, self.api.layout())
+        self._send(lambda: self._press(modifiers, code), gate, token)
+
+
+class MacApi:
+    """The macOS calls, and nothing that decides. Only this class needs a Mac."""
+
     def __init__(self) -> None:
-        if sys.platform != "darwin":
-            raise ComputerUseError("macOS desktop control is only available on a Mac")
         self._declare()
         self._system = self.ax.AXUIElementCreateSystemWide()
         self.ax.AXUIElementSetMessagingTimeout(self._system, AX_TIMEOUT_SECONDS)
         self._source = self.cg.CGEventSourceCreate(PRIVATE_SOURCE)
-        self._capture_lock = threading.Lock()
-        self._rows_seen: tuple[float, list[dict[str, Any]]] = (0.0, [])
-
-    # Foreign functions ---------------------------------------------------------------------
 
     def _declare(self) -> None:
         def framework(name: str) -> Any:
@@ -179,8 +411,8 @@ class MacDriver(ComputerDriver):
             (self.cf, "CFDictionaryGetValue", ref, [ref, ref]),
             (self.cf, "CFBooleanGetValue", c.c_bool, [ref]),
             (self.cf, "CFNumberGetValue", c.c_bool, [ref, c.c_long, ref]),
-            (self.cf, "CFURLCreateFromFileSystemRepresentation", ref, [ref, c.c_char_p, c.c_long, c.c_bool]),
             (self.cf, "CFDictionaryCreate", ref, [ref, ref, ref, c.c_long, ref, ref]),
+            (self.cf, "CFURLCreateFromFileSystemRepresentation", ref, [ref, c.c_char_p, c.c_long, c.c_bool]),
             (self.cg, "CGGetActiveDisplayList", c.c_int32, [c.c_uint32, ref, ref]),
             (self.cg, "CGDisplayBounds", CGRect, [c.c_uint32]),
             (self.cg, "CGMainDisplayID", c.c_uint32, []),
@@ -196,10 +428,10 @@ class MacDriver(ComputerDriver):
             (self.cg, "CGEventSetIntegerValueField", None, [ref, c.c_uint32, c.c_int64]),
             (self.cg, "CGEventSetFlags", None, [ref, c.c_uint64]),
             (self.cg, "CGEventGetFlags", c.c_uint64, [ref]),
-            (self.cg, "CGSessionCopyCurrentDictionary", ref, []),
-            (self.cg, "CGRectMakeWithDictionaryRepresentation", c.c_bool, [ref, ref]),
             (self.cg, "CGEventPost", None, [c.c_uint32, ref]),
             (self.cg, "CGWindowListCopyWindowInfo", ref, [c.c_uint32, c.c_uint32]),
+            (self.cg, "CGSessionCopyCurrentDictionary", ref, []),
+            (self.cg, "CGRectMakeWithDictionaryRepresentation", c.c_bool, [ref, ref]),
             (self.cg, "CGColorSpaceCreateDeviceRGB", ref, []),
             (self.cg, "CGBitmapContextCreate", ref, [ref, c.c_size_t, c.c_size_t, c.c_size_t, c.c_size_t, ref, c.c_uint32]),
             (self.cg, "CGContextSetInterpolationQuality", None, [ref, c.c_int32]),
@@ -246,37 +478,11 @@ class MacDriver(ComputerDriver):
         out = ctypes.c_int64()
         return int(out.value) if value and self.cf.CFNumberGetValue(value, 4, ctypes.byref(out)) else 0
 
-    # Permissions ---------------------------------------------------------------------------
-
     def permissions(self) -> dict[str, bool]:
-        return {
-            "screen_recording": bool(self.cg.CGPreflightScreenCaptureAccess()),
-            "accessibility": bool(self.ax.AXIsProcessTrusted()),
-        }
-
-    def capability(self) -> dict[str, Any]:
-        granted = self.permissions()
-        missing = [label for key, label in (("screen_recording", "Screen Recording"),
-                                            ("accessibility", "Accessibility")) if not granted[key]]
-        reason = ""
-        if missing:
-            reason = (f"macOS has not given DaveLLM {' and '.join(missing)}. Open System Settings, Privacy & Security, "
-                      "turn it on for the app that started DaveLLM (Terminal, if you started it there), "
-                      "then restart DaveLLM.")
-        return {
-            "available": not missing,
-            "driver": self.name,
-            "platform": sys.platform,
-            "reason": reason,
-            "dpi_aware": True,
-            "permissions": granted,
-            "monitors": [monitor.__dict__ for monitor in self.monitors()],
-        }
+        return {"screen_recording": bool(self.cg.CGPreflightScreenCaptureAccess()),
+                "accessibility": bool(self.ax.AXIsProcessTrusted())}
 
     def request_access(self) -> None:
-        """Have macOS ask for what is missing. It shows each prompt once and never grants anything by itself."""
-        if all(self.permissions().values()):
-            return
         self.cg.CGRequestScreenCaptureAccess()
         keys = (ctypes.c_void_p * 1)(self._name("AXTrustedCheckOptionPrompt"))
         values = (ctypes.c_void_p * 1)(self._true)
@@ -288,70 +494,55 @@ class MacDriver(ComputerDriver):
         self.ax.AXIsProcessTrustedWithOptions(options)
         self.cf.CFRelease(options)
 
-    def _locked(self) -> bool:
+    def locked(self) -> bool:
         session = self.cg.CGSessionCopyCurrentDictionary()
         if not session:
-            return False
+            return True  # no desktop session at all, such as over ssh before anyone has signed in
         try:
             value = self.cf.CFDictionaryGetValue(session, self._name("CGSSessionScreenIsLocked"))
             return bool(value and self.cf.CFBooleanGetValue(value))
         finally:
             self.cf.CFRelease(session)
 
-    def _need_input(self) -> None:
-        if not self.ax.AXIsProcessTrusted():
-            raise ComputerUseError(NO_INPUT)
-        if self._locked():
-            raise ComputerUseError(SCREEN_LOCKED)
+    def layout(self) -> str:
+        """The keyboard layout macOS last recorded for this user, or an empty string."""
+        try:
+            path = Path.home() / "Library/Preferences/com.apple.HIToolbox.plist"
+            return str(plistlib.loads(path.read_bytes()).get("AppleCurrentKeyboardLayoutInputSourceID") or "")
+        except Exception:
+            return ""
 
-    # Capture -------------------------------------------------------------------------------
+    # Screen ---------------------------------------------------------------------------------
 
-    def monitors(self) -> list[MonitorInfo]:
-        ids = (ctypes.c_uint32 * 16)()
-        count = ctypes.c_uint32()
+    def displays(self) -> list[dict[str, Any]]:
+        ids, count = (ctypes.c_uint32 * 16)(), ctypes.c_uint32()
         if self.cg.CGGetActiveDisplayList(16, ids, ctypes.byref(count)):
             return []
-        main = self.cg.CGMainDisplayID()
-        monitors = []
-        for index in range(count.value):
-            bounds = self.cg.CGDisplayBounds(ids[index])
-            mode = self.cg.CGDisplayCopyDisplayMode(ids[index])
+        found, main = [], self.cg.CGMainDisplayID()
+        for display in ids[:count.value]:
+            bounds = self.cg.CGDisplayBounds(display)
+            mode = self.cg.CGDisplayCopyDisplayMode(display)
             pixels = self.cg.CGDisplayModeGetPixelWidth(mode) if mode else 0
             if mode:
                 self.cf.CFRelease(mode)
-            scale = pixels / bounds.width if pixels and bounds.width else 1.0
-            monitors.append(MonitorInfo(
-                index, f"Display {index + 1}", int(bounds.x), int(bounds.y), int(bounds.width), int(bounds.height),
-                int(round(72 * scale)), scale, ids[index] == main,
-            ))
-        return monitors
+            found.append({"box": self._box(bounds), "pixels": pixels, "main": display == main})
+        return found
 
-    def _monitor(self, monitor_id: int | None) -> MonitorInfo:
-        for monitor in self.monitors():
-            if monitor.id == monitor_id or (monitor_id is None and monitor.primary):
-                return monitor
-        raise ComputerUseError("Monitor is not available")
+    @staticmethod
+    def _box(rect: CGRect) -> tuple[int, int, int, int]:
+        return int(rect.x), int(rect.y), int(rect.x + rect.width), int(rect.y + rect.height)
 
-    def capture(self, monitor_id: int | None = None) -> Frame:
-        if not self.cg.CGPreflightScreenCaptureAccess():
-            raise ComputerUseError(NO_SCREEN)
-        if self._locked():
-            raise ComputerUseError(SCREEN_LOCKED)
-        monitor = self._monitor(monitor_id)
-        ratio = min(1.0, VISION_MAX_EDGE / max(monitor.width, monitor.height))
-        width, height = max(1, round(monitor.width * ratio)), max(1, round(monitor.height * ratio))
-        with self._capture_lock, tempfile.TemporaryDirectory(prefix="davellm-live-") as folder:
+    def screenshot(self, box: tuple[int, int, int, int], width: int, height: int) -> bytes:
+        """One display area as packed RGB at the given size. The picture file is private and removed at once."""
+        with tempfile.TemporaryDirectory(prefix="davellm-live-") as folder:
             path = os.path.join(folder, "screen.png")
-            area = f"-R{monitor.origin_x},{monitor.origin_y},{monitor.width},{monitor.height}"
             try:
-                subprocess.run(["/usr/sbin/screencapture", "-x", "-t", "png", area, path],
+                subprocess.run(["/usr/sbin/screencapture", "-x", "-t", "png", "-R" + ",".join(map(str, box)), path],
                                timeout=CAPTURE_TIMEOUT_SECONDS, check=True, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                rgb = self._decode(path, width, height)
+                return self._decode(path, width, height)
             except (OSError, subprocess.SubprocessError) as exc:
                 raise ComputerUseError("Screenshot capture failed") from exc
-        return Frame(monitor, monitor.width, monitor.height, width, height,
-                     encode_png(rgb, width, height), time.time(), rgb)
 
     def _decode(self, path: str, width: int, height: int) -> bytes:
         """Read a picture file as packed RGB at the given size, smoothed so small text survives."""
@@ -377,76 +568,10 @@ class MacDriver(ComputerDriver):
                 self.cf.CFRelease(value)
         return np.frombuffer(pixels, dtype=np.uint8)[:width * height * 4].reshape(height, width, 4)[:, :, :3].tobytes()
 
-    # Accessibility lookups -----------------------------------------------------------------
+    # Windows --------------------------------------------------------------------------------
 
-    def _attribute(self, element: int, name: str) -> int | None:
-        """A retained attribute value, or None. The caller releases it."""
-        out = ctypes.c_void_p()
-        error = self.ax.AXUIElementCopyAttributeValue(element, self._name(name), ctypes.byref(out))
-        return out.value if not error and out.value else None
-
-    def _attribute_text(self, element: int, name: str) -> str:
-        value = self._attribute(element, name)
-        if value is None:
-            return ""
-        try:
-            return self._text(value)
-        finally:
-            self.cf.CFRelease(value)
-
-    def _label(self, element: int, role: str, subrole: str) -> str:
-        if subrole in WINDOW_BUTTONS:
-            return WINDOW_BUTTONS[subrole]
-        names = ("AXTitle", "AXDescription", "AXValue") if role == "AXStaticText" else ("AXTitle", "AXDescription", "AXHelp")
-        for name in names:
-            text = " ".join(self._attribute_text(element, name).split())
-            if text:
-                return text[:200]
-        return ""
-
-    def _describe(self, element: int) -> dict[str, str]:
-        """Name the control at `element`, looking through plain text and pictures to the control that holds them."""
-        inner = {"name": "", "role": ""}
-        current = self.cf.CFRetain(element)
-        try:
-            for _ in range(6):
-                role = self._attribute_text(current, "AXRole")
-                subrole = self._attribute_text(current, "AXSubrole")
-                kind = SUBROLES.get(subrole) or ROLES.get(role)
-                if kind:
-                    return {"name": self._label(current, role, subrole) or inner["name"], "role": kind}
-                if role not in PASS_THROUGH_ROLES:
-                    break
-                if role in INNER_ROLES and not inner["name"]:
-                    inner = {"name": self._label(current, role, subrole), "role": INNER_ROLES[role]}
-                parent = self._attribute(current, "AXParent")
-                if parent is None:
-                    break
-                self.cf.CFRelease(current)
-                current = parent
-        finally:
-            self.cf.CFRelease(current)
-        return inner
-
-    def _element_at(self, x: int, y: int) -> int | None:
-        """The retained element under a point, or None. The caller releases it."""
-        out = ctypes.c_void_p()
-        error = self.ax.AXUIElementCopyElementAtPosition(self._system, x, y, ctypes.byref(out))
-        return out.value if not error and out.value else None
-
-    def control_at(self, x: int, y: int) -> dict[str, str]:
-        element = self._element_at(x, y)
-        if element is None:
-            return {"name": "", "role": ""}
-        try:
-            return self._describe(element)
-        finally:
-            self.cf.CFRelease(element)
-
-    # Windows -------------------------------------------------------------------------------
-
-    def _all_rows(self) -> list[dict[str, Any]]:
-        """Everything on screen, front to back, including the menu bar and the Dock."""
+    def window_rows(self) -> list[dict[str, Any]]:
+        """Every window on screen, front to back."""
         listing = self.cg.CGWindowListCopyWindowInfo(1 | 16, 0)  # on screen, without desktop elements
         if not listing:
             return []
@@ -457,28 +582,23 @@ class MacDriver(ComputerDriver):
 
                 def value(key: str) -> int | None:
                     return self.cf.CFDictionaryGetValue(info, self._name(key))
-                bounds = CGRect()
-                if value("kCGWindowBounds"):
-                    self.cg.CGRectMakeWithDictionaryRepresentation(value("kCGWindowBounds"), ctypes.byref(bounds))
-                app = self._text(value("kCGWindowOwnerName"))
-                title = self._text(value("kCGWindowName"))
-                pid, number = self._number(value("kCGWindowOwnerPID")), self._number(value("kCGWindowNumber"))
+
+                rect, alpha = CGRect(), ctypes.c_double(1.0)
+                bounds, opacity = value("kCGWindowBounds"), value("kCGWindowAlpha")
+                if bounds:
+                    self.cg.CGRectMakeWithDictionaryRepresentation(bounds, ctypes.byref(rect))
+                if opacity:
+                    self.cf.CFNumberGetValue(opacity, 13, ctypes.byref(alpha))  # as a double
                 rows.append({
-                    "pid": pid, "number": number, "id": f"{pid}:{number}", "name": title,
-                    # The window's own title comes first, because OWN_WINDOW matches from the start.
-                    "title": (f"{title} - {app}" if title and app else title or app)[:200],
-                    "layer": self._number(value("kCGWindowLayer")),
-                    "box": (bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height),
+                    "pid": self._number(value("kCGWindowOwnerPID")), "number": self._number(value("kCGWindowNumber")),
+                    "app": self._text(value("kCGWindowOwnerName")), "name": self._text(value("kCGWindowName")).strip(),
+                    "layer": self._number(value("kCGWindowLayer")), "box": self._box(rect), "alpha": alpha.value,
                 })
         finally:
             self.cf.CFRelease(listing)
         return rows
 
-    def _window_rows(self) -> list[dict[str, Any]]:
-        """Normal windows, front to back."""
-        return [row for row in self._all_rows() if row["layer"] == 0]
-
-    def _front_pid(self) -> int:
+    def front_pid(self) -> int:
         app = self._attribute(self._system, "AXFocusedApplication")
         if app is None:
             return 0
@@ -488,106 +608,14 @@ class MacDriver(ComputerDriver):
         finally:
             self.cf.CFRelease(app)
 
-    def _front(self, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-        pid = self._front_pid()
-        if not pid:
-            return rows[0] if rows else None
-        return next((row for row in rows if row["pid"] == pid), {"id": f"{pid}:0", "title": ""})
-
-    def windows(self) -> list[dict[str, Any]]:
-        rows = self._window_rows()
-        front = self._front(rows)
-        return [{"id": row["id"], "title": row["title"], "active": row is front}
-                for row in rows if row["title"]][:WINDOW_LIST_LIMIT]
-
-    def active_window(self) -> dict[str, Any]:
-        front = self._front(self._window_rows())
-        if front is None:
-            return {"id": "", "title": "", "active": False}
-        return {"id": front["id"], "title": front["title"], "active": True}
-
-    def _window_number(self, element: int) -> int:
-        """The window an element belongs to, or 0 for the menu bar, an open menu and the Dock."""
-        if self._window_of is None:
-            return 0
-        window = self._attribute(element, "AXWindow")
-        if window is None:
-            window = self.cf.CFRetain(element) if self._attribute_text(element, "AXRole") == "AXWindow" else None
-        if window is None:
-            return 0
+    def bring_forward(self, pid: int, number: int, name: str) -> None:
+        app = self.ax.AXUIElementCreateApplication(pid)
         try:
-            number = ctypes.c_uint32()
-            return 0 if self._window_of(window, ctypes.byref(number)) else number.value
+            self.ax.AXUIElementSetMessagingTimeout(app, AX_TIMEOUT_SECONDS)
+            self.ax.AXUIElementSetAttributeValue(app, self._name("AXFrontmost"), self._true)
+            self._raise_window(app, {"number": number, "name": name})
         finally:
-            self.cf.CFRelease(window)
-
-    def window_at(self, x: int, y: int) -> dict[str, Any]:
-        rows = self._window_rows()
-        front = self._front(rows)
-        found = next((row for row in rows if _holds(row, x, y)), None)
-        element = self._element_at(x, y)
-        if element is not None:
-            try:
-                number, pid = self._window_number(element), ctypes.c_int32()
-                known = not self.ax.AXUIElementGetPid(element, ctypes.byref(pid)) and pid.value
-            finally:
-                self.cf.CFRelease(element)
-            if number:
-                found = next((row for row in rows if row["number"] == number), found)
-            elif known and self._window_of is not None:
-                # A menu or the Dock: it belongs to an app, not to the window behind it. The app's front window
-                # gives it a title, so DaveLLM's own menu bar counts as DaveLLM.
-                title = next((row["title"] for row in rows if row["pid"] == pid.value), "")
-                return {"id": f"{pid.value}:0", "title": title, "active": bool(front and front["id"].startswith(f"{pid.value}:"))}
-        if found is None:
-            return {"id": "", "title": "", "active": False}
-        return {"id": found["id"], "title": found["title"], "active": found is front}
-
-    def redraws_by_itself(self, x: int, y: int) -> bool:
-        # Asked for many points of one comparison, so it reads one window list and asks no app.
-        read_at, rows = self._rows_seen
-        if time.monotonic() - read_at > 0.5:
-            rows = [row for row in self._all_rows() if row["layer"] != DOCK_LAYER]
-            self._rows_seen = time.monotonic(), rows
-        top = next((row for row in rows if _holds(row, x, y)), None)
-        if top is None:
-            return False
-        bar = top["layer"] in MENU_BAR_LAYERS and top["box"][3] - top["box"][1] <= 60  # its clock ticks
-        return bar or bool(OWN_WINDOW.match(top["title"]))
-
-    def focus(self, title: str | None, window_id: str | None, gate: ActionGate, token: int) -> dict[str, Any]:
-        self._need_input()
-        gate.check(token)
-        rows = self._window_rows()
-        if window_id:
-            match = next((row for row in rows if row["id"] == window_id), None)
-            if match is None and window_id.endswith(":0") and window_id[:-2].isdigit():
-                match = {"pid": int(window_id[:-2]), "number": 0, "name": "", "title": ""}
-        else:
-            match = next((row for row in rows if title and title.lower() in row["title"].lower()), None)
-        if match is None:
-            raise ComputerUseError("Window was not found")
-
-        def deliver() -> None:
-            app = self.ax.AXUIElementCreateApplication(match["pid"])
-            try:
-                self.ax.AXUIElementSetMessagingTimeout(app, AX_TIMEOUT_SECONDS)
-                self.ax.AXUIElementSetAttributeValue(app, self._name("AXFrontmost"), self._true)
-                if match["number"]:
-                    self._raise_window(app, match)
-            finally:
-                self.cf.CFRelease(app)
-            self.delivered += 1
-
-        gate.run(token, deliver)
-        for _ in range(10):  # judged by what is in front, not by what the app answered
-            gate.wait(0.05, token)
-            now = self.active_window()
-            if now["id"] == f"{match['pid']}:{match['number']}" or not match["number"] and self._front_pid() == match["pid"]:
-                return now
-        if self._front_pid() != match["pid"]:
-            raise ComputerUseError(f"macOS did not let “{match['title'][:80] or 'the app'}” come to the front")
-        return self.active_window()  # the app is in front with another of its windows, such as a dialog
+            self.cf.CFRelease(app)
 
     def _raise_window(self, app: int, match: dict[str, Any]) -> None:
         windows = self._attribute(app, "AXWindows")
@@ -610,112 +638,72 @@ class MacDriver(ComputerDriver):
         finally:
             self.cf.CFRelease(windows)
 
-    # Input ---------------------------------------------------------------------------------
+    # Controls -------------------------------------------------------------------------------
 
-    def _post(self, events: Sequence[int | None], gap: float = 0.0) -> None:
-        for index, event in enumerate(events):
-            if index and gap:
-                time.sleep(gap)
-            self.cg.CGEventPost(HID_TAP, event)
+    def _attribute(self, element: int, name: str) -> int | None:
+        """A retained attribute value, or None. The caller releases it."""
+        out = ctypes.c_void_p()
+        error = self.ax.AXUIElementCopyAttributeValue(element, self._name(name), ctypes.byref(out))
+        return out.value if not error and out.value else None
 
-    def _send(self, events: Sequence[int | None], gate: ActionGate, token: int, gap: float = 0.0) -> None:
-        """Send one batch whole. Stop waits for a batch already started, so a press always gets its release."""
+    def _attribute_text(self, element: int, name: str) -> str:
+        value = self._attribute(element, name)
+        if value is None:
+            return ""
         try:
-            if not all(events):
-                raise ComputerUseError(INPUT_REFUSED)
-
-            def deliver() -> None:
-                self._post(events, gap)
-                self.delivered += 1
-
-            gate.run(token, deliver)
+            return self._text(value)
         finally:
-            self._free(events)
+            self.cf.CFRelease(value)
 
-    def _free(self, events: Sequence[int | None]) -> None:
-        for event in events:
-            if event:
-                self.cf.CFRelease(event)
+    def elements_at(self, x: int, y: int) -> tuple[int, list[dict[str, str]]]:
+        """The app that answers for a point, and the elements there from the innermost out."""
+        out, pid = ctypes.c_void_p(), ctypes.c_int32()
+        if self.ax.AXUIElementCopyElementAtPosition(self._system, x, y, ctypes.byref(out)) or not out.value:
+            return 0, []
+        current, found = out.value, []
+        try:
+            self.ax.AXUIElementGetPid(current, ctypes.byref(pid))
+            for _ in range(5):
+                role = self._attribute_text(current, "AXRole")
+                found.append({
+                    "role": role, "subrole": self._attribute_text(current, "AXSubrole"),
+                    "title": self._attribute_text(current, "AXTitle"),
+                    "description": self._attribute_text(current, "AXDescription"),
+                    "value": self._attribute_text(current, "AXValue") if role == "AXStaticText" else "",
+                })
+                parent = self._attribute(current, "AXParent") if role in PASS_THROUGH_ROLES else None
+                if parent is None:
+                    break
+                self.cf.CFRelease(current)
+                current = parent
+        finally:
+            self.cf.CFRelease(current)
+        return pid.value, found
 
-    def _mouse(self, kind: int, x: int, y: int, button: int = 0, clicks: int = 0) -> int | None:
+    # Input ----------------------------------------------------------------------------------
+
+    def _post(self, event: int | None) -> None:
+        if not event:
+            raise ComputerUseError("macOS did not accept the input")
+        self.cg.CGEventPost(HID_TAP, event)
+        self.cf.CFRelease(event)
+
+    def mouse(self, kind: int, x: int, y: int, button: int, clicks: int) -> None:
         event = self.cg.CGEventCreateMouseEvent(self._source, kind, CGPoint(x, y), button)
         if event:
             self.cg.CGEventSetFlags(event, 0)
             if clicks:
                 self.cg.CGEventSetIntegerValueField(event, CLICK_STATE, clicks)
-        return event
+        self._post(event)
 
-    def move(self, x: int, y: int, gate: ActionGate, token: int) -> None:
-        self._need_input()
-        self._send([self._mouse(MOVED, x, y)], gate, token)
+    def scroll(self, lines_up: int, lines_left: int) -> None:
+        self._post(self.cg.CGEventCreateScrollWheelEvent2(self._source, 1, 2, lines_up, lines_left, 0))
 
-    def _aim(self, x: int, y: int, gate: ActionGate, token: int) -> None:
-        """Bring the pointer over the point first. An action that stops here has sent nothing that counts."""
-        self.move(x, y, gate, token)
-        self.delivered -= 1
-        gate.wait(0.05, token)
-
-    def click(self, x: int, y: int, button: str, count: int, gate: ActionGate, token: int) -> None:
-        self._aim(x, y, gate, token)
-        down, up, number = (RIGHT_DOWN, RIGHT_UP, 1) if button == "right" else (LEFT_DOWN, LEFT_UP, 0)
-        self._send([self._mouse(kind, x, y, number, click) for click in range(1, max(1, count) + 1) for kind in (down, up)],
-                   gate, token, gap=0.03)
-
-    def drag(self, x: int, y: int, x2: int, y2: int, gate: ActionGate, token: int) -> None:
-        self._aim(x, y, gate, token)
-        self._send([self._mouse(LEFT_DOWN, x, y, 0, 1)], gate, token)
-        try:
-            steps = 12
-            for index in range(1, steps + 1):
-                gate.wait(0.02, token)  # apps start a drag only after they have seen the pointer move
-                self._send([self._mouse(LEFT_DRAGGED, round(x + (x2 - x) * index / steps),
-                                        round(y + (y2 - y) * index / steps))], gate, token)
-            gate.wait(0.05, token)
-            self._send([self._mouse(LEFT_UP, x2, y2, 0, 1)], gate, token)
-        except BaseException:
-            # Let go where the drag began, so what was being dragged is not dropped somewhere new.
-            release = [event for event in (self._mouse(LEFT_DRAGGED, x, y), self._mouse(LEFT_UP, x, y, 0, 1)) if event]
-            self._post(release, 0.02)
-            self._free(release)
-            raise
-
-    def scroll(self, x: int, y: int, dx: int, dy: int, gate: ActionGate, token: int) -> None:
-        self._aim(x, y, gate, token)
-        # One notch is three lines, as with a wheel. Positive dx means right, which macOS counts as negative.
-        self._send([self.cg.CGEventCreateScrollWheelEvent2(self._source, 1, 2, int(dy) * 3, -int(dx) * 3, 0)], gate, token)
-
-    def _key(self, code: int, down: bool, flags: int, units: Sequence[int] = ()) -> int | None:
+    def key(self, code: int, down: bool, flags: int, units: Sequence[int]) -> None:
         event = self.cg.CGEventCreateKeyboardEvent(self._source, code, down)
         if event:
             base = self.cg.CGEventGetFlags(event) & ~ALL_MODIFIER_FLAGS
             self.cg.CGEventSetFlags(event, base | flags)
             if units:
                 self.cg.CGEventKeyboardSetUnicodeString(event, len(units), (ctypes.c_uint16 * len(units))(*units))
-        return event
-
-    def type_text(self, text: str, gate: ActionGate, token: int) -> None:
-        self._need_input()
-        for kind, units in typing_units(text):
-            code, typed = (NAMED_KEYS[LINE_KEYS[units[0]]], ()) if kind == "key" else (0, units)
-            self._send([self._key(code, down, 0, typed) for down in (True, False)], gate, token)
-            gate.wait(0.004, token)
-
-    def key(self, combo: tuple[str, ...], gate: ActionGate, token: int) -> None:
-        self._need_input()
-        modifiers, code = key_codes(combo, active_layout())
-        flags, presses, releases = 0, [], []
-        for name in modifiers:
-            releases.insert(0, (MODIFIER_KEYS[name], flags))
-            flags |= MODIFIER_FLAGS[name]
-            presses.append((MODIFIER_KEYS[name], flags))
-        events = [self._key(held, True, now) for held, now in [*presses, (code, flags)]]
-        events += [self._key(held, False, now) for held, now in [(code, flags), *releases]]
-        self._send(events, gate, token, gap=0.01)
-
-    def answered_by_system(self, combo: Sequence[str]) -> bool:
-        return tuple(combo) in SYSTEM_COMBOS
-
-
-def _holds(row: dict[str, Any], x: int, y: int) -> bool:
-    left, top, right, bottom = row["box"]
-    return left <= x < right and top <= y < bottom
+        self._post(event)

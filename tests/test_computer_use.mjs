@@ -213,3 +213,26 @@ test("the Stop hotkey is shown only when the desktop app registered it", async (
     assert.equal(view.elements.liveHotkey.hidden, false);
     assert.match(view.elements.liveHotkey.textContent, /Ctrl\+Alt\+Esc/);
 });
+
+test("a step shows whether what it was meant to do happened", async () => {
+    const step = { action: "computer.click", preview: "Click “Save”", status: "done", result: "left click x1", window: "Notes" };
+    const history = [
+        { ...step, expected: { status: "met", text: "“Save As” is in front", seconds: 0.8 } },
+        { ...step, expected: { status: "timed_out", text: "“Save As” did not come to the front", seconds: 5 } },
+        { ...step, expected: null },
+    ];
+    const view = page({ "/computer/status": READY, "/computer/runs/run_1": { ...RUN, history } });
+    await view.context.showLiveRun("run_1");
+    const rows = view.elements.liveTimeline.children.map((row) => row.children[1].textContent);
+    assert.equal(rows[0], "Done. “Save As” is in front.");
+    assert.equal(rows[1], "Done, but “Save As” did not come to the front.");
+    assert.equal(rows[2], "Done");
+});
+
+test("the picture says when it is a close-up", async () => {
+    const frame = { number: 4, scaled_width: 960, scaled_height: 540, physical_width: 480, physical_height: 270, dpi: 96, scale: 1, monitor: 0,
+        region: { x: 480, y: 540, width: 480, height: 270 } };
+    const view = page({ "/computer/status": READY, "/computer/runs/run_1": { ...RUN, frame }, "/computer/runs/run_1/frame": {} });
+    await view.context.showLiveRun("run_1");
+    assert.match(view.elements.liveFrameMeta.textContent, /^Close-up · Monitor 1 · 480×270/);
+});

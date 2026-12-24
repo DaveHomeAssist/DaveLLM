@@ -162,7 +162,7 @@ async function loadLiveFrame(runId, frame) {
     img.src = liveFrameUrl;
     img.hidden = false;
     liveEl("liveViewportEmpty").hidden = true;
-    liveEl("liveFrameMeta").textContent = `Monitor ${frame.monitor + 1} · ${frame.physical_width}×${frame.physical_height} · ${Math.round(Number(frame.scale) * 100)}% scale`;
+    liveEl("liveFrameMeta").textContent = `${frame.region ? "Close-up · " : ""}Monitor ${frame.monitor + 1} · ${frame.physical_width}×${frame.physical_height} · ${Math.round(Number(frame.scale) * 100)}% scale`;
 }
 
 function liveStepRow() {
@@ -188,7 +188,8 @@ function renderLiveTimeline(history) {
         const [title, outcome, details] = rows[index].children;
         rows[index].dataset.status = item.status || "done";
         title.textContent = `${index + 1}. ${item.preview || item.action}`;
-        outcome.textContent = LIVE_STEP_LABELS[item.status] || "Done";
+        const expected = { met: ". ", timed_out: ", but " }[item.expected?.status];
+        outcome.textContent = `${LIVE_STEP_LABELS[item.status] || "Done"}${expected ? `${expected}${item.expected.text}.` : ""}`;
         const where = item.screen_x == null ? "" : ` · at ${item.screen_x}, ${item.screen_y} on screen`;
         details.children[1].textContent = `${item.result || "In progress"}${where} · ${item.window || "unknown window"}`;
     });

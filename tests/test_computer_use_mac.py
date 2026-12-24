@@ -1,224 +1,522 @@
-"""The real macOS driver on a real Mac desktop: capture, typing, keys, clicks, focus, names, release.
+"""macOS driver rules, checked against a made-up Mac.
 
-CI runs this on macos-latest. Every input goes to a small window this test opens itself. On a Mac without
-Screen Recording and Accessibility it skips, unless DAVE_REQUIRE_DESKTOP is set, as in CI.
+FakeMac stands in for macOS only at the system-call boundary (`MacApi`), so these run on any host and
+send no real input. The real calls need a Mac with permissions granted.
 """
 
-import json
+import asyncio
 import os
-import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
-if sys.platform != "darwin":
-    pytest.skip("needs a Mac desktop", allow_module_level=True)
+import davellm_computer_loop as loop
+import davellm_computer_mac as mac
+import davellm_computer_use as cu
+from davellm_computer_use import ActionGate, ComputerUseError, RunLog, StoppedError, classify_action, normalize_combo
 
-import davellm_computer_use as cu  # noqa: E402
-from davellm_computer_use import RunLog, StoppedError, configure_runtime, run_computer_tool  # noqa: E402
-
-TEXT = "Milk, eggs & 2 lemons? café [ok]"
-TITLE = f"DaveLLM typing target {os.getpid()}"
-# Tk must own the main thread on a Mac, so the window is a program of its own that writes down what it sees.
-CHILD = r'''
-import json, os, sys, tkinter
-root = tkinter.Tk(); root.title(sys.argv[1]); root.geometry("420x280+160+160")
-text = tkinter.Text(root, height=5, width=40); text.pack(pady=6)
-pads, events = {}, []
-for name, color in (("Notes", "#ffcc00"), ("Archive", "#20c060")):
-    pad = pads[name] = tkinter.Canvas(root, width=200, height=60, bg=color, highlightthickness=0); pad.pack(pady=4)
-    pad.bind("<ButtonPress-1>", lambda e, name=name: events.append(["press", name]))
-    pad.bind("<ButtonRelease-1>", lambda e, name=name: events.append(["release", name]))
-    pad.bind("<Double-Button-1>", lambda e, name=name: events.append(["double", name]))
-    pad.bind("<MouseWheel>", lambda e, name=name: events.append(["wheel", e.delta]))
-def middle(w): return [w.winfo_rootx() + w.winfo_width() // 2, w.winfo_rooty() + w.winfo_height() // 2]
-def tell():
-    if os.path.exists(sys.argv[2] + ".clear"):
-        text.delete("1.0", "end"); events.clear(); text.focus_force(); os.remove(sys.argv[2] + ".clear")
-    with open(sys.argv[2] + ".new", "w") as out:
-        json.dump({"text": text.get("1.0", "end-1c"), "events": events,
-                   "spots": {"text": middle(text), **{name: middle(pad) for name, pad in pads.items()}}}, out)
-    os.replace(sys.argv[2] + ".new", sys.argv[2]); root.after(30, tell)
-root.after(800, tell); root.after(180000, root.destroy); root.lift(); root.mainloop()
-'''
+US = "com.apple.keylayout.US"
+MOUSE = {mac.MOVED: "move", mac.LEFT_DOWN: "left down", mac.LEFT_UP: "left up", mac.RIGHT_DOWN: "right down",
+         mac.RIGHT_UP: "right up", mac.LEFT_DRAGGED: "drag"}
 
 
-def until(check, seconds=5.0):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if check():
-            return True
-        time.sleep(0.05)
-    return False
+def row(pid, number, app, name, box=(0, 0, 1440, 900), layer=0, alpha=1.0):
+    return {"pid": pid, "number": number, "app": app, "name": name, "box": box, "layer": layer, "alpha": alpha}
 
 
-class Target:
-    def __init__(self, path):
-        self.path = path
-        self.process = subprocess.Popen([sys.executable, "-c", CHILD, TITLE, str(path)])
-        assert until(path.exists, 30), "the test window did not open"
-
-    def read(self):
-        return json.loads(self.path.read_text())
-
-    def clear(self):
-        flag = self.path.with_name(self.path.name + ".clear")
-        flag.touch()
-        assert until(lambda: not flag.exists())
-        time.sleep(0.1)
-
-    def kinds(self, name):
-        return [kind for kind, where in self.read()["events"] if where == name]
+def element(role, title="", subrole="", description="", value=""):
+    return {"role": role, "subrole": subrole, "title": title, "description": description, "value": value}
 
 
-@pytest.fixture(scope="module")
-def target(tmp_path_factory):
-    capability = cu.select_driver("mac").capability()
-    print(json.dumps(capability, default=str))
-    if not capability["available"]:
-        (pytest.fail if os.environ.get("DAVE_REQUIRE_DESKTOP") else pytest.skip)(capability["reason"])
-    window = Target(tmp_path_factory.mktemp("target") / "seen.json")
-    yield window
-    window.process.terminate()
+class FakeMac:
+    def __init__(self):
+        self.screen, self.trusted, self.is_locked, self.refuse_focus = True, True, False, False
+        self.keyboard = US
+        self.rows = [row(20, 7, "TextEdit", "Notes"), row(10, 3, "Electron", "Live · DaveLLM")]
+        self.front = 20
+        self.under = (0, [])
+        self.events, self.held = [], set()
+        self.gate, self.stop_after = None, None
 
+    def _sent(self, event):
+        self.events.append(event)
+        if self.stop_after is not None and len(self.events) >= self.stop_after:
+            self.gate.stop()
 
-def held(driver):
-    """Mouse buttons and modifiers the system still counts as down."""
-    import ctypes
-    cg = driver.cg
-    cg.CGEventSourceButtonState.restype = ctypes.c_bool
-    cg.CGEventSourceButtonState.argtypes = [ctypes.c_int32, ctypes.c_uint32]
-    cg.CGEventSourceKeyState.restype = ctypes.c_bool
-    cg.CGEventSourceKeyState.argtypes = [ctypes.c_int32, ctypes.c_uint16]
-    from davellm_computer_mac import MODIFIER_KEYS
-    return [f"button {number}" for number in (0, 1) if cg.CGEventSourceButtonState(1, number)] + [
-        name for name, code in MODIFIER_KEYS.items() if cg.CGEventSourceKeyState(1, code)]
+    def request_access(self):
+        self.asked = True
+
+    def permissions(self):
+        return {"screen_recording": self.screen, "accessibility": self.trusted}
+
+    def locked(self):
+        return self.is_locked
+
+    def layout(self):
+        return self.keyboard
+
+    def displays(self):
+        return [{"box": (0, 0, 1440, 900), "pixels": 2880, "main": True},
+                {"box": (-1920, -100, 0, 980), "pixels": 1920, "main": False}]
+
+    def screenshot(self, box, width, height):
+        return bytes([9, 8, 7]) * (width * height)
+
+    def window_rows(self):
+        return [dict(item) for item in self.rows]
+
+    def front_pid(self):
+        return self.front
+
+    def elements_at(self, x, y):
+        return self.under
+
+    def bring_forward(self, pid, number, name):
+        if self.refuse_focus:
+            return
+        self.front = pid
+        self.rows.sort(key=lambda item: (item["pid"] != pid, item["number"] != number))
+
+    def mouse(self, kind, x, y, button, clicks):
+        name = MOUSE[kind]
+        if name.endswith("down"):
+            self.held.add(name[:-5])
+        if name.endswith("up"):
+            self.held.discard(name[:-3])
+        self._sent((name, x, y, clicks))
+
+    def scroll(self, lines_up, lines_left):
+        self._sent(("scroll", lines_up, lines_left))
+
+    def key(self, code, down, flags, units):
+        (self.held.add if down else self.held.discard)(code)
+        self._sent((code, "down" if down else "up", flags, tuple(units)))
 
 
 @pytest.fixture
-def desktop(target):
-    runtime = configure_runtime(True, "mac")
-    runtime.begin(RunLog())
-    runtime.capture()
-    run_computer_tool("computer.focus", {"title": TITLE})
-    target.clear()
-    yield runtime
-    time.sleep(0.1)
-    assert held(runtime.driver) == [], "a key or button was left down"
-    configure_runtime(False)
+def desktop():
+    api = FakeMac()
+    driver, gate = mac.MacDriver(api), ActionGate()
+    api.gate = gate
+    return api, driver, gate
 
 
-def grid(runtime, point):
-    frame = runtime.log.frame
-    return {
-        "x": (point[0] - frame.monitor.origin_x + 0.5) * cu.GRID / frame.physical_width,
-        "y": (point[1] - frame.monitor.origin_y + 0.5) * cu.GRID / frame.physical_height,
-    }
+@pytest.fixture
+def runtime():
+    api = FakeMac()
+    cu.configure_runtime(True, "mock")
+    cu.RUNTIME.driver = mac.MacDriver(api)
+    api.gate = cu.RUNTIME.gate
+    cu.RUNTIME.begin(RunLog())
+    cu.RUNTIME.capture()
+    yield api, cu.RUNTIME
+    cu.configure_runtime(False)
 
 
-def test_the_picture_and_the_pointer_use_the_same_coordinates(desktop, target):
-    frame = desktop.capture()
-    if os.environ.get("CHECK_PICTURE"):
-        with open(os.environ["CHECK_PICTURE"], "wb") as out:
-            out.write(frame.png)
-    x, y = cu.frame_point(*target.read()["spots"]["Notes"], frame)
-    at = (y * frame.scaled_width + x) * 3
-    red, green, blue = frame.rgb[at:at + 3]
-    assert red > 180 and green > 140 and blue < 120, (red, green, blue)
+ACTIONS = {
+    "click": lambda d, g, t: d.click(5, 6, "left", 2, g, t),
+    "right click": lambda d, g, t: d.click(5, 6, "right", 1, g, t),
+    "drag": lambda d, g, t: d.drag(5, 6, 300, 200, g, t),
+    "hotkey": lambda d, g, t: d.key(("win", "shift", "z"), g, t),
+    "typing": lambda d, g, t: d.type_text("a\n😀", g, t),
+}
 
 
-def test_typing_delivers_every_character(desktop, target):
-    run_computer_tool("computer.type", {"text": TEXT + "\nend"})
-    assert until(lambda: target.read()["text"] == TEXT + "\nend"), repr(target.read()["text"])
+# Stop -------------------------------------------------------------------------------------------
 
-
-def test_punctuation_keys_and_hotkeys_press_what_they_say(desktop, target):
-    for key in (".", "-", "[", "'", "?"):
-        run_computer_tool("computer.key", {"keys": key})
-    assert until(lambda: target.read()["text"] == ".-['?"), repr(target.read()["text"])
-    run_computer_tool("computer.key", {"keys": "cmd+a"})
-    run_computer_tool("computer.key", {"keys": "backspace"})
-    assert until(lambda: target.read()["text"] == ""), repr(target.read()["text"])
-
-
-@pytest.mark.parametrize("name", ["Notes", "Archive"])
-def test_a_click_lands_on_what_it_aims_at(desktop, target, name):
-    point = grid(desktop, target.read()["spots"][name])
-    desktop.expect("computer.click", point)
-    assert desktop.log.expected.title.startswith(TITLE)
-    run_computer_tool("computer.click", point)
-    assert until(lambda: target.kinds(name) == ["press", "release"]), target.read()["events"]
-
-
-def test_two_clicks_are_one_double_click(desktop, target):
-    time.sleep(0.8)
-    run_computer_tool("computer.click", {**grid(desktop, target.read()["spots"]["Notes"]), "count": 2})
-    assert until(lambda: "double" in target.kinds("Notes")), target.read()["events"]
-
-
-def test_a_negative_scroll_goes_down(desktop, target):
-    run_computer_tool("computer.scroll", {**grid(desktop, target.read()["spots"]["Notes"]), "dy": -2})
-    assert until(lambda: any(kind == "wheel" for kind, _ in target.read()["events"]))
-    assert all(delta < 0 for kind, delta in target.read()["events"] if kind == "wheel")
-
-
-def test_focus_brings_the_window_forward_and_an_unknown_one_is_an_error(desktop):
-    subprocess.run(["open", "-a", "Finder"], check=True)
-    assert until(lambda: not desktop.driver.active_window()["title"].startswith(TITLE))
-    run_computer_tool("computer.focus", {"title": TITLE})
-    assert desktop.driver.active_window()["title"].startswith(TITLE)
-    with pytest.raises(cu.ComputerUseError, match="not found"):
-        run_computer_tool("computer.focus", {"title": "no such window 7f3a"})
-
-
-def test_stop_cuts_typing_short(desktop, target):
-    threading.Timer(0.3, desktop.stop).start()
-    with pytest.raises(StoppedError):
-        run_computer_tool("computer.type", {"text": "abcdefghij" * 150})
-    time.sleep(1)
-    first = target.read()["text"]
-    time.sleep(0.4)
-    assert target.read()["text"] == first and len(first) < 1500, "typing went on after Stop"
-    assert desktop.log.history[-1].status == "partial"
-
-
-def test_stop_during_a_drag_lets_go_of_the_button(desktop, target):
-    spots = target.read()["spots"]
-    here, there = grid(desktop, spots["Notes"]), grid(desktop, spots["Archive"])
-    threading.Timer(0.2, desktop.stop).start()
-    with pytest.raises(StoppedError):
-        for _ in range(20):
-            run_computer_tool("computer.drag", {**here, "x2": there["x"], "y2": there["y"]})
-    time.sleep(0.2)
-    assert held(desktop.driver) == []
-
-
-def test_the_name_of_a_native_button_is_read(desktop):
-    """Tk draws its own controls, so this uses a dialog of the system."""
-    title = f"DaveLLM dialog {os.getpid()}"
-    dialog = subprocess.Popen(["osascript", "-e", f'display dialog "Test" with title "{title}" buttons {{"Send now"}} giving up after 30'])
+@pytest.mark.parametrize("action", ACTIONS)
+@pytest.mark.parametrize("stop_after", range(1, 8))
+def test_stop_never_leaves_a_key_or_button_down(desktop, action, stop_after):
+    api, driver, gate = desktop
+    api.stop_after = stop_after
     try:
-        found = []
-
-        def look():
-            row = next((row for row in desktop.driver._all_rows() if title in row["title"] or row["pid"] == dialog.pid), None)
-            if row is None:
-                return False
-            left, top, right, bottom = map(int, row["box"])
-            found[:] = [desktop.driver.control_at(x, y) for y in range(bottom - 60, bottom - 8, 8) for x in range(left + 20, right, 30)]
-            return {"name": "Send now", "role": "button"} in found
-        assert until(look, 15), found
-    finally:
-        dialog.terminate()
+        ACTIONS[action](driver, gate, gate.token())
+    except StoppedError:
+        pass
+    assert api.held == set()
 
 
-def test_typed_text_changes_the_screen_and_only_the_menu_bar_redraws_by_itself(desktop, target):
-    before = desktop.look()
-    assert desktop.same_screen(before, before)
-    run_computer_tool("computer.type", {"text": "milk"})
-    assert until(lambda: not desktop.same_screen(before, desktop.look()))
-    assert desktop.driver.redraws_by_itself(*target.read()["spots"]["text"]) is False
-    monitor = desktop.log.frame.monitor
-    assert desktop.driver.redraws_by_itself(monitor.origin_x + monitor.width // 2, monitor.origin_y + 5) is True
+@pytest.mark.parametrize("action", ACTIONS)
+def test_nothing_is_sent_after_stop(desktop, action):
+    api, driver, gate = desktop
+    token = gate.token()
+    gate.stop()
+    with pytest.raises(StoppedError):
+        ACTIONS[action](driver, gate, token)
+    assert api.events == []
+
+
+def test_stop_waits_for_the_click_already_being_sent(desktop):
+    api, driver, gate = desktop
+    pressed, original = threading.Event(), api.mouse
+
+    def slow(kind, *rest):
+        original(kind, *rest)
+        if kind == mac.LEFT_DOWN:
+            pressed.set()
+            time.sleep(0.1)
+
+    api.mouse = slow
+    worker = threading.Thread(target=driver.click, args=(5, 6, "left", 1, gate, gate.token()))
+    worker.start()
+    assert pressed.wait(2)
+    gate.stop()
+    sent = list(api.events)
+    worker.join(2)
+    assert api.events == sent and api.held == set()
+
+
+def test_a_stopped_drag_lets_go_where_it_began(desktop):
+    api, driver, gate = desktop
+    api.stop_after = 5
+    with pytest.raises(StoppedError):
+        driver.drag(5, 6, 300, 200, gate, gate.token())
+    assert api.events[-1][:3] == ("left up", 5, 6)
+
+
+# Input ------------------------------------------------------------------------------------------
+
+def test_a_double_click_counts_its_presses(desktop):
+    api, driver, gate = desktop
+    driver.click(5, 6, "left", 2, gate, gate.token())
+    assert [(name, clicks) for name, _, _, clicks in api.events] == [
+        ("move", 0), ("left down", 1), ("left up", 1), ("left down", 2), ("left up", 2)]
+
+
+def test_a_command_hotkey_holds_command_around_the_key(desktop):
+    api, driver, gate = desktop
+    driver.key(normalize_combo("cmd+c"), gate, gate.token())
+    command, c = mac.MODIFIER_KEYS["win"], mac.US_KEYS["c"]
+    flag = mac.MODIFIER_FLAGS["win"]
+    assert [event[:3] for event in api.events] == [
+        (command, "down", flag), (c, "down", flag), (c, "up", flag), (command, "up", 0)]
+
+
+def test_a_shifted_symbol_presses_shift_too(desktop):
+    api, driver, gate = desktop
+    driver.key(normalize_combo("cmd++"), gate, gate.token())
+    assert {event[0] for event in api.events} == {
+        mac.MODIFIER_KEYS["win"], mac.MODIFIER_KEYS["shift"], mac.US_KEYS["="]}
+
+
+@pytest.mark.parametrize("combo, layout", [("a+b", US), ("§", US), ("insert", US), ("cmd+a", "com.apple.keylayout.French")])
+def test_a_key_this_mac_cannot_press_is_refused_before_anything_is_sent(desktop, combo, layout):
+    api, driver, gate = desktop
+    api.keyboard = layout
+    with pytest.raises(ComputerUseError):
+        driver.key(normalize_combo(combo), gate, gate.token())
+    assert api.events == []
+
+
+def test_typing_sends_characters_as_text_and_line_breaks_as_return(desktop):
+    api, driver, gate = desktop
+    api.keyboard = "com.apple.keylayout.French"  # typed text does not depend on the layout
+    driver.type_text("é\n😀", gate, gate.token())
+    downs = [event for event in api.events if event[1] == "down"]
+    assert [event[3] for event in downs] == [(0xE9,), (), (0xD83D, 0xDE00)]
+    assert downs[1][0] == mac.NAMED_KEYS["enter"]
+    assert driver.delivered == 3
+
+
+def test_scroll_right_is_negative_on_a_mac(desktop):
+    api, driver, gate = desktop
+    driver.scroll(5, 6, 2, -1, gate, gate.token())
+    assert api.events[-1] == ("scroll", -3, -6)
+
+
+@pytest.mark.parametrize("action", ACTIONS)
+@pytest.mark.parametrize("problem, words", [("trusted", "Accessibility"), ("is_locked", "locked")])
+def test_no_input_without_permission_or_on_a_locked_screen(desktop, action, problem, words):
+    api, driver, gate = desktop
+    setattr(api, problem, problem == "is_locked")
+    with pytest.raises(ComputerUseError, match=words):
+        ACTIONS[action](driver, gate, gate.token())
+    assert api.events == []
+
+
+# Screen and windows -----------------------------------------------------------------------------
+
+def test_a_retina_picture_uses_the_points_that_clicks_use(desktop):
+    _, driver, _ = desktop
+    frame = driver.capture(None)
+    assert (frame.physical_width, frame.physical_height) == (1440, 900)
+    assert (frame.scaled_width, frame.scaled_height) == (1280, 800)
+    assert frame.monitor.scale == 2.0
+    left = driver.capture(1)
+    assert cu.map_point(0, 0, left) == (-1920, -100)
+
+
+@pytest.mark.parametrize("problem, words", [("screen", "Screen Recording"), ("is_locked", "locked")])
+def test_a_screen_that_cannot_be_read_is_an_error(desktop, problem, words):
+    api, driver, _ = desktop
+    setattr(api, problem, problem == "is_locked")
+    with pytest.raises(ComputerUseError, match=words):
+        driver.capture(None)
+
+
+def test_missing_permissions_are_named_with_the_program_to_allow(desktop):
+    api, driver, _ = desktop
+    assert driver.capability()["available"] is True
+    api.trusted = False
+    state = driver.capability()
+    assert state["available"] is False
+    assert "Accessibility" in state["reason"] and "Screen Recording" not in state["reason"]
+    assert os.path.realpath(sys.executable) in state["reason"]
+
+
+def test_window_titles_are_plain_so_davellms_own_window_is_recognized(desktop):
+    api, driver, _ = desktop
+    api.rows.append(row(30, 9, "Finder", ""))
+    api.rows.append(row(31, 10, "Dock", "Dock", layer=20))
+    titles = [item["title"] for item in driver.windows()]
+    assert titles == ["Notes", "Live · DaveLLM", "Finder"]
+    assert cu.OWN_WINDOW.match(titles[1])
+    assert driver.active_window() == {"id": "20:7", "title": "Notes", "active": True, "app": "TextEdit"}
+
+
+def test_the_window_under_a_point_is_the_one_that_gets_the_click(desktop):
+    api, driver, _ = desktop
+    api.rows.insert(0, row(50, 1, "Overlay", "clear", alpha=0.0))
+    api.rows.insert(1, row(51, 2, "Ring", "passes clicks through", layer=25))
+    api.under = (20, [element("AXTextArea")])
+    assert driver.window_at(100, 100)["id"] == "20:7"
+    api.under = (0, [])  # the app did not answer, so go by what is drawn on top
+    assert driver.window_at(100, 100)["id"] == "51:2"
+    assert driver.window_at(5000, 100)["id"] == ""
+
+
+@pytest.mark.parametrize("rows", [
+    [row(10, 93, "Electron", "", (300, 0, 500, 300), layer=101)],  # a menu that is open
+    [row(2, 91, "Window Server", "Menubar", (0, 0, 1440, 25), layer=24)],  # its name in the menu bar
+])
+def test_davellms_own_menu_counts_as_davellm(desktop, rows):
+    api, driver, _ = desktop
+    below_the_bar = [{**item, "box": (0, 25, 1440, 900)} for item in api.rows]
+    api.rows, api.under = rows + below_the_bar, (10, [element("AXMenuItem", "Close Window")])
+    assert driver.window_at(400, 10)["title"] == "Live · DaveLLM"
+    api.under = (20, [element("AXMenuItem", "Close Window")])
+    assert not cu.OWN_WINDOW.match(driver.window_at(400, 10)["title"])
+
+
+def test_focus_finds_a_window_by_app_name_and_checks_it_came_forward(desktop):
+    api, driver, gate = desktop
+    api.front = 10
+    assert driver.focus("textedit", None, gate, gate.token())["id"] == "20:7"
+    api.front, api.refuse_focus = 10, True
+    with pytest.raises(ComputerUseError, match="did not let"):
+        driver.focus(None, "20:7", gate, gate.token())
+    with pytest.raises(ComputerUseError, match="not found"):
+        driver.focus(None, "99:1", gate, gate.token())
+
+
+# Controls ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("chain, control", [
+    ([element("AXButton", "Send")], ("Send", "button")),
+    ([element("AXButton", description="Archive")], ("Archive", "button")),
+    ([element("AXStaticText", value="Send"), element("AXGroup"), element("AXButton")], ("Send", "button")),
+    ([element("AXStaticText", value="Delete all"), element("AXGroup"), element("AXWindow", "Mail")], ("Delete all", "text")),
+    ([element("AXButton", subrole="AXCloseButton")], ("Close", "button")),
+    ([element("AXTextArea", "Body")], ("Body", "text field")),
+    ([element("AXTextField", "Password", "AXSecureTextField")], ("Password", "password field")),
+    ([element("AXRadioButton", "General", "AXTabButton")], ("General", "tab")),
+    ([element("AXWindow", "Mail")], ("", "")),
+    ([], ("", "")),
+])
+def test_the_control_under_a_point_is_named_with_the_shared_roles(desktop, chain, control):
+    api, driver, _ = desktop
+    api.under = (20, chain)
+    found = driver.control_at(1, 1)
+    assert (found["name"], found["role"]) == control
+
+
+@pytest.mark.parametrize("chain, asks", [
+    ([element("AXButton", "Bold")], False),
+    ([element("AXTextArea")], False),
+    ([element("AXButton", "Send")], True),
+    ([element("AXButton", subrole="AXCloseButton")], True),
+    ([element("AXTextField", "Password", "AXSecureTextField")], True),
+    ([], True),
+])
+def test_live_auto_judges_a_click_by_the_real_mac_control(runtime, chain, asks):
+    api, active = runtime
+    api.under = (20, chain)
+    arguments = {"x": 500, "y": 500, "target": "Bold", "intent": "routine"}
+    view = classify_action("computer.click", arguments, active.expect("computer.click", arguments))
+    assert view["consequential"] is asks
+
+
+# Mac shortcuts ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("combo, asks", [
+    ("cmd+c", False), ("cmd+s", True), ("cmd+z", False), ("cmd+tab", False), ("option+left", False), ("tab", False),
+    ("cmd+d", True), ("cmd+q", True), ("cmd+w", True), ("cmd+backspace", True), ("cmd+down", True), ("cmd+o", True),
+    ("cmd+e", True), ("ctrl+o", True), ("enter", True), ("space", True),
+])
+def test_mac_shortcuts_have_their_own_routine_list(combo, asks):
+    assert classify_action("computer.key", {"keys": combo}, keys=mac.MAC_KEYS)["consequential"] is asks
+
+
+def test_a_curly_apostrophe_does_not_hide_dont_save():
+    for name in ("Don't Save", "Don’t Save"):
+        assert cu.RISKY_WORDS.search(name)
+
+
+def test_an_approval_names_the_key_as_it_is_printed_on_a_mac():
+    assert "cmd+option+escape" in classify_action("computer.key", {"keys": "cmd+alt+esc"}, keys=mac.MAC_KEYS)["preview"]
+    assert "win+r" in classify_action("computer.key", {"keys": "win+r"})["preview"]
+
+
+def test_a_live_run_judges_shortcuts_by_the_mac_rules(runtime):
+    api, active = runtime
+    session = SimpleNamespace(click_check=None, log=active.log)
+    view = asyncio.run(loop._describe(session, "computer.key", {"keys": "cmd+d"}))
+    assert view["consequential"] is True and "cmd+d" in view["preview"]
+    active.log.described = None
+    assert cu.run_computer_tool("computer.key", {"keys": "cmd+d"})["consequential"] is True
+
+
+def test_a_command_shortcut_is_held_to_the_window_the_model_saw(runtime):
+    api, active = runtime
+    active.expect("computer.key", {"keys": "cmd+v"})
+    api.rows.insert(0, row(60, 1, "Mail", "New Message"))
+    api.front = 60
+    with pytest.raises(ComputerUseError, match="no longer where this would go"):
+        cu.run_computer_tool("computer.key", {"keys": "cmd+v"})
+    assert api.events == []
+
+
+def test_app_switching_works_while_davellm_is_in_front(runtime):
+    api, active = runtime
+    api.front = 10
+    active.capture()
+    active.expect("computer.key", {"keys": "cmd+tab"})
+    assert cu.run_computer_tool("computer.key", {"keys": "cmd+tab"})["result"] == "pressed cmd+tab"
+
+
+def test_the_model_is_told_it_is_on_a_mac(runtime):
+    assert "cmd+c" in loop.system_prompt()
+    cu.RUNTIME.driver = cu.MockDriver()
+    assert loop.system_prompt() == loop.SYSTEM_PROMPT
+
+
+# Choosing the driver ----------------------------------------------------------------------------
+
+def test_a_mac_gets_the_mac_driver(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(mac, "MacApi", FakeMac)
+    assert isinstance(cu.select_driver("auto"), mac.MacDriver)
+    assert isinstance(cu.select_driver("mac"), mac.MacDriver)
+
+
+@pytest.mark.parametrize("trusted, asked", [(False, True), (True, False)])
+def test_macos_is_asked_only_for_what_is_missing(monkeypatch, trusted, asked):
+    api = FakeMac()
+    api.trusted, api.asked = trusted, False
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(mac, "MacApi", lambda: api)
+    cu.select_driver("auto")
+    assert api.asked is asked
+
+
+def test_a_mac_driver_that_cannot_start_says_so(monkeypatch):
+    def broken():
+        raise OSError("private detail")
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(mac, "MacApi", broken)
+    assert cu.select_driver("auto").capability()["reason"] == "Mac desktop control could not start"
+
+
+def test_asking_for_the_mac_driver_elsewhere_is_refused_in_plain_words(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert cu.select_driver("mac").capability()["reason"] == "Mac desktop control is only available on a Mac"
+
+
+# When nothing changes -----------------------------------------------------------------------------
+
+MENU_BAR = [row(1, 90, "Control Center", "Clock", (1300, 0, 1440, 25), layer=25),
+            row(2, 91, "Window Server", "Menubar", (0, 0, 1440, 25), layer=24)]
+
+
+@pytest.mark.parametrize("x, y, front, by_itself", [
+    (1400, 10, None, True),  # the menu bar's clock
+    (400, 10, None, True),
+    (700, 400, None, False),  # an ordinary window
+    (700, 400, row(10, 3, "Electron", "Live · DaveLLM"), True),
+    (1400, 10, row(1, 92, "Control Center", "", (1100, 0, 1440, 600), layer=25), False),  # a panel over the menu bar
+    (400, 10, row(20, 93, "TextEdit", "", (300, 0, 500, 300), layer=101), False),  # an open menu
+    (5000, 5000, None, False),
+])
+def test_only_the_menu_bar_and_davellm_redraw_by_themselves(desktop, x, y, front, by_itself):
+    api, driver, _ = desktop
+    api.rows = [item for item in (front, *MENU_BAR) if item] + api.rows
+    assert driver.redraws_by_itself(x, y) is by_itself
+
+
+def test_the_dock_window_that_covers_the_screen_hides_nothing(desktop):
+    """It is mostly unseen, so DaveLLM's own window under it still redraws by itself."""
+    api, driver, _ = desktop
+    api.rows = [row(3, 94, "Dock", "Dock", layer=mac.DOCK_LAYER), row(10, 3, "Electron", "Live · DaveLLM")]
+    assert driver.redraws_by_itself(700, 400) is True
+
+
+def with_change(runtime, look, left, top, right, bottom):
+    """The same look, with a rectangle of the screenshot painted over."""
+    frame = look.frame
+    picture = np.frombuffer(frame.rgb, dtype=np.uint8).reshape(frame.scaled_height, frame.scaled_width, 3).copy()
+    picture[top:bottom, left:right] = 200
+    return replace(look, frame=replace(frame, rgb=picture.tobytes()))
+
+
+def test_a_ticking_menu_bar_clock_is_not_a_change(runtime):
+    api, live = runtime
+    api.rows = MENU_BAR + api.rows
+    before = live.look()
+    assert live.same_screen(before, with_change(live, before, 1180, 4, 1270, 18))
+    assert not live.same_screen(before, with_change(live, before, 600, 400, 620, 420))
+
+
+def test_a_redrawn_live_view_is_compared_without_asking_every_point(runtime):
+    """Each answer from macOS takes milliseconds, and a redrawn Live view has tens of thousands of points."""
+    api, live = runtime
+    api.rows.reverse()
+    before, asked = live.look(), {"windows": 0, "controls": 0}
+    rows, under = api.window_rows, api.elements_at
+    api.window_rows = lambda: asked.update(windows=asked["windows"] + 1) or rows()
+    api.elements_at = lambda x, y: asked.update(controls=asked["controls"] + 1) or under(x, y)
+    started = time.monotonic()
+    assert live.same_screen(before, with_change(live, before, 100, 100, 1100, 700))
+    assert asked["controls"] == 0
+    assert asked["windows"] <= 2 + (time.monotonic() - started) / mac.WINDOWS_KEPT_SECONDS
+
+
+def test_a_window_that_moved_is_looked_up_again(desktop):
+    api, driver, _ = desktop
+    assert driver.redraws_by_itself(700, 400) is False
+    api.rows.reverse()
+    time.sleep(mac.WINDOWS_KEPT_SECONDS + 0.05)
+    assert driver.redraws_by_itself(700, 400) is True
+
+
+def test_a_close_up_on_a_retina_display_uses_its_real_pixels(desktop):
+    api, driver, _ = desktop
+    asked, take = [], api.screenshot
+    api.screenshot = lambda box, width, height: asked.append((box, width, height)) or take(box, width, height)
+    frame = driver.capture(None, (100, 200, 320, 160))
+    assert asked == [((100, 200, 320, 160), 1280, 640)]  # 640 real pixels across, each shown twice
+    assert (frame.physical_width, frame.physical_height) == (320, 160)
+    assert cu.map_point(500, 500, frame) == (260, 280)
+    second = driver.capture(1, (10, 20, 1920, 1000))
+    assert asked[1][0] == (-1910, -80, 1920, 1000)
+    assert (second.scaled_width, second.scaled_height) == (1280, 667)
+
+
+def test_an_expected_window_may_be_named_by_its_app(runtime):
+    api, _live = runtime
+    assert cu.run_computer_tool("computer.wait", {"seconds": 0.3, "expect_window": "textedit"})["expected"] == "met"

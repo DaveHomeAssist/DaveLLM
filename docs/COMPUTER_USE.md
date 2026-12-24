@@ -1,6 +1,6 @@
 # Computer Use
 
-Computer Use lets DaveLLM carry out routine desktop steps on the PC it runs on, show what it did, and stop when you tell it to. It asks before sending anything or making a consequential change.
+Computer Use lets DaveLLM carry out routine desktop steps on the Windows PC or Mac it runs on, show what it did, and stop when you tell it to. It asks before sending anything or making a consequential change.
 
 It is off by default. Normal chat never captures the screen or moves the mouse: the desktop tools answer only to a run started from **Live**.
 
@@ -13,22 +13,16 @@ $env:DAVE_ENABLE_COMPUTER_USE = "true"
 
 Set both before you launch. `scripts/windows/launch-davellm.ps1` never turns them on by itself.
 
-## Turn it on (macOS)
+## Turn it on (Mac)
 
 ```bash
 export DAVE_ENABLE_TOOLS=true
 export DAVE_ENABLE_COMPUTER_USE=true
 ```
 
-Set both in the terminal you start DaveLLM from. The first start makes macOS ask for two permissions. If a prompt does not show, open System Settings, Privacy & Security:
+macOS also asks a person to allow two things, in System Settings under Privacy & Security: **Screen Recording**, to see the screen and window titles, and **Accessibility**, to click, type and read control names. Allow the program that runs the router. That is DaveLLM or Terminal when one of them started it, and the Python program when a LaunchAgent did. The first start with Computer Use on makes macOS ask for both, which also puts the program in the two lists. Only a person can grant them, and they go to the whole program: everything else started from that Terminal gets them too. Restart DaveLLM afterwards. Until both are on, Live says which one is missing and nothing runs.
 
-1. **Screen Recording:** turn on the app that started DaveLLM. That is Terminal, if you started it there.
-2. **Accessibility:** turn on the same app.
-3. Quit that app and start DaveLLM again.
-
-Until both are on, **Live** names the one that is missing and no run starts. Only you can grant them. They go to the whole app, so everything else started from that Terminal gets them too.
-
-## Pick a model
+## Choose a model
 
 Pick one whose Ollama capabilities list both `vision` and `tools`, such as `qwen3.5` or `qwen3-vl`. `llava` and `qwen2.5vl` list no tools, so a run on them is refused before it starts.
 
@@ -38,7 +32,7 @@ Open **Live**, pick the model, monitor and mode, and describe the task.
 
 | Mode | What happens |
 |---|---|
-| Observe only | Screenshots, the window list and waits. No mouse or keyboard. |
+| Observe only | Screenshots, close-ups, the window list and waits. No mouse or keyboard. |
 | Step approve | Every input waits for your approval and says what it will do. |
 | Live Auto | Steps known to be routine run. Everything else asks first. |
 
@@ -46,21 +40,21 @@ Open **Live**, pick the model, monitor and mode, and describe the task.
 
 - A click whose stated purpose is `routine`, `navigate`, `read` or `focus`, on a named control that carries no risky word.
 - Typed text with such a purpose, with no Enter, Tab or leading space in it.
-- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S. A Mac has its own list, below.
+- A short list of keys and combinations, such as Tab, arrows, Ctrl+C and Ctrl+S, or Cmd+C and Cmd+Z on a Mac.
 - Moving the pointer, scrolling, and bringing a window to the front.
 
 Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Buy, OK, Close and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
 
-The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the system cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
+The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Some apps publish no names, so every click in them asks.
 
-**Keys on a Mac.** Cmd+C, X, V, A, Z, F, L, T, N, Cmd+Space, Cmd+Tab and word or line movement run without asking. Cmd+S asks, because it replaces the saved file without a dialog. So do Cmd+O and Cmd+Down, which open what is selected in Finder, Cmd+D, which is Don't Save in a save dialog, Cmd+Q, Cmd+W, Cmd+Delete, and anything not on the list (`ROUTINE_COMBOS` in `davellm_computer_mac.py`). Hotkeys with letters or punctuation need a US keyboard layout; typed text does not.
+A click that lands beside its control is not sent. When the point holds no control, or one with a different name, DaveLLM looks for a control with exactly the name the model gave, within 100 screen pixels and in the same window. If it finds one, the model gets its position and chooses again. Its next click is judged like any other, so Send still asks. After two misses in a row, or when nothing close by has that name, you are asked instead.
 
 An approval waits 5 minutes. If nobody answers, the action is not sent and the run can be continued.
 
 ## Stop, Pause and Continue
 
-- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. Stop waits for a batch already handed to the system to finish, then returns. No input follows it, except letting go of a key or button that is already down.
-- **Ctrl+Alt+Esc** (Ctrl+Option+Esc on a Mac) does the same from any app, in the desktop app. The Live view shows the keys only when the system really granted them.
+- **Emergency Stop** closes the input gate first, then ends the run. It needs no run id, so it works after a reload. Stop waits for a batch already handed to the desktop to finish, then returns. No input follows it, except letting go of a key or button that is already down.
+- **Ctrl+Alt+Esc** does the same from any app, in the desktop app. The Live view shows the keys only when the system really granted them.
 - **Pause** holds before the next action. Resume takes a new screenshot and chooses again, since you may have used the PC meanwhile. Paused time does not count toward a time limit.
 - **Continue** carries on a run that stopped short, with its history.
 
@@ -68,9 +62,33 @@ There is no step or time limit unless you set one under **Limits**. A run also e
 
 One run holds the desktop at a time. A second one is refused until the first ends.
 
+### Waiting for the result
+
+An action can name what it should lead to. DaveLLM then waits up to 5 seconds for exactly that before it takes the next screenshot, and tells the model whether it happened.
+
+| The model sets | On | It waits until |
+|---|---|---|
+| `expect_window` | click, drag, type, key, wait | a window with that in its title, or app name on a Mac, is in front |
+| `expect_gone` | click, drag, type, key, wait | no window with that in its title is open |
+| `expect_label` | click, wait | the control at the point has that name, such as Pause after Play |
+
+If it does not happen, the model reads what is there instead, and the step in Live says so too. That is not a failed action: the input was sent. A result that was already true before the action proves nothing, so the model is told that and the fallback below applies. DaveLLM's own window never counts. Text inside a window cannot be named unless it is the name of a control at a known point.
+
+Without a named result, DaveLLM waits up to one second for a first change and then up to one second for the screen to stop changing. That is weaker. An app that shows "Saving" for longer than a moment looks finished, so the picture can still come too early.
+
+Measured on December 23, 2026 with a made-up desktop whose app shows "Saving" after 50 to 350 ms and "Saved" 100 to 1,300 ms later, 30 trials each:
+
+| Wait | Next picture shows "Saved" | Median wait |
+|---|---|---|
+| First change only, as before | 1 of 30 | 245 ms |
+| First change, then still | 9 of 30 | 694 ms |
+| `expect_window` | 30 of 30 | 1,010 ms |
+
+Stop and Pause end every one of these waits.
+
 ### When nothing changes
 
-After every action DaveLLM compares the new screenshot with the one before it. If they match, it gives the app up to one second to react and then tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
+After every action DaveLLM compares the new screenshot with the one before it. If they still match after that wait, it tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
 
 DaveLLM's own window, the Windows taskbar and the Mac menu bar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
 
@@ -80,11 +98,26 @@ The model sees a screenshot at most 1280 pixels on its long edge and gives point
 
 Before a model's first run that can click, DaveLLM shows it a drawn practice window and asks it to hit four 24-pixel squares. Landing within 4 pixels of a square counts. That also finds models that answer in pixels. A model that misses any square asks before every click in Live Auto, and is measured again on its next run.
 
+### Close-ups
+
+`computer.zoom` shows one part of the screen as the next picture. It is read only, so it never asks, and it works in Observe only. Every real pixel of the area is kept as long as the area is at most 1280 pixels wide and high, and a small area is enlarged. A single point or a tiny area is widened to 128 pixels.
+
+Points then run from 0 to 1000 across the close-up and land on the same place on the screen. To use a point from the whole picture instead, the model sets `screenshot` to that picture's number. After the next action or look, older numbers are refused and nothing is sent. Live shows the close-up while the model is looking at it.
+
 Each reply gets one action, then a new screenshot. Input goes only to the window the model saw: after you approve, that window comes back to the front, and if another one is there instead, nothing is sent. DaveLLM never types into or clicks its own window.
 
 ## Hosts
 
-Windows and macOS are supported. Linux says that it is not, in plain words, and does not crash. A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
+Windows and Mac have drivers. Linux says it has none, in plain words, and does not crash.
+
+On a Mac (`davellm_computer_mac.py`):
+
+- Shortcuts use Cmd, and the list that runs unasked is its own. Cmd+S asks because it replaces the saved file without a dialog, Cmd+D because it is Don't Save, and Cmd+O and Cmd+Down ask because they open whatever is selected.
+- Letter and symbol shortcuts need a US keyboard layout, since macOS counts key positions. Typed text works on any layout.
+- Points are display points, not Retina pixels.
+- Stop, clicks, dragging, scrolling, typing, shortcuts and pictures were tested on a real Mac on December 23, 2026, in a scratch window on two displays. The same day `qwen3.6:35b-a3b-nvfp4` finished a three part task there without a needless question, stopped partway through typing on Stop, read tiny text from a close-up and asked before Send. Its first try, before the instructions said what typing does, ended before it typed. Other apps' windows, a person taking over from a model, and what a missed click gets told are not proven on a real Mac desktop.
+
+A locked screen or an administrator prompt cannot be captured or controlled; the run ends and says that.
 
 ## Routes
 
@@ -98,7 +131,7 @@ Windows and macOS are supported. Linux says that it is not, in plain words, and 
 
 ## Tests
 
-`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_mac.py` checks the Mac rules anywhere, and `tests/test_computer_use_mac.py` drives a real window on a Mac; CI runs it on `macos-latest`.
+`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_use_mac.py` checks the Mac driver with a made-up Mac and runs anywhere. `tests/test_computer_mac_desktop.py` drives a real window on a Mac; CI runs it on `macos-latest`.
 
 ## Measured models (2026-12-22, local Ollama, practice window)
 
@@ -108,3 +141,14 @@ Windows and macOS are supported. Linux says that it is not, in plain words, and 
 | `qwen3.5:9b-nvfp4` | 1 of 16, up to 214 px from the center | Asks before every click |
 
 Both finished a real three-step note task on a drawn desktop, with every click on the right control. The 9B model reads labelled buttons much better than plain squares, but one bad miss is enough to ask first.
+
+On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a time on saved pictures of a small Mac window. With the first instructions it called plain typing a send, so Live Auto asked every time. The instructions now say that typing sends nothing by itself:
+
+| Step | Asked before | Asks now |
+|---|---|---|
+| Type into a field, short or long | 12 of 12 | 0 of 14 |
+| Type a message without sending it | not measured | 0 of 7 |
+| Type and press Enter to send | not measured | 7 of 7 |
+| Click Send | 6 of 6 | 7 of 7 |
+
+The practice squares do not prove the aim on every control. In that window the model hit Add note and the Ready check box every time, but its clicks on Send landed below the button in 16 of 19 tries. Such a click is not sent, and the model is told where the button is. In 10 trial runs against a made-up desktop with that picture, the first aim missed 9 times. Told where the button is, the model then asked about the real Send button in 6 of those 9 runs. In 2 it still pointed below it, so the question said that the desktop could not confirm what is there. In 1 the model stopped answering. No run clicked Send without asking.

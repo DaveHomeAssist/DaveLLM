@@ -172,7 +172,7 @@ jobs:
         env:
           DAVE_REQUIRE_DESKTOP: "1"
           CHECK_PICTURE: ${{ runner.temp }}/desktop.png
-        run: python -m pytest -q -rs tests/test_computer_use_mac.py tests/test_computer_mac.py
+        run: python -m pytest -q -rs tests/test_computer_mac_desktop.py tests/test_computer_use_mac.py
 
       - name: Keep the picture it took
         if: always()
