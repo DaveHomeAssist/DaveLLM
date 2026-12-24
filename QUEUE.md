@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T01:29:21+00:00 | Tasks | Count |
+| Group at 2026-12-24T01:33:06+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 6 |
-| Held by an agent (`claimed`) | DLQ-59 | 1 |
+| Claimable now (`open`) | DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 5 |
+| Held by an agent (`claimed`) | DLQ-59, DLQ-62 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
 | Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20 | 18 |
@@ -247,11 +247,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` In the app's Auto tool mode a request such as "outline of the setup guide" selects only `md.outline`, so the model cannot look for the file first. The deeper folder map of DLQ-35 helps only two folders down. Files: `static/tool-routing.js`, its tests. Verify: The tool routing tests and the tool picker browser fixture. Holder, 2026-12-23T23:31:41+00:00: done. `395d0d9` (record `1be9621`): in the Auto tool mode a draft that selects `md.outline` or `md.section` and names no path also gets `file.search` and `file.list`, under the same filter as before (installed, read permission, no approval) and inside the cap of four tools; `namesPath` in `static/tool-routing.js` says what a path is. Two routing tests in `tests/test_composer.mjs` and one check on the real page in `tests/browser_tool_picker.cjs` failed first, and a third routing test holds what must not change (a draft that names a path or holds a web address, and a draft with no Markdown tool). CI run 51461465123 at `1be9621` passed on Python 3.12, 3.13 and 3.14: 2,169 passed and 4 skipped each, 269 Node tests, and the browser fixtures on 3.14. Left as it is: the path check reads the form of the words only, so a product name with a dot reads as a file name and keeps the old pick; no run against a model was made, and the plain language probe sends its own fixed tool list, not the Auto pick.
 
 - [ ] **DLQ-62**: Add the three missing response headers to static files
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T01:33:06+00:00`
+  - `lease_until:` `2026-12-24T03:33:06+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R8 of the plan phase 3 log
   - `depends_on:` none
