@@ -250,11 +250,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `PROJECT_SPEC.md` section 8 lists every key the page writes: settings and IDs for the browser, and the unsent draft for the tab only. For the desktop app nobody has looked where those two stores live between starts, or what a restart, an update or a reinstall does to them. Files: `PROJECT_SPEC.md` (section 8) or `docs/OPERATIONS.md`, `tests/test_desktop_lifecycle.mjs` or `tests/browser_navigation.cjs` if a check can hold it. `desktop/main.js` is read, not changed. Verify: A one-off run that writes a made up value to each store, starts the test shell again on the same profile and reads both back, held to the test machine as DLQ-67 does. The document's statements are read against that run.
 
 - [ ] **DLQ-89**: Two small storage points: ID shaped values only, and one README line
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:36:16+00:00`
+  - `lease_until:` `2026-12-24T13:36:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
