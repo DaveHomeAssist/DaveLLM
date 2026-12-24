@@ -154,11 +154,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-62 gave the static files `X-Content-Type-Options: nosniff`. Six answers that carry raw bytes do not send it: an image file, its thumbnail, the image export as an archive and as a picture, the chat export, and the Computer Use frame. The wallboard's own server sends `nosniff` and its policy and neither the referrer nor the permissions header. Files: `app.py` (the routes that answer with raw bytes, below the pinned handlers), `scripts/serve_wallboard.py`, `tests/test_static_policy.py` or a test file beside it, `tests/browser_wallboard_service.cjs`, `CLAUDE.md` (the DLQ-62 paragraph). Verify: Failing tests first: one request per route against a router that holds a stored image and a chat, and the wallboard service fixture reading the two new headers. The Computer Use frame route belongs to the Computer Use work: tell its owner before the change.
 
 - [ ] **DLQ-81**: Keep the test browsers and the Python tests on the test machine
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:01:20+00:00`
+  - `lease_until:` `2026-12-24T13:01:20+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-67
   - `depends_on:` none
