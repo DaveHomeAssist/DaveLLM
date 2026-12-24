@@ -57,7 +57,7 @@ npm start
 
 Electron normally starts uvicorn, waits up to 15 seconds for public `/health`, injects `X-API-Key` only into requests to its exact loopback backend origin, and then loads the UI. The installed macOS launcher instead delegates backend ownership to a per-user LaunchAgent and starts Electron with `DAVE_BACKEND_MANAGED=true`. The default Python is the repository virtual environment (`venv/bin/python` on macOS and Linux, `venv\Scripts\python.exe` on Windows). Override the Python executable with `DAVE_PYTHON`, the port with `DAVE_PORT`, or the readiness timeout with `DAVE_STARTUP_TIMEOUT_MS`.
 
-Apart from that router, the desktop app asks for one other host when it starts, on Windows and Linux: the browser engine inside Electron downloads a spelling dictionary from a Google CDN. No DaveLLM code makes that request, and it carries no key and nothing that was typed. [What the desktop shell contacts at start](docs/OPERATIONS.md#what-the-desktop-shell-contacts-at-start) lists it with what it carries and how it could be stopped, and a browser fixture holds the list.
+Apart from that router, the desktop app asks for one other host when it starts, seen on Linux (and possible on a Windows PC, though not on the Windows test machine): the browser engine inside Electron downloads a spelling dictionary from a Google CDN. No DaveLLM code makes that request, and it carries no key and nothing that was typed. [What the desktop shell contacts at start](docs/OPERATIONS.md#what-the-desktop-shell-contacts-at-start) lists it with what it carries and how it could be stopped, and a browser fixture holds the list.
 
 ### One-click macOS launcher
 

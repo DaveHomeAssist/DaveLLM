@@ -74,11 +74,11 @@ Electron starts uvicorn on loopback, waits for public `GET /health`, injects `X-
 
 ### What the desktop shell contacts at start
 
-The shell asks its own router on loopback for `GET /health` and `GET /computer/status`, then loads the page from it, and the page talks to that router only. Apart from the router, the shell asks for these hosts in its first seconds. The CI runs the check below on Linux, Windows and macOS; macOS has no row, because it uses the system's own spell checker.
+The shell asks its own router on loopback for `GET /health` and `GET /computer/status`, then loads the page from it, and the page talks to that router only. Apart from the router, the shell asks for these hosts in its first seconds. The CI runs the check below on Linux, Windows and macOS. Only Linux has a row. On the Windows and macOS runners the shell asked for no host apart from its router (Electron 44.9.1, 2026-12-24). Electron's documentation says that dictionaries come from the CDN on Windows as on Linux, so a Windows PC may differ from the runner, and none was looked at.
 
 | Host | Systems | What for | Seen |
 | --- | --- | --- | --- |
-| `redirector.gvt1.com` | Windows, Linux | The browser engine inside Electron downloads a spelling dictionary for the system's language (a `.bdic` file) from a Google CDN. Its spell checker, which marks misspelled words in text fields such as the message box, reads it. | Linux, Electron 44.9.1 |
+| `redirector.gvt1.com` | Linux | The browser engine inside Electron downloads a spelling dictionary for the system's language (a `.bdic` file) from a Google CDN. Its spell checker, which marks misspelled words in text fields such as the message box, reads it. | Linux, Electron 44.9.1 |
 
 No DaveLLM code makes that request. It is one `GET` for the dictionary file, started for each session of the engine as the session is made, before the page loads. It carries the system's language (in the file name and in `Accept-Language`) and a `User-Agent` that names the app with its version, Electron, the engine and the operating system. It carries no cookie, no referrer, no key and nothing that was typed. Electron's documentation says the same of the spell checker as a whole: it sends no typed word to a Google service, and the dictionary files come from a Google CDN on Windows and Linux, while macOS uses the system's own spell checker and downloads none.
 
@@ -94,7 +94,7 @@ The dead end is named twice, on the shell's command line (`--proxy-server`) and 
 
 What this does not show:
 
-- All of it was seen with Electron 44.9.1 on Linux. Windows and macOS are as Electron's documentation says, and no installed app on a real host was read.
+- All of it was seen with Electron 44.9.1 on Linux and on the CI runners for Windows and macOS. No installed app on a real host was read.
 - The first moment of a session follows the system's proxy setting, and the fixture closes it only where that setting is read from the environment. On a GNOME or KDE desktop, on macOS and on Windows a request that starts in that moment goes where the system's setting says: with no proxy set it fails on the test machine and the check can fail, and with a proxy set it reaches that proxy. The engine's log holds that moment in some runs only, so the fixture catches a system setting that names a proxy in some runs and not in all.
 - The fixture sees each request the shell starts, and not where a server sends it next. The dictionary's host is a redirector, so a real download may go on to another host of that service.
 - A profile that holds the dictionary may not ask again. The download was refused in every run here, so that was not seen.
