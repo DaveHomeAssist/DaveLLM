@@ -814,6 +814,21 @@ def test_a_click_that_changes_nothing_is_reported_then_ends_the_run(live, monkey
     assert [QUIET in text for text in told(session)] == [False, True, True, True, True]
 
 
+@pytest.mark.parametrize("role, more, field", [
+    ("text field", {}, True), ("button", {}, False), ("text field", {"count": 2}, False), ("text field", {"button": "right"}, False),
+])
+def test_a_click_on_a_field_that_was_already_active_is_not_called_a_failure(live, monkeypatch, role, more, field):
+    """The model of December 24 clicked an active field four times, told each time to try another way, and never typed."""
+    session = live([reply(call("computer.click", {**CLICK, **more}))])
+    computer_use.RUNTIME.driver.controls = [{"box": (0, 0, 9999, 9999), "name": "Notes", "role": role}]
+    screen_shows(monkeypatch, lambda driver: [])
+    session.wait(session.start(), "completed")
+    note = told(session)[1]
+    assert QUIET in note
+    assert ("computer.type" in note) is field
+    assert ("Try another control" in note) is not field
+
+
 def test_an_action_that_changes_the_screen_is_not_reported_and_starts_the_count_again(live, monkeypatch):
     session = live(clicks(12))
     # A small box, like a check mark, appears with the fifth click and stays.
@@ -1137,3 +1152,30 @@ def test_the_model_is_told_that_typing_sends_nothing_by_itself(router_factory, m
     assert "sends nothing" in typing["description"]
     assert "routine unless submit is true" in typing["parameters"]["properties"]["intent"]["description"]
     assert "includes typing into a field" in loop.system_prompt()
+
+
+# Answers with nothing in them ----------------------------------------------------------------------------
+
+def blank(done_reason="stop", thinking="", **extra):
+    return ollama_chat_json("", done_reason=done_reason, **extra) if not thinking else ollama_chat_json(
+        "", done_reason=done_reason, message={"role": "assistant", "content": "", "thinking": thinking}, **extra)
+
+
+@pytest.mark.parametrize("done_reason, sentence", [("stop", "answered with nothing, twice"), ("length", "reached its output limit")])
+def test_an_empty_answer_leaves_its_reason_but_never_the_reasoning(live, done_reason, sentence):
+    session = live([blank(), blank(done_reason, "SECRET PLAN", eval_count=2048, prompt_eval_count=5000)])
+    run_id = session.start()
+    ended = session.wait(run_id, "model_error")
+    assert sentence in ended["reason"]
+    assert ended["empty_replies"] == [
+        {"step": 1, "wrote_call": False, "done_reason": "stop", "prompt_tokens": None, "generated_tokens": 1, "thinking_chars": 0},
+        {"step": 1, "wrote_call": False, "done_reason": done_reason, "prompt_tokens": 5000, "generated_tokens": 2048,
+         "thinking_chars": 11},
+    ]
+    assert "SECRET" not in json.dumps(ended) + json.dumps(session.events(run_id))
+
+
+def test_one_empty_answer_is_kept_and_the_run_goes_on(live):
+    session = live([blank("length"), ollama_chat_json("All done.")])
+    ended = session.wait(session.start(), "completed")
+    assert [item["done_reason"] for item in ended["empty_replies"]] == ["length"]

@@ -22,7 +22,7 @@ import numpy as np
 
 import davellm_computer_use as computer_use
 from davellm_computer_use import (
-    ACTION_TOOLS, ALL_COMPUTER_TOOLS, GRID, OBSERVE_TOOLS, ComputerUseError, Frame, Look, RunLog,
+    ACTION_TOOLS, ALL_COMPUTER_TOOLS, GRID, OBSERVE_TOOLS, ActionRecord, ComputerUseError, Frame, Look, RunLog,
     classify_action, encode_png, frame_point,
 )
 from davellm_computer_skills import SkillSet
@@ -40,6 +40,7 @@ SETTLE_SECONDS = 1.0  # how long an app gets to show what an action did before t
 SETTLE_LOOK_SECONDS = 0.2
 STILL_SECONDS = 1.0  # how long a screen that did change gets to finish changing
 EXPECT_SECONDS = 5.0  # how long the result an action was meant to have gets to appear
+EMPTY_REPLIES_KEPT = 20
 MISS_LIMIT = 2  # clicks in a row that landed beside their control before the person is asked instead
 CLICKING_TOOLS = frozenset({"computer.click", "computer.drag"})
 
@@ -79,6 +80,10 @@ CLOSE_UP = (
 NOTHING_CHANGED = (
     "Nothing on the screen changed after your last action. Copying, saving and moving the pointer can look like that. "
     "Otherwise it had no effect: do not repeat it. Try another control or another way, or say that you cannot go on. "
+)
+FIELD_LOOKS_THE_SAME = (
+    "Nothing on the screen changed after your last action. It clicked a text field, and a field that was already active "
+    "looks the same after a click. Do not click it again. If you meant to type there, use computer.type now. "
 )
 
 PAUSED_NOTE = "Not sent: the user paused the run first. Look at the new screenshot before choosing again."
@@ -159,6 +164,7 @@ class ComputerSession:
     looked_at: int = 0  # how much of the history had happened at the last look
     unchanged: int = 0  # actions in a row that led to nothing new on the screen
     misses: int = 0  # clicks in a row that landed beside the control they named
+    empty_replies: list[dict[str, Any]] = field(default_factory=list)  # why the model's last answers held no action
     ending: SessionEnded | None = None
     task: asyncio.Task | None = None
     harness: Harness | None = None
@@ -216,6 +222,7 @@ class ComputerSession:
             "time_limit": self.time_limit,
             "skills": None if self.skills is None else self.skills.to_dict(),
             "click_check": None if self.click_check is None else self.click_check.to_dict(),
+            "empty_replies": list(self.empty_replies),
             "pending": self.pending,
             "frame": None if frame is None else {**frame.metadata(), "number": self.log.frame_number},
             "overlay": _overlay(history, frame),
@@ -560,7 +567,31 @@ async def _look(session: ComputerSession) -> str:
         return ""
     outcome = acted.expected
     note = OUTCOME_NOTES.get(outcome.status, "").format(text=outcome.text, seconds=round(outcome.seconds, 1)) if outcome else ""
-    return note + (NOTHING_CHANGED if same else "")
+    return note + (_nothing_changed(acted) if same else "")
+
+
+def _nothing_changed(acted: ActionRecord) -> str:
+    """What to say about an action that left the screen as it was. A plain click on a text field may well have worked."""
+    clicked = acted.name == "computer.click" and acted.arguments.get("button") in {None, "left"} and (
+        acted.arguments.get("count") in {None, 1})
+    return FIELD_LOOKS_THE_SAME if clicked and acted.role == "text field" else NOTHING_CHANGED
+
+
+def _is_empty(result: dict[str, Any]) -> bool:
+    message = result.get("message") if isinstance(result.get("message"), dict) else {}
+    return not message.get("tool_calls") and not str(message.get("content") or "").strip()
+
+
+def _keep_empty(session: ComputerSession, result: dict[str, Any], wrote_call: bool) -> None:
+    """Note why an answer held no action: how it ended and how long it was, never what the model wrote or thought."""
+    message = result.get("message") if isinstance(result.get("message"), dict) else {}
+    reason = result.get("done_reason")
+    counts = {name: value if type(value := result.get(source)) is int and value >= 0 else None
+              for name, source in (("prompt_tokens", "prompt_eval_count"), ("generated_tokens", "eval_count"))}
+    session.empty_replies = [*session.empty_replies, {
+        "step": session.step, "wrote_call": wrote_call, "done_reason": reason[:40] if isinstance(reason, str) else None,
+        **counts, "thinking_chars": len(str(message.get("thinking") or "")),
+    }][-EMPTY_REPLIES_KEPT:]
 
 
 def _tell_skills(session: ComputerSession) -> None:
@@ -630,16 +661,20 @@ async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict],
     )
     sent = [*trim_history(_with_skills(session, messages), session.history_chars), _picture(await asyncio.to_thread(lambda: frame.png), text)]
     result = await ask(sent, schemas)
-    message = result.get("message") if isinstance(result.get("message"), dict) else {}
     wrote_call = wrote_tool_call_as_text(result)
-    if wrote_call or (not message.get("tool_calls") and not str(message.get("content") or "").strip()):
+    if wrote_call or _is_empty(result):
+        _keep_empty(session, result, wrote_call)
         nudge = TEXT_CALL_NUDGE if wrote_call else CONTINUE_NUDGE
         result = await ask([*sent, {"role": "system", "content": nudge}], schemas)
-        message = result.get("message") if isinstance(result.get("message"), dict) else {}
-        if wrote_tool_call_as_text(result):
-            raise SessionEnded("model_error", "The model described an action instead of doing it, twice.")
-        if not message.get("tool_calls") and not str(message.get("content") or "").strip():
+        wrote_again = wrote_tool_call_as_text(result)
+        if wrote_again or _is_empty(result):
+            _keep_empty(session, result, wrote_again)
+            if wrote_again:
+                raise SessionEnded("model_error", "The model described an action instead of doing it, twice.")
+            if result.get("done_reason") == "length":
+                raise SessionEnded("model_error", "The model reached its output limit before it chose an action.")
             raise SessionEnded("model_error", "The model answered with nothing, twice.")
+    message = result.get("message") if isinstance(result.get("message"), dict) else {}
     result, session.dropped_calls = one_action(result)
     content = str(message.get("content") or "").strip()
     if content:

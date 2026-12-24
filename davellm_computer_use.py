@@ -236,6 +236,7 @@ class ActionRecord:
     consequential: bool = False
     preview: str = ""
     status: str = "done"  # running, done, partial, failed or stopped
+    role: str = ""  # the kind of control under its point, when the desktop said
     expectation: Expectation | None = None
     expected: Outcome | None = None
 
@@ -274,6 +275,7 @@ class RunLog:
     zoom: tuple[int, int, int, int] | None = None  # the area to show next, in pixels of the monitor
     active: dict[str, Any] = field(default_factory=dict)  # the window in front when `frame` was taken
     label: str | None = None  # the control under the proposed point, when it is known
+    role: str = ""  # and what kind of control that is
     expected: ExpectedWindow | None = None
     described: dict[str, Any] | None = None  # how the proposed action was judged, for its timeline entry
 
@@ -1645,7 +1647,7 @@ class ComputerRuntime:
         log = self.log
         system = name == "computer.key" and self.driver.keys.system(normalize_combo(str(arguments.get("keys") or "")))
         aimed = name in POINT_TOOLS or (name in KEYBOARD_TOOLS and not system)
-        log.expected, log.label = UNREAD_WINDOW if aimed else None, None
+        log.expected, log.label, log.role = UNREAD_WINDOW if aimed else None, None, ""
         control = {"name": "", "role": ""}
         try:
             if name in POINT_TOOLS:
@@ -1656,7 +1658,7 @@ class ComputerRuntime:
                 window, by_point = self.driver.window_at(x, y), True
                 log.expected = _expected(window, by_point)
                 control = dict(self.driver.control_at(x, y))
-                log.label = str(control.get("name") or "")
+                log.label, log.role = str(control.get("name") or ""), str(control.get("role") or "")
                 if name == "computer.drag":
                     control["drop"] = self.driver.control_at(*self.point(arguments, "x2", "y2"))["name"]
             elif aimed:
@@ -1806,7 +1808,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
     # On the timeline before any input, so an action that is cut short still shows.
     action = runtime.record(ActionRecord(
         name, args, window=window, consequential=classification["consequential"],
-        preview=classification["summary"], status="running",
+        preview=classification["summary"], status="running", role=runtime.log.role if name in POINT_TOOLS else "",
     ))
     driver, typed = runtime.driver, 0
     driver.delivered = 0

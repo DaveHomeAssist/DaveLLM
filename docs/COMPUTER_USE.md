@@ -118,7 +118,11 @@ Stop and Pause end every one of these waits.
 
 ### When nothing changes
 
-After every action DaveLLM compares the new screenshot with the one before it. If they still match after that wait, it tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count.
+After every action DaveLLM compares the new screenshot with the one before it. If they still match after that wait, it tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count. A single left click on a text field gets a different note: a field that was already active looks the same after a click, so the model is told to type rather than to try another way. It still counts toward the 5.
+
+### When the model answers with nothing
+
+An answer with no action and no text gets one more try. If that one is empty too, the run ends, and the reason says so when the model ran into its output limit. `GET /computer/runs/{run_id}` lists the last 20 such answers under `empty_replies`: the step, how the answer ended (`done_reason`), the token counts, how many characters of reasoning came with it, and whether it wrote a tool call as text (`wrote_call`). What the model wrote or thought is not kept.
 
 DaveLLM's own window, the Windows taskbar and the Mac menu bar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
 
