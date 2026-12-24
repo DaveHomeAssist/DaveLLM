@@ -1,6 +1,7 @@
 """DLQ-21: per-model reply outcomes and the scorecard the Cluster view shows.
 
-Every plain-chat ending the router sees (a completed reply or a node failure) adds one row to
+Every plain-chat ending the router sees (a completed reply, a node failure, or a reply that used its
+whole output limit with nothing to show) adds one row to
 ``reply_outcomes`` in ``performance.db``. A client Stop is not a failure and is not recorded.
 Rows hold the model, node id, outcome kind and timings only, never message text or error
 text. Writes never raise: monitoring must not break a reply.
@@ -15,6 +16,7 @@ from typing import Any, Dict, List, Optional
 OUTCOMES = (
     "ok", "timeout", "connect_error", "http_error", "node_error", "connection_lost", "unexpected",
     "ended_early",  # DLQ-34: the node closed a streamed reply without its final line
+    "output_limit",  # DLQ-79: the reply used its whole output limit before any visible answer
 )
 SCORECARD_DAYS = 7
 
@@ -73,7 +75,8 @@ def scorecard(db_path: Path, *, days: int = SCORECARD_DAYS) -> List[Dict[str, An
                        AVG(CASE WHEN outcome = 'ok' THEN ttft_ms END),
                        AVG(CASE WHEN outcome = 'ok' THEN gen_tps END),
                        AVG(CASE WHEN outcome = 'ok' THEN latency_ms END),
-                       MAX(created_at)
+                       MAX(created_at),
+                       SUM(outcome = 'output_limit')
                 FROM reply_outcomes
                 WHERE created_at >= datetime('now', ?)
                 GROUP BY model_id
@@ -92,7 +95,7 @@ def scorecard(db_path: Path, *, days: int = SCORECARD_DAYS) -> List[Dict[str, An
             "model": model, "replies": replies, "failures": failures,
             "error_rate": round(failures / replies, 3) if replies else 0.0,
             "ttft_ms": rounded(ttft, 0), "gen_tps": rounded(tps, 1), "latency_ms": rounded(latency, 0),
-            "last_at": last_at,
+            "last_at": last_at, "output_limit": output_limit,
         }
-        for model, replies, failures, ttft, tps, latency, last_at in rows
+        for model, replies, failures, ttft, tps, latency, last_at, output_limit in rows
     ]

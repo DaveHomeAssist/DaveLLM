@@ -437,7 +437,9 @@ function scorecardLine(row) {
     const ttft = Number.isFinite(row.ttft_ms) ? `first token ${(row.ttft_ms / 1000).toFixed(1)} s` : "first token n/a";
     const speed = Number.isFinite(row.gen_tps) ? `${row.gen_tps.toFixed(1)} tok/s` : "speed n/a";
     const replies = `${row.replies} ${row.replies === 1 ? "reply" : "replies"}`;
-    return `${replies} · ${percent} · ${ttft} · ${speed}`;
+    // DLQ-79: part of the failures, named because the cure is a setting and not the node.
+    const limited = row.output_limit > 0 ? ` · ${row.output_limit} over the output limit` : "";
+    return `${replies} · ${percent}${limited} · ${ttft} · ${speed}`;
 }
 
 // DLQ-16: one line per journaled run. The journal holds ids, counts and outcomes, never content.

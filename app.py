@@ -6733,9 +6733,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         result.content, result.tool_calls, result.done_reason,
         node=node, model_id=preferred_model, sent=think, thought=bool(result.thinking),
     )
-    if output_error is None:
-        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
-                       latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
+    # DLQ-79: a reply that used its whole output limit is a row of its own kind, never `ok`.
+    record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id,
+                   outcome="ok" if output_error is None else "output_limit",
+                   latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
     if output_error is not None:
         conversation["updated_at"] = datetime.now().isoformat()
         title_from_first_message(conversation)
@@ -7166,6 +7167,9 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
             if failure_kind is not None:
                 track_model_failure(preferred_model, failure_kind)
                 record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=failure_kind,
+                               latency_ms=(time.time() - start_time) * 1000)
+            elif output_limit is not None:
+                record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="output_limit",
                                latency_ms=(time.time() - start_time) * 1000)
             elif not had_error:
                 record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
@@ -7609,14 +7613,16 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         # DLQ-21: a redo is a reply like any other, so it feeds model health and the scorecard.
         if failure_kind:
             track_model_failure(preferred_model, failure_kind)
-        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=failure_kind or "ok",
-                       latency_ms=(time.time() - start_time) * 1000, stats=None if failure_kind else stats)
-
         if failure is None:
             output_limit = empty_output_limit_error(
                 full_response, tool_calls, done_reason, node=node, model_id=preferred_model, sent=think, thought=thought,
             )
             failure = output_limit["error"] if output_limit else None
+        # DLQ-79: one row for this reply, of the output limit's own kind when that is how it ended.
+        outcome = failure_kind or ("output_limit" if output_limit else "ok")
+        record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome=outcome,
+                       latency_ms=(time.time() - start_time) * 1000, stats=stats if outcome == "ok" else None)
+
         notice = None if failure else tool_call_only_notice(full_response, tool_calls)
         if failure is None and notice is None and not full_response.strip():
             failure = ANSWER_EMPTY if answering else REDO_EMPTY
