@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 345 first-parent commits on `main` after the baseline, through [`ecf14ce`](https://github.com/DaveHomeAssist/DaveLLM/commit/ecf14ce9cb5f2e8f8359a7c7d3594ac0408016f3) (2026-12-24). 171 of them are cited below. The other 174 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 371 first-parent commits on `main` after the baseline, through [`d98c918`](https://github.com/DaveHomeAssist/DaveLLM/commit/d98c918cf3d043ffa3a47e3b5eddf84fea0f6f80) (2026-12-24). 174 of them are cited below. The other 197 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-68 added, 43 changed, 67 fixed, 7 removed.
+69 added, 43 changed, 69 fixed, 7 removed.
 
 ### Added
 
@@ -89,6 +89,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Monitoring and operations
 
+- A Computer Use benchmark for scoring a model, in two parts: `scripts/benchmark_computer_use.py` with 53 cases on saved, invented pictures and no mouse, and `scripts/benchmark_computer_use_full.py` with eight tasks in a practice window on a Mac or a Windows PC, run only on a person's word. No product code changed. [`9265f9d`][9265f9d] [#130][pr130] 2026-12-24
 - A read only cluster wallboard view, with a bounded publisher and a loopback service in source. This change installs nothing. [`dbab3c4`][dbab3c4] [#106][pr106] 2026-11-23
 - On-call monitoring: an hourly snapshot written by `scripts/record_monitor_status.py`, `GET /monitoring/on-call` and a card in the Cluster view. [`8850997`][8850997] [#98][pr98] 2026-10-18
 - `scripts/qualify_live_daveharness.py`, the live qualification runner at library level. [`ebcd823`][ebcd823] [#14][pr14] 2026-09-25
@@ -170,6 +171,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- The record behind the suggestion chips keeps only values shaped like an ID, so no piece of typed text can end up in it. [`6f5d0f2`][6f5d0f2] DLQ-89 2026-12-24
 - A question sent with images says after a reload how many images it had and that they were not kept, instead of showing the text [image] or nothing. [`acdb36b`][acdb36b] DLQ-77 2026-12-24
 - Project Home no longer loses what is typed into it while it is still loading: its fields take no input until the project's data is shown. [`b25c5e7`][b25c5e7] DLQ-75 2026-12-24
 - When the router refuses a request as not valid and says why in one sentence, the app now shows that sentence, such as a thinking setting the model does not list, where it used to say that the request was not valid and to reload the app. [`cc38932`][cc38932] DLQ-74 2026-12-24
@@ -205,6 +207,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. Not tested with a real model yet. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
 - The activity of a tool run stays under its own question when an unsent message or an error line sits above it, and no longer shows under a later question with the same words. A run saved while another chat is open takes its Return to active tool run button away at once. [`bf5a167`][bf5a167] DLQ-76 2026-12-24
 - A tool run whose own task in the router fails now ends at once and says so, in the run, the chat and the saved summary, with one fixed message and the reason code `run_task_failed`. It used to stay `running` until the router dropped it an hour later, and the start of a run left no trace. The error's type name goes to the recent errors, never its text. [`a928f12`][a928f12] DLQ-56 2026-12-24
 - A run whose approval nobody answers ends when the 300 seconds are over. It used to end when something next read it. [`f5c866d`][f5c866d] L15 2026-12-23
@@ -260,6 +263,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[6f5d0f2]: https://github.com/DaveHomeAssist/DaveLLM/commit/6f5d0f2c942a0979613ed5046bf873192a1fbb4f
+[cf4c100]: https://github.com/DaveHomeAssist/DaveLLM/commit/cf4c100081a6774d5424a2c55dc084854855a224
+[9265f9d]: https://github.com/DaveHomeAssist/DaveLLM/commit/9265f9de49ef22bf2b92dcef4c25468ffd4a9360
 [ecf14ce]: https://github.com/DaveHomeAssist/DaveLLM/commit/ecf14ce9cb5f2e8f8359a7c7d3594ac0408016f3
 [3158118]: https://github.com/DaveHomeAssist/DaveLLM/commit/3158118eba9199bb76fb1861b9cb8d21f246e38b
 [e5c3604]: https://github.com/DaveHomeAssist/DaveLLM/commit/e5c36042a327cbc97769fb9d460c36465cedc5b1
@@ -431,6 +437,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
 [48928b2]: https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799
 [4069edd]: https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f
+[pr131]: https://github.com/DaveHomeAssist/DaveLLM/pull/131
+[pr130]: https://github.com/DaveHomeAssist/DaveLLM/pull/130
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7

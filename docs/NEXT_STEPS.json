@@ -1322,6 +1322,94 @@
           "what": "The six routes that answer with raw bytes (image file, thumbnail, one-picture export, archive export, chat export, Computer Use frame) send X-Content-Type-Options nosniff and a fixed content type through file_answer in app.py. The image file is served as PNG, which is what the store keeps, whatever type the manifest recorded. The wallboard's server sends Referrer-Policy no-referrer and a permissions policy that turns off everything on the list, the microphone included. JSON answers and event streams are unchanged.",
           "verification": "The failing tests came first in tests/test_raw_answers.py: it finds the routes in app.py by itself, and all six answered without the header. The wallboard service fixture reads the two new headers and asks the browser what they did.",
           "limits": "A mock desktop and a fake image generator. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-81",
+          "commits": [
+            "33b8ba59881e3bb12eb6b6c4187d0854605fb151",
+            "a9080b5ea8584568daaf9ee468ab013718fc01b4",
+            "820ede3587f8b57b4c22da1f959d9f3b0e1a55e4"
+          ],
+          "what": "The Python tests and the fixture browsers fail by name when they reach for another machine. Before, the test browser asked Google hosts at each start, and three Python tests asked a made up node for its model list.",
+          "verification": "Failing runs first: the browser asked for accounts.google.com, and the guard named the three tests. Wrong change runs of the guard and of a fixture without the helper failed by name. The first CI run of the branch then failed by name on the runner's own Google Chrome, which the fixtures now do not use. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "The guard covers the Python tests and the nine browser fixtures on the test machine; what another program started by a test would ask for is not covered."
+        },
+        {
+          "id": "DLQ-82",
+          "commits": [
+            "33b8ba59881e3bb12eb6b6c4187d0854605fb151",
+            "6c0a348e0c18cc66a5e60b4eabb9e78aed1f35c1",
+            "c1f745c76019e210e2af0bdb653fdc8c2bbbd7e0",
+            "074cae73c7fa6b3ae7ba9b2d8cecaf83da332afc",
+            "d98c918cf3d043ffa3a47e3b5eddf84fea0f6f80"
+          ],
+          "what": "The Windows and macOS CI jobs start the real desktop shell and hold the hosts it asks for to the operations doc, as the Linux job does.",
+          "verification": "The Linux, Windows and macOS logs of https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 name the hosts each saw: none apart from the router on Windows and macOS with Electron 44.9.1. Wrong change runs: a row the shell does not ask for failed the Windows and macOS jobs (run on a throwaway commit of the branch), and the Linux row taken out failed the case on the Linux workspace. On Windows the check first hung: a box waited for a press after the fixture read app.py with Windows line endings. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "Each CI runner was watched for six seconds. A Windows PC or a Mac in daily use was not looked at, and there the first moment of a session follows the system's proxy setting."
+        },
+        {
+          "id": "DLQ-83",
+          "commits": [
+            "2d8d8a9b942ae50be6e6ea06dc3f487678d35466"
+          ],
+          "what": "CI runs the Computer Use browser fixture, under the policy watch, and a test fails for a browser fixture that no job runs.",
+          "verification": "A wrong change run with a fixture that no job runs failed by name. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "The fixture answers for the router, so it shows the page and not a run on a desktop."
+        },
+        {
+          "id": "DLQ-84",
+          "commits": [
+            "52d1c5cd5d2c69951e4e62a5de5516a4acf138ee"
+          ],
+          "what": "The browser fixtures can be run again and again on one machine. The console fixture removes the projects of its earlier runs, the navigation fixture its profile folder, and the Live view's Ready line now follows a model list that arrives after the view was opened.",
+          "verification": "Twenty runs of the console fixture against one data folder passed (it failed on about the tenth before). With slowed answers the Computer Use fixture failed until the Ready line was fixed. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "Races were looked for by delaying the fixtures' answers by 400 ms; a race that needs another timing would not show."
+        },
+        {
+          "id": "DLQ-85",
+          "commits": [
+            "4374c516044d5beb62fe268ec3196d2866a74d5b",
+            "820ede3587f8b57b4c22da1f959d9f3b0e1a55e4"
+          ],
+          "what": "CI runs every layout fixture with a wide and with a narrow default font, and all nine dialogs are held to no sideways scroll at 390 and 320 pixels.",
+          "verification": "A wrong change run that made one dialog wider failed by name, with the dialog, the width and the element. The CI log shows DejaVu Sans and Liberation Sans for each fixture step. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "Fonts are chosen through fontconfig, so this holds on Linux only. No real phone was used, and the dialogs were opened with the fixture's data, not with long names."
+        },
+        {
+          "id": "DLQ-86",
+          "commits": [
+            "5339446b489426e6508673bcdcebd415666cb8c4"
+          ],
+          "what": "Each CI job has a time limit of its own, and a failed browser install is tried once more.",
+          "verification": "The test was written first and failed for both. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "No install has failed since, so the second try has not been seen to run."
+        },
+        {
+          "id": "DLQ-87",
+          "commits": [
+            "6dc40bf7755862090f4f97005c536bf4b82fb0ff"
+          ],
+          "what": "The repository hygiene test also fails on an address from the tailnet's IPv6 range and on a machine name under its domain in a tracked file outside tests.",
+          "verification": "Six cases failed before the change and pass after it; no tracked file holds either. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "Only names under ts.net are known to the rule."
+        },
+        {
+          "id": "DLQ-88",
+          "commits": [
+            "9b78779c0f6845bafb28bb2a3cfc56a6706dc906"
+          ],
+          "what": "PROJECT_SPEC.md says where the desktop app keeps its two browser stores and what clears them: local storage survives a restart, session storage does not outlive the window.",
+          "verification": "A throwaway Electron window with a profile of its own wrote made up values and read them back after a reload, in a new window and after a restart. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "Seen on Linux only, and not in the DaveLLM shell. Update, reinstall and the folders on Windows and macOS are taken from Electron's documentation."
+        },
+        {
+          "id": "DLQ-89",
+          "commits": [
+            "6f5d0f2c942a0979613ed5046bf873192a1fbb4f"
+          ],
+          "what": "The suggestion record keeps only values shaped like an ID, a test names every place in the page that writes to it, and the README says what of the last chat is kept.",
+          "verification": "Both tests failed first; the second one found two writers that had not been listed. The pull request run https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51584134593 was green on all five jobs for the same files: 2,848 passed and 8 skipped on Python 3.12, 3.13 and 3.14.",
+          "limits": "A node or model ID that holds a space is no longer remembered for suggestions."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2383,15 +2471,15 @@
       "goal": "Close the gaps in what the tests and CI hold, carry out what Dave decides, and review",
       "items": [
         "DLQ-80 [done 2026-12-24, ecf14ce] P3: Send `nosniff` with the stored files and pictures the router hands out",
-        "DLQ-81 [open since 2026-12-24] P3: Keep the test browsers and the Python tests on the test machine",
-        "DLQ-82 [open since 2026-12-24] P3: Run the shell start check on Windows and on a Mac",
-        "DLQ-83 [open since 2026-12-24] P3: Run the Computer Use browser fixture in CI, under the policy watch",
-        "DLQ-84 [open since 2026-12-24] P3: Make the browser fixtures repeatable on one machine",
-        "DLQ-85 [open since 2026-12-24] P3: Hold the layout checks with a second default font and every dialog to no sideways scroll",
-        "DLQ-86 [open since 2026-12-24] P3: CI upkeep: a time limit for every job and a second try for the browser install",
-        "DLQ-87 [open since 2026-12-24] P3: Widen the address rule to the tailnet's IPv6 range and its machine names",
-        "DLQ-88 [open since 2026-12-24] P3: Find out where the desktop app keeps its browser storage and what clears it",
-        "DLQ-89 [open since 2026-12-24] P3: Two small storage points: ID shaped values only, and one README line",
+        "DLQ-81 [done 2026-12-24, 820ede3] P3: Keep the test browsers and the Python tests on the test machine",
+        "DLQ-82 [done 2026-12-24, d98c918] P3: Run the shell start check on Windows and on a Mac",
+        "DLQ-83 [done 2026-12-24, 2d8d8a9] P3: Run the Computer Use browser fixture in CI, under the policy watch",
+        "DLQ-84 [done 2026-12-24, 52d1c5c] P3: Make the browser fixtures repeatable on one machine",
+        "DLQ-85 [done 2026-12-24, 820ede3] P3: Hold the layout checks with a second default font and every dialog to no sideways scroll",
+        "DLQ-86 [done 2026-12-24, 5339446] P3: CI upkeep: a time limit for every job and a second try for the browser install",
+        "DLQ-87 [done 2026-12-24, 6dc40bf] P3: Widen the address rule to the tailnet's IPv6 range and its machine names",
+        "DLQ-88 [done 2026-12-24, 9b78779] P3: Find out where the desktop app keeps its browser storage and what clears it",
+        "DLQ-89 [done 2026-12-24, 6f5d0f2] P3: Two small storage points: ID shaped values only, and one README line",
         "DL-14 [open in QUEUE.md] P3: Name every script in the `node --check` line of CLAUDE.md",
         "DLQ-90 [open since 2026-12-24] P2: Review the window and define the next",
         "DLQ-68 [waits on D15] P3: Slim the roadmap file",
