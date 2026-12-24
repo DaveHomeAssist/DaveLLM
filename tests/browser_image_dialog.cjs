@@ -319,6 +319,18 @@ async function bothOff(browser, router) {
     assert.deepEqual((await api("/image/jobs")).jobs, []);
     assert.deepEqual(seen.outside, [], "a request left the fixture's router");
     assert.deepEqual(seen.errors, []);
+    // DLQ-74: a 422 with one sentence shows that sentence. "Add to chat" is the dialog's request that
+    // words a refusal as the composer and the model picker do; the answer is one a real image route
+    // gave (held by tests/test_refusal_words.py).
+    const refused = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/davellm/refused_422.json"), "utf8")).answers.image_without_mask;
+    await page.route("**/conversations/*/images", (route) => route.fulfill({ status: refused.status, json: refused.body }));
+    await page.evaluate(() => {
+        imageState.current = { id: "fixture-image", seed: 1 };
+        document.getElementById("imageToChatBtn").disabled = false;
+        return imageAddToChat();
+    });
+    assert.equal(await line.innerText(), refused.body.detail);
+
     await policy.check(page, "image dialog fixture, both off");
 }
 

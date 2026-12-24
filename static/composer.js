@@ -640,7 +640,12 @@ function httpErrorMessage(status, bodyText) {
     }
     if (status === 401) return "The API key was not accepted. Enter it again.";
     if (status === 413) return "This message is too large for the model's context window. Shorten it or start a new chat.";
-    if (status === 422) return "The request was not valid. Reload the app and try again.";
+    // DLQ-74: most 422 answers carry one sentence that says what to change. A list of field errors, a
+    // long text and anything that looks like markup or JSON keep the fixed line.
+    if (status === 422) {
+        const sentence = detail.trim() && detail.length <= 200 && !/^\s*[<{[]/.test(detail);
+        return sentence ? detail : "The request was not valid. Reload the app and try again.";
+    }
     if (status === 429) return "Too many messages in a short time. Wait a moment, then send again.";
     if (detail) return detail;
     if (status >= 500) return `The router hit an error (${status}). Try again; if it repeats, check the router log.`;

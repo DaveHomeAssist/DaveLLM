@@ -1,0 +1,46 @@
+{
+  "answers": {
+    "thinking_not_listed": {
+      "status": 422,
+      "body": {
+        "detail": "This model does not list that thinking setting. Choose one it lists, or leave thinking at the model default."
+      }
+    },
+    "thinking_levels_unknown": {
+      "status": 422,
+      "body": {
+        "detail": "The router holds no thinking levels for this model, so it cannot send one. Load the node's models again, or leave thinking at the model default."
+      }
+    },
+    "model_without_tools": {
+      "status": 422,
+      "body": {
+        "detail": "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat."
+      }
+    },
+    "image_without_mask": {
+      "status": 422,
+      "body": {
+        "detail": "Inpainting needs a mask"
+      }
+    },
+    "field_list": {
+      "status": 422,
+      "body": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "conversation_id"
+            ],
+            "msg": "Field required",
+            "input": {
+              "prompt": "Hello"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
