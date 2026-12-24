@@ -404,7 +404,7 @@ A DaveLLM release is acceptable only when all applicable checks below pass:
 7. For cluster claims, live node status, live model inventory, a visible model response, and persistence reload are verified separately from router health.
 8. The exact commit is pushed, required GitHub Actions complete, and the Pages artifact is verified when documentation changes.
 
-Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the DaveHarness package line coverage minimum (`.coveragerc`), the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and nine browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
+Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the DaveHarness package line coverage minimum (`.coveragerc`), the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and ten browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
 
 ## 14. Current implementation snapshot
 

@@ -111,6 +111,7 @@ jobs:
           node tests/browser_workspace.cjs
           node tests/browser_wallboard.cjs
           node tests/browser_wallboard_service.cjs
+          node tests/browser_computer_use.cjs
 
       - name: Console, tool picker, project files and sidebar fixtures
         if: matrix.python == '3.14'
