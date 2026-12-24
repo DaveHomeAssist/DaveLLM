@@ -65,13 +65,16 @@ SPACES = ("grid", "scaled")
 # Live Auto runs a click, drag or typed text only when the model says it is one of these.
 ROUTINE_INTENTS = frozenset({"routine", "navigate", "read", "focus"})
 INTENTS = ("routine", "navigate", "send", "submit", "delete", "close", "purchase", "admin", "other")
-# Words on a control that mean the click may send, buy, remove or confirm something.
+# Words on a control that mean the click may send, buy, remove, confirm or put something on air.
 RISKY_WORDS = re.compile(
     r"\b(send|submit|post|publish|reply|share|forward|delete|remove|discard|erase|trash|recycle|empty|uninstall"
     r"|install|format (?:disk|drive)|reset|revert|overwrite|replace|merge|deploy|buy|purchase|pay|payment|checkout|check out|order"
     r"|subscribe|unsubscribe|donate|transfer|withdraw|book|reserve|confirm|ok|yes|agree|accept|allow|approve"
     r"|authorize|grant|sign in|sign out|log in|log out|login|logout|run|execute|close|quit|exit|end task"
-    r"|shut down|shutdown|restart|power off|don[’']?t save)\b",
+    r"|shut down|shutdown|restart|power off|don[’']?t save"
+    r"|clear(?! (?:the )?(?:search|filters?|selection)\b)|go live|fire|take|black ?out|fade to black|record|panic"
+    r"|(?:start|stop|end) (?:the )?(?:show|stream|streaming|recording|broadcast)|stop all)\b"
+    r"|^\W*(?:the )?(?:go|cut)(?: button)?\W*$",  # alone on a button these run a cue or put a picture on air
     re.IGNORECASE,
 )
 # Every other key or combination asks first: Enter and Space press buttons, and Alt+letter picks menu items.
