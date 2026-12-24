@@ -7,6 +7,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const assert = require('node:assert/strict');
 const {watchPolicy} = require('./policy_watch.cjs');
+const { launchHeld } = require('./held_browser.cjs');
 const root = path.resolve(__dirname, '..');
 // The staged service sends a policy of its own, narrower than the router's: it shows no images.
 const SERVICE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -32,7 +33,7 @@ const SERVICE_PERMISSIONS = "accelerometer=(), camera=(), clipboard-read=(), dis
             server.once('exit', code => {clearTimeout(timer); reject(new Error(`Service exited ${code}`));});
         });
         assert.ok(Number.isInteger(port) && port > 0);
-        browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_BIN || undefined, args: ['--no-sandbox']});
+        browser = await launchHeld(chromium, {headless: true, args: ['--no-sandbox']});
         const page = await browser.newPage({viewport: {width: 1440, height: 900}});
         const errors = [], external = [];
         // The service is a server of its own: it sends its own policy and permissions list, with nosniff and no referrer.

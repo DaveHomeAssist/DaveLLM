@@ -181,6 +181,21 @@ jobs:
           path: ${{ runner.temp }}/window.png
           if-no-files-found: ignore
 
+      # DLQ-82: what the desktop shell asks for at start, on this system.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Shell start check
+        env:
+          SHELL_START_ONLY: "1"
+        timeout-minutes: 3
+        run: npx electron tests/browser_navigation.cjs
+
   # The macOS driver does the same through CoreGraphics and Accessibility. This machine is thrown away after the run.
   macos-desktop:
     runs-on: macos-latest
@@ -217,3 +232,18 @@ jobs:
             ${{ runner.temp }}/desktop.png
             ${{ runner.temp }}/window.png
           if-no-files-found: ignore
+
+      # DLQ-82: what the desktop shell asks for at start, on this system.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Shell start check
+        env:
+          SHELL_START_ONLY: "1"
+        timeout-minutes: 3
+        run: npx electron tests/browser_navigation.cjs

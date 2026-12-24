@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { watchPolicy } = require('./policy_watch.cjs');
+const { launchHeld } = require('./held_browser.cjs');
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 const output = process.env.CONSOLE_SCREENSHOTS || '/tmp/davellm-console-acceptance';
 const now = Date.now();
@@ -69,8 +70,7 @@ let onRunRead = null;  // set: called with a function that lets the next read of
 const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus, snapshot: { steps: 2, optimistic_version: runVersion, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
-    const browser = await chromium.launch({
-        executablePath: process.env.CHROME_BIN || undefined,  // CI uses Playwright's own Chromium
+    const browser = await launchHeld(chromium, {
         headless: process.env.CONSOLE_VISIBLE !== 'true',
         slowMo: process.env.CONSOLE_VISIBLE === 'true' ? 180 : 0,
     });

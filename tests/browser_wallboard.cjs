@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {watchPolicy} = require('./policy_watch.cjs');
+const { launchHeld } = require('./held_browser.cjs');
 const {staticHeaders} = require('./static_policy.cjs');
 let mode = 'healthy', minutes = 0;
 const record = () => ({checked_at: new Date(Date.now() - minutes * 60000).toISOString(), overall: mode === 'outage' ? 'outage' : 'healthy', summary: '<script>globalThis.injected=true</script>', recovery: null,
@@ -24,7 +25,7 @@ const server = http.createServer((req,res) => {
 });
 (async () => {
     await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
-    const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN || undefined,args:['--no-sandbox']});
+    const browser = await launchHeld(chromium, {headless:true,args:['--no-sandbox']});
     try {
         const page = await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
         const policy = await watchPolicy(page.context());
