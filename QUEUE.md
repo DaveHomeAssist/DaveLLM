@@ -202,11 +202,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `tests/browser_console.cjs` makes one project on every run and fails on about the tenth run against one data folder, because its phone check needs that project's row inside the screen. The navigation fixture leaves a profile folder in the temp folder on every run. L22 and L23 were two races in fixtures (a result read before its request had to arrive), and the other fixtures were not searched for the same pattern. Files: `tests/browser_console.cjs`, `tests/browser_navigation.cjs`, the other `tests/browser_*.cjs` files as the search finds, `AGENTS.md` for one paragraph on writing a fixture step. Verify: The 20 runs. The temp folder counted before and after. Each race that is fixed is shown failing first with the router slowed by 400 ms, as L22 was.
 
 - [ ] **DLQ-85**: Hold the layout checks with a second default font and every dialog to no sideways scroll
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:38:56+00:00`
+  - `lease_until:` `2026-12-24T13:38:56+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with L24
   - `depends_on:` none
