@@ -90,7 +90,7 @@ test("Ask again is offered only on a text question, because images are not kept 
 const STREAM_STOPPED = "Stopped before the reply finished";
 const labels = source.match(/^const REDO_LABELS = \{[^}]*\};$/m)?.[0] || "";
 // DLQ-33: where the Thinking control keeps its choices, declared as the app declares it.
-const thinkingState = ["THINKING_KEY", "thinkingChoices"].map((name) => {
+const thinkingState = ["THINKING_KEY", "thinkingChoices", "OUTPUT_LIMIT_REACHED"].map((name) => {
     const found = source.match(new RegExp(`^(const|let) ${name} = .*;.*$`, "m"));
     assert.ok(found, `${name} is declared`);
     return found[0];
@@ -160,7 +160,7 @@ function redoContext(messages, respond, overrides = {}) {
     };
     vm.createContext(ctx);
     const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle",
-        "getSelectedModelMeta", "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"];
+        "getSelectedModelMeta", "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"];
     vm.runInContext(`${labels}\n${thinkingState}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
     return { ctx, state, requests, notices, reloaded, listTitles, headerTitles, warnings, messages: () => state.conversations.c1.messages };
 }
@@ -285,6 +285,46 @@ test("Regenerate that does not finish still keeps the reply and says so", async 
     const { ctx, messages } = redoContext([asked, reply], () => ({ ok: false, status: 503, text: async () => "busy" }));
     await ctx.redoReply("regenerate");
     assert.deepEqual(messages().map((m) => ({ ...m })), [asked, reply, { role: "system", content: "Regenerate did not finish: busy" }]);
+});
+
+// DLQ-58: a redo whose reply used its whole output limit before any answer. The error events are the ones
+// the real routes send (tests/test_vision_thinking_budget.py holds /chat/redo to this file's error events).
+const OUTPUT_LIMIT = JSON.parse(readFileSync(new URL("./fixtures/davellm/output_limit.json", import.meta.url), "utf8")).cases;
+const limitStream = (name) => () => streamOf(sse(...OUTPUT_LIMIT[name].events));
+const PLAIN_LIMIT = "The reply reached its length limit before the model gave an answer.";
+const lowered = (choice) => "The model used its whole reply length for thinking and gave no answer. "
+    + `Press Model beside the message box, set Thinking to ${choice}, then try again.`;
+
+test("DLQ-58: Ask again whose reply used its whole limit for thinking names the Thinking setting to choose", async () => {
+    const { ctx, state, messages } = redoContext([asked], limitStream("switch"));
+    state.modelMeta["small:3b"] = { id: "small:3b", capabilities: ["completion", "thinking"], thinking: { values: [false, true], default: true } };
+    await ctx.redoReply("answer");
+    // As after a first send: the question stays, with the error under it and Ask again still offered.
+    assert.deepEqual(messages().map((m) => [m.role, m.content]), [["user", "q"], ["error", `❌ Error: ${lowered("Off")}`]]);
+    assert.equal(messages()[1].isStreaming, false);
+    assert.deepEqual([...ctx.redoActions(messages(), 0, state.streaming)], ["answer"]);
+});
+
+test("DLQ-58: Regenerate names the control only while it shows the model that answered", async () => {
+    const levels = { id: "big:35b", capabilities: ["completion", "thinking"], thinking: { values: ["low", "medium", "high"], default: "medium" } };
+    const inventory = (context) => async (url, init = {}) => {
+        context.requests.push({ url, body: init.body ? JSON.parse(init.body) : null });
+        if (url.endsWith("/nodes/walter/models")) return { ok: true, json: async () => ({ models: [levels] }) };
+        return limitStream("levels")();
+    };
+    // The picker shows the model that wrote the reply, so its control is the one to change.
+    const shown = redoContext([asked, earlier], limitStream("levels"), { modelSelect: { value: "big:35b" } });
+    shown.ctx.fetch = inventory(shown);
+    await shown.ctx.redoReply("regenerate");
+    assert.deepEqual(shown.messages().map((m) => ({ ...m })),
+        [asked, earlier, { role: "system", content: `Regenerate did not finish: ${lowered("Low or Medium")}` }]);
+    // The picker has moved to another model: the reply's own model answered, and the control shows the other one.
+    const moved = redoContext([asked, earlier], limitStream("levels"));
+    moved.ctx.fetch = inventory(moved);
+    await moved.ctx.redoReply("regenerate");
+    assert.equal(moved.requests.at(-1).body.model, "big:35b", "the reply's own model was asked");
+    assert.deepEqual(moved.messages().map((m) => ({ ...m })),
+        [asked, earlier, { role: "system", content: `Regenerate did not finish: ${PLAIN_LIMIT}` }]);
 });
 
 // DLQ-25: a redo that saves a reply also titles a chat the router had left as "New Conversation".

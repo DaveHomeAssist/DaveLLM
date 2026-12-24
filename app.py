@@ -3346,11 +3346,80 @@ def chat_thinking(node: NodeConfig, model_id: str, *, images: bool, requested: b
     return None
 
 
-def empty_output_limit_error(content: str, tool_calls: Sequence[dict], done_reason: str | None) -> str | None:
-    """A generation limit reached before an answer is a failure, not an empty success."""
+# DLQ-58: Ollama's named thinking levels, in rising order. A name outside it is never called lower
+# or higher than another, so a model that lists one is told only of what is known to be lower.
+THINKING_LEVEL_ORDER = ("low", "medium", "high")
+
+
+def lower_thinking(node: NodeConfig, model_id: str, sent: bool | str | None, thought: bool) -> list | None:
+    """The thinking settings below the one a reply used, among those the model lists (DLQ-58).
+
+    `sent` is the `think` value the node got, None for the model's own default, and `thought`
+    says whether reasoning arrived. None means the router cannot tell, because it holds no list
+    for the model. An empty list means there is nothing lower: no reasoning arrived, the model
+    does not think, thinking was off or at the lowest level, the model lists no off value, or
+    the level in use is not one of the known names. It reads what the last inventory lookup
+    kept, as `chat_thinking` does, and never asks the node.
+    """
+    if not thought:
+        return []
+    cached = SHOW_CAPABILITIES_CACHE.get((node.url, model_id))
+    if cached is None:
+        return None
+    thinking = cached[2].get("thinking") if len(cached) > 2 else None
+    if thinking:
+        listed, used = thinking["values"], thinking["default"] if sent is None else sent
+    elif "thinking" in cached[1]:
+        listed, used = [False, True], sent  # the plain switch of a model whose values the node did not list
+    else:
+        return []
+    if any(value is False for value in listed):
+        return [] if used is False else [False]
+    if not isinstance(used, str) or used not in THINKING_LEVEL_ORDER:
+        return []
+    return [level for level in THINKING_LEVEL_ORDER[:THINKING_LEVEL_ORDER.index(used)] if level in listed]
+
+
+def output_limit_error(lower: list | None) -> str:
+    """The router's sentence for a reply that used its whole output limit before any answer (DLQ-58).
+
+    It names request fields for a client that sets them, and gives only advice the model allows:
+    `lower` is what `lower_thinking` found. With no list held the sentence is the one it always
+    was, because a switch is passed on for such a model.
+    """
+    if lower is None or any(value is False for value in lower):
+        advice = "Disable thinking or increase max_tokens."
+    elif lower:
+        advice = "Lower thinking or increase max_tokens."
+    else:
+        advice = "Increase max_tokens."
+    return f"Model reached its output limit before producing an answer. {advice}"
+
+
+def empty_output_limit_error(
+    content: str, tool_calls: Sequence[dict], done_reason: str | None,
+    *, node: NodeConfig, model_id: str, sent: bool | str | None, thought: bool,
+) -> dict | None:
+    """A generation limit reached before an answer is a failure, not an empty success.
+
+    DLQ-58: the fields of the error event a stream sends for it. `error` is the sentence, which
+    `/chat` answers with 422. `reason` names this ending for a client that words it itself, and
+    `lower_thinking` is what such a client can offer its reader.
+    """
     if done_reason == "length" and not content.strip() and not tool_calls:
-        return "Model reached its output limit before producing an answer. Disable thinking or increase max_tokens."
+        lower = lower_thinking(node, model_id, sent, thought)
+        return {"error": output_limit_error(lower), "reason": "output_limit", "lower_thinking": lower}
     return None
+
+
+def error_event(error: str, output_limit: dict | None) -> str:
+    """The error event of a stream; token, notice and terminal events are unchanged.
+
+    DLQ-58: the output limit's own fields go only with its own sentence, so an error that took
+    its place after it was found (a save or a close that failed) is sent as it always was.
+    """
+    extra = output_limit if output_limit is not None and output_limit["error"] == error else {}
+    return f"data: {json.dumps({**extra, 'error': error, 'done': True})}\n\n"
 
 V1_DEFAULT_TEMPERATURE = 1.0  # what Ollama's OpenAI layer substituted for an absent or null `temperature`
 
@@ -6624,6 +6693,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
 
     # Call the selected Ollama node through its native chat endpoint.
+    think = chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think)
     try:
         start = time.time()
         with NODE_ACTIVITY.track(node.url, chat_prompt_key(preferred_model, req.conversation_id, project_id, raw_history)):
@@ -6633,7 +6703,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
                 num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                 options=chat_node_options(node, preferred_model),
                 keep_alive=chat_keep_alive(conversation),
-                think=chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think),
+                think=think,
             )
         latency_ms = (time.time() - start) * 1000
     except httpx.TimeoutException:
@@ -6655,7 +6725,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         raise HTTPException(500, "Unexpected node error")
 
     # result.thinking, result.metrics and result.done_reason are available here (DL-UX-01).
-    output_error = empty_output_limit_error(result.content, result.tool_calls, result.done_reason)
+    output_error = empty_output_limit_error(
+        result.content, result.tool_calls, result.done_reason,
+        node=node, model_id=preferred_model, sent=think, thought=bool(result.thinking),
+    )
     if output_error is None:
         record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id, outcome="ok",
                        latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
@@ -6663,7 +6736,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
         conversation["updated_at"] = datetime.now().isoformat()
         title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
-        raise HTTPException(422, output_error)
+        raise HTTPException(422, output_error["error"])
     notice = tool_call_only_notice(result.content, result.tool_calls)
     if notice is not None:
         # Keep the user turn durable, with its title, without an assistant message, cost or embedding.
@@ -6974,6 +7047,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
         start_time = time.time()
         had_error = False
         interrupted = None  # the model's in-band error, reported after any partial reply is kept
+        output_limit = None  # DLQ-58: the error event's fields when the reply used its whole output limit
         failure_kind = None  # DLQ-21: the node failure behind `interrupted`, for model health and the scorecard
         first_token_at = None
         thinking_sent = False
@@ -7008,13 +7082,14 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 if req.node_policy == "auto":
                     waiting = {**waiting, "node_id": node.id}  # DLQ-17: say which node Auto picked
                 yield f"data: {json.dumps(waiting)}\n\n"
+                think = chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think)
                 async with ollama_chat(
                     node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
                     first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
                     num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                     options=chat_node_options(node, preferred_model),
                     keep_alive=chat_keep_alive(conversation),
-                    think=chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think),
+                    think=think,
                 ) as stream:
                     async for chunk in stream:
                         tool_calls.extend(chunk.tool_calls)
@@ -7035,8 +7110,12 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                         had_error = True
                         failure_kind = "ended_early"
                     else:
-                        interrupted = empty_output_limit_error(full_response, tool_calls, stream.done_reason)
-                        if interrupted is not None:
+                        output_limit = empty_output_limit_error(
+                            full_response, tool_calls, stream.done_reason,
+                            node=node, model_id=preferred_model, sent=think, thought=bool(stream.thinking),
+                        )
+                        if output_limit is not None:
+                            interrupted = output_limit["error"]
                             had_error = True
             except OllamaStreamError as e:
                 # An in-band {"error"} NDJSON line (for example a runner crash) ends the reply. /v1 hid it
@@ -7166,7 +7245,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
             if interrupted is not None:
                 interrupted = keep_incomplete_reply(conversation, full_response, interrupted, {"model": preferred_model, "node_id": node.id})
-                yield f"data: {json.dumps({'error': interrupted, 'done': True})}\n\n"
+                yield error_event(interrupted, output_limit)
 
             if sources and not had_error and notice is None:
                 yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
@@ -7368,6 +7447,9 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         failure = None
         failure_kind = None
         done_reason = None
+        thought = False  # DLQ-58: whether reasoning arrived, which a reply that used its whole limit reports
+        output_limit = None
+        think = chat_thinking(node, preferred_model, images=False, requested=req.think)
         others_in_flight = NODE_ACTIVITY.start(node.url, None)
         try:
             yield f"data: {json.dumps(await waiting_status(node, preferred_model, messages_for_node, others_in_flight, False))}\n\n"
@@ -7377,7 +7459,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                 num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                 options=chat_node_options(node, preferred_model),
                 keep_alive=chat_keep_alive(conversation),
-                think=chat_thinking(node, preferred_model, images=False, requested=req.think),
+                think=think,
             ) as stream:
                 async for chunk in stream:
                     tool_calls.extend(chunk.tool_calls)
@@ -7397,7 +7479,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                         full_response += text
                         yield f"data: {json.dumps({'token': text, 'done': False})}\n\n"
                 stats = stream_stats(stream.metrics, first_token_at - start_time if first_token_at else None)
-                done_reason = stream.done_reason
+                done_reason, thought = stream.done_reason, bool(stream.thinking)
                 if not stream.completed:  # DLQ-34: no final line, so this is not a whole reply
                     record_error("stream_ended_early", "The node closed the stream without its final line")
                     failure, failure_kind = STREAM_ENDED_EARLY, "ended_early"
@@ -7430,7 +7512,10 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                        latency_ms=(time.time() - start_time) * 1000, stats=None if failure_kind else stats)
 
         if failure is None:
-            failure = empty_output_limit_error(full_response, tool_calls, done_reason)
+            output_limit = empty_output_limit_error(
+                full_response, tool_calls, done_reason, node=node, model_id=preferred_model, sent=think, thought=thought,
+            )
+            failure = output_limit["error"] if output_limit else None
         notice = None if failure else tool_call_only_notice(full_response, tool_calls)
         if failure is None and notice is None and not full_response.strip():
             failure = ANSWER_EMPTY if answering else REDO_EMPTY
@@ -7478,7 +7563,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         if notice is not None:
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:
-            yield f"data: {json.dumps({'error': failure, 'done': True})}\n\n"
+            yield error_event(failure, output_limit)
         yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
 
     return StreamingResponse(redo_generator(), media_type="text/event-stream")

@@ -214,6 +214,79 @@ test("a redo carries the choice of the model that answers, which can differ from
     assert.equal(context.thinkField(unread.meta), false);
 });
 
+// DLQ-58: a reply that used its whole output limit before any answer. The router's sentence names request
+// fields for other clients (thinking, max_tokens), and the app sets no limit, so the reader is told of a
+// step this page offers: the Thinking control, or nothing but the plain fact.
+// The events are the ones the real route sends: tests/test_vision_thinking_budget.py holds it to this file.
+const OUTPUT_LIMIT = JSON.parse(readFileSync(new URL("./fixtures/davellm/output_limit.json", import.meta.url), "utf8")).cases;
+const limitEvent = (name) => {
+    const event = OUTPUT_LIMIT[name].events.find((sent) => sent.error);
+    assert.equal(event.reason, "output_limit", `${name} is an output limit event`);
+    return event;
+};
+const PLAIN_LIMIT = "The reply reached its length limit before the model gave an answer.";
+const lowered = (choice) => "The model used its whole reply length for thinking and gave no answer. "
+    + `Press Model beside the message box, set Thinking to ${choice}, then try again.`;
+
+// The words the reader gets for a stream's error event. `answered` is the inventory entry of the model
+// that answered, and the Thinking control shows `selected`.
+function readerText(event, answered, selected = answered) {
+    const context = load({ selected });
+    vm.runInContext(`${declaration("OUTPUT_LIMIT_REACHED")}\n${extract("streamErrorText")}\nglobalThis.streamErrorText = streamErrorText;`, context);
+    return context.streamErrorText(event, answered && context.normalizeModelMeta(answered));
+}
+
+test("DLQ-58: a reply that used its whole limit for thinking names the Thinking setting to choose", () => {
+    assert.equal(readerText(limitEvent("switch"), QWEN), lowered("Off"));
+    assert.equal(readerText(limitEvent("plain_switch"), THINKER), lowered("Off"));
+    // The levels are named as the control labels them, in the control's order.
+    assert.equal(readerText(limitEvent("levels"), GPT_OSS), lowered("Low or Medium"));
+});
+
+test("DLQ-58: with no lower setting to choose the reader gets the plain fact", () => {
+    for (const [name, model] of [["lowest", GPT_OSS], ["no_thinking", LLAMA], ["not_described", FAILED]]) {
+        assert.equal(readerText(limitEvent(name), model), PLAIN_LIMIT, name);
+    }
+});
+
+test("DLQ-58: the control is named only while it shows the model that answered and offers the setting", () => {
+    // Regenerate asked the reply's own model while the picker shows another one, whose setting the control holds.
+    assert.equal(readerText(limitEvent("switch"), QWEN, GPT_OSS), PLAIN_LIMIT);
+    assert.equal(readerText(limitEvent("levels"), GPT_OSS, QWEN), PLAIN_LIMIT);
+    // The model that answered is not known to this page.
+    assert.equal(readerText(limitEvent("switch"), null, QWEN), PLAIN_LIMIT);
+    // The router lists off for a model this page offers no switch for.
+    assert.equal(readerText(limitEvent("switch"), LLAMA), PLAIN_LIMIT);
+    // Of two lower levels the page names the one its control offers.
+    const twoLevels = { ...GPT_OSS, thinking: { values: ["medium", "high"], default: "high" } };
+    assert.equal(readerText(limitEvent("levels"), twoLevels), lowered("Medium"));
+    // A value is matched with its type, as the router matches it: the name "false" is not the switch.
+    assert.equal(readerText({ ...limitEvent("switch"), lower_thinking: ["false"] }, QWEN), PLAIN_LIMIT);
+    // A list in the wrong shape offers nothing.
+    assert.equal(readerText({ ...limitEvent("switch"), lower_thinking: "off" }, QWEN), PLAIN_LIMIT);
+});
+
+test("DLQ-58: the reader's words name no request field, and every other error is the router's own text", () => {
+    for (const [name, stored] of Object.entries(OUTPUT_LIMIT)) {
+        assert.match(limitEvent(name).error, /max_tokens/, "the router's sentence is for a client that sets the limit");
+        assert.doesNotMatch(readerText(limitEvent(name), listed(stored.model)), /max_tokens|[Dd]isable thinking|Lower thinking/, name);
+    }
+    assert.equal(readerText({ error: "Node timed out", done: true }, QWEN), "Node timed out");
+    // A reason this page does not know is shown as the router wrote it.
+    assert.equal(readerText({ error: "Something else ended it", reason: "another_reason", done: true }, QWEN), "Something else ended it");
+});
+
+test("DLQ-58: both streams word their errors through the one function, for the model that answers", () => {
+    // Send: the model the message went to, read before the request leaves.
+    assert.match(source, /const answering = getSelectedModelMeta\(\);/);
+    assert.match(source, /if \(data\.error\) throw new Error\(streamErrorText\(data, answering\)\);/);
+    // Regenerate, Continue and Ask again: the model the redo asked.
+    assert.match(source, /if \(data\.error\) \{ failure = streamErrorText\(data, target\.meta\); continue; \}/);
+    // The page holds what the words point to: the Model chip opens the dialog with the Thinking control.
+    assert.match(html, /<button id="contextModelBtn"[^>]*data-context-target="modelSelect"><span>Model<\/span>/);
+    assert.match(html, /<label for="thinkingSelect">Thinking<\/label>/);
+});
+
 test("both chat requests send the field, and the page holds the control hidden until a model offers it", () => {
     assert.match(source, /think: thinkField\(getSelectedModelMeta\(\)\)/);
     assert.match(source, /think: thinkField\(target\.meta\)/);

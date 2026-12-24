@@ -112,7 +112,15 @@ With no override, image requests disable thinking only when Ollama has reported 
 
 The web UI's Thinking control sits under the model in the Send to dialog. It offers exactly the listed values plus "Model default", or On and Off for a model that reports the `thinking` capability without listing values, and it is hidden when there is nothing to choose. The choice is kept per model in this browser (`dave_thinking_by_model` in `localStorage`), named on the Model chip while it applies, and sent on Send, Regenerate, Continue and Ask again for the model that answers. Tool runs take no `think` and use the model's own default.
 
-If the model exhausts its output budget (`done_reason: "length"`) before producing any visible answer or tool call, `/chat` returns `422` with an output-limit explanation. `/chat/stream` emits an error event instead of persisting an empty assistant answer. Clients can disable thinking or increase `max_tokens` before retrying.
+If the model exhausts its output budget (`done_reason: "length"`) before producing any visible answer or tool call, `/chat` returns `422` with an output-limit explanation. `/chat/stream` and `/chat/redo` emit an error event instead of persisting an empty assistant answer.
+
+The explanation is one sentence, and its advice is the one the model allows (DLQ-58): "Disable thinking or increase max_tokens." where the model lists an off value, or where the router holds no list for it; "Lower thinking or increase max_tokens." where it lists only named levels below the one in use; and "Increase max_tokens." where it lists nothing lower, or where no reasoning arrived. On the two streams the error event also carries `"reason": "output_limit"` and `"lower_thinking"`: the settings the model lists below the one the reply used. That is `[false]` for a switch, level names in rising order for a model with levels, `[]` for none, and `null` when the router holds no list. Only the names `low`, `medium` and `high` are ranked; another name is never called lower or higher.
+
+```json
+{"error": "Model reached its output limit before producing an answer. Lower thinking or increase max_tokens.", "reason": "output_limit", "lower_thinking": ["low", "medium"], "done": true}
+```
+
+Every other error event is unchanged and carries neither field. The web UI sets no output limit, so it does not show that sentence. It names its Thinking control with the lower settings the control offers for the model that answered, and says only that the reply reached its length limit when there is none.
 
 ### `POST /chat/size-check`
 

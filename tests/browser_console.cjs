@@ -35,6 +35,10 @@ let askedAgain = null;
 let refuseSend = false;  // L17: the router answers 429 before it takes the message
 let titleStep = false;  // DLQ-25: a new chat whose first reply fails after the router saved the message
 let failReply = false;  // DLQ-55: the node fails before it writes a word, so the router keeps the question alone
+// DLQ-58: the model uses its whole output limit for thinking. The events are the ones the router sends for
+// a model that lists levels and was asked at High (tests/test_vision_thinking_budget.py holds the route to them).
+let limitReply = false;
+const limitEvents = require('./fixtures/davellm/output_limit.json').cases.levels.events;
 let forked = null;  // DLQ-55: what Edit asked the router to copy
 // DLQ-55: the router answers a question with the place it keeps it at (the header of tests/test_edit_resend.py),
 // so this router counts what it keeps for each chat: a question and, when the reply ends whole, the reply.
@@ -100,7 +104,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 if (holdReply) return;  // never answered: the page waits until the reader presses Stop
                 const place = keptCount[sent.conversation_id] ?? 0;
                 const headers = { 'X-Dave-Message-Index': String(place), 'Access-Control-Expose-Headers': 'X-Dave-Message-Index' };
-                keptCount[sent.conversation_id] = place + (titleStep || failReply ? 1 : 2);
+                keptCount[sent.conversation_id] = place + (titleStep || failReply || limitReply ? 1 : 2);
+                if (limitReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: limitEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
                 if (titleStep || failReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: `data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":${place + 1}}\n\n` });
                 return route.fulfill({ contentType: 'text/event-stream', headers, body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
             }
@@ -223,6 +228,25 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.deepEqual(askedAgain, { conversation_id: 'design_0', mode: 'answer', node_id: 'fixture', model, think: 'high' });
         assert.equal(await page.locator('.message-user').filter({ hasText: 'Stop before the first word.' }).count(), 1);
         assert.equal(await page.locator('.message-action', { hasText: 'Ask again' }).count(), 0);
+        // DLQ-58: a reply that uses its whole output limit for thinking names a step the page offers, and
+        // never the router's request fields. The model lists levels and Thinking is at High here.
+        limitReply = true;
+        await page.locator('#promptInput').fill('Think it through.');
+        await page.locator('#sendBtn').click();
+        const limitLine = page.locator('.message-error').filter({ hasText: 'reply length' });
+        await limitLine.waitFor();
+        limitReply = false;
+        assert.equal(sent.think, 'high');
+        assert.equal((await limitLine.innerText()).trim(), '❌ Error: The model used its whole reply length for thinking and gave no answer. '
+            + 'Press Model beside the message box, set Thinking to Low or Medium, then try again.');
+        assert.equal(await page.locator('.message').filter({ hasText: 'max_tokens' }).count(), 0);
+        // What the words name is there: Model opens the dialog, whose Thinking control offers both settings
+        // and still shows the one the reply used.
+        await page.locator('#contextModelBtn').click();
+        await page.locator('#runtimeDialog').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#thinkingSelect option:checked').innerText(), 'High');
+        for (const lower of ['Low', 'Medium']) assert.equal(await page.locator('#thinkingSelect option', { hasText: new RegExp(`^${lower}$`) }).count(), 1);
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
         // DLQ-25: a first message whose reply fails still titles its chat in the sidebar. Only the
         // title is fetched, so the error line this window shows stays on screen.
         titleStep = true;
@@ -640,6 +664,6 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on four pages.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on four pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

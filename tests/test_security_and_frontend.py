@@ -236,7 +236,9 @@ def test_displayed_prompt_contract_and_renderer_security():
     assert "body: JSON.stringify({ query })" in memory_fetch
     assert "URLSearchParams" not in memory_fetch
     assert "/memories?" not in app_source
-    assert "if (data.error) throw new Error(data.error)" in app_source
+    # DLQ-58: an error event still ends the send. Its words go through streamErrorText, which names a
+    # step the app offers when a reply used its whole output limit, for the model the message went to.
+    assert "if (data.error) throw new Error(streamErrorText(data, answering))" in app_source
     assert "messages: []," in app_source
     assert 'system_prompt: data.system_prompt || ""' in app_source
     assert 'messages: [{ role: "system"' not in app_source
@@ -337,7 +339,7 @@ def test_displayed_prompt_contract_and_renderer_security():
 def test_stream_notice_replaces_the_blank_bubble_and_is_not_reloaded_away():
     """A tool-call-only reply arrives as a `notice` event; the renderer shows it as plain text."""
     app_source = read_app_source()
-    error_check = app_source.index("if (data.error) throw new Error(data.error);")
+    error_check = app_source.index("if (data.error) throw new Error(streamErrorText(data, answering));")
     notice = app_source.index("if (data.notice) {")
     token = app_source.index("if (data.token && !data.done) {")
     assert error_check < notice < token

@@ -12,6 +12,10 @@ const REFUSED = JSON.parse(readFileSync(new URL("./fixtures/davellm/node_refused
 const TASK_FAILED = JSON.parse(readFileSync(new URL("./fixtures/davellm/run_task_failed.json", import.meta.url), "utf8"));
 // What the routes send for a reply the node ended without its final line (held by tests/test_stream_persistence.py).
 const EARLY_END = JSON.parse(readFileSync(new URL("./fixtures/davellm/stream_ended_early.json", import.meta.url), "utf8"));
+// DLQ-58: what /chat/stream sends when a reply uses its whole output limit before any answer (held by
+// tests/test_vision_thinking_budget.py), and the inventory entries of the models that answered.
+const OUTPUT_LIMIT = JSON.parse(readFileSync(new URL("./fixtures/davellm/output_limit.json", import.meta.url), "utf8")).cases;
+const INVENTORY = JSON.parse(readFileSync(new URL("./fixtures/davellm/model_inventory.json", import.meta.url), "utf8")).models;
 const catalog = Object.fromEntries(["calc.eval", "file.read", "file.read_lines", "git.log",
     "git.diff", "git.show", "git.status", "system.info", "dmx.patch_check"].map(name =>
     [name, { permission: "read_files", approval_required: false }]));
@@ -363,7 +367,7 @@ test("an attachment read error releases preparation without losing the draft", a
 // button) never posts a second chat request, and it must be released after.
 // DLQ-33: `modelMeta` is the selected model's entry and `thinking` is what this browser stored for the
 // Thinking control; the real helpers read both, so a send carries what the control would send.
-const THINKING_STATE = ["THINKING_KEY", "thinkingChoices"].map((name) => {
+const THINKING_STATE = ["THINKING_KEY", "thinkingChoices", "OUTPUT_LIMIT_REACHED"].map((name) => {
     const found = source.match(new RegExp(`^(const|let) ${name} = .*;.*$`, "m"));
     assert.ok(found, `${name} is declared`);
     return found[0];
@@ -431,7 +435,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         STREAM_STOPPED: "Stopped before the reply finished",
     };
     load(["sendMessage", "sendPreparedMessage", "clearComposerAttachments", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
-        "thinkingValues", "thinkingSetting", "savedThinkingChoices", "thinkField"], context);
+        "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"], context);
     vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
 }
@@ -823,6 +827,74 @@ test("a first message whose reply fails shows the title the router gave the chat
     // Only the title is taken: the error line is this window's own and a history reload would drop it.
     assert.deepEqual(reloads, []);
     assert.equal(state.conversations.c1.messages.at(-1).content, "❌ Error: Node timed out");
+});
+
+// DLQ-58: the app is given the events the real route sent for a reply that used its whole output limit.
+// What the selected model lists comes from the inventory the router answers with, under the harness's model id.
+const listedAs = (id) => {
+    const { thinking, capabilities } = INVENTORY.find((entry) => entry.id === id);
+    return { thinking, capabilities };
+};
+const limitSend = (name) => sendContext({
+    createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+    streamFetch: async () => eventStream(...OUTPUT_LIMIT[name].events),
+    titleReply: routerTitle("Lights"),
+    modelMeta: listedAs(OUTPUT_LIMIT[name].model),
+});
+
+test("DLQ-58: a message whose reply used its whole limit for thinking ends with the step the app offers", async () => {
+    const { context, state, warnings } = limitSend("switch");
+    await context.sendMessage();
+    await settle();
+    const messages = state.conversations.c1.messages;
+    assert.deepEqual(messages.map((m) => m.role), ["user", "error"], "the question stays and no empty reply is left");
+    assert.equal(messages.at(-1).content, "❌ Error: The model used its whole reply length for thinking and gave no answer. "
+        + "Press Model beside the message box, set Thinking to Off, then try again.");
+    // The router took the question, so it is not marked as not sent, and Ask again is offered on it.
+    assert.equal(Boolean(messages[0].unsent), false);
+    load(["redoActions"], context);
+    assert.deepEqual([...context.redoActions(messages, 0, state.streaming)], ["answer"]);
+    assert.deepEqual(warnings, []);
+});
+
+test("DLQ-58: named levels are offered by name, and with nothing lower the reader gets the plain fact", async () => {
+    const levels = limitSend("levels");
+    await levels.context.sendMessage();
+    await settle();
+    assert.equal(levels.state.conversations.c1.messages.at(-1).content, "❌ Error: The model used its whole reply length for thinking and gave no answer. "
+        + "Press Model beside the message box, set Thinking to Low or Medium, then try again.");
+    for (const name of ["lowest", "no_thinking", "not_described"]) {
+        const { context, state } = limitSend(name);
+        await context.sendMessage();
+        await settle();
+        assert.equal(state.conversations.c1.messages.at(-1).content,
+            "❌ Error: The reply reached its length limit before the model gave an answer.", name);
+    }
+});
+
+test("DLQ-58: the model that answered is the one selected when the message left", async () => {
+    // The reader picks another model while the reply is on its way: the control no longer shows the
+    // model that answered, so it is not named.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+        streamFetch: async () => { await held; return eventStream(...OUTPUT_LIMIT.switch.events); },
+        titleReply: routerTitle("Lights"),
+        modelMeta: listedAs(OUTPUT_LIMIT.switch.model),
+    });
+    // The other model has a switch of its own, which is not the one to change.
+    const first = context.getSelectedModelMeta();
+    const other = { id: "model-b", vision: false, ...listedAs(OUTPUT_LIMIT.switch.model) };
+    context.getSelectedModelMeta = () => (context.modelSelect.value === "model-b" ? other : first);
+    const sending = context.sendMessage();
+    await settle();
+    context.modelSelect.value = "model-b";
+    release();
+    await sending;
+    await settle();
+    assert.equal(state.conversations.c1.messages.at(-1).content,
+        "❌ Error: The reply reached its length limit before the model gave an answer.");
 });
 
 // DLQ-34: the router marks a reply incomplete when the node closes the stream without its final line.

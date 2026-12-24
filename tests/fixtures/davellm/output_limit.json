@@ -1,0 +1,162 @@
+{
+  "about": "A reply that used its whole output limit before any answer, after reasoning arrived (DLQ-58): the events POST /chat/stream sends, by case. Each case names the model of model_inventory.json that answers and the think value the request carried (null for none). tests/test_vision_thinking_budget.py holds the route to this file, and POST /chat/redo to its error events.",
+  "cases": {
+    "switch": {
+      "model": "qwen3.5:4b",
+      "think": null,
+      "events": [
+        {
+          "status": "waiting",
+          "done": false
+        },
+        {
+          "status": "thinking",
+          "done": false
+        },
+        {
+          "error": "Model reached its output limit before producing an answer. Disable thinking or increase max_tokens.",
+          "reason": "output_limit",
+          "lower_thinking": [
+            false
+          ],
+          "done": true
+        },
+        {
+          "token": "",
+          "done": true,
+          "message_count": 1
+        }
+      ]
+    },
+    "levels": {
+      "model": "gpt-oss:20b",
+      "think": "high",
+      "events": [
+        {
+          "status": "waiting",
+          "done": false
+        },
+        {
+          "status": "thinking",
+          "done": false
+        },
+        {
+          "error": "Model reached its output limit before producing an answer. Lower thinking or increase max_tokens.",
+          "reason": "output_limit",
+          "lower_thinking": [
+            "low",
+            "medium"
+          ],
+          "done": true
+        },
+        {
+          "token": "",
+          "done": true,
+          "message_count": 1
+        }
+      ]
+    },
+    "lowest": {
+      "model": "gpt-oss:20b",
+      "think": "low",
+      "events": [
+        {
+          "status": "waiting",
+          "done": false
+        },
+        {
+          "status": "thinking",
+          "done": false
+        },
+        {
+          "error": "Model reached its output limit before producing an answer. Increase max_tokens.",
+          "reason": "output_limit",
+          "lower_thinking": [],
+          "done": true
+        },
+        {
+          "token": "",
+          "done": true,
+          "message_count": 1
+        }
+      ]
+    },
+    "plain_switch": {
+      "model": "thinker:8b",
+      "think": null,
+      "events": [
+        {
+          "status": "waiting",
+          "done": false
+        },
+        {
+          "status": "thinking",
+          "done": false
+        },
+        {
+          "error": "Model reached its output limit before producing an answer. Disable thinking or increase max_tokens.",
+          "reason": "output_limit",
+          "lower_thinking": [
+            false
+          ],
+          "done": true
+        },
+        {
+          "token": "",
+          "done": true,
+          "message_count": 1
+        }
+      ]
+    },
+    "no_thinking": {
+      "model": "llama3:latest",
+      "think": null,
+      "events": [
+        {
+          "status": "waiting",
+          "done": false
+        },
+        {
+          "status": "thinking",
+          "done": false
+        },
+        {
+          "error": "Model reached its output limit before producing an answer. Increase max_tokens.",
+          "reason": "output_limit",
+          "lower_thinking": [],
+          "done": true
+        },
+        {
+          "token": "",
+          "done": true,
+          "message_count": 1
+        }
+      ]
+    },
+    "not_described": {
+      "model": "flaky:latest",
+      "think": null,
+      "events": [
+        {
+          "status": "waiting",
+          "done": false
+        },
+        {
+          "status": "thinking",
+          "done": false
+        },
+        {
+          "error": "Model reached its output limit before producing an answer. Disable thinking or increase max_tokens.",
+          "reason": "output_limit",
+          "lower_thinking": null,
+          "done": true
+        },
+        {
+          "token": "",
+          "done": true,
+          "message_count": 1
+        }
+      ]
+    }
+  }
+}

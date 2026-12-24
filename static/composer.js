@@ -162,6 +162,7 @@ async function sendPreparedMessage(resend = null) {
     renderMessages();
     const workingTimer = setInterval(() => renderLiveMessage(streamingMsg, false), 1000);
     let accepted = false;  // the router took the question: its reply stream started
+    const answering = getSelectedModelMeta();  // DLQ-58: the model this message goes to, whatever the picker shows later
 
     try {
         const res = await fetch(routerEndpoint("/chat/stream"), {
@@ -219,7 +220,7 @@ async function sendPreparedMessage(resend = null) {
                     console.warn("Ignoring malformed SSE event:", error);
                     continue;
                 }
-                if (data.error) throw new Error(data.error);
+                if (data.error) throw new Error(streamErrorText(data, answering));
 
                 if (data.status) {
                     streamingMsg.statusText = streamStatusText(data);
@@ -561,7 +562,7 @@ async function redoReply(mode) {
                 let data;
                 try { data = JSON.parse(block.slice(6)); } catch { continue; }
                 if (data.status) { draft.statusText = streamStatusText(data); renderLiveMessage(draft); continue; }
-                if (data.error) { failure = String(data.error); continue; }
+                if (data.error) { failure = streamErrorText(data, target.meta); continue; }
                 if (data.notice) { failure = String(data.notice); continue; }
                 if (data.token) { draft.content += data.token; renderLiveMessage(draft); }
                 if (data.done) { replaced = !failure; break read; }
@@ -612,6 +613,22 @@ function httpErrorMessage(status, bodyText) {
     if (detail) return detail;
     if (status >= 500) return `The router hit an error (${status}). Try again; if it repeats, check the router log.`;
     return `The router refused the message (${status}).`;
+}
+
+// DLQ-58: the words for a stream's error event. A reply that used its whole output limit before any
+// answer comes with the router's sentence for clients that set request fields (thinking, max_tokens).
+// The app sets no limit, so the reader is told of a step this page offers instead: the Thinking control,
+// for each setting the router lists as lower than the one the reply used (`lower_thinking`) and the
+// control offers, while the control shows the model that answered (`meta`). With none, the plain fact.
+// Every other error is the router's own text.
+const OUTPUT_LIMIT_REACHED = "The reply reached its length limit before the model gave an answer.";
+function streamErrorText(data, meta) {
+    if (data.reason !== "output_limit") return String(data.error);
+    const lower = Array.isArray(data.lower_thinking) ? data.lower_thinking : [];
+    const offered = meta && meta.id === modelSelect.value ? thinkingValues(meta).filter((value) => lower.includes(value)) : [];
+    if (!offered.length) return OUTPUT_LIMIT_REACHED;
+    return "The model used its whole reply length for thinking and gave no answer. "
+        + `Press Model beside the message box, set Thinking to ${offered.map(thinkingLabel).join(" or ")}, then try again.`;
 }
 
 // A reply the model stopped mid-way keeps its text, marked incomplete, as the router saves it;
