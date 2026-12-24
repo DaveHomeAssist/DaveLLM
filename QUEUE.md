@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T02:08:46+00:00 | Tasks | Count |
+| Group at 2026-12-24T02:21:38+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-64, DLQ-65, DLQ-67, DL-14 | 4 |
-| Held by an agent (`claimed`) | DLQ-62, DLQ-63 | 2 |
+| Held by an agent (`claimed`) | DLQ-63 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59 | 19 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62 | 20 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -246,17 +246,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` A draft that selects `md.outline` or `md.section` and names no path also offers `file.search` and `file.list`, filtered as today to installed tools that need no approval. A draft that names a path offers what it offers today. Tests failed first.
   - `notes:` In the app's Auto tool mode a request such as "outline of the setup guide" selects only `md.outline`, so the model cannot look for the file first. The deeper folder map of DLQ-35 helps only two folders down. Files: `static/tool-routing.js`, its tests. Verify: The tool routing tests and the tool picker browser fixture. Holder, 2026-12-23T23:31:41+00:00: done. `395d0d9` (record `1be9621`): in the Auto tool mode a draft that selects `md.outline` or `md.section` and names no path also gets `file.search` and `file.list`, under the same filter as before (installed, read permission, no approval) and inside the cap of four tools; `namesPath` in `static/tool-routing.js` says what a path is. Two routing tests in `tests/test_composer.mjs` and one check on the real page in `tests/browser_tool_picker.cjs` failed first, and a third routing test holds what must not change (a draft that names a path or holds a web address, and a draft with no Markdown tool). CI run 51461465123 at `1be9621` passed on Python 3.12, 3.13 and 3.14: 2,169 passed and 4 skipped each, 269 Node tests, and the browser fixtures on 3.14. Left as it is: the path check reads the form of the words only, so a product name with a dot reads as a file name and keeps the old pick; no run against a model was made, and the plain language probe sends its own fixed tool list, not the Auto pick.
 
-- [ ] **DLQ-62**: Add the three missing response headers to static files
-  - `status:` `claimed`
+- [x] **DLQ-62**: Add the three missing response headers to static files
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T01:33:06+00:00`
-  - `lease_until:` `2026-12-24T03:33:06+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `b2fb797`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R8 of the plan phase 3 log
   - `depends_on:` none
   - `done_when:` Every file the static mount sends, and every 304, carries the three headers with fixed values. API routes are unchanged. Tests failed first, and the seven browser fixtures still pass.
-  - `notes:` No answer of the router carries `X-Content-Type-Options`, `Referrer-Policy` or `Permissions-Policy`. The security policy of DLQ-41 does not replace them. Files: `app.py` (`RevalidatedStaticFiles`, below the pinned handlers), `tests/test_static_policy.py`, `CLAUDE.md`. Verify: The static policy tests and the browser fixtures.
+  - `notes:` No answer of the router carries `X-Content-Type-Options`, `Referrer-Policy` or `Permissions-Policy`. The security policy of DLQ-41 does not replace them. Files: `app.py` (`RevalidatedStaticFiles`, below the pinned handlers), `tests/test_static_policy.py`, `CLAUDE.md`. Verify: The static policy tests and the browser fixtures. Holder, 2026-12-24T02:21:38+00:00: done. `b2fb797` (record `f0944bb`): every file the static mount sends, and every 304, carries three more headers beside the content security policy, from one table in `app.py` (`STATIC_SECURITY_HEADERS`). `X-Content-Type-Options: nosniff`, so a browser never guesses the type of a file, with the types of the pages, scripts, style sheets and SVG images fixed in `STATIC_CONTENT_TYPES`, because the framework takes a type from the host's own table and a host that calls a script plain text would have it refused. `Referrer-Policy: no-referrer`, so no request of the page and no followed link names the address the page came from. `Permissions-Policy` takes thirteen device and sensor features the page does not use away from it and keeps the microphone for voice input. API routes, FastAPI's own documentation routes and the mount's 404 and 405 are unchanged. `tests/test_static_policy.py` (51 tests, seven failed first) holds the headers on every file of the bundle, on a 304, on a part of a file and on a HEAD answer, holds the types on a host whose table calls every file plain text, and fails on a first use of a feature the header takes away. The fixtures get all four headers from `staticHeaders()` and `watchPolicy` asks the browser what they did: no request named its page, and the page's own feature policy says what the header says. Main CI run 51488685634 at `f0944bb` passed on all five jobs: 2,647 passed and 6 skipped on Python 3.12, 3.13 and 3.14, 309 Node tests, the seven Chromium fixtures and the desktop fixture on 3.14 with the new checks, 269 passed on the Windows desktop job and 138 on the Mac one. Left open: API routes carry none of the three, the routes that send stored files and images among them; only browsers built on Chromium read `Permissions-Policy`; `bluetooth` is not on the list; the wallboard service sends `nosniff` and its own policy only; no check on macOS, on Windows, in an installed desktop app or on an installed router, which sends the headers only after its next update.
 
 - [ ] **DLQ-63**: CI upkeep: current action versions, and the browser install in a step of its own
   - `status:` `claimed`
