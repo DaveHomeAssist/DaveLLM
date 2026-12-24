@@ -214,11 +214,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` L24: a layout check written with one default font passed where it was written and failed in CI, where the default font is wider. The fixtures still run with one font each. Of the nine dialogs only the image dialog is held to no sideways scroll; the other eight showed none at 390 and 320 px in one scan and no check holds them. Files: `tests/browser_image_dialog.cjs`, `tests/browser_console.cjs`, `tests/browser_workspace.cjs`, `.github/workflows/ci.yml` (a second run of the layout steps with another default font), `tests/test_ci_workflow.py`, a font settings file under `tests/`. Verify: One wrong change run per check: a rule that makes one dialog wider than the screen must fail by name. The CI log shows both font runs.
 
 - [ ] **DLQ-86**: CI upkeep: a time limit for every job and a second try for the browser install
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:38:19+00:00`
+  - `lease_until:` `2026-12-24T13:38:19+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-63
   - `depends_on:` none
@@ -238,11 +238,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-60 holds tracked files outside `tests/` to no address from the tailnet's IPv4 range. The same network gives each machine an IPv6 address and a name under its own domain as well, and nothing holds those out (0 of either in tracked files outside `tests/` on 12-24). Files: `tests/test_repository_hygiene.py`, `CLAUDE.md` (the DLQ-60 sentence). Verify: Failing test first, with a made up address and a made up name in a tracked file of a throwaway copy. The whole hygiene file is green on main.
 
 - [ ] **DLQ-88**: Find out where the desktop app keeps its browser storage and what clears it
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:37:38+00:00`
+  - `lease_until:` `2026-12-24T13:37:38+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
@@ -250,11 +250,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `PROJECT_SPEC.md` section 8 lists every key the page writes: settings and IDs for the browser, and the unsent draft for the tab only. For the desktop app nobody has looked where those two stores live between starts, or what a restart, an update or a reinstall does to them. Files: `PROJECT_SPEC.md` (section 8) or `docs/OPERATIONS.md`, `tests/test_desktop_lifecycle.mjs` or `tests/browser_navigation.cjs` if a check can hold it. `desktop/main.js` is read, not changed. Verify: A one-off run that writes a made up value to each store, starts the test shell again on the same profile and reads both back, held to the test machine as DLQ-67 does. The document's statements are read against that run.
 
 - [ ] **DLQ-89**: Two small storage points: ID shaped values only, and one README line
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:36:16+00:00`
+  - `lease_until:` `2026-12-24T13:36:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
