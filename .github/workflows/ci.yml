@@ -191,6 +191,12 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      # Electron downloads its program the first time it is started. It has a limit of its own here, so a
+      # slow download fails by name and takes no time from the check.
+      - name: Download Electron
+        timeout-minutes: 6
+        run: npx electron --version
+
       - name: Shell start check
         env:
           SHELL_START_ONLY: "1"
@@ -242,6 +248,12 @@ jobs:
 
       - name: Install Node dependencies
         run: npm ci
+
+      # Electron downloads its program the first time it is started. It has a limit of its own here, so a
+      # slow download fails by name and takes no time from the check.
+      - name: Download Electron
+        timeout-minutes: 6
+        run: npx electron --version
 
       - name: Shell start check
         env:

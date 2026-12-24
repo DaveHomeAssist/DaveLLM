@@ -148,6 +148,9 @@ def test_the_shell_start_check_runs_on_all_three_systems():
         if name != "checks":
             assert setting(runs[0], "SHELL_START_ONLY") == '"1"', name
             assert any("npm ci" in commands(step) for step in steps), f"{name} installs no Electron"
+            download = next((index for index, step in enumerate(steps) if "npx electron --version" in commands(step)), None)
+            assert download is not None and download < steps.index(runs[0]), f"{name} downloads Electron inside the check"
+            assert setting(steps[download], "timeout-minutes"), name
 
 
 def fixture_files() -> list[Path]:

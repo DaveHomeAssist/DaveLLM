@@ -598,6 +598,7 @@ app.whenReady().then(async () => {
     origin = `http://127.0.0.1:${server.address().port}`;
     // DLQ-82: the Windows and macOS jobs run the shell start case alone; the other cases are about the
     // page and run on Linux.
+    console.log(`navigation fixture: started on ${process.platform}`);
     if (process.env.SHELL_START_ONLY !== "1") {
         await reproduceBaseline();
         await verifyCandidate();
