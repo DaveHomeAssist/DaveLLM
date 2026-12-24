@@ -94,6 +94,9 @@ async function heldToThisMachine(ses, label) {
 }
 app.on("window-all-closed", () => {});
 const deadline = setTimeout(() => { console.error("Navigation fixture deadline exceeded"); app.exit(1); }, 90000);
+// DLQ-82: with nobody listening, Electron shows an uncaught error in a box and waits for a press, which
+// on a CI machine is a hang with no word of why. Here it is printed and ends the run.
+process.on("uncaughtException", (error) => { console.error(`Uncaught in the fixture: ${error.stack}`); app.exit(1); });
 
 function staticFile(name) {
     let content = revision
@@ -456,6 +459,8 @@ async function verifyShellStart() {
     });
     // Anything else asks for a connection to its host first.
     deadEnd.on("connect", (request, socket) => {
+        // A shell that ends with the connection open resets it, as happens on Windows.
+        socket.on("error", () => {});
         refused.push(hostAndPort(request.url));
         socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
     });
@@ -483,6 +488,7 @@ async function verifyShellStart() {
         `--host-resolver-rules=${noNames}`,
         root,
     ], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+    console.log("shell start check: the desktop shell is started");
     let output = "";
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { output += chunk; });
@@ -494,6 +500,7 @@ async function verifyShellStart() {
         child.once("error", (error) => { clearTimeout(limit); reject(error); });
         child.once("exit", (code, signal) => { clearTimeout(limit); resolve(signal || code); });
     });
+    console.log(`shell start check: the desktop shell ended with ${ended}`);
     const { requests } = shell;
     shell = null;
     deadEnd.close();
