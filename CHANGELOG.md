@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 274 first-parent commits on `main` after the baseline, through [`485f891`](https://github.com/DaveHomeAssist/DaveLLM/commit/485f891ae6d9243ba302de8f8283a70ca85c5d07) (2026-12-24). 155 of them are cited below. The other 119 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 274 first-parent commits on `main` after the baseline, through [`485f891`](https://github.com/DaveHomeAssist/DaveLLM/commit/485f891ae6d9243ba302de8f8283a70ca85c5d07) (2026-12-24). 157 of them are cited below. The other 117 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 41 changed, 57 fixed, 7 removed.
+67 added, 41 changed, 57 fixed, 7 removed.
 
 ### Added
 
@@ -54,6 +54,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tools
 
+- Computer Use, off by default: a model can carry out routine steps on a Windows PC or a Mac from the Live view, one action per screenshot, and asks before anything consequential. Emergency Stop closes input first. On a Mac it needs Screen Recording and Accessibility, and Cmd+S asks. An action can name the window or control it should lead to, the model can take a close-up of small text, and a click that lands beside its control goes back to the model with the right place. Input is refused when the desktop never said which window it is for. Continue gives a run that kept failing a new start. Long runs measure their history faster. CI now drives a real Windows desktop and a real Mac desktop. [`66fcaca`][66fcaca] [#126][pr126] 2026-12-24; [`6533ec2`][6533ec2] [#123][pr123] 2026-12-24
 - `numbered_lines`, with absolute line numbers, in `file.read_lines` and `md.section` results. [`3e0b76b`][3e0b76b] [#86][pr86] 2026-10-09
 - Readiness checkers: `scripts/check_tools100_readiness.py`, which reads no secret, and `scripts/check_notion_adapter.py`, which makes no inference call. [`203a427`][203a427] [#77][pr77] 2026-10-07; [`2a2df35`][2a2df35] [#58][pr58] 2026-10-05
 - `enabled_tools` to limit which Tools100 tools register, and the operator files `tool-roots.json` and `toolpack.json`, which the macOS launcher reads from the data folder. [`e579f1f`][e579f1f] [#71][pr71] 2026-10-07
@@ -400,6 +401,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 [a928f12]: https://github.com/DaveHomeAssist/DaveLLM/commit/a928f12b357da6ed3f665d101f42d1cdcd75d7e7
 [adf162f]: https://github.com/DaveHomeAssist/DaveLLM/commit/adf162f34b7b4d03c01658e0a880dbab6c7d0bd7
 [485f891]: https://github.com/DaveHomeAssist/DaveLLM/commit/485f891ae6d9243ba302de8f8283a70ca85c5d07
+[6533ec2]: https://github.com/DaveHomeAssist/DaveLLM/commit/6533ec2ec278151179e499375b8e7e44d7cac0e3
+[66fcaca]: https://github.com/DaveHomeAssist/DaveLLM/commit/66fcaca3daa83e729b2afa55f6b8c4901c87ea06
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
@@ -487,3 +490,5 @@ All user visible changes to DaveLLM since version 2.1.0.
 [pr120]: https://github.com/DaveHomeAssist/DaveLLM/pull/120
 [pr121]: https://github.com/DaveHomeAssist/DaveLLM/pull/121
 [pr122]: https://github.com/DaveHomeAssist/DaveLLM/pull/122
+[pr123]: https://github.com/DaveHomeAssist/DaveLLM/pull/123
+[pr126]: https://github.com/DaveHomeAssist/DaveLLM/pull/126
