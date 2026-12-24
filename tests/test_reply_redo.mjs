@@ -359,3 +359,66 @@ test("SHOT-2: Continue shows the router's text as it came, so the join is the ro
     assert.match(body, /content: mode === "continue" \? String\(previous\?\.content \|\| ""\) : ""/);
     assert.match(body, /if \(data\.token\) \{ draft\.content \+= data\.token;/);
 });
+
+// ---------------------------------------------------------------------------
+// DLQ-59: a redo asks with the text of the question alone, and the page says so before the press
+// ---------------------------------------------------------------------------
+const picture = { role: "user", type: "image", content: "data:image/png;base64,AAAA" };
+
+test("DLQ-59: the images of a question are counted from this window's bubbles or from the router's mark", () => {
+    vm.runInContext(`${extract("questionImageCount")}\nglobalThis.questionImageCount = questionImageCount;`, context);
+    const count = (messages, index) => context.questionImageCount(messages, index);
+    assert.equal(count([asked, reply], 1), 0);
+    assert.equal(count([asked, picture, picture, reply], 3), 2);  // sent in this window: the page shows a bubble for each
+    assert.equal(count([picture, reply], 1), 1);  // an image sent without text
+    assert.equal(count([{ ...asked, image_count: 2 }, reply], 1), 2);  // loaded from the router, which keeps the number only
+    assert.equal(count([{ role: "user", content: "[image]", image_count: 1 }, reply], 1), 1);
+    // Only the question this reply answers counts.
+    assert.equal(count([{ ...asked, image_count: 3 }, reply, asked, reply], 3), 0);
+    assert.equal(count([asked, picture, reply, asked, reply], 4), 0);
+    // A line that is no chat turn (an image record, an error line) does not hide the question.
+    const record = { role: "assistant", type: "image_ref", image_id: "x", content: "[image]" };
+    assert.equal(count([{ ...asked, image_count: 1 }, record, { role: "error", content: "x" }, reply], 3), 1);
+    // A mark that is no whole number is no mark.
+    assert.equal(count([{ ...asked, image_count: "2" }, reply], 1), 0);
+    assert.equal(count([{ ...asked, image_count: -1 }, reply], 1), 0);
+});
+
+test("DLQ-59: Regenerate and Continue say before the press that the images are not sent", () => {
+    const hints = source.match(/^const REDO_HINTS = \{[\s\S]*?^\};$/m)?.[0] || "";
+    assert.ok(labels && hints, "the labels and hints are declared");
+    vm.runInContext(`${labels}\n${hints}\n${extract("redoWording")}\nglobalThis.redoWording = redoWording;`, context);
+    const wording = (mode, images) => ({ ...context.redoWording(mode, images) });
+    assert.deepEqual(wording("regenerate", 0), { label: "Regenerate", hint: "Regenerate this reply with the selected node and model" });
+    assert.deepEqual(wording("continue", 0), { label: "Continue", hint: "Continue this incomplete reply" });
+    assert.deepEqual(wording("regenerate", 1), {
+        label: "Regenerate without image",
+        hint: "Regenerate this reply with the selected node and model. The attached image is not kept, so the model gets only the text of your message",
+    });
+    assert.deepEqual(wording("continue", 3), {
+        label: "Continue without images",
+        hint: "Continue this incomplete reply. The attached images are not kept, so the model gets only the text of your message",
+    });
+    // Ask again and Send again are worded as they were: neither asks with the text alone.
+    assert.equal(wording("answer", 2).label, "Ask again");
+    assert.equal(wording("resend", 2).label, "Send again");
+});
+
+test("DLQ-59: the buttons of a reply take their words from the images of its question", () => {
+    // The loop that builds the buttons of a message, in renderMessages.
+    const loop = source.slice(source.indexOf("for (const mode of redoModes) {"));
+    const body = loop.slice(0, loop.indexOf("\n        }\n") + 1);
+    assert.match(source, /const redoImages = redoModes\.length \? questionImageCount\(convo\.messages, index\) : 0;\n\s+for \(const mode of redoModes\) \{/);
+    assert.match(body, /const wording = redoWording\(mode, redoImages\);/);
+    assert.match(body, /redo\.textContent = wording\.label;/);
+    assert.match(body, /redo\.setAttribute\("aria-label", wording\.hint\);/);
+});
+
+test("DLQ-59: Ask again is not offered on a question the router marks as sent with images", () => {
+    // In this window the image bubble is the last turn and offers nothing. After a reload the bubble
+    // is gone, and the router's mark says that the question came with images.
+    assert.deepEqual([...context.redoActions([{ ...asked, image_count: 1 }], 0, false)], []);
+    assert.deepEqual([...context.redoActions([{ role: "user", content: "[image]", image_count: 1 }], 0, false)], []);
+    assert.deepEqual([...context.redoActions([{ ...asked, image_count: 0 }], 0, false)], ["answer"]);
+    assert.deepEqual([...context.redoActions([asked], 0, false)], ["answer"]);
+});

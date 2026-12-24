@@ -973,7 +973,8 @@ def test_images_become_per_message_base64_on_chat_and_stream(router_factory):
         assert image_only.status_code == 200
         payload = json.loads(route.calls.last.request.content)
         assert payload["messages"][-1] == {"role": "user", "content": "", "images": ["QUJD"]}
-        assert router.CONVERSATIONS["img-only"]["messages"][0] == {"role": "user", "content": "[image]"}
+        # The image itself is never kept. DLQ-59: the saved question says how many came with it, for the reader only.
+        assert router.CONVERSATIONS["img-only"]["messages"][0] == {"role": "user", "content": "[image]", "image_count": 1}
 
         oversized = client.post(
             "/chat", headers=AUTH, json=chat_body("img-big", prompt="", images=["A" * (router.MAX_IMAGE_SIZE + 1)])

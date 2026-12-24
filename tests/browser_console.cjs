@@ -21,6 +21,8 @@ conversations[2].messages = [
     { role: 'user', content: 'And the focus?' }, { role: 'assistant', content: 'Focus after the plot.', sources: listed(12) },
     { role: 'user', content: 'And the strike?' }, { role: 'assistant', content: 'Strike in reverse.', sources: listed(6) },
 ];
+// DLQ-59: a question the router marks as sent with two images. It keeps the number, never the images.
+conversations[1].messages[0].image_count = 2;
 const nodes = [{ id: 'fixture', name: 'Fixture GPU', url: 'http://fixture.invalid:11434' }, { id: 'offline', name: 'Offline node', url: 'http://offline.invalid:11434' }];
 const model = 'gpt-oss:120b-long-model-name';
 // DLQ-31: what the router read from Ollama for the model, and the marks the picker and Cluster both show for it.
@@ -208,7 +210,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await page.setViewportSize({ width: 390, height: 844 });
         const questionActions = page.locator('.message-user').last().locator('.message-action');
         assert.deepEqual((await questionActions.allInnerTexts()).map((text) => text.trim()), ['Copy', 'Add to notepad', 'Edit', 'Ask again']);
-        assert.deepEqual(await questionActions.evaluateAll((buttons) => buttons.filter((button) => {
+        // The labels of a message's actions that break onto a second line, and whether each action stays inside its message.
+        const brokenLabels = (actions) => actions.evaluateAll((buttons) => buttons.filter((button) => {
             const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
             for (let text = words.nextNode(); text; text = words.nextNode()) {
                 const range = document.createRange();
@@ -216,11 +219,15 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 if (range.getClientRects().length > 1) return true;
             }
             return false;
-        }).map((button) => button.textContent.trim())), [], 'labels that break onto a second line');
-        const bubble = await page.locator('.message-user').last().boundingBox();
-        for (const box of await questionActions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()))) {
-            assert.ok(box.left >= bubble.x && box.right <= bubble.x + bubble.width + 0.5, 'an action leaves its message');
-        }
+        }).map((button) => button.textContent.trim()));
+        const insideMessage = async (message, actions) => {
+            const bubble = await message.boundingBox();
+            for (const box of await actions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()))) {
+                assert.ok(box.left >= bubble.x && box.right <= bubble.x + bubble.width + 0.5, 'an action leaves its message');
+            }
+        };
+        assert.deepEqual(await brokenLabels(questionActions), [], 'labels that break onto a second line');
+        await insideMessage(page.locator('.message-user').last(), questionActions);
         await page.setViewportSize({ width: 1440, height: 900 });
         assert.equal(await page.locator('.message-action', { hasText: 'Regenerate' }).count(), 0);
         await askAgain.click();
@@ -261,6 +268,20 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.equal(await page.locator('.convo-title').filter({ hasText: 'New Conversation' }).count(), 0);
         assert.equal(await page.locator('.message-error').filter({ hasText: 'Node timed out' }).count(), 1);
         titleStep = false;
+        // DLQ-59: the router keeps no attached image, so a redo asks with the text of the question alone.
+        // The reply to a question that came with images says so on its button, before the press, and the
+        // longer words stay whole at phone width.
+        await page.locator('.convo-item').filter({ hasText: 'Ollama context length notes' }).locator('.convo-preview').click();
+        const pictured = page.locator('.message-assistant').filter({ hasText: 'Keep the limit explicit.' });
+        await pictured.waitFor();
+        const replyActions = pictured.locator('.message-action');
+        assert.deepEqual((await replyActions.allInnerTexts()).map((text) => text.trim()), ['Copy', 'Add to notepad', 'Regenerate without images']);
+        assert.equal(await replyActions.last().getAttribute('aria-label'),
+            'Regenerate this reply with the selected node and model. The attached images are not kept, so the model gets only the text of your message');
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.deepEqual(await brokenLabels(replyActions), [], 'labels that break onto a second line');
+        await insideMessage(pictured, replyActions);
+        await page.setViewportSize({ width: 1440, height: 900 });
         // SHOT-1: opening Sources on the last reply keeps its whole action row in view for a reader at the
         // end of the chat. On an older reply it moves nobody. Jump to latest shows exactly when the end is
         // out of view.

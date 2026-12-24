@@ -6656,7 +6656,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
     user_msg_idx = len(raw_history)
-    raw_history.append({"role": "user", "content": user_text if user_text else "[image]"})
+    raw_history.append(question_as_saved(user_text, req.images))
     history = prepare_history_for_prompt(raw_history)
 
     conversation = CONVERSATIONS[req.conversation_id]
@@ -7001,7 +7001,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
     user_msg_idx = len(raw_history)
-    user_turn = {"role": "user", "content": user_text if user_text else "[image]"}
+    user_turn = question_as_saved(user_text, req.images)
     raw_history.append(user_turn)
     history = prepare_history_for_prompt(raw_history)
 
@@ -7278,7 +7278,21 @@ ANSWER_EMPTY = "The model returned no text; no reply was saved"
 
 
 # Keys on saved messages that are for the reader only and never reach a model.
-READER_ONLY_KEYS = frozenset({"sources", "origin"})
+READER_ONLY_KEYS = frozenset({"sources", "origin", "image_count"})
+
+
+def question_as_saved(text: str, images: Optional[list]) -> dict:
+    """A question as the router keeps it: its text, or "[image]" for an image sent without text.
+
+    DLQ-59: attached images are never kept, so Regenerate and Continue ask with the text alone. A
+    question that came with images therefore says how many, which lets a page say so before the
+    press. The number is for the reader only (`READER_ONLY_KEYS`), and a question without images is
+    saved exactly as before.
+    """
+    turn = {"role": "user", "content": text if text else "[image]"}
+    if images:
+        turn["image_count"] = len(images)
+    return turn
 
 
 def saved_reply(content: str, sources: Optional[list], model: str, node_id: str) -> dict:
@@ -7332,6 +7346,35 @@ def still_unanswered(conversation: dict, index: int, question: dict) -> bool:
     """Whether `question` is still the conversation's last chat turn, so a reply to it can be saved."""
     messages = conversation.get("messages") or []
     return last_chat_turn(messages) == index and messages[index] is question
+
+
+def log_reply_usage(
+    user_id: str, conversation_id: str, model_id: str, node_id: str,
+    written: str, user_text: str, turns: int, started: float,
+) -> None:
+    """DLQ-59: the cost row and the performance row of a saved redo, as a first send writes them.
+
+    A redo asks a model as a send does, so it belongs in the cost log and counts toward the
+    budget, which is summed from the performance rows. `written` is the text this request added
+    (for Continue the new part, never the partial reply it continues) and `user_text` the question
+    it answers, the two a first send counts. `turns` is the length of the history the model was
+    sent. A row that cannot be written is recorded by its error's type and never reaches the
+    reply, which is saved by then.
+    """
+    tokens = estimate_tokens(written) + (estimate_tokens(user_text) if user_text else 0)
+    cost = (tokens / 1000) * get_model_meta(model_id).get("cost_per_1k", 0)
+    try:
+        with open(COST_LOG, "a") as f:
+            f.write(json.dumps({
+                "conversation_id": conversation_id, "model": model_id, "node": node_id,
+                "tokens": tokens, "cost": cost, "timestamp": datetime.now().isoformat(),
+            }) + "\n")
+    except Exception as e:
+        record_error("cost_log", type(e).__name__)
+    log_performance(
+        user_id, conversation_id, model_id, tokens, cost, (time.time() - started) * 1000,
+        complexity_score(user_text, turns),
+    )
 
 
 # SHOT-2: where Continue joins the new text to the partial reply. The router decides, before it sends
@@ -7396,6 +7439,20 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
     target_idx = redo_target(raw_history, req.mode)
     target = raw_history[target_idx]
     answering = req.mode == "answer"
+
+    def in_place() -> bool:
+        """DLQ-59: whether the chat still holds the turn this redo acts on, where it was at the start.
+
+        Clear puts a new list in the chat and Delete takes the chat away while the model writes, so
+        this reads the chat as it is kept now, never the list this request read at its start.
+        """
+        if CONVERSATIONS.get(req.conversation_id) is not conversation:
+            return False
+        if answering:
+            return still_unanswered(conversation, target_idx, target)
+        messages = conversation.get("messages") or []
+        return target_idx < len(messages) and messages[target_idx] is target
+
     project_id = conversation.get("project_id")
     project_cfg = get_project(project_id, user_id) if project_id else {}
     node = get_node_by_id(req.node_id)
@@ -7497,7 +7554,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             failure, failure_kind = STREAM_CONNECTION_LOST, "connection_lost"
         except (asyncio.CancelledError, GeneratorExit):
             # Stop: a redo leaves the earlier reply as it was; a first answer keeps the text shown.
-            if answering and still_unanswered(conversation, target_idx, target):
+            if answering and in_place():
                 keep_incomplete_reply(conversation, full_response, STREAM_STOPPED, origin)
             raise
         except Exception as e:
@@ -7520,11 +7577,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         if failure is None and notice is None and not full_response.strip():
             failure = ANSWER_EMPTY if answering else REDO_EMPTY
         if failure is None and notice is None:
-            if answering:
-                changed = not still_unanswered(conversation, target_idx, target)
-            else:
-                changed = target_idx >= len(raw_history) or raw_history[target_idx] is not target
-            if changed:
+            if not in_place():
                 failure = ANSWER_CHANGED if answering else REDO_CHANGED
             else:
                 content = prefix + re.sub(
@@ -7537,7 +7590,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                     conversation["messages"].append(reply)
                 else:  # a redo takes the earlier reply's place
                     reply_idx = target_idx
-                    raw_history[target_idx] = reply
+                    conversation["messages"][target_idx] = reply
                 conversation["updated_at"] = datetime.now().isoformat()
                 title_from_first_message(conversation)
                 try:
@@ -7546,9 +7599,13 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                     if answering:
                         conversation["messages"].pop()
                     else:
-                        raw_history[target_idx] = target
+                        conversation["messages"][target_idx] = target
                     failure = PERSISTENCE_FAILED
                 else:
+                    log_reply_usage(
+                        user_id, req.conversation_id, preferred_model, node.id,
+                        full_response, user_text, len(history), start_time,
+                    )
                     if answering and user_text:
                         store_message_embedding(req.conversation_id, target_idx, "user", user_text)
                     store_message_embedding(req.conversation_id, reply_idx, "assistant", content)
@@ -7557,14 +7614,16 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                         yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
                     if stats:
                         yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
-        elif answering and failure is not None and still_unanswered(conversation, target_idx, target):
+        elif answering and failure is not None and in_place():
             # As in chat_stream: text shown before the error is kept, marked incomplete.
             failure = keep_incomplete_reply(conversation, full_response, failure, origin)
         if notice is not None:
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:
             yield error_event(failure, output_limit)
-        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(raw_history)})}\n\n"
+        # DLQ-59: the count of the chat as it is kept now, which is none for a chat that is gone.
+        kept = (conversation.get("messages") or []) if CONVERSATIONS.get(req.conversation_id) is conversation else []
+        yield f"data: {json.dumps({'token': '', 'done': True, 'message_count': len(kept)})}\n\n"
 
     return StreamingResponse(redo_generator(), media_type="text/event-stream")
 
@@ -7852,6 +7911,11 @@ def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_i
     and system prompt, drops state that described the original (summary, tool activity, context
     budget), and records where it came from. The client puts ``draft`` in the composer to edit and send.
     DLQ-55: ``fork_target`` finds the question and refuses a request the saved chat does not bear out.
+    DLQ-59: the copy of a chat with a title is called "<title> (edited)". A chat with no title of its
+    own gives none to its copy: "New Conversation (edited)" would never be replaced. That copy is
+    titled like any chat, from the first message with text among the turns it keeps, and marked the
+    same way. When it keeps no such message it stays untitled, and the edited message names it when
+    it is sent.
     """
     assert_convo_owner(conversation_id, user_id)
     original = CONVERSATIONS[conversation_id]
@@ -7860,12 +7924,15 @@ def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_i
     edited = messages[index]
     fork = {key: copy.deepcopy(value) for key, value in original.items() if key not in FORK_DROPPED_KEYS}
     now = datetime.now().isoformat()
+    untitled = (original.get("title") or DEFAULT_CONVO_TITLE) == DEFAULT_CONVO_TITLE
     fork.update(
-        title=f"{original.get('title') or DEFAULT_CONVO_TITLE} (edited)",
+        title=DEFAULT_CONVO_TITLE if untitled else f"{original['title']} (edited)",
         messages=copy.deepcopy(messages[:index]),
         created_at=now, updated_at=now,
         forked_from={"conversation_id": conversation_id, "message_index": index},
     )
+    if untitled and title_from_first_message(fork):
+        fork["title"] += " (edited)"
     cid = f"convo_{uuid.uuid4().hex}"
     CONVERSATIONS[cid] = fork
     try:

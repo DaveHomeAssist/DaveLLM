@@ -387,11 +387,41 @@ const REDO_HINTS = {
     resend: "Send this message again; the router did not take it",
 };
 
+// DLQ-59: the router keeps no attached image, so Regenerate and Continue ask with the text of the
+// question alone. How many images came with the question the reply at `index` answers: the image
+// bubbles this window holds for it, or the number the router marks it with (`image_count`), which
+// is all that is left once the chat is loaded again. Lines that are no chat turn are passed over.
+function questionImageCount(messages, index) {
+    let bubbles = 0;
+    for (let i = index - 1; i >= 0; i -= 1) {
+        const m = messages[i];
+        if (m.type === "image_ref" || (m.role !== "user" && m.role !== "assistant")) continue;
+        if (m.role === "assistant") break;
+        if (m.type === "image") { bubbles += 1; continue; }
+        return Math.max(bubbles, Number.isInteger(m.image_count) && m.image_count > 0 ? m.image_count : 0);
+    }
+    return bubbles;
+}
+
+// DLQ-59: the words on a redo button. A reply to a question that came with images says before the
+// press that they are not sent. Ask again is not offered there, and Send again sends them itself.
+function redoWording(mode, images) {
+    const label = REDO_LABELS[mode], hint = REDO_HINTS[mode];
+    if (!images || (mode !== "regenerate" && mode !== "continue")) return { label, hint };
+    const [noun, verb] = images === 1 ? ["image", "is"] : ["images", "are"];
+    return {
+        label: `${label} without ${noun}`,
+        hint: `${hint}. The attached ${noun} ${verb} not kept, so the model gets only the text of your message`,
+    };
+}
+
 // DLQ-07: which redo actions the message at `index` offers. Only the last chat turn has any. A
 // finished reply can be regenerated; Continue also needs it to be incomplete.
 // DLQ-24: a question left without a reply can be asked again. It must be plain text, because
 // attached images are not kept to send again; one the router holds, because a message it refused
 // (`unsent`) offers Send again instead (L17); and not a tool run's question (`toolTurn`), which recovers through that run's actions.
+// DLQ-59: a question the router marks as sent with images (`image_count`) is no plain text either.
+// In the window that sent it the image bubble is the last turn; after a reload only the mark tells.
 function redoActions(messages, index, streaming, toolTurn = false) {
     if (streaming) return [];
     const isTurn = (m) => (m.role === "user" || m.role === "assistant") && m.type !== "image_ref";
@@ -402,7 +432,7 @@ function redoActions(messages, index, streaming, toolTurn = false) {
     if (m.role === "user") {
         if (toolTurn) return [];
         if (m.unsent) return ["resend"];
-        const plainText = !m.type && typeof m.content === "string" && m.content.trim() !== "";
+        const plainText = !m.type && typeof m.content === "string" && m.content.trim() !== "" && !m.image_count;
         return plainText ? ["answer"] : [];
     }
     return m.incomplete ? ["regenerate", "continue"] : ["regenerate"];
@@ -1019,12 +1049,14 @@ function renderMessages() {
             messageActions.appendChild(edit);
         }
 
+        const redoImages = redoModes.length ? questionImageCount(convo.messages, index) : 0;
         for (const mode of redoModes) {
+            const wording = redoWording(mode, redoImages);
             const redo = document.createElement("button");
             redo.type = "button";
             redo.className = "message-action";
-            redo.textContent = REDO_LABELS[mode];
-            redo.setAttribute("aria-label", REDO_HINTS[mode]);
+            redo.textContent = wording.label;
+            redo.setAttribute("aria-label", wording.hint);
             redo.addEventListener("click", () => (mode === "resend" ? resendQuestion(index) : redoReply(mode)));
             messageActions.appendChild(redo);
         }

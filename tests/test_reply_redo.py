@@ -9,6 +9,10 @@ DLQ-25: a redo that saves a reply also titles a chat that was left as "New Conve
 
 DLQ-34: a redo whose node stream closes without its final line did not finish. Regenerate and
 Continue keep the earlier reply, and Ask again keeps the text shown, marked incomplete.
+
+DLQ-59: a redo counts like a first send (cost row, performance row), acts on the chat as the router
+keeps it when the reply ends (a chat cleared or deleted meanwhile gets nothing), and a question that
+came with images is marked, because the images are not kept to send again.
 """
 
 import asyncio
@@ -20,7 +24,7 @@ import pytest
 import respx
 
 from conftest import TEST_NODE_URL
-from test_api_contracts import AUTH, MODEL_ID, mock_inventory
+from test_api_contracts import AUTH, MODEL_ID, chat_body, mock_inventory
 from test_stream_persistence import broken_reply, events, line
 
 
@@ -480,3 +484,179 @@ def test_a_redo_without_reasoning_sends_no_thinking_status(router_factory):
     with respx.mock(assert_all_called=True) as mock:
         response, _ = _redo(client, mock, cid, "answer", ndjson(line("PAR can"), line("", done=True)))
     assert [e["status"] for e in events(response.text) if "status" in e] == ["waiting"]
+
+
+# ---------------------------------------------------------------------------
+# DLQ-59: what a redo did differently from a first send
+# ---------------------------------------------------------------------------
+PARTIAL = {"role": "assistant", "content": "Fresnel, ", "incomplete": True, "error": "Stopped before the reply finished"}
+REDO_CASES = [
+    ("regenerate", [ASKED, {"role": "assistant", "content": "Old answer"}]),
+    ("continue", [ASKED, PARTIAL]),
+    ("answer", [ASKED]),
+]
+CHANGED = {
+    "regenerate": "The conversation changed during the reply; nothing was replaced",
+    "continue": "The conversation changed during the reply; nothing was replaced",
+    "answer": "The conversation changed during the reply; nothing was saved",
+}
+
+
+def cost_rows(router):
+    return [json.loads(row) for row in router.COST_LOG.read_text().splitlines()] if router.COST_LOG.exists() else []
+
+
+def performance_rows(router):
+    with sqlite3.connect(router.PERFORMANCE_DB) as conn:
+        return conn.execute(
+            "SELECT user_id, conversation_id, model_id, tokens, cost, complexity FROM performance ORDER BY rowid",
+        ).fetchall()
+
+
+@pytest.mark.parametrize("mode, history", REDO_CASES)
+def test_a_redo_that_saves_a_reply_writes_its_cost_row_and_its_performance_row(router_factory, mode, history):
+    """A redo asks a model as a send does, so it counts in the cost log and toward the budget."""
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, history)
+    with respx.mock(assert_all_called=True) as mock:
+        response, _ = _redo(client, mock, cid, mode, ndjson(line("PAR, ellipsoidal."), line("", done=True)))
+    assert response.status_code == 200, response.text
+    # What the model wrote for this request, and the question it was asked: the sum a first send counts.
+    tokens = router.estimate_tokens("PAR, ellipsoidal.") + router.estimate_tokens(ASKED["content"])
+    costs, performance = cost_rows(router), performance_rows(router)
+    assert (len(costs), len(performance)) == (1, 1)
+    row = costs[0]
+    assert set(row) == {"conversation_id", "model", "node", "tokens", "cost", "timestamp"}
+    assert (row["conversation_id"], row["model"], row["node"], row["tokens"]) == (cid, MODEL_ID, "node-test", tokens)
+    user, conversation, model, counted, cost, _complexity = performance[0]
+    assert (user, conversation, model, counted, cost) == (
+        router.CONVERSATIONS[cid]["user_id"], cid, MODEL_ID, tokens, row["cost"],
+    )
+
+
+def test_a_redo_counts_what_a_first_send_of_the_same_texts_counts(router_factory):
+    """The redo route has its own lines for the sum, so this holds them to the first send's result."""
+    router, client, _ = router_factory()
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ndjson(line("PAR, ellipsoidal."), line("", done=True)))
+        first = client.post("/chat/stream", headers=AUTH, json=chat_body("costs", prompt=ASKED["content"]))
+    assert first.status_code == 200, first.text
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, "costs", "regenerate", ndjson(line("PAR, ellipsoidal."), line("", done=True)))
+    costs, performance = cost_rows(router), performance_rows(router)
+    assert (len(costs), len(performance)) == (2, 2)  # the first send and the redo, one row each in both places
+    assert {**costs[1], "timestamp": ""} == {**costs[0], "timestamp": ""}
+    assert performance[1] == performance[0]
+
+
+def test_a_redo_that_saves_nothing_writes_no_cost_row_and_no_performance_row(router_factory):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, [ASKED, {"role": "assistant", "content": "Old answer"}])
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "regenerate", httpx.Response(503, text="busy"))
+    with respx.mock(assert_all_called=True) as mock:
+        _redo(client, mock, cid, "regenerate", ndjson(line("", done=True)))
+    assert saved(router, cid)[-1]["content"] == "Old answer"
+    assert cost_rows(router) == [] and performance_rows(router) == []
+
+
+def _redo_while(router, client, monkeypatch, cid, mode, meanwhile):
+    """A redo during which `meanwhile` happens, before the node's reply ends. Returns the events and what was stored for search."""
+    stored = []
+    monkeypatch.setattr(router, "store_message_embedding", lambda *args: stored.append(args))
+
+    def node(request):
+        meanwhile()
+        return ndjson(line("Late answer"), line("", done=True))
+
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=node)
+        response = client.post("/chat/redo", headers=AUTH, json={
+            "conversation_id": cid, "mode": mode, "node_id": "node-test", "model": MODEL_ID,
+        })
+    assert response.status_code == 200, response.text
+    return events(response.text), stored
+
+
+@pytest.mark.parametrize("mode, history", REDO_CASES)
+def test_a_redo_whose_chat_is_cleared_meanwhile_saves_nothing_and_says_so(router_factory, monkeypatch, mode, history):
+    """Clear puts a new list in the chat. The redo wrote to the list it had read, and said the reply was saved."""
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, history)
+    owner = router.CONVERSATIONS[cid]["user_id"]
+    sent, stored = _redo_while(router, client, monkeypatch, cid, mode, lambda: router.clear_conversation(cid, user_id=owner))
+    assert [e for e in sent if "error" in e] == [{"error": CHANGED[mode], "done": True}]
+    assert not any("stats" in e or "sources" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 0}
+    assert router.CONVERSATIONS[cid]["messages"] == [] and saved(router, cid) == []
+    assert stored == [] and cost_rows(router) == []
+
+
+@pytest.mark.parametrize("mode, history", REDO_CASES)
+def test_a_redo_whose_chat_is_deleted_meanwhile_saves_nothing_and_says_so(router_factory, monkeypatch, mode, history):
+    router, client, _ = router_factory()
+    cid = _conversation(router, client, history)
+    owner = router.CONVERSATIONS[cid]["user_id"]
+    sent, stored = _redo_while(router, client, monkeypatch, cid, mode, lambda: router.delete_conversation(cid, user_id=owner))
+    assert [e for e in sent if "error" in e] == [{"error": CHANGED[mode], "done": True}]
+    assert not any("stats" in e or "sources" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 0}
+    assert cid not in router.CONVERSATIONS and cid not in json.loads(router.DATA_FILE.read_text())
+    assert stored == [] and cost_rows(router) == []
+
+
+# The image case: the router keeps no image, so it marks the question and the page says so before a press.
+PNG = "data:image/png;base64,iVBORw0KGgo="
+
+
+def _asked_with_images(router, client, route, images, prompt="Look at this"):
+    """One question through a chat route, then one text question, and what the node was sent for the second."""
+    reply = (lambda: httpx.Response(200, json={"message": {"role": "assistant", "content": "Seen."}, "done": True})) \
+        if route == "/chat" else (lambda: ndjson(line("Seen."), line("", done=True)))
+    with respx.mock(assert_all_called=True) as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        node = mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=lambda request: reply())
+        first = client.post(route, headers=AUTH, json=chat_body("pictures", prompt=prompt, images=images))
+        assert first.status_code == 200, first.text
+        second = client.post(route, headers=AUTH, json=chat_body("pictures", prompt="And the left side?"))
+        assert second.status_code == 200, second.text
+    return json.loads(node.calls[1].request.content)["messages"]
+
+
+@pytest.mark.parametrize("route", ["/chat", "/chat/stream"])
+def test_a_question_that_came_with_images_is_marked_with_their_number_and_no_more(router_factory, route):
+    router, client, _ = router_factory()
+    later = _asked_with_images(router, client, route, [PNG, PNG])
+    question = saved(router, "pictures")[0]
+    assert question == {"role": "user", "content": "Look at this", "image_count": 2}
+    assert "iVBORw0KGgo" not in router.DATA_FILE.read_text()  # a number, never the image
+    # The mark is for the reader: the next request sends the question as text, with no key of ours.
+    assert {"role": "user", "content": "Look at this"} in later
+    assert all("image_count" not in message for message in later)
+    assert client.get("/conversations/pictures", headers=AUTH).json()["messages"][0]["image_count"] == 2
+
+
+@pytest.mark.parametrize("route", ["/chat", "/chat/stream"])
+def test_an_image_sent_without_text_is_marked_too_and_a_text_question_is_saved_as_before(router_factory, route):
+    router, client, _ = router_factory()
+    _asked_with_images(router, client, route, [PNG], prompt="")
+    first, _reply, text = saved(router, "pictures")[:3]
+    assert first == {"role": "user", "content": "[image]", "image_count": 1}
+    assert text == {"role": "user", "content": "And the left side?"}
+
+
+def test_a_redo_of_a_reply_to_a_marked_question_asks_with_the_text_and_keeps_the_mark(router_factory):
+    """The choice written down for DLQ-59: the image is not sent again, and the page says so before the press."""
+    router, client, _ = router_factory()
+    marked = {"role": "user", "content": "Look at this", "image_count": 1}
+    cid = _conversation(router, client, [marked, {"role": "assistant", "content": "A fresnel."}])
+    with respx.mock(assert_all_called=True) as mock:
+        response, route = _redo(client, mock, cid, "regenerate", ndjson(line("A lamp."), line("", done=True)))
+    assert response.status_code == 200, response.text
+    assert json.loads(route.calls.last.request.content)["messages"][-1] == {"role": "user", "content": "Look at this"}
+    assert saved(router, cid)[0] == marked and saved(router, cid)[1]["content"] == "A lamp."

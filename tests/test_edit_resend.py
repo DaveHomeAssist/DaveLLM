@@ -3,6 +3,7 @@
 import json
 
 import httpx
+import pytest
 import respx
 
 from conftest import TEST_NODE_URL, ollama_chat_ndjson
@@ -149,3 +150,36 @@ def test_fork_finds_a_last_question_the_page_was_given_no_place_for(router_facto
     assert router.CONVERSATIONS[body["conversation_id"]]["forked_from"] == {"conversation_id": cid, "message_index": 4}
     # Neither a place nor a text names no message.
     assert client.post(f"/conversations/{cid}/fork", headers=AUTH, json={}).status_code == 422
+
+
+# DLQ-59: the copy of a chat that has no title yet ---------------------------------------------------
+
+def _untitled(router, client, title="New Conversation"):
+    cid = _conversation(router, client)
+    router.CONVERSATIONS[cid]["title"] = title
+    router.save_conversations(router.CONVERSATIONS)
+    return cid
+
+
+@pytest.mark.parametrize("title", ["New Conversation", ""])
+def test_the_copy_of_an_untitled_chat_is_named_from_the_turns_it_keeps(router_factory, title):
+    """ "New Conversation (edited)" is no title: nothing replaces it, and every such copy reads alike."""
+    router, client, _ = router_factory()
+    cid = _untitled(router, client, title)
+    body = client.post(f"/conversations/{cid}/fork", headers=AUTH, json={"message_index": 2}).json()
+    assert body["title"] == "First question (edited)"
+    assert json.loads(router.DATA_FILE.read_text())[body["conversation_id"]]["title"] == "First question (edited)"
+    assert router.CONVERSATIONS[cid]["title"] == title  # the original is never changed
+
+
+def test_a_copy_that_keeps_no_text_stays_untitled_until_the_edited_message_names_it(router_factory):
+    router, client, _ = router_factory()
+    cid = _untitled(router, client)
+    body = client.post(f"/conversations/{cid}/fork", headers=AUTH, json={"message_index": 0}).json()
+    fork = body["conversation_id"]
+    assert (body["title"], body["messages"]) == ("New Conversation", [])
+    with respx.mock() as mock:
+        mock_inventory(mock)
+        client.get("/nodes/node-test/models", headers=AUTH)
+        _streamed(client, mock, fork, "Which lamp is brightest?", *REPLY)
+    assert json.loads(router.DATA_FILE.read_text())[fork]["title"] == "Which lamp is brightest?"
