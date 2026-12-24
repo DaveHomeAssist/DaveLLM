@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 274 first-parent commits on `main` after the baseline, through [`485f891`](https://github.com/DaveHomeAssist/DaveLLM/commit/485f891ae6d9243ba302de8f8283a70ca85c5d07) (2026-12-24). 157 of them are cited below. The other 117 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 284 first-parent commits on `main` after the baseline, through [`4b25479`](https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0) (2026-12-24). 158 of them are cited below. The other 126 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-67 added, 41 changed, 57 fixed, 7 removed.
+67 added, 41 changed, 58 fixed, 7 removed.
 
 ### Added
 
@@ -166,6 +166,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Regenerate and Continue now read "without image" when the question came with an image and say why: attached images are not kept, so the model then gets only the text. Ask again is not offered there. A reply made by Regenerate, Continue or Ask again is now counted in the cost log and toward the budget like a first reply. A redo whose chat was cleared or deleted while the model wrote no longer reports a reply as saved. The copy Edit makes of a chat without a title is named from its messages and no longer stays "New Conversation (edited)". For other clients, a saved question that came with images carries `image_count`. [`4b25479`][4b25479] DLQ-59 2026-12-24
 - When a model uses its whole reply length for thinking and gives no answer, the app now names a step it offers: the Thinking control with the lower settings the model lists, or the plain fact that the reply reached its length limit when there is none. It used to show the router's advice to disable thinking or increase `max_tokens`, for which the app has no control and which some models do not allow. For other clients the router's sentence now gives only advice the model allows, and the stream's error event carries `reason` `output_limit` and `lower_thinking`. [`485f891`][485f891] DLQ-58 2026-12-24
 - A chat row in the list keeps the keyboard focus when the list is drawn again, and so does an action inside it. The list is built anew whenever a reply starts or ends and whenever a chat opens, and a row that had the focus used to lose it each time, so Enter on a row opened the chat and left the keyboard nowhere. [`adf162f`][adf162f] DLQ-57 2026-12-24
 - Edit opens its copy at the message that was edited when an attached image, an error line or a notice sits above that message. Edit used to send the message's position on the screen, which such a bubble shifts until the chat is loaded again, so the copy could end at the wrong message or Edit was refused. The router now checks the message's text as well and copies nothing when the chat it holds does not match, and the page then loads the chat again. [`8825187`][8825187] DLQ-55 2026-12-23
@@ -403,6 +404,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [485f891]: https://github.com/DaveHomeAssist/DaveLLM/commit/485f891ae6d9243ba302de8f8283a70ca85c5d07
 [6533ec2]: https://github.com/DaveHomeAssist/DaveLLM/commit/6533ec2ec278151179e499375b8e7e44d7cac0e3
 [66fcaca]: https://github.com/DaveHomeAssist/DaveLLM/commit/66fcaca3daa83e729b2afa55f6b8c4901c87ea06
+[4b25479]: https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
