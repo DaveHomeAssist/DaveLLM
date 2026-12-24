@@ -179,11 +179,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `docs/OPERATIONS.md` lists what the desktop shell asks for at start for each system, and only the Linux row was seen (Electron 44.9.1). The Windows row rests on the engine being the same and the Mac row on Electron's documentation. The check runs in the Linux job only. D20, whether to stop the spelling dictionary download, is easier to answer with all three seen. Files: `.github/workflows/ci.yml` (the two desktop jobs), `tests/test_ci_workflow.py`, `tests/browser_navigation.cjs` (`verifyShellStart`), `tests/shell_node_connections.cjs`, `docs/OPERATIONS.md` (the table and what holds on a desktop system), `CLAUDE.md` (the DLQ-67 paragraph). Verify: The job logs of one main CI run, each naming the hosts it saw, and one wrong change run per system (a row taken out) that must fail. Limit to state: on a desktop system the first moment of a session follows the system's proxy setting, so there the check on the engine's log is the one that counts.
 
 - [ ] **DLQ-83**: Run the Computer Use browser fixture in CI, under the policy watch
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:20:54+00:00`
+  - `lease_until:` `2026-12-24T13:20:54+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-62 and DLQ-65
   - `depends_on:` none

@@ -3,6 +3,8 @@
 // Live Computer Use view fixture. Never starts a desktop driver or a model.
 const { chromium } = require("playwright");
 const { launchHeld } = require("./held_browser.cjs");
+const { watchPolicy } = require("./policy_watch.cjs");
+const { staticHeaders } = require("./static_policy.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -59,6 +61,8 @@ const server = http.createServer((request, response) => {
     if (!assets.has(pathname)) { response.writeHead(404).end(); return; }
     const file = path.join(root, pathname === "/" ? "index.html" : pathname);
     response.setHeader("Content-Type", ({ ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" })[path.extname(file)] || "text/html");
+    // DLQ-83: the page comes with the router's own headers, and the fixture holds it to them.
+    for (const [name, value] of Object.entries(staticHeaders())) response.setHeader(name, value);
     response.end(fs.readFileSync(file));
 });
 
@@ -69,6 +73,7 @@ const server = http.createServer((request, response) => {
     try {
         const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
         await context.addInitScript(() => sessionStorage.setItem("dave_api_key_session", "fixture-only"));
+        const policy = await watchPolicy(context);  // DLQ-41, DLQ-62
         const page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
@@ -106,7 +111,8 @@ const server = http.createServer((request, response) => {
         }));
         assert.ok(overflow.width <= 320, `Live view overflowed width: ${overflow.width}`);
         assert.deepEqual(errors, []);
-        console.log("Computer Use browser fixture passed.");
+        await policy.check(page, "Computer Use fixture");
+        console.log("Computer Use browser fixture passed, with 0 content security policy violations.");
     } finally {
         await browser.close();
         server.close();

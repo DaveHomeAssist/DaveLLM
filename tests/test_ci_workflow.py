@@ -148,3 +148,35 @@ def test_the_shell_start_check_runs_on_all_three_systems():
         if name != "checks":
             assert setting(runs[0], "SHELL_START_ONLY") == '"1"', name
             assert any("npm ci" in commands(step) for step in steps), f"{name} installs no Electron"
+
+
+def fixture_files() -> list[Path]:
+    return sorted((ROOT / "tests").glob("browser_*.cjs"))
+
+
+def test_every_browser_fixture_runs_in_ci():
+    # DLQ-83: a fixture that no step runs keeps nothing green.
+    run = "\n".join(line for steps in job_steps(workflow()).values() for step in steps for line in commands(step))
+    missing = [path.name for path in fixture_files()
+               if not re.search(rf"(?:^|\s)(?:node|electron)\b.*tests/{re.escape(path.name)}(?:\s|$)", run, re.M)]
+    assert missing == [], f"no CI step runs {missing}"
+
+
+def test_every_browser_fixture_holds_its_pages_to_the_policy():
+    for path in fixture_files():
+        source = path.read_text(encoding="utf-8")
+        if path.name == "browser_navigation.cjs":  # Electron: it reads the violations of its own windows
+            assert "securitypolicyviolation" in source, path.name
+            continue
+        assert "watchPolicy(" in source and ".check(page" in source, path.name
+
+
+def test_the_documents_count_the_browser_fixtures():
+    words = {9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen"}
+    expected = words[len(fixture_files())]
+    for name in ("README.md", "PROJECT_SPEC.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        # The paragraph on what the gate runs. Dated records further down keep the count of their day.
+        gate = [line for line in text.splitlines() if "is the gate" in line]
+        assert len(gate) == 1, name
+        assert re.findall(r"\b(\w+) browser fixtures", gate[0]) == [expected], name
