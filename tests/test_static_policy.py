@@ -5,8 +5,15 @@ images from there or made in the page (``data:`` and ``blob:``), and no frames, 
 base changes. API routes keep their own headers. The page itself has to stay inside the
 policy, so the last tests read the bundle for what the policy refuses, and for the few things
 it allows only from the page's own origin and the page does without.
+
+DLQ-62: the same answers carry three more headers. ``X-Content-Type-Options`` stops a browser
+from guessing the type of a file, so the bundle's own types are fixed and no longer taken from
+the host's table. ``Referrer-Policy`` keeps the router's address out of every request the page
+makes and every link a reader follows. ``Permissions-Policy`` takes away the device and sensor
+features the page does not use, and keeps the microphone, which voice input uses.
 """
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -33,6 +40,29 @@ STATIC_PATHS = (
 # The vendored GSAP build is checked in the browser fixtures.
 PAGES = tuple(sorted(path.name for path in STATIC.glob("*.html")))
 OWN_SCRIPTS = tuple(sorted(path.name for path in STATIC.glob("*.js")))
+# DLQ-62: the three headers every file of the bundle carries beside the policy.
+TYPE_OPTIONS = "nosniff"
+REFERRER_POLICY = "no-referrer"
+PERMISSIONS_POLICY = (
+    "accelerometer=(), camera=(), clipboard-read=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), "
+    "idle-detection=(), magnetometer=(), microphone=(self), midi=(), payment=(), serial=(), usb=()"
+)
+MORE_HEADERS = {
+    "x-content-type-options": TYPE_OPTIONS,
+    "referrer-policy": REFERRER_POLICY,
+    "permissions-policy": PERMISSIONS_POLICY,
+}
+# Every file of the bundle, so a new one is asked for without being named here.
+BUNDLE = tuple(sorted(path.relative_to(STATIC).as_posix() for path in STATIC.rglob("*") if path.is_file()))
+# The types the router gives the files a page loads, whatever the host's own table says.
+BUNDLE_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
+# A license and a notice, which no page loads: their type stays the host's.
+TYPE_LEFT_TO_THE_HOST = {"", ".md"}
 
 
 def directives(policy: str) -> dict[str, list[str]]:
@@ -95,6 +125,171 @@ def test_the_fixtures_read_the_policy_the_router_sends():
     script = "process.stdout.write(require('./tests/static_policy.cjs').staticPolicy())"
     result = subprocess.run(["node", "-e", script], cwd=REPO, capture_output=True, text=True, check=True)
     assert result.stdout == POLICY
+
+
+def test_every_file_of_the_bundle_carries_the_three_headers(router_factory):
+    _, client, _ = router_factory()
+    assert len(BUNDLE) > 20
+    for name in BUNDLE:
+        response = client.get(f"/{name}")
+        assert response.status_code == 200, name
+        for header, value in MORE_HEADERS.items():
+            assert response.headers.get(header) == value, f"{name}: {header}"
+    front = client.get("/")
+    assert {header: front.headers.get(header) for header in MORE_HEADERS} == MORE_HEADERS
+
+
+def test_a_revalidated_static_response_carries_the_three_headers(router_factory):
+    # A browser adds the headers of a 304 to the copy it kept, which may be older than these headers.
+    _, client, _ = router_factory()
+    for path in ("/", "/app.js", "/style.css", "/brand.svg"):
+        first = client.get(path)
+        revalidated = client.get(path, headers={"If-None-Match": first.headers["etag"]})
+        assert revalidated.status_code == 304, path
+        assert {header: revalidated.headers.get(header) for header in MORE_HEADERS} == MORE_HEADERS, path
+        assert revalidated.headers.get(HEADER) == POLICY, path
+
+
+def test_a_part_of_a_file_and_an_answer_without_a_body_carry_them_too(router_factory):
+    _, client, _ = router_factory()
+    part = client.get("/app.js", headers={"Range": "bytes=0-9"})
+    assert part.status_code == 206 and len(part.content) == 10
+    bare = client.head("/style.css")
+    assert bare.status_code == 200 and bare.content == b""
+    for response in (part, bare):
+        assert {header: response.headers.get(header) for header in MORE_HEADERS} == MORE_HEADERS
+
+
+def test_api_responses_carry_none_of_the_three(router_factory):
+    # DLQ-62 changes the static mount only. An answer of the mount that is no file is the
+    # router's own error answer and stays as it was too.
+    _, client, _ = router_factory()
+    answers = {
+        "health": client.get("/health"),
+        "nodes": client.get("/nodes", headers=AUTH),
+        "nodes without a key": client.get("/nodes"),
+        "conversations": client.get("/conversations", headers=AUTH),
+        "a path that is no file": client.get("/app.py"),
+        "a write to a file": client.post("/app.js"),
+    }
+    assert [answers[name].status_code for name in answers] == [200, 200, 401, 200, 404, 405]
+    for name, response in answers.items():
+        for header in MORE_HEADERS:
+            assert header not in response.headers, f"{name}: {header}"
+
+
+def test_the_headers_are_the_constants_the_router_sends(router_factory):
+    router, _, _ = router_factory()
+    assert router.STATIC_SECURITY_HEADERS == {
+        "Content-Security-Policy": POLICY,
+        "X-Content-Type-Options": TYPE_OPTIONS,
+        "Referrer-Policy": REFERRER_POLICY,
+        "Permissions-Policy": PERMISSIONS_POLICY,
+    }
+
+
+def test_the_fixtures_read_the_headers_the_router_sends(router_factory):
+    # The fixtures that serve the bundle themselves send what app.py holds, name for name.
+    router, _, _ = router_factory()
+    script = "process.stdout.write(JSON.stringify(require('./tests/static_policy.cjs').staticHeaders()))"
+    result = subprocess.run(["node", "-e", script], cwd=REPO, capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == router.STATIC_SECURITY_HEADERS
+
+
+def permissions(policy: str) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for part in policy.split(", "):
+        name, allowlist = part.split("=")
+        assert name not in parsed, f"{name} is named twice"
+        parsed[name] = allowlist
+    return parsed
+
+
+def test_the_permissions_policy_keeps_only_what_the_page_uses():
+    parsed = permissions(PERMISSIONS_POLICY)
+    assert list(parsed) == sorted(parsed), "the features are in the order of the alphabet"
+    kept = {name: allowlist for name, allowlist in parsed.items() if allowlist != "()"}
+    assert kept == {"microphone": "(self)"}
+    assert set(parsed) - set(kept) == set(FEATURE_USE)
+
+
+# What a script writes to use a feature the header takes away. Chromium then refuses the call
+# without a word in the page, so a first use is a reason to read the header and to change it
+# together with these patterns.
+FEATURE_USE = {
+    "accelerometer": re.compile(r"\b(?:Accelerometer|LinearAccelerationSensor|GravitySensor|DeviceMotionEvent)\b|devicemotion"),
+    "camera": re.compile(r"getUserMedia\(\s*\{[^}]*\bvideo\b|\bfacingMode\b|\bImageCapture\b"),
+    "clipboard-read": re.compile(r"clipboard\s*\.\s*read(?:Text)?\s*\("),
+    "display-capture": re.compile(r"\bgetDisplayMedia\b"),
+    "geolocation": re.compile(r"\.\s*geolocation\b"),
+    "gyroscope": re.compile(r"\b(?:Gyroscope|\w*OrientationSensor|DeviceOrientationEvent)\b|deviceorientation"),
+    "hid": re.compile(r"navigator\s*\.\s*hid\b"),
+    "idle-detection": re.compile(r"\bIdleDetector\b"),
+    "magnetometer": re.compile(r"\bMagnetometer\b"),
+    "midi": re.compile(r"\brequestMIDIAccess\b"),
+    "payment": re.compile(r"\bPaymentRequest\b"),
+    "serial": re.compile(r"navigator\s*\.\s*serial\b"),
+    "usb": re.compile(r"navigator\s*\.\s*usb\b"),
+}
+# The feature the header keeps, and what the page does with it.
+MICROPHONE_USE = re.compile(r"getUserMedia\(\s*\{\s*audio\b|\bSpeechRecognition\b")
+
+
+@pytest.mark.parametrize("script", OWN_SCRIPTS)
+def test_a_script_uses_no_feature_the_header_takes_away(script):
+    assert blocked((STATIC / script).read_text(), FEATURE_USE) == []
+
+
+def test_the_page_uses_the_feature_the_header_keeps():
+    # When voice input goes, the header can take the microphone away as well.
+    assert any(MICROPHONE_USE.search((STATIC / script).read_text()) for script in OWN_SCRIPTS)
+
+
+def test_the_feature_checks_catch_a_first_use():
+    samples = {
+        "accelerometer": 'window.addEventListener("devicemotion", moved)',
+        "camera": "navigator.mediaDevices.getUserMedia({ audio: true, video: true })",
+        "clipboard-read": "const text = await navigator.clipboard.readText()",
+        "display-capture": "navigator.mediaDevices.getDisplayMedia()",
+        "geolocation": "navigator.geolocation.getCurrentPosition(found)",
+        "gyroscope": "new Gyroscope({ frequency: 10 })",
+        "hid": "navigator.hid.requestDevice({ filters: [] })",
+        "idle-detection": "new IdleDetector()",
+        "magnetometer": "new Magnetometer()",
+        "midi": "navigator.requestMIDIAccess()",
+        "payment": "new PaymentRequest(methods, details)",
+        "serial": "navigator.serial.requestPort()",
+        "usb": "navigator.usb.requestDevice({ filters: [] })",
+    }
+    assert set(samples) == set(FEATURE_USE)
+    for label, sample in samples.items():
+        assert [found.split(" at line")[0] for found in blocked(sample, FEATURE_USE)] == [label], label
+    assert MICROPHONE_USE.search("navigator.mediaDevices.getUserMedia({ audio: true })")
+    # What the page does today: the microphone, a text put on the clipboard, a notification.
+    assert blocked('navigator.mediaDevices.getUserMedia({ audio: true }); navigator.clipboard.writeText(text); '
+                   'new Notification(title); hidden.focus();', FEATURE_USE) == []
+
+
+def test_the_bundle_keeps_its_types_whatever_the_host_says(router_factory, monkeypatch):
+    # With nosniff a browser runs a script and applies a style sheet only when the type of the
+    # file says so. The framework asks the host's own table for the type, which on Windows is
+    # the registry and can name plain text for a script. This host calls every file plain text.
+    monkeypatch.setattr("starlette.responses.guess_type", lambda *args, **kwargs: ("text/plain", None))
+    _, client, _ = router_factory()
+    assert client.get("/vendor/lucide/LICENSE").headers["content-type"].startswith("text/plain"), "the host's table is asked"
+    for name in BUNDLE:
+        suffix = Path(name).suffix
+        if suffix in BUNDLE_TYPES:
+            assert client.get(f"/{name}").headers["content-type"] == BUNDLE_TYPES[suffix], name
+    assert client.get("/").headers["content-type"] == BUNDLE_TYPES[".html"]
+    assert client.get("/app.js", headers={"Range": "bytes=0-9"}).headers["content-type"] == BUNDLE_TYPES[".js"]
+
+
+def test_every_kind_of_file_in_the_bundle_has_a_fixed_type_or_is_left_out_by_name(router_factory):
+    # A new kind of file is a reason to give it a type here and in the router, or to say that no page loads it.
+    router, _, _ = router_factory()
+    assert router.STATIC_CONTENT_TYPES == BUNDLE_TYPES
+    assert {Path(name).suffix for name in BUNDLE} == set(BUNDLE_TYPES) | TYPE_LEFT_TO_THE_HOST
 
 
 INLINE_SCRIPT = re.compile(r"<script\b(?![^>]*\bsrc=)[^>]*>", re.I)

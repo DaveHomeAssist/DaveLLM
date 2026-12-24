@@ -8,7 +8,7 @@ const { readFileSync, mkdtempSync, writeFileSync } = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { tmpdir } = require("node:os");
-const { HEADER, staticPolicy } = require("./static_policy.cjs");
+const { HEADER, staticPolicy, staticHeaders } = require("./static_policy.cjs");
 
 const root = path.resolve(__dirname, "..");
 const baseline = "179a79c0459a77976249bbf1f7a3672496726dcc";
@@ -49,6 +49,10 @@ contextBridge.exposeInMainWorld("__fixtureSandbox__", {
 const blocked = [];
 const unexpected = [];
 const documentPolicies = [];
+// DLQ-62: every header of the router's static mount as each page came with it, and each request that
+// named the page it came from.
+const documentHeaders = [];
+const referrers = [];
 let revision = baseline;
 let server;
 let window;
@@ -105,6 +109,8 @@ async function openFixture(sourceRevision, { partition = `navigation-${sourceRev
     const errors = [];
     let ready = false;
     documentPolicies.length = 0;
+    documentHeaders.length = 0;
+    referrers.length = 0;
     window = new BrowserWindow({ width: 1440, height: 900, useContentSize: true,
         webPreferences: { ...(preload ? { preload } : {}), sandbox: true, contextIsolation: true, nodeIntegration: false,
             backgroundThrottling: false, partition } });
@@ -116,10 +122,18 @@ async function openFixture(sourceRevision, { partition = `navigation-${sourceRev
     // The policy each page of the window came with, as the window received it.
     window.webContents.session.webRequest.onHeadersReceived((details, callback) => {
         if (details.resourceType === "mainFrame") {
-            const sent = Object.entries(details.responseHeaders || {}).find(([name]) => name.toLowerCase() === HEADER.toLowerCase());
-            documentPolicies.push(sent ? sent[1].join(", ") : null);
+            const received = (wanted) => {
+                const sent = Object.entries(details.responseHeaders || {}).find(([name]) => name.toLowerCase() === wanted.toLowerCase());
+                return sent ? sent[1].join(", ") : null;
+            };
+            documentPolicies.push(received(HEADER));
+            documentHeaders.push(Object.fromEntries(Object.keys(staticHeaders()).map((name) => [name, received(name)])));
         }
         callback({});
+    });
+    window.webContents.session.webRequest.onSendHeaders((details) => {
+        const named = Object.entries(details.requestHeaders || {}).find(([name]) => name.toLowerCase() === "referer");
+        if (named) referrers.push(`${details.method} ${details.url} from ${named[1]}`);
     });
     window.webContents.on("console-message", (details) => {
         if (details.message === "✅ DaveLLM UI ready") ready = true;
@@ -186,6 +200,18 @@ async function policyHolds(label) {
     assert.equal(await evaluate("window.__policyProbeRan === true"), false, `${label}: an inline script ran`);
     assert.deepEqual(await evaluate("[...new Set(window.__policyViolations.map(v => v.directive + ' ' + v.blocked))]"),
         ["script-src-elem inline"], `${label}: the refusal of the inline script reads otherwise`);
+    // DLQ-62: the page came with the other headers of the static mount, and the window did what two
+    // of them say. No request named the page it came from, and the page's own feature policy says for
+    // each feature what the Permissions-Policy says, which fails for a name this window does not know.
+    assert.deepEqual(documentHeaders, [staticHeaders()], `${label}: the page comes with every header of the router's static mount`);
+    assert.deepEqual(referrers, [], `${label}: a request named the page it came from`);
+    const stated = Object.fromEntries(staticHeaders()["Permissions-Policy"].split(", ").map((part) => part.split("=")));
+    assert.deepEqual(await evaluate(`(() => {
+        const policy = document.featurePolicy;
+        const known = policy.features();
+        return Object.fromEntries(${JSON.stringify(Object.keys(stated))}.map((name) => [name,
+            !known.includes(name) ? "not known to this browser" : policy.allowsFeature(name) ? "(self)" : "()"]));
+    })()`), stated, `${label}: the page's own feature policy says otherwise than the header`);
 }
 
 async function verifyCandidate() {
@@ -245,7 +271,8 @@ async function verifyCandidate() {
     window.destroy();
     console.log(JSON.stringify({ candidate: "working tree", navigationCases: cases, keyboard: "Enter, skip Enter, Tab",
         landmarks: "one named top-level main per active view via Chromium accessibility tree", externalRequests: 0, backendWrites: 0, inference: "not run",
-        contentSecurityPolicy: "sent with the page, 0 violations, inline script refused" }));
+        contentSecurityPolicy: "sent with the page, 0 violations, inline script refused",
+        otherHeaders: "nosniff, no referrer in any request, features as the Permissions-Policy says" }));
 }
 
 // DLQ-41: the real desktop/preload.js in a window with the web preferences desktop/main.js sets. A
@@ -279,7 +306,8 @@ async function verifyDesktopBridge() {
     window.destroy();
     console.log(JSON.stringify({ desktopBridge: "real preload, sandbox: true", apiBase: "the fixture origin", desktopMark: true,
         focusCall: "reached the main process with no arguments", nodeInPage: false, preloadProcess: "sandboxed, isolated, no Node modules",
-        contentSecurityPolicy: "sent with the page, 0 violations, inline script refused" }));
+        contentSecurityPolicy: "sent with the page, 0 violations, inline script refused",
+        otherHeaders: "nosniff, no referrer in any request, features as the Permissions-Policy says" }));
 }
 
 app.whenReady().then(async () => {
@@ -291,9 +319,10 @@ app.whenReady().then(async () => {
             return;
         }
         const name = pathname === "/" ? "index.html" : pathname.slice(1);
-        // The candidate is served as the router serves it, with the content security policy. The
-        // baseline revision is older than the policy and comes without it.
-        const policy = revision === null ? { [HEADER]: staticPolicy() } : {};
+        // The candidate is served as the router serves it, with the content security policy and the
+        // three other headers of the static mount (DLQ-62). The baseline revision is older than the
+        // policy and comes without them.
+        const policy = revision === null ? staticHeaders() : {};
         if (request.method === "GET" && name === "fixture-start.js") {
             response.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store", ...policy });
             response.end(startScript);

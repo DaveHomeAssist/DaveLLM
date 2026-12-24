@@ -33,7 +33,8 @@ const SERVICE_POLICY = "default-src 'self'; script-src 'self'; style-src 'self';
         browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_BIN || undefined, args: ['--no-sandbox']});
         const page = await browser.newPage({viewport: {width: 1440, height: 900}});
         const errors = [], external = [];
-        const policy = await watchPolicy(page.context(), {expected: SERVICE_POLICY});
+        // The service is a server of its own: it sends its own policy and nosniff, and not the router's other two headers.
+        const policy = await watchPolicy(page.context(), {headers: {'Content-Security-Policy': SERVICE_POLICY, 'X-Content-Type-Options': 'nosniff'}});
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => {if (message.type() === 'error' && /content security|refused to/i.test(message.text())) errors.push(message.text());});
         await page.route('**/*', route => {

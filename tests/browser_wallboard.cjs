@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {watchPolicy} = require('./policy_watch.cjs');
-const {HEADER, staticPolicy} = require('./static_policy.cjs');
+const {staticHeaders} = require('./static_policy.cjs');
 let mode = 'healthy', minutes = 0;
 const record = () => ({checked_at: new Date(Date.now() - minutes * 60000).toISOString(), overall: mode === 'outage' ? 'outage' : 'healthy', summary: '<script>globalThis.injected=true</script>', recovery: null,
     targets: ['Local','Dominic','Walter','Duncan'].map(name => ({name,endpoint:'http://fixture.invalid/health',status:mode === 'outage' ? 'down' : 'healthy',latency_ms:mode === 'outage' ? null : 12.5,http_status:mode === 'outage' ? 503 : 200}))});
@@ -18,8 +18,8 @@ const server = http.createServer((req,res) => {
     }
     const files = {'/wallboard.html':'text/html','/wallboard.js':'text/javascript','/on-call.js':'text/javascript','/wallboard.css':'text/css'};
     if (!files[url.pathname]) {res.writeHead(404).end();return;}
-    // DLQ-41: the router serves these files with its content security policy, so this fixture sends it too.
-    res.setHeader(HEADER,staticPolicy());
+    // DLQ-41, DLQ-62: the router serves these files with its content security policy and three other headers, so this fixture sends them too.
+    for (const [name,value] of Object.entries(staticHeaders())) res.setHeader(name,value);
     res.setHeader('Content-Type',files[url.pathname]);res.end(fs.readFileSync(path.join(__dirname,'../static',url.pathname)));
 });
 (async () => {

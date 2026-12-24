@@ -263,6 +263,7 @@ Conversation JSON and core project metadata remain compatibility stores. A full 
 12. Runtime data, secrets, prompts, and user files must not be committed or published through GitHub Pages.
 13. Every file served from `static/`, including a 304, must carry the content security policy held in `app.py` (`STATIC_CONTENT_SECURITY_POLICY`): scripts, styles and connections from the page's own origin only, images from that origin, `data:` and `blob:`, and no frames, plugins, base changes or framing by another page. The pages and scripts must stay inside it. API routes keep their own headers.
 14. The desktop window must be sandboxed and context isolated, without Node integration, and its preload must load nothing but `electron`.
+15. Every file served from `static/`, including a 304, must also carry `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and the `Permissions-Policy` held in `app.py` (`STATIC_PERMISSIONS_POLICY`), which takes away the device and sensor features the page does not use and keeps the microphone for the page's own origin. The type of each page, script, style sheet and SVG image of the bundle is fixed in `app.py` (`STATIC_CONTENT_TYPES`) and must not depend on the host's own table. API routes keep their own headers.
 
 ## 10. Configuration contract
 

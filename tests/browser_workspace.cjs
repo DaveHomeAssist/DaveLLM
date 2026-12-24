@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { watchPolicy } = require("./policy_watch.cjs");
-const { HEADER, staticPolicy } = require("./static_policy.cjs");
+const { staticHeaders } = require("./static_policy.cjs");
 const root = path.resolve(__dirname, "../static");
 const tools = Object.fromEntries(Array.from({ length: 35 }, (_, i) => [i === 0 ? "calc.eval" : `fixture.tool${i}`, {
     description: "Read bounded information without changing anything. This deliberately long description must remain one line.", permission: "read",
@@ -31,8 +31,8 @@ const server = http.createServer((request, response) => {
     if (Object.hasOwn(api, pathname)) { response.setHeader("Content-Type", "application/json"); response.end(JSON.stringify(api[pathname])); return; }
     if (!assets.has(pathname)) { rejected.push(pathname); response.writeHead(404).end(); return; }
     const file = path.join(root, pathname === "/" ? "index.html" : pathname);
-    // DLQ-41: this fixture serves the bundle itself, so it sends the policy the router sends.
-    response.setHeader(HEADER, staticPolicy());
+    // DLQ-41, DLQ-62: this fixture serves the bundle itself, so it sends the policy and the three other headers the router sends.
+    for (const [name, value] of Object.entries(staticHeaders())) response.setHeader(name, value);
     response.setHeader("Content-Type", ({ ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" })[path.extname(file)] || "text/html");
     response.end(fs.readFileSync(file));
 });

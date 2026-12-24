@@ -298,7 +298,7 @@ python -m pytest -q
 
 `.github/workflows/ci.yml` is the gate. It runs the checks on Python 3.12, 3.13 and 3.14 for each push to `main` and each pull request, and adds the DaveHarness package coverage minimum (85 percent of lines, set in `.coveragerc`), the Notion adapter coverage gate, DaveHarness offline qualification and load, and seven browser fixtures on Python 3.14.
 
-Runtime UI files are under `static/`; only that directory is mounted at `/`, with `Cache-Control: no-cache` so browsers revalidate the bundle on every load, and with a content security policy that keeps the page to its own origin: no inline script or style, and no script, style or connection from another host. The separate `docs/` content is published through GitHub Pages and is not used by the desktop runtime.
+Runtime UI files are under `static/`; only that directory is mounted at `/`, with `Cache-Control: no-cache` so browsers revalidate the bundle on every load, and with a content security policy that keeps the page to its own origin: no inline script or style, and no script, style or connection from another host. The same files carry three more headers: `X-Content-Type-Options: nosniff`, so a browser never guesses the type of a file; `Referrer-Policy: no-referrer`, so no request and no followed link names the router's address; and a `Permissions-Policy` that takes away the device and sensor features the page does not use (camera, screen capture, location, clipboard reading, USB and similar devices) and keeps the microphone for voice input. The separate `docs/` content is published through GitHub Pages and is not used by the desktop runtime.
 
 ## Dependency note
 

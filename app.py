@@ -7696,6 +7696,44 @@ STATIC_CONTENT_SECURITY_POLICY = (
     "frame-ancestors 'none'; form-action 'self'"
 )
 
+# DLQ-62: three more headers on the same answers. tests/static_policy.cjs reads these lines too, the
+# two short values as one quoted piece on the line of the name, and the permissions policy in the
+# form of the policy above.
+#
+# X-Content-Type-Options: the browser takes the type of a file from its header and never guesses
+# another one from what the file holds. A script or a style sheet whose header names another type is
+# then refused, which is why STATIC_CONTENT_TYPES below fixes the types of the bundle.
+STATIC_CONTENT_TYPE_OPTIONS = "nosniff"
+# Referrer-Policy: no request the page makes and no link a reader follows names the address the page
+# came from, which can be a private host name. Nothing in the router reads a referrer.
+STATIC_REFERRER_POLICY = "no-referrer"
+# Permissions-Policy: the device and sensor features the page does not use are taken away from the
+# page and from anything inside it, so a script that should not be there cannot ask for the camera,
+# the screen, the place or a device. The microphone stays, for the page's own origin: voice input
+# uses it. Only browsers built on Chromium read this header, and they write a warning to the
+# console of every page for a feature name they do not know, so the list holds no name the test
+# browsers do not know (bluetooth is one). A feature the page starts to use has to leave this
+# list first.
+STATIC_PERMISSIONS_POLICY = (
+    "accelerometer=(), camera=(), clipboard-read=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), "
+    "idle-detection=(), magnetometer=(), microphone=(self), midi=(), payment=(), serial=(), usb=()"
+)
+STATIC_SECURITY_HEADERS = {
+    "Content-Security-Policy": STATIC_CONTENT_SECURITY_POLICY,
+    "X-Content-Type-Options": STATIC_CONTENT_TYPE_OPTIONS,
+    "Referrer-Policy": STATIC_REFERRER_POLICY,
+    "Permissions-Policy": STATIC_PERMISSIONS_POLICY,
+}
+# The type of each kind of file a page loads. The framework would ask the host's own table, which on
+# Windows is the registry and can name plain text for a script; with nosniff the page would then stay
+# empty. A kind of file that is not named here keeps the host's type.
+STATIC_CONTENT_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
+
 
 class RevalidatedStaticFiles(StaticFiles):
     """Static bundle that browsers revalidate on every load.
@@ -7707,12 +7745,19 @@ class RevalidatedStaticFiles(StaticFiles):
     DLQ-41: every file it sends carries the content security policy above. The 304
     answer carries it too, because a browser adds a 304's headers to the copy it
     kept, and that copy may be older than the policy.
+
+    DLQ-62: the same answers carry the three other headers of STATIC_SECURITY_HEADERS,
+    and a file of a kind named in STATIC_CONTENT_TYPES is sent with that type. A 304
+    names no type.
     """
 
-    def file_response(self, *args, **kwargs) -> Response:
-        response = super().file_response(*args, **kwargs)
+    def file_response(self, full_path, *args, **kwargs) -> Response:
+        response = super().file_response(full_path, *args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
-        response.headers["Content-Security-Policy"] = STATIC_CONTENT_SECURITY_POLICY
+        response.headers.update(STATIC_SECURITY_HEADERS)
+        fixed_type = STATIC_CONTENT_TYPES.get(Path(full_path).suffix.lower())
+        if fixed_type and "content-type" in response.headers:
+            response.headers["content-type"] = fixed_type
         return response
 
 
