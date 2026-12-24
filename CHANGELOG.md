@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 268 first-parent commits on `main` after the baseline, through [`a928f12`](https://github.com/DaveHomeAssist/DaveLLM/commit/a928f12b357da6ed3f665d101f42d1cdcd75d7e7) (2026-12-24). 153 of them are cited below. The other 115 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 273 first-parent commits on `main` after the baseline, through [`adf162f`](https://github.com/DaveHomeAssist/DaveLLM/commit/adf162f34b7b4d03c01658e0a880dbab6c7d0bd7) (2026-12-24). 154 of them are cited below. The other 119 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-66 added, 41 changed, 55 fixed, 7 removed.
+66 added, 41 changed, 56 fixed, 7 removed.
 
 ### Added
 
@@ -165,6 +165,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A chat row in the list keeps the keyboard focus when the list is drawn again, and so does an action inside it. The list is built anew whenever a reply starts or ends and whenever a chat opens, and a row that had the focus used to lose it each time, so Enter on a row opened the chat and left the keyboard nowhere. [`adf162f`][adf162f] DLQ-57 2026-12-24
 - Edit opens its copy at the message that was edited when an attached image, an error line or a notice sits above that message. Edit used to send the message's position on the screen, which such a bubble shifts until the chat is loaded again, so the copy could end at the wrong message or Edit was refused. The router now checks the message's text as well and copies nothing when the chat it holds does not match, and the page then loads the chat again. [`8825187`][8825187] DLQ-55 2026-12-23
 - Continue puts one space between the partial reply and the new text where both are whole words, in the live reply and the saved one. A word the reply was cut inside is put back together, and where the text cannot show which it was, nothing is added. [`4c96008`][4c96008] SHOT-2 2026-12-23
 - Regenerate, Continue and Ask again show Thinking while the model reasons before its first visible word. [`c0ee12d`][c0ee12d] L12 2026-12-23
@@ -396,6 +397,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [8825187]: https://github.com/DaveHomeAssist/DaveLLM/commit/88251871857e9983515fbf4e9e58ca851146d8f7
 [395d0d9]: https://github.com/DaveHomeAssist/DaveLLM/commit/395d0d9a4f24a2a494fb130a5cae4337673cb1e8
 [a928f12]: https://github.com/DaveHomeAssist/DaveLLM/commit/a928f12b357da6ed3f665d101f42d1cdcd75d7e7
+[adf162f]: https://github.com/DaveHomeAssist/DaveLLM/commit/adf162f34b7b4d03c01658e0a880dbab6c7d0bd7
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
