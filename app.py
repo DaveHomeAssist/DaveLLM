@@ -2588,7 +2588,7 @@ async def invoke_harness_model(messages: List[Dict], schemas: List[Dict]) -> dic
     return result
 
 
-async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) -> dict:
+async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict], think: bool | str | None = None) -> dict:
     binding = HOST_RUN_CONTEXT.get()
     if binding is None:
         raise RuntimeError("Run model binding is unavailable")
@@ -2612,7 +2612,7 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict]) 
                 binding.node_url, binding.model, messages, tools=schemas, timeout=node_complete_timeout(),
                 max_bytes=MAX_HARNESS_MODEL_RESPONSE_BYTES, num_predict=binding.max_tokens,
                 temperature=chat_temperature(binding.temperature),
-                options={"num_ctx": chat_num_ctx(binding.model)}, keep_alive=CHAT_KEEP_ALIVE,
+                options={"num_ctx": chat_num_ctx(binding.model)}, keep_alive=CHAT_KEEP_ALIVE, think=think,
             )
         usage["status"] = "completed"
         for target, source in (("prompt_tokens", "prompt_eval_count"), ("generated_tokens", "eval_count")):
@@ -8087,11 +8087,20 @@ async def _require_computer_model(node: NodeConfig, model_id: str) -> None:
         ))
 
 
-async def _ask_computer_model(messages: List[Dict], schemas: List[Dict]) -> dict:
+def _least_thinking() -> bool | str | None:
+    """The lowest thinking setting the run's model lists, for one that just thought too long. None when it lists none."""
+    binding = HOST_RUN_CONTEXT.get()
+    node = next((item for item in NODE_CONFIGS if binding is not None and item.url == binding.node_url), None)
+    lower = lower_thinking(node, binding.model, None, True) if node is not None else None
+    return lower[0] if lower else None
+
+
+async def _ask_computer_model(messages: List[Dict], schemas: List[Dict], less_thinking: bool = False) -> dict:
     """One model call for a live run. Every failure becomes a sentence the Live view can show."""
     ended = computer_loop.SessionEnded
+    think = _least_thinking() if less_thinking else None
     try:
-        return await asyncio.wait_for(_invoke_harness_model_once(messages, schemas), NODE_TOTAL_TIMEOUT)
+        return await asyncio.wait_for(_invoke_harness_model_once(messages, schemas, think), NODE_TOTAL_TIMEOUT)
     except (asyncio.TimeoutError, httpx.TimeoutException) as exc:
         raise ended("model_timeout", "The model took too long to answer.") from exc
     except OllamaToolsUnsupported as exc:

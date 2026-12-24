@@ -122,7 +122,7 @@ After every action DaveLLM compares the new screenshot with the one before it. I
 
 ### When the model answers with nothing
 
-An answer with no action and no text gets one more try. If that one is empty too, the run ends, and the reason says so when the model ran into its output limit. `GET /computer/runs/{run_id}` lists the last 20 such answers under `empty_replies`: the step, how the answer ended (`done_reason`), the token counts, how many characters of reasoning came with it, and whether it wrote a tool call as text (`wrote_call`). What the model wrote or thought is not kept.
+An answer with no action and no text gets one more try. When the model used up its output limit on thinking, that one try is sent with thinking off, or at the lowest level the model lists; the next step thinks as before. If that one is empty too, the run ends, and the reason says so when the model ran into its output limit. `GET /computer/runs/{run_id}` lists the last 20 such answers under `empty_replies`: the step, how the answer ended (`done_reason`), the token counts, how many characters of reasoning came with it, and whether it wrote a tool call as text (`wrote_call`). What the model wrote or thought is not kept.
 
 DaveLLM's own window, the Windows taskbar and the Mac menu bar are left out of the comparison, because their clocks change by themselves. Anything else that moves, such as a video or an app with a clock of its own, counts as a change, so a run beside one is not stopped by this check. **Continue** and Resume start the count again.
 

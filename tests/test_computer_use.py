@@ -61,7 +61,7 @@ class Live:
     """One client, one mock desktop, and a scripted model."""
 
     def __init__(self, client, mock, replies, delay=0.0):
-        self.client, self.requests, self.replies, self.delay = client, [], list(replies), delay
+        self.client, self.mock, self.requests, self.replies, self.delay = client, mock, [], list(replies), delay
         self.answered = 0
         inventory(mock)
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=self.answer)
@@ -1173,6 +1173,35 @@ def test_an_empty_answer_leaves_its_reason_but_never_the_reasoning(live, done_re
          "thinking_chars": 11},
     ]
     assert "SECRET" not in json.dumps(ended) + json.dumps(session.events(run_id))
+
+
+THOUGHT = {"thinking": "x" * 7000}
+
+
+def thinks(live, replies, capabilities=("completion", "vision", "tools", "thinking"), **show):
+    session = live(replies)
+    session.mock.post(f"{TEST_NODE_URL}/api/show").mock(return_value=httpx.Response(
+        200, json={"capabilities": list(capabilities), **show}))
+    return session
+
+
+def test_a_model_that_thinks_past_its_output_limit_is_asked_again_without_thinking(live):
+    """Seen on December 24: 2048 tokens of thinking, no action, twice in a row."""
+    session = thinks(live, [blank("length", **THOUGHT), reply(call("computer.click", CLICK)), ollama_chat_json("All done.")])
+    ended = session.wait(session.start(), "completed")
+    assert [request.get("think") for request in session.requests] == [None, False, None], "only the second try"
+    assert len(session.actions) == 1 and len(ended["empty_replies"]) == 1
+
+
+@pytest.mark.parametrize("first, capabilities", [
+    (blank("stop", **THOUGHT), ("completion", "vision", "tools", "thinking")),  # it did not run out of room
+    (blank("length"), ("completion", "vision", "tools", "thinking")),  # it did not think
+    (blank("length", **THOUGHT), ("completion", "vision", "tools")),  # it lists no thinking, so it may refuse the setting
+])
+def test_the_second_try_leaves_thinking_alone_otherwise(live, first, capabilities):
+    session = thinks(live, [first, ollama_chat_json("All done.")], capabilities)
+    session.wait(session.start(), "completed")
+    assert [request.get("think") for request in session.requests] == [None, None]
 
 
 def test_one_empty_answer_is_kept_and_the_run_goes_on(live):

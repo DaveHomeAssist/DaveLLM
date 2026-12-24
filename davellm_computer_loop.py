@@ -513,7 +513,7 @@ async def check_clicks(session: ComputerSession, ask: "AskModel", schemas: list[
 
 # Driving a run ------------------------------------------------------------------------------------------
 
-AskModel = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitable[dict[str, Any]]]
+AskModel = Callable[..., Awaitable[dict[str, Any]]]  # messages, schemas, less_thinking=False
 
 
 def approval_seconds_left(pending: Any) -> float:
@@ -665,7 +665,9 @@ async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict],
     if wrote_call or _is_empty(result):
         _keep_empty(session, result, wrote_call)
         nudge = TEXT_CALL_NUDGE if wrote_call else CONTINUE_NUDGE
-        result = await ask([*sent, {"role": "system", "content": nudge}], schemas)
+        # Out of room while thinking: the same question again would likely end the same way.
+        too_long = result.get("done_reason") == "length" and session.empty_replies[-1]["thinking_chars"] > 0
+        result = await ask([*sent, {"role": "system", "content": nudge}], schemas, less_thinking=too_long)
         wrote_again = wrote_tool_call_as_text(result)
         if wrote_again or _is_empty(result):
             _keep_empty(session, result, wrote_again)
