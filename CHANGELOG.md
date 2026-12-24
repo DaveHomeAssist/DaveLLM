@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 288 first-parent commits on `main` after the baseline, through [`b2fb797`](https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce) (2026-12-24). 159 of them are cited below. The other 129 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 304 first-parent commits on `main` after the baseline, through [`b40b918`](https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a) (2026-12-24). 160 of them are cited below. The other 144 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator) and the merge of pull request 128 ([`ce22bb8`](https://github.com/DaveHomeAssist/DaveLLM/commit/ce22bb86f42945b177f18dcc40623362cff941ba)), skills for Computer Use, which has no entry here yet.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-67 added, 42 changed, 58 fixed, 7 removed.
+67 added, 42 changed, 59 fixed, 7 removed.
 
 ### Added
 
@@ -228,6 +228,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Images
 
+- On a phone the image dialog stays inside the screen. Its rows of buttons and the gallery heading wrap, and the two fields of a row share its width, the file field for a source image among them. The dialog used to be wider than a narrow screen and scrolled sideways, more so once Image to image or Inpaint was chosen, so a part of each row and of the status line was cut off. On a desktop the dialog looks as before. [`b40b918`][b40b918] L24 2026-12-24
 - An image manifest's `model.workflow_version` names the graph that made the image. Text to image on the Turbo noise schedule, added on 2026-11-24, was saved under the labels of the regular sampler graph (`sdxl-turbo-draft-v2`, `sdxl-turbo-quality-v2`). It now has labels of its own, `sdxl-turbo-draft-v3` and `sdxl-turbo-quality-v3`, and a test holds every label to its graph. In manifests saved in between, `settings.scheduler` `auto` with ten steps or fewer on the SDXL Turbo checkpoint marks the Turbo schedule. Older manifests are read as they are. [`3114f60`][3114f60] DLQ-43 2026-12-23
 - `python scripts/check_image_generation.py --stub` no longer fails now and then at its cancel step. The stub generator answered at once, so the job to cancel could already be finished. [`2c6528b`][2c6528b] 2026-12-23
 - Reading the image library no longer deletes files. Retention runs only through `POST /image/prune`. [`c7ebb51`][c7ebb51] DLQ-09 2026-12-20
@@ -407,6 +408,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [66fcaca]: https://github.com/DaveHomeAssist/DaveLLM/commit/66fcaca3daa83e729b2afa55f6b8c4901c87ea06
 [4b25479]: https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0
 [b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
+[b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
