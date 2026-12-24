@@ -238,11 +238,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-60 holds tracked files outside `tests/` to no address from the tailnet's IPv4 range. The same network gives each machine an IPv6 address and a name under its own domain as well, and nothing holds those out (0 of either in tracked files outside `tests/` on 12-24). Files: `tests/test_repository_hygiene.py`, `CLAUDE.md` (the DLQ-60 sentence). Verify: Failing test first, with a made up address and a made up name in a tracked file of a throwaway copy. The whole hygiene file is green on main.
 
 - [ ] **DLQ-88**: Find out where the desktop app keeps its browser storage and what clears it
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:37:38+00:00`
+  - `lease_until:` `2026-12-24T13:37:38+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-64
   - `depends_on:` none
