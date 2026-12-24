@@ -1,3 +1,4 @@
+import re
 import subprocess
 from pathlib import Path
 from app_source import app_source as read_app_source
@@ -182,3 +183,77 @@ def test_frontend_wires_manual_control_storage_and_mobile_accessibility():
     assert "max-height: 160px" in css_source
     assert "min-height: 44px" in css_source
     assert ":focus-visible" in css_source
+
+
+# DLQ-89: the record holds IDs and never message text, so a value with white space is not one.
+def test_a_value_with_white_space_or_a_line_break_is_not_an_id():
+    script = f"""
+const assert = require('node:assert/strict');
+const anticipation = require({str(ANTICIPATION)!r});
+for (const text of ['two words', 'line\\nbreak', 'trailing\\n', ' leading', 'tab\\there', 'no\\u00a0break']) {{
+  let record = anticipation.createRecord();
+  record = anticipation.updatePreferences(record, {{ lastProjectId: text, lastNodeId: text, lastModelId: text }});
+  record = anticipation.incrementUsage(record, 'nextActionCounts', text);
+  record = anticipation.dismissPrediction(record, text);
+  record = anticipation.setProjectDefault(record, text, {{ nodeId: 'node-a' }});
+  record = anticipation.setProjectDefault(record, 'project-1', {{ nodeId: text, modelId: text }});
+  assert.equal(record.preferences.lastProjectId, null, JSON.stringify(text));
+  assert.equal(record.preferences.lastNodeId, null);
+  assert.deepEqual(record.preferences.lastModelByNode, {{}});
+  assert.deepEqual(record.usage.nextActionCounts, {{}});
+  assert.deepEqual(record.dismissals, {{}});
+  assert.deepEqual(Object.keys(record.preferences.projectDefaults), ['project-1']);
+  assert.equal(record.preferences.projectDefaults['project-1'].nodeId, null);
+  assert.equal(record.preferences.projectDefaults['project-1'].modelId, null);
+}}
+const kept = anticipation.updatePreferences(anticipation.createRecord(),
+  {{ lastNodeId: 'node-a', lastModelId: 'qwen3.5:9b-q4_K_M' }});
+assert.equal(kept.preferences.lastModelByNode['node-a'], 'qwen3.5:9b-q4_K_M');
+"""
+    run_node(script)
+
+
+# Every place in the page that puts a value into the record, with what it passes. Each is an ID, a name
+# from a fixed list or a flag. A new place, or a new value at an old one, is read before it is listed here.
+RECORD_WRITERS = {
+    "updatePreferences": [
+        'anticipationRecord, { lastTemplate: templateSelect?.value || "general", lastProjectId: '
+        "selectedProjectId || null, lastNodeId: state.selectedNode || null, lastModelId: modelSelect?.value || null }",
+    ],
+    "setProjectDefault": [
+        'anticipationRecord, selectedProjectId, { template: templateSelect?.value || "general", nodeId: '
+        "state.selectedNode || null, modelId: modelSelect?.value || null, supportMode: "
+        "existingDefault?.supportMode === true }",
+        "anticipationRecord, selectedProjectId, { template: templateSelect.value, nodeId: state.selectedNode, "
+        "modelId: modelSelect.value, supportMode: true }",
+        "anticipationRecord, selectedProjectId, { template: templateSelect.value, nodeId: state.selectedNode, "
+        "modelId: modelSelect.value, supportMode: snapshot.projectSupportDefault === true }",
+    ],
+    "dismissPrediction": ["anticipationRecord, prediction.id"],
+    "incrementUsage": [
+        'anticipationRecord, "nextActionCounts", prediction.id',
+        'anticipationRecord, "supportCountsByProject", selectedProjectId',
+        'anticipationRecord, "templateCounts", templateSelect?.value || "general"',
+    ],
+}
+
+
+def _arguments(source: str, start: int) -> str:
+    depth = 1
+    for end in range(start, len(source)):
+        depth += {"(": 1, ")": -1}.get(source[end], 0)
+        if not depth:
+            return " ".join(source[start:end].split())
+    raise AssertionError("a call that never closes")
+
+
+def test_every_place_that_writes_to_the_record_is_listed_with_what_it_passes():
+    source = read_app_source()
+    found: dict[str, list[str]] = {}
+    for name in RECORD_WRITERS:
+        for call in re.finditer(rf"\b{name}\(", source):
+            if source[:call.start()].endswith("function "):
+                continue
+            found.setdefault(name, []).append(_arguments(source, call.end()))
+    assert {name: sorted(calls) for name, calls in found.items()} == \
+        {name: sorted(calls) for name, calls in RECORD_WRITERS.items()}
