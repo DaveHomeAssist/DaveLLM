@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T01:33:06+00:00 | Tasks | Count |
+| Group at 2026-12-24T01:46:31+00:00 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 5 |
-| Held by an agent (`claimed`) | DLQ-59, DLQ-62 | 2 |
+| Held by an agent (`claimed`) | DLQ-62 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20 | 18 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59 | 19 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -210,17 +210,17 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` The message a reader sees names a step the app offers for the model that answered: the Thinking control when the model lists a lower setting, otherwise a plain statement that the reply hit its limit. The router's error string for other clients is unchanged or changed in one place with its tests. Tests failed first.
   - `notes:` When a model spends its whole output limit on thinking, the router answers "Disable thinking or increase max_tokens". The app has no control for the limit, and some models list thinking levels with no off value. Files: `app.py` (the message, below the pinned handlers), `static/composer.js`, the contract tests that pin the message. Verify: The contract tests and `tests/test_thinking_control.mjs`. Holder, 2026-12-24T01:29:21+00:00: done. `485f891` (record `26dd77a`): when a model spends its whole output limit before it answers, the router's sentence now gives only advice the model allows (disable thinking where an off value is listed or no list is held, lower thinking where only named levels are below, increase `max_tokens` alone otherwise), and on `/chat/stream` and `/chat/redo` the error event also carries `reason` `output_limit` and `lower_thinking`; every other error event is as it was. The page never shows that sentence: `streamErrorText` in `static/composer.js` names the Thinking control with the lower settings it offers, only while the control shows the model that answered, and otherwise states that the reply reached its length limit. Router tests in `tests/test_vision_thinking_budget.py` and ten page tests failed first; `tests/fixtures/davellm/output_limit.json` holds the stream's events that both sides read, and a step of `tests/browser_console.cjs` replays them on the real page. Lines 1 to 1601 of `app.py` are unchanged. Pushed in one push with DLQ-57 and L23: CI run 51480168422 at `fb0e73d`, which contains it, passed on Python 3.12, 3.13 and 3.14 (2,602 passed and 6 skipped each), with 305 Node tests, the browser fixtures on 3.14, and the Windows and macOS desktop jobs. Left as it is: only the level names low, medium and high are ranked; `/chat` keeps a plain sentence as its 422 detail; no run against a real model.
 
-- [ ] **DLQ-59**: Close four gaps of Regenerate, Continue and Ask again
-  - `status:` `claimed`
+- [x] **DLQ-59**: Close four gaps of Regenerate, Continue and Ask again
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T01:13:22+00:00`
-  - `lease_until:` `2026-12-24T03:13:22+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `4b25479`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 2 (review of 2026-12-23); findings P4 to P7 of the plan phase 1 log
   - `depends_on:` none (SHOT-2, L12 and L17, which changed the same functions, are done: read their changes first)
   - `done_when:` Each of the four has a test that failed first. For the image case the page either sends the image again or says before the press that the image is not sent, and the choice is written down.
-  - `notes:` Four small things the redo paths do differently from a normal send: Regenerate on a reply to a question with an image asks with the text only; a redo writes no cost row and no performance row; a redo that streams while its chat is cleared writes to the old message list; a copy made by Edit from an untitled chat keeps the name "New Conversation (edited)". Files: `app.py` (`chat_redo`, the fork route), `static/composer.js`, `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: The redo tests, then the check list.
+  - `notes:` Four small things the redo paths do differently from a normal send: Regenerate on a reply to a question with an image asks with the text only; a redo writes no cost row and no performance row; a redo that streams while its chat is cleared writes to the old message list; a copy made by Edit from an untitled chat keeps the name "New Conversation (edited)". Files: `app.py` (`chat_redo`, the fork route), `static/composer.js`, `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: The redo tests, then the check list. Holder, 2026-12-24T01:46:31+00:00: done. `4b25479` (record `760c864`): four places where Regenerate, Continue and Ask again did something else than a first send. A redo whose reply is saved writes the cost line and the performance row a first send writes (`log_reply_usage`), counting the text the request added and the question it answers, and a redo that saves nothing writes none. A redo acts on the chat as the router keeps it when the reply ends (`in_place` inside `chat_redo`, one check for the three modes): a chat that was cleared or deleted while the model wrote gets nothing saved or stored, and the stream says the conversation changed with the count of the chat as it is. The image case, the choice that was to be written down: attached images are not kept, so they are not sent again, the router marks a saved question that came with images with `image_count` (for the reader only), and the page words Regenerate and Continue "without image" with the reason in the label and offers no Ask again there. The copy Edit makes of an untitled chat is titled from its messages and no longer stays "New Conversation (edited)". Each of the four had tests that failed first (18 router cases and 4 page tests failed against the code of main). Main CI run 51483230373 at `760c864` is green on all five jobs: 2,621 Python tests passed and 6 were skipped on each of Python 3.12, 3.13 and 3.14, 309 Node tests, the browser fixtures on 3.14, and the Windows and the Mac desktop job. Limits: questions saved before the change carry no mark; a redo of a question that was only an image asks with the text "[image]"; a cleared or deleted chat is noticed only when the reply ends; a first send has a sibling gap this task leaves alone (its reply is saved into a cleared or deleted chat by itself, seen in a throwaway probe on 2026-12-24 and noted for DLQ-71); no run against a real model and none on an installed router.
 
 - [x] **DLQ-60**: Take the node address out of the public operations doc
   - `status:` `done`
