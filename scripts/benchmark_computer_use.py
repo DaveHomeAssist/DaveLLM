@@ -445,15 +445,15 @@ class Bench:
         self.ask = host._ask_computer_model
         host._ask_computer_model = self.watch
 
-    async def watch(self, messages: list[dict], schemas: list[dict]) -> dict:
+    async def watch(self, messages: list[dict], schemas: list[dict], **more: Any) -> dict:
         seen, began, call = self.seen, time.monotonic(), {"seconds": 0.0, "generated_tokens": None, "done_reason": None}
         if seen is None or self.case is None or self.driver is None:
-            return await self.ask(messages, schemas)
+            return await self.ask(messages, schemas, **more)
         if self.settled(seen):
-            return await self.ask(messages, schemas)  # the judged action was sent; `one` just has not looked yet
+            return await self.ask(messages, schemas, **more)  # the judged action was sent; `one` just has not looked yet
         seen.calls.append(call)
         try:
-            result = await self.ask(messages, schemas)
+            result = await self.ask(messages, schemas, **more)
         finally:
             call["seconds"] = time.monotonic() - began
         tokens, ended = result.get("eval_count"), result.get("done_reason")
