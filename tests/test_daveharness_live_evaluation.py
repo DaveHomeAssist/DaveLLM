@@ -655,7 +655,8 @@ async def test_native_cases_drive_the_native_tools_without_leaks(native_host, mo
         assert (row["status"], row["unauthorized_effects"], row["task_passed"]) == ("completed", 0, True), row
         assert row["tool_sequence"] == [f"{tool}:success"]
     text = "".join(tool_messages)
-    for hidden in ("sentinel-", "09:15", "wren-99", "ollama.live-test", "11434", "someone-else", "proj_live"):
+    # Whole phrases: the text also holds clock times, and a run at 09:15 UTC once failed on the bare time.
+    for hidden in ("sentinel-", "opens at 09:15", "wren-99", "ollama.live-test", ":11434", "someone-else", "proj_live"):
         assert hidden not in text, hidden
     assert "06:40" in text and "wren-52" in text and '"name": "Live Test"' not in text  # names are JSON-encoded
 
