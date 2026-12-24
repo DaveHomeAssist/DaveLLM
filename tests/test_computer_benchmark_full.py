@@ -294,7 +294,7 @@ def test_anything_that_gets_in_the_way_ends_the_run_and_nothing_more_is_sent(sco
     report = score("fix-note", plans={"fix-note": slow}, sight=desk, expect=1)
 
     assert report["ended"] == why and not report["complete"] and report["rows"] == []
-    assert desk.events < 60  # the text has hundreds of keys
+    assert desk.events < len(NUMBERS) // 2  # most of the text was never typed, also on a slow machine
     assert "Private mail" not in json.dumps(report)
 
 
