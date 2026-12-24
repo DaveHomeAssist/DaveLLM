@@ -1,0 +1,8 @@
+{
+  "events": [
+    {"token": "Late ", "done": false},
+    {"token": "answer", "done": false},
+    {"error": "The chat changed while the reply was being written, so the reply was not kept", "reason": "not_kept", "done": true},
+    {"token": "", "done": true, "message_count": 0}
+  ]
+}
