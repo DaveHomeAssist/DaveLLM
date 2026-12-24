@@ -22,10 +22,10 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T03:16:24+00:00 | Tasks | Count |
+| Group at 2026-12-24T03:16:35+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-65, DLQ-67, DL-14 | 3 |
-| Held by an agent (`claimed`) | DLQ-64 | 1 |
+| Claimable now (`open`) | DLQ-67, DL-14 | 2 |
+| Held by an agent (`claimed`) | DLQ-64, DLQ-65 | 2 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
 | Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63 | 21 |
@@ -283,11 +283,11 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `notes:` `PROJECT_SPEC.md` section 8 allows only the suggestion preferences in the browser's lasting storage. The app keeps more than a dozen other settings there (the theme, the sort, the open project rows and others), each built on a decided task. None is meant to hold message content. Files: `PROJECT_SPEC.md`, a documentation contract test. Verify: The documentation contract tests.
 
 - [ ] **DLQ-65**: Hold the image dialog and a saved run in browser fixtures
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T03:16:35+00:00`
+  - `lease_until:` `2026-12-24T05:16:35+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R15, R17 and R24 of the plan phase 3 log
   - `depends_on:` none
