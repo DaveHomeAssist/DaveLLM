@@ -72,6 +72,36 @@ npm start
 
 Electron starts uvicorn on loopback, waits for public `GET /health`, injects `X-API-Key` only for its exact backend origin, and loads the runtime UI from `static/`.
 
+### What the desktop shell contacts at start
+
+The shell asks its own router on loopback for `GET /health` and `GET /computer/status`, then loads the page from it, and the page talks to that router only. Apart from the router, the shell asks for these hosts in its first seconds:
+
+| Host | Systems | What for |
+| --- | --- | --- |
+| `redirector.gvt1.com` | Windows, Linux | The browser engine inside Electron downloads a spelling dictionary for the system's language (a `.bdic` file) from a Google CDN. Its spell checker, which marks misspelled words in text fields such as the message box, reads it. |
+
+No DaveLLM code makes that request. It is one `GET` for the dictionary file, started for each session of the engine as the session is made, before the page loads. It carries the system's language (in the file name and in `Accept-Language`) and a `User-Agent` that names the app with its version, Electron, the engine and the operating system. It carries no cookie, no referrer, no key and nothing that was typed. Electron's documentation says the same of the spell checker as a whole: it sends no typed word to a Google service, and the dictionary files come from a Google CDN on Windows and Linux, while macOS uses the system's own spell checker and downloads none.
+
+Electron documents no setting that switches the download off, so the shell leaves it as it is:
+
+- `spellcheck: false` on the window and `session.setSpellCheckerEnabled(false)` do not stop it.
+- `session.setSpellCheckerDictionaryDownloadURL` is the documented way to take the download to a host of one's own.
+- `session.defaultSession.setSpellCheckerLanguages([])`, called right after the session is first read and with nothing waited for in between, stopped it on three starts in a row with one profile. It also ends spell checking there. Electron's documentation describes an empty list as a fall back to `en-US`, so this is what was seen and not a promise. Whether the shell should do this is an open decision in `docs/NEXT_STEPS.json`.
+
+`tests/browser_navigation.cjs` holds the table. It starts the real shell the way `npm start` does, with the fixture as its router and a profile of its own, and watches it for six seconds after it opens its window. Every request of the engine for another host goes to a dead end on the test machine, which writes the host down and refuses it; the engine's own network log is read for requests, lookups and connections; and `tests/shell_node_connections.cjs` writes down, and refuses, every outside address the shell's own Node code connects to, looks up or sends to. The fixture fails when the hosts it saw, apart from the router, are not the rows of the table for the system it runs on. So a host gets its row, with its reason, in the change that makes the shell ask for it.
+
+The dead end is named twice, on the shell's command line (`--proxy-server`) and in its environment (`all_proxy`), because the command line alone leaves a moment open. A session of the engine starts on the system's proxy setting and gets the command line's about a millisecond later, and a request can start in between: the engine's log of one run holds both settings and the start of the dictionary download under one time stamp. Where the system's setting is read from the environment, as on Linux without a desktop, the fixture closes that moment. It takes every proxy variable out of its own process before the engine reads them, hands the shell an environment whose only proxy is the dead end, and fails before the shell starts when that environment names anything else. Its own windows use no proxy and resolve no name, and each is asked in its first moment: a window whose engine names a proxy or resolves a name ends the run.
+
+What this does not show:
+
+- All of it was seen with Electron 44.9.1 on Linux. Windows and macOS are as Electron's documentation says, and no installed app on a real host was read.
+- The first moment of a session follows the system's proxy setting, and the fixture closes it only where that setting is read from the environment. On a GNOME or KDE desktop, on macOS and on Windows a request that starts in that moment goes where the system's setting says: with no proxy set it fails on the test machine and the check can fail, and with a proxy set it reaches that proxy. The engine's log holds that moment in some runs only, so the fixture catches a system setting that names a proxy in some runs and not in all.
+- The fixture sees each request the shell starts, and not where a server sends it next. The dictionary's host is a redirector, so a real download may go on to another host of that service.
+- A profile that holds the dictionary may not ask again. The download was refused in every run here, so that was not seen.
+- It covers the start only. What the page asks for later is held by its content security policy (connections to its own origin only). What the engine or the shell's own code might ask for later, on a timer, is not seen by this check.
+
+The engine's own network log (`--log-net-log`) would show the same on a real host. Such a file holds the `X-API-Key` header the shell adds to each request to its router, so it has to be kept like the key. The fixture's log holds a made up key and is removed when the check passes.
+
 ### Install the one-click macOS launcher
 
 After the standard setup is complete, run:

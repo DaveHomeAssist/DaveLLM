@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
@@ -253,4 +257,87 @@ test("the preload gives the page the API base, the desktop mark, the Stop hotkey
 
 test("the preload falls back to the default backend address", () => {
   assert.equal(preload({}).exposed.get("__API_BASE__"), "http://127.0.0.1:8000");
+});
+
+// DLQ-67: tests/shell_node_connections.cjs is loaded into the real desktop shell by the navigation
+// fixture, which holds the hosts the shell asks for at start to the list in docs/OPERATIONS.md. Here
+// plain Node loads it the same way and reaches for a host once in each of these ways: a connection
+// (plain, https, fetch), a pipe, a lookup through the system and through a resolver, and a UDP send.
+// The names end in .invalid and the addresses are from a range kept for documents, so none of them is
+// a real host.
+const recorder = fileURLToPath(new URL("./shell_node_connections.cjs", import.meta.url));
+const run = promisify(execFile);
+const reachOut = `
+const http = require("node:http"), https = require("node:https"), net = require("node:net");
+const dns = require("node:dns"), dgram = require("node:dgram");
+const outcomes = {};
+const ended = (name, resolve) => (error) => { outcomes[name] = error ? error.code : "no error"; if (resolve) resolve(); };
+(async () => {
+  const server = http.createServer((request, response) => response.end("ok"));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  outcomes.local = await new Promise((resolve) => http.get({ host: "127.0.0.1", port, path: "/", agent: false },
+    (response) => { response.resume(); resolve(response.statusCode); }).on("error", (error) => resolve(error.code)));
+  await new Promise((resolve) => https.get("https://one.shell-start.invalid/x", () => ended("https", resolve)()).on("error", ended("https", resolve)));
+  await new Promise((resolve) => net.connect(8443, "two.shell-start.invalid").on("error", ended("portAndHost", resolve)));
+  await new Promise((resolve) => net.connect({ host: "192.0.2.7", port: 9443 }).on("error", ended("options", resolve)));
+  await new Promise((resolve) => net.connect("/nonexistent/shell-start.sock").on("error", ended("pipe", resolve)));
+  await new Promise((resolve) => dns.lookup("three.shell-start.invalid", ended("lookup", resolve)));
+  await dns.promises.lookup("four.shell-start.invalid").then(() => ended("lookupPromise")(), ended("lookupPromise"));
+  await fetch("https://five.shell-start.invalid/").then(() => ended("fetch")(), (error) => ended("fetch")(error.cause || error));
+  await new Promise((resolve) => dns.resolve4("six.shell-start.invalid", ended("resolve", resolve)));
+  await dns.promises.resolve("seven.shell-start.invalid").then(() => ended("resolvePromise")(), ended("resolvePromise"));
+  await new Promise((resolve) => new dns.Resolver().resolveTxt("eight.shell-start.invalid", ended("resolver", resolve)));
+  await new dns.promises.Resolver().resolve6("nine.shell-start.invalid").then(() => ended("resolverPromise")(), ended("resolverPromise"));
+  await new Promise((resolve) => dns.reverse("192.0.2.10", ended("reverse", resolve)));
+  await new Promise((resolve) => dns.lookupService("192.0.2.11", 443, ended("service", resolve)));
+  const socket = dgram.createSocket("udp4");
+  await new Promise((resolve) => socket.send("x", 5353, "192.0.2.8", ended("udp", resolve)));
+  await new Promise((resolve) => socket.send(Buffer.from("abc"), 0, 3, 5354, "192.0.2.9", ended("udpWithOffset", resolve)));
+  socket.close();
+  server.close();
+  console.log(JSON.stringify({ port, outcomes }));
+})();
+`;
+const wrappers = 'console.log(JSON.stringify([require("node:net").Socket.prototype.connect.name, require("node:dns").lookup.name, '
+  + 'require("node:dns").promises.lookup.name, require("node:dns").resolve4.name, require("node:dns").Resolver.prototype.reverse.name, '
+  + 'require("node:dns").promises.Resolver.prototype.resolve.name, '
+  + 'require("node:dgram").Socket.prototype.send.name, require("node:dgram").Socket.prototype.connect.name]))';
+
+test("the shell start recorder writes down each address Node code reaches for and refuses the ones on other machines", async (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), "davellm_shell_recorder_"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const record = path.join(folder, "record.jsonl");
+  writeFileSync(record, "");
+  const { stdout } = await run(process.execPath, ["--require", recorder, "-e", reachOut],
+    { env: { ...process.env, SHELL_START_NODE_LOG: record }, timeout: 30000 });
+  const { port, outcomes } = JSON.parse(stdout);
+  // This machine is reached as before, a local pipe is left to the system, and every other address is refused.
+  assert.deepEqual(outcomes, {
+    local: 200, https: "ENOTFOUND", portAndHost: "ENOTFOUND", options: "ENOTFOUND", pipe: "ENOENT",
+    lookup: "ENOTFOUND", lookupPromise: "ENOTFOUND", fetch: "ENOTFOUND", resolve: "ENOTFOUND", resolvePromise: "ENOTFOUND",
+    resolver: "ENOTFOUND", resolverPromise: "ENOTFOUND", reverse: "ENOTFOUND", service: "ENOTFOUND",
+    udp: "ENOTFOUND", udpWithOffset: "ENOTFOUND",
+  });
+  const written = readFileSync(record, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+    .map((entry) => `${entry.kind} ${entry.host} ${entry.port}`);
+  // One line for each address and none for the pipe. The first is the script's own server, which looks
+  // its address up to listen on it. A refused name is never looked up as well.
+  assert.deepEqual(written, [
+    "lookup 127.0.0.1 null", `connect 127.0.0.1 ${port}`, "connect one.shell-start.invalid 443", "connect two.shell-start.invalid 8443",
+    "connect 192.0.2.7 9443", "lookup three.shell-start.invalid null", "lookup four.shell-start.invalid null",
+    "connect five.shell-start.invalid 443", "lookup six.shell-start.invalid null", "lookup seven.shell-start.invalid null",
+    "lookup eight.shell-start.invalid null", "lookup nine.shell-start.invalid null", "lookup 192.0.2.10 null", "lookup 192.0.2.11 null",
+    "send 192.0.2.8 5353", "send 192.0.2.9 5354",
+  ]);
+});
+
+test("the shell start recorder changes nothing where the fixture did not ask for a record", async () => {
+  const names = async (env) => JSON.parse((await run(process.execPath, ["--require", recorder, "-e", wrappers], { env, timeout: 30000 })).stdout);
+  const recording = ["recordedConnect", "recordedLookup", "recordedLookup", "recordedLookup", "recordedLookup", "recordedLookup",
+    "recordedSend", "recordedUdpConnect"];
+  assert.deepEqual(await names({ ...process.env, SHELL_START_NODE_LOG: path.join(tmpdir(), "davellm_shell_recorder_unused.jsonl") }), recording);
+  const env = { ...process.env };
+  delete env.SHELL_START_NODE_LOG;
+  assert.deepEqual((await names(env)).filter((name) => recording.includes(name)), []);
 });
