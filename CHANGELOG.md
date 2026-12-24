@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 284 first-parent commits on `main` after the baseline, through [`4b25479`](https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0) (2026-12-24). 158 of them are cited below. The other 126 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
+- **Coverage:** the 288 first-parent commits on `main` after the baseline, through [`b2fb797`](https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce) (2026-12-24). 159 of them are cited below. The other 129 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect: the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator.
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-67 added, 41 changed, 58 fixed, 7 removed.
+67 added, 42 changed, 58 fixed, 7 removed.
 
 ### Added
 
@@ -152,6 +152,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- Every file of the page is sent with three more headers. `X-Content-Type-Options: nosniff` stops a browser from guessing the type of a file, and the types of the pages, scripts, style sheets and SVG images no longer depend on the host's own table, which on Windows could call a script plain text. `Referrer-Policy: no-referrer` keeps the router's address, which can be a private host name, out of every request the page makes and every link a reader follows. `Permissions-Policy` takes away the device and sensor features the page does not use (camera, screen capture, location, reading the clipboard, USB, serial, HID and MIDI devices, payments, motion sensors, idle detection) and keeps the microphone for voice input; only browsers built on Chromium, the desktop app among them, read that header. The answer to a revalidation (304) carries all three, and API routes are unchanged. [`b2fb797`][b2fb797] DLQ-62 2026-12-24
 - The router accepts a ComfyUI address only on its own machine. Prompts, source images and results pass through ComfyUI, and `DAVE_COMFY_URL` was used as given. It now has to be an `http` or `https` address whose host is `localhost` or a loopback IP, and no name is looked up. With any other address the router still starts: it logs one line, answers `POST /image/generate`, `POST /image/jobs` and `POST /image/{id}/quality` with 503 and a message that names the setting, gives the same reason in `GET /image/status`, and never contacts that address. Chat and the saved image library work as before. `DAVE_COMFY_ALLOW_REMOTE=true` allows another host and logs one line that says so. [`3114f60`][3114f60] DLQ-43 2026-12-23
 - The page is sent with a content security policy. Scripts, styles and connections come from the page's own origin only, images also from `data:` and `blob:` addresses made in the page, and the page holds no frame, plugin or base element, cannot be framed by another page and posts forms only to its own origin. The browser refuses an inline script, an inline style and a request to another host, so text that reaches the page cannot run as code or send anything out. The page needed no change to fit. Every file of the page carries the policy, and so does the answer to a revalidation (304), so a browser that kept the page from before gets the policy on its next load. An image in a message that is an address on another host is no longer loaded; uploads and generated images show as before. API routes keep their own headers, and FastAPI's own documentation pages are not part of the page and carry no policy. A test holds the header on every kind of file and reads the pages and scripts for what the policy refuses, and the eight browser fixtures fail on any violation. [`b83f999`][b83f999] DLQ-41 2026-12-23
 - The desktop window sets `sandbox: true`. Electron has sandboxed a window like this one by default since version 20, so nothing changes in use; the setting no longer depends on that default, and a test holds it. The preload still gives the page the API base, the desktop mark and the focus call, and nothing else, which a browser fixture now checks with the real preload in a sandboxed window. [`b83f999`][b83f999] DLQ-41 2026-12-23
@@ -405,6 +406,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [6533ec2]: https://github.com/DaveHomeAssist/DaveLLM/commit/6533ec2ec278151179e499375b8e7e44d7cac0e3
 [66fcaca]: https://github.com/DaveHomeAssist/DaveLLM/commit/66fcaca3daa83e729b2afa55f6b8c4901c87ea06
 [4b25479]: https://github.com/DaveHomeAssist/DaveLLM/commit/4b25479554631fc45df9bee59826bc1857ea55d0
+[b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5
 [pr6]: https://github.com/DaveHomeAssist/DaveLLM/pull/6
 [pr7]: https://github.com/DaveHomeAssist/DaveLLM/pull/7
