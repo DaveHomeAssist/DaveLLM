@@ -1277,6 +1277,15 @@
           "what": "openProjectHome in static/app.js showed the dialog and only then waited for the project's data, so a field typed into in between was replaced when the load ended. Now the dialog still opens at once and says it is loading, and its toolbar, budget panel and component grid are inert until that project's data is shown. Close stays usable. Only the newest opening lets the parts go, and a failed load keeps them held, since they hold nothing of that project.",
           "verification": "The failing tests came first: three tests in tests/test_notepad_loads.mjs and a new part of tests/browser_workspace.cjs, which holds the data back for two seconds and types into the instructions field on the real page. Both failed against the page as it was, the fixture with the typed text in the field.",
           "limits": "The fixture answers for the router with made up project data. A reload of the dialog after a save writes the fields as before and is not held. Nothing ran on an installed router."
+        },
+        {
+          "id": "DLQ-76",
+          "commits": [
+            "bf5a16709cd0a423eaca70760137d3f18a79a806"
+          ],
+          "what": "Both cases of the task were looked into. Activity under the wrong question: it happens, in the tab that ran the run. That tab filed its record under the position of the question on screen, which bubbles the router does not keep (an unsent message, an error line) move. The load after the save then left the record at the old position, so the question showed the router's shorter summary and a later question with the same words at that position showed the old run's activity. A second tab does not have the fault: it reads the router's summary from a loaded copy, where screen and router places agree. The button back to an active run: it stayed on screen when the run was saved while the reader was in another chat, until something else redrew the chat. Now the record moves to the router's place after the load (placeToolActivity in static/run-ledger.js), and the open chat is drawn again whichever chat it is.",
+          "verification": "The failing tests came first: two new tests in tests/test_composer.mjs failed against the page as it was. tests/browser_console.cjs now puts an unsent message and its error line above the saved run's question; with the old script it failed there.",
+          "limits": "The second tab's case is shown by reading the code and by the fixture's existing second tab, whose chat holds no local bubble. The fixture answers the run for the router. Nothing ran on an installed router."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2326,7 +2335,7 @@
         "DLQ-73 [done 2026-12-24, 5f40857] P2: Keep a reply out of a chat that was cleared or deleted while the model wrote",
         "DLQ-74 [done 2026-12-24, cc38932] P3: Show the router's own reason when it refuses a request as not valid",
         "DLQ-75 [done 2026-12-24, b25c5e7] P3: Keep what is typed into Project Home while it loads",
-        "DLQ-76 [open since 2026-12-24] P3: Find a saved tool run by the router's place for its question",
+        "DLQ-76 [done 2026-12-24, bf5a167] P3: Find a saved tool run by the router's place for its question",
         "DLQ-77 [open since 2026-12-24] P3: Show a question that was only an image the same after a reload",
         "DLQ-78 [open since 2026-12-24] P3: Use the app's own words when the image dialog cannot reach the router",
         "DLQ-79 [open since 2026-12-24] P3: Count a reply that used its whole output limit in the scorecard"
