@@ -139,6 +139,7 @@ class ComputerSession:
     step_limit: int | None = None
     time_limit: float | None = None
     failure_limit: int = 5
+    carried: int = 0  # messages from before the last Continue, whose failures no longer count
     history_chars: int = 24_000
     status: str = "running"
     reason: str = ""
@@ -562,7 +563,7 @@ async def _look(session: ComputerSession) -> str:
 async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict], schemas: list[dict]) -> dict:
     """One look at the screen and one reply from the model."""
     await wait_if_paused(session)
-    if failures_in_a_row(messages) >= session.failure_limit:
+    if failures_in_a_row(messages[session.carried:]) >= session.failure_limit:
         raise SessionEnded("error_budget", f"{session.failure_limit} actions in a row failed, so it stopped trying.")
     try:
         note = await _look(session)

@@ -249,6 +249,9 @@ class ExpectedWindow:
     by_point: bool
 
 
+UNREAD_WINDOW = ExpectedWindow("", "", False)  # stands until the desktop has said which window an action is for
+
+
 @dataclass(frozen=True)
 class Look:
     """One screenshot and the windows that were open then, kept to tell whether an action changed anything."""
@@ -1640,7 +1643,9 @@ class ComputerRuntime:
         An empty result means the action cannot run at all, so there is nothing to ask about.
         """
         log = self.log
-        log.expected, log.label = None, None
+        system = name == "computer.key" and self.driver.keys.system(normalize_combo(str(arguments.get("keys") or "")))
+        aimed = name in POINT_TOOLS or (name in KEYBOARD_TOOLS and not system)
+        log.expected, log.label = UNREAD_WINDOW if aimed else None, None
         control = {"name": "", "role": ""}
         try:
             if name in POINT_TOOLS:
@@ -1654,9 +1659,7 @@ class ComputerRuntime:
                 log.label = str(control.get("name") or "")
                 if name == "computer.drag":
                     control["drop"] = self.driver.control_at(*self.point(arguments, "x2", "y2"))["name"]
-            elif name == "computer.key" and self.driver.keys.system(normalize_combo(str(arguments.get("keys") or ""))):
-                return control
-            elif name in KEYBOARD_TOOLS:
+            elif aimed:
                 window, by_point = log.active, False
             else:
                 return control
@@ -1702,6 +1705,8 @@ class ComputerRuntime:
         expected, self.log.expected = self.log.expected, None
         if expected is None:
             return
+        if expected is UNREAD_WINDOW:
+            raise ComputerUseError("The desktop did not say which window this would go to, so nothing was sent.")
         if OWN_WINDOW.match(expected.title):
             raise ComputerUseError(OWN_WINDOW_REFUSED)
 

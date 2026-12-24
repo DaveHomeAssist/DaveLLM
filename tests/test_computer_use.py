@@ -628,6 +628,43 @@ def test_an_app_that_does_not_answer_is_asked_about(live, monkeypatch):
     assert "not answering" in session.wait(session.start(), "waiting_approval")["pending"]["preview"]
 
 
+@pytest.mark.parametrize("answer", ["late", "none"])
+def test_an_approved_click_is_not_sent_when_its_window_could_not_be_read(live, monkeypatch, answer):
+    """Without knowing the window, nothing would keep the click out of DaveLLM's own page."""
+    session = live([reply(call("computer.click", CLICK))])
+    monkeypatch.setattr(loop, "CONTROL_LOOKUP_SECONDS", 0.05)
+    release, asked = threading.Event(), []
+
+    def window_at(x, y):
+        asked.append(1)
+        if len(asked) == 1:
+            if answer == "none":
+                raise computer_use.ComputerUseError("no answer")
+            release.wait(5)
+        return {"id": "1", "title": "Live · DaveLLM", "active": True}
+
+    monkeypatch.setattr(computer_use.RUNTIME.driver, "window_at", window_at)
+    if answer == "none":
+        monkeypatch.setattr(computer_use.RUNTIME.driver, "control_at", lambda x, y: {"name": "", "role": ""})
+    run_id = session.start("step")
+    session.wait(run_id, "waiting_approval")
+    session.decide(run_id)
+    ended = session.wait(run_id, "completed")
+    release.set()
+    assert session.actions == []
+    assert ended["history"][0]["status"] == "failed" and "which window" in ended["history"][0]["result"]
+
+
+def test_continue_gives_a_run_that_kept_failing_a_new_start(live):
+    off = {**CLICK, "x": 4000}
+    session = live([reply(call("computer.click", item)) for item in (off, off, off, CLICK)])
+    run_id = session.start(error_budget=2)
+    session.wait(run_id, "error_budget")
+    session.post(f"/computer/runs/{run_id}/continue")
+    ended = session.wait(run_id, "completed")
+    assert [item["status"] for item in ended["history"]] == ["failed", "failed", "failed", "done"]
+
+
 def test_failing_actions_in_a_row_end_the_run_and_a_success_starts_the_count_again(live):
     off = {**CLICK, "x": 4000}
     session = live([reply(call("computer.click", item)) for item in (off, CLICK, off, off, CLICK)])

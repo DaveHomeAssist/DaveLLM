@@ -7952,6 +7952,7 @@ async def continue_computer_run(run_id: str, user_id: str = Depends(get_current_
         raise HTTPException(409, DESKTOP_BUSY)
     messages = computer_loop.transcript(session)
     session.restart_clock()
+    session.carried = len(messages)
     session.update(finished=False, status="running", reason="", summary="", decision=None)
     computer_loop.computer_use.RUNTIME.begin(session.log)
     computer_loop.emit(session, "started", mode=session.mode, model=session.model, node_id=session.node_id, continued=True)
