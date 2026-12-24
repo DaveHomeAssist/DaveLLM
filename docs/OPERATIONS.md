@@ -321,7 +321,9 @@ Each version of an action names the Node release it runs on. When GitHub retires
 3. Change the version in `ACTIONS` and in every job of the workflow in one commit, with nothing else in it.
 4. Deliver as usual, then search the job logs of the run on `main` again. The step "Set up job" of each job names every action it downloaded, with the commit the version stood for at that time.
 
-The same test file holds the browser install to a step and a time limit of its own. The install fetches system packages and the browser from other hosts, about half a minute on a usual day. A fixture step that also installed the browser once failed on a slow download before any fixture had started, so keep new fixture steps behind the install step and under its condition.
+The same test file holds the browser install to a step and a time limit of its own. The install fetches system packages and the browser from other hosts, about half a minute on a usual day. A fixture step that also installed the browser once failed on a slow download before any fixture had started, so keep new fixture steps behind the install step and under its condition. A failed install is tried once more in the same step, inside the same limit.
+
+Each of the three jobs has a time limit of its own, so a hang ends the job by name instead of running to GitHub's limit of six hours: 35 minutes for `checks` (the slowest of the last 20 green runs on `main` took 18, measured on 2026-12-24) and 15 for each desktop job. Raise a limit when green runs come near it.
 
 ## Completion evidence
 

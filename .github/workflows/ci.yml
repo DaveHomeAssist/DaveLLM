@@ -13,6 +13,8 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    # The slowest of the last 20 green runs on main took 18 minutes (DLQ-86).
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -102,7 +104,7 @@ jobs:
       - name: Install the browser for the fixtures
         if: matrix.python == '3.14'
         timeout-minutes: 10
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium || npx playwright install --with-deps chromium
 
       - name: Compact workspace browser fixture
         if: matrix.python == '3.14'

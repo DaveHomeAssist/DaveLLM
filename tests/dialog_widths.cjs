@@ -1,0 +1,58 @@
+// DLQ-85: no dialog is wider than the screen or scrolls sideways on a phone. Every dialog of the page is
+// opened at 390 and at 320 pixels wide, the ones that load something by the page's own function. A dialog
+// that is added to the page has
+// to be added here.
+const assert = require("node:assert/strict");
+
+const OPEN = {
+    projectHomeDialog: "openProjectHome(projects[0].project_id)",
+    instructionsDialog: "document.getElementById('instructionsDialog').showModal()",
+    commandPalette: "openCommandPalette()",
+    runtimeDialog: "document.getElementById('runtimeDialog').showModal()",
+    projectPickerDialog: "openChatProjectPicker()",
+    templateDialog: "document.getElementById('templateDialog').showModal()",
+    imageDialog: "openImageDialog()",
+    credentialDialog: "document.getElementById('credentialDialog').showModal()",
+    newProjectDialog: "document.getElementById('newProjectDialog').showModal()",
+};
+const WIDTHS = [390, 320];
+
+async function holdDialogWidths(page) {
+    const before = page.viewportSize();
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("dialog")].map((dialog) => dialog.id).sort()),
+        Object.keys(OPEN).sort(), "tests/dialog_widths.cjs names every dialog of the page");
+    const wide = [];
+    for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: before.height });
+        for (const [id, open] of Object.entries(OPEN)) {
+            await page.evaluate(`void ${open}`);
+            await page.locator(`#${id}[open]`).waitFor();
+            await page.waitForLoadState("networkidle");
+            const found = await page.evaluate((dialogId) => {
+                const dialog = document.getElementById(dialogId);
+                const frame = dialog.getBoundingClientRect();
+                const name = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : el.classList.length ? `.${el.classList[0]}` : ""}`;
+                const problems = [];
+                const parts = [dialog, ...dialog.querySelectorAll("*")].filter((el) => el.checkVisibility());
+                // What scrolls sideways: the dialog, or a part of it that scrolls. Code and tables may.
+                const scrolls = parts.filter((el) => el.scrollWidth > el.clientWidth + 1
+                    && !el.matches("pre, table, textarea, input, select")
+                    && (el === dialog || ["auto", "scroll"].includes(getComputedStyle(el).overflowX)));
+                const off = frame.left < -0.5 || frame.right > innerWidth + 0.5;
+                if (off || scrolls.length) {
+                    const edge = Math.min(frame.right, innerWidth) + 1;
+                    const widest = parts.slice(1).filter((el) => el.getBoundingClientRect().right > edge)
+                        .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
+                    problems.push(`${off ? "is wider than the screen" : `${name(scrolls[0])} scrolls sideways`}; widest element: ${widest ? name(widest) : "none past the edge"}`);
+                }
+                dialog.close();
+                return problems;
+            }, id);
+            wide.push(...found.map((problem) => `${id} at ${width}px: ${problem}`));
+        }
+    }
+    await page.setViewportSize(before);
+    assert.deepEqual(wide, [], `a dialog is too wide:\n${wide.join("\n")}`);
+}
+
+module.exports = { holdDialogWidths };

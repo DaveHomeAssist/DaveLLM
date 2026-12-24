@@ -283,6 +283,19 @@ At startup the page removes the keys that earlier versions wrote and that it no 
 
 `tests/test_documentation_contracts.py` reads every write to the two stores out of `static/*.js` and fails when a key is written and not listed here, listed and not written, or removed at startup and not named here.
 
+In the desktop app the two stores are kept in the app's own user data folder, not in the repository and not in any browser's profile. `desktop/main.js` sets no other place and clears neither store. The folder carries the package name, `davellm-desktop`: `~/.config/davellm-desktop` on Linux, `%APPDATA%\davellm-desktop` on Windows and `~/Library/Application Support/davellm-desktop` on macOS (Electron's documentation of `app.getPath("userData")`).
+
+| What happens | `localStorage` | `sessionStorage` | How this is known |
+|---|---|---|---|
+| The page reloads in the same window | kept | kept | seen |
+| A new window of the same app | kept | empty | seen |
+| The app is closed and started again | kept | empty | seen |
+| The app is updated (new code, `npm ci`) | kept, the folder is outside the checkout | empty, as at every start | taken from Electron's documentation |
+| The app is removed and installed again | kept as long as the user data folder is left in place | empty | taken from Electron's documentation |
+| The user data folder is deleted | empty | empty | taken from Electron's documentation |
+
+"Seen" means seen on Linux on 2026-12-24, in a throwaway Electron window with a profile of its own and made up values, not in the DaveLLM shell and not on Windows or macOS. A `Session Storage` folder stays on disk after the app closes, and the next start still reads nothing from it. So the store for the tab does not outlive the window. Reset Suggestions and the startup removals above work the same in the desktop app as in a browser.
+
 ## 9. Security and privacy requirements
 
 1. FastAPI must bind to loopback in the supported desktop and browser launch paths.
