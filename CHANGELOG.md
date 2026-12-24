@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 319 first-parent commits on `main` after the baseline, through [`4069edd`](https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f) (2026-12-24). 163 of them are cited below. The other 156 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 324 first-parent commits on `main` after the baseline, through [`5f40857`](https://github.com/DaveHomeAssist/DaveLLM/commit/5f4085788682269f0f5925eefb4316ba2a3b49fe) (2026-12-24). 164 of them are cited below. The other 160 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-68 added, 43 changed, 59 fixed, 7 removed.
+68 added, 43 changed, 60 fixed, 7 removed.
 
 ### Added
 
@@ -170,6 +170,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A reply no longer lands in a chat that was cleared or deleted while the model wrote. A deleted chat stays deleted and a cleared chat stays empty, and nothing about the reply is stored or counted toward the budget. The page keeps the text on screen and says that it was not kept. For other clients, `/chat` answers 409 and the stream's error event carries `reason` `not_kept`. [`5f40857`][5f40857] DLQ-73 2026-12-24
 - Regenerate and Continue now read "without image" when the question came with an image and say why: attached images are not kept, so the model then gets only the text. Ask again is not offered there. A reply made by Regenerate, Continue or Ask again is now counted in the cost log and toward the budget like a first reply. A redo whose chat was cleared or deleted while the model wrote no longer reports a reply as saved. The copy Edit makes of a chat without a title is named from its messages and no longer stays "New Conversation (edited)". For other clients, a saved question that came with images carries `image_count`. [`4b25479`][4b25479] DLQ-59 2026-12-24
 - When a model uses its whole reply length for thinking and gives no answer, the app now names a step it offers: the Thinking control with the lower settings the model lists, or the plain fact that the reply reached its length limit when there is none. It used to show the router's advice to disable thinking or increase `max_tokens`, for which the app has no control and which some models do not allow. For other clients the router's sentence now gives only advice the model allows, and the stream's error event carries `reason` `output_limit` and `lower_thinking`. [`485f891`][485f891] DLQ-58 2026-12-24
 - A chat row in the list keeps the keyboard focus when the list is drawn again, and so does an action inside it. The list is built anew whenever a reply starts or ends and whenever a chat opens, and a row that had the focus used to lose it each time, so Enter on a row opened the chat and left the keyboard nowhere. [`adf162f`][adf162f] DLQ-57 2026-12-24
@@ -252,6 +253,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[5f40857]: https://github.com/DaveHomeAssist/DaveLLM/commit/5f4085788682269f0f5925eefb4316ba2a3b49fe
 [b680e69]: https://github.com/DaveHomeAssist/DaveLLM/commit/b680e69aa27ecc3f3ed0f72eb1f5d4169911e2d2
 [b18d27a]: https://github.com/DaveHomeAssist/DaveLLM/commit/b18d27aad34c2a1539f09da0368759e0402d9680
 [e7fa5d8]: https://github.com/DaveHomeAssist/DaveLLM/commit/e7fa5d8e0d8f4c6364165836395d8c4709fd8df9
