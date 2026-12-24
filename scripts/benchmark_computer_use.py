@@ -416,6 +416,18 @@ def private_settings(folder: Path) -> Iterator[str]:
         os.environ.update(saved)
 
 
+async def practice_window(host: Any, target: tuple[str, str], ask: Callable[..., Any]) -> computer_loop.ClickCheck:
+    """The product's own click check, once for the whole benchmark. It also finds models that answer in pixels."""
+    node = host.get_node_by_id(target[0])
+    host.HOST_RUN_CONTEXT.set(host.HostRunBinding(
+        "benchmark", node.url, target[1], 2048, 0.2, None, None, None, {}, "benchmark",
+        computer_loop.selected_tools_for_mode("live"), computer_run=True))
+    quiet = computer_loop.ComputerSession("check", "benchmark", "live", "", target[0], target[1], time.time())
+    check = await computer_loop.check_clicks(quiet, ask, host.HARNESS_REGISTRY.model_schemas())
+    host.CLICK_CHECKS[(node.url, target[1])] = check
+    return check
+
+
 class Bench:
     """Runs tries through the router in this process. `watch` stands between the loop and the model and only takes notes."""
 
@@ -450,16 +462,8 @@ class Bench:
         return result
 
     async def practice(self) -> computer_loop.ClickCheck:
-        """The product's own click check, once for the whole benchmark. It also finds models that answer in pixels."""
-        node = self.host.get_node_by_id(self.target[0])
         cu.RUNTIME.driver = next(iter(self.drivers.values()))
-        self.host.HOST_RUN_CONTEXT.set(self.host.HostRunBinding(
-            "benchmark", node.url, self.target[1], 2048, 0.2, None, None, None, {}, "benchmark",
-            computer_loop.selected_tools_for_mode("live"), computer_run=True))
-        quiet = computer_loop.ComputerSession("check", "benchmark", "live", "", self.target[0], self.target[1], time.time())
-        check = await computer_loop.check_clicks(quiet, self.ask, self.host.HARNESS_REGISTRY.model_schemas())
-        self.host.CLICK_CHECKS[(node.url, self.target[1])] = check
-        return check
+        return await practice_window(self.host, self.target, self.ask)
 
     def on_the_way(self, case: Mapping[str, Any], made: Proposal) -> bool:
         """Steps before the one that is judged: moving the pointer, and clicking the field the text goes into."""

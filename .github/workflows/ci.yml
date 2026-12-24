@@ -167,6 +167,20 @@ jobs:
       - name: Computer Use on a real desktop
         run: python -m pytest -q -rs tests/test_computer_use_windows.py tests/test_computer_use_driver.py tests/test_computer_use.py
 
+      - name: Computer Use benchmark in a real window
+        env:
+          DAVE_REQUIRE_DESKTOP: "1"
+          CHECK_WINDOW: ${{ runner.temp }}/window.png
+        run: python -m pytest -q -rsP tests/test_computer_benchmark_full.py
+
+      - name: Keep the picture of its window
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-practice-window
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+
   # The macOS driver does the same through CoreGraphics and Accessibility. This machine is thrown away after the run.
   macos-desktop:
     runs-on: macos-latest
@@ -188,10 +202,18 @@ jobs:
           CHECK_PICTURE: ${{ runner.temp }}/desktop.png
         run: python -m pytest -q -rs tests/test_computer_mac_desktop.py tests/test_computer_use_mac.py
 
-      - name: Keep the picture it took
+      - name: Computer Use benchmark in a real window
+        env:
+          DAVE_REQUIRE_DESKTOP: "1"
+          CHECK_WINDOW: ${{ runner.temp }}/window.png
+        run: python -m pytest -q -rsP tests/test_computer_benchmark_full.py
+
+      - name: Keep the pictures it took
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: macos-desktop
-          path: ${{ runner.temp }}/desktop.png
+          path: |
+            ${{ runner.temp }}/desktop.png
+            ${{ runner.temp }}/window.png
           if-no-files-found: ignore
