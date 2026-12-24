@@ -10,7 +10,7 @@
 > 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A push that starts a CI run cancels the run in progress on `main`, because the workflow cancels in progress runs of the same branch: before you push code, wait until no run is in progress there. If a later push cancelled your run, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
 > 7. **Close.** Tick the box, set `status: done`, put the commit in `branch_or_pr` and the evidence in `notes`, and push `queue: complete <ID> (<agent>) [skip ci]`. Record the result in [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) and, for a change a user can see, in [CHANGELOG.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md). If you cannot finish, set `status: open` with what you learned, or `status: blocked` with the exact blocker, and clear the claim fields.
 >
-> **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D19, L18, L20, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. Also never spend money, send anything outside the repository, or start subagents.
+> **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D19, L18, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. Also never spend money, send anything outside the repository, or start subagents.
 
 **Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. If they disagree on who is working on it, this file wins.
 
@@ -27,8 +27,8 @@
 | Claimable now (`open`) | DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-67, DL-14 | 6 |
 | Held by an agent (`claimed`) | DLQ-59 | 1 |
 | Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
-| Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, L20, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 19 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58 | 16 |
+| Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20 | 18 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -145,6 +145,18 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `depends_on:` none
   - `done_when:` The fixture waits until the decision has reached its router before it reads it. The failure is reproduced before the repair and gone after it. The page and the router are unchanged.
   - `notes:` Cause: the fixture pressed Reject and read the decision its router had been given on the next line. The click returns before the page's request has to reach that router, so the read could find nothing. With the router taking the decision 400 ms late, the fixture failed every time at that line. `66c2399` makes it wait for the decision, ten seconds at most, and with the same delay it passes. Tests only. CI green at `05be605`, which contains it (run 51455612448: Python 3.12, 3.13 and 3.14; the console fixture passed on 3.14). Only the read that failed was changed: the other fixtures were not searched for the same pattern.
+
+- [x] **L23**: The project files browser fixture fills a field before the dialog's first load has ended
+  - `status:` `done`
+  - `priority:` `P3`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T00:53:05+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `03f9951`
+  - `source:` Seen on 2026-12-24 by the session that delivered DLQ-57 and DLQ-58: one of four local runs of `tests/browser_project_files.cjs` read back an empty output folder, with the full Python suite running beside it. Main CI had not shown it. Entered and closed by that session
+  - `depends_on:` none
+  - `done_when:` The fixture waits for the dialog's first load before it fills the field. The failure is reproduced before the repair and gone after it. The page and the router are unchanged.
+  - `notes:` Cause: Project Home is open before its fields are loaded, and the load writes the output folder field. The fixture filled that field and pressed Save, so a load that landed between the two stored an empty folder and the readback failed. A copy of the fixture whose first load answers exactly between the fill and the press failed at the same line with the same values. `03f9951` makes the first open wait for the load, as the second open has since 2026-12-21; with it a copy whose first load answers 400 ms late passed twice. Tests only. CI green at `fb0e73d`, which contains it (run 51480168422: Python 3.12, 3.13 and 3.14; the project files fixture passed on 3.14). Left as it is: the page lets a field of that dialog be typed into while it loads, and the load then replaces what was typed (noted for DLQ-71); the other fixtures were not searched for the same pattern.
 
 ## Phase A2: Defined by the review, started by Dave on 2026-12-23
 
@@ -462,17 +474,17 @@ No agent claims these. When Dave answers, record the answer in NEXT_STEPS.json f
   - `done_when:` The chosen behavior is built with launcher tests, and docs/OPERATIONS.md matches it.
   - `notes:` Recommended on record: A.
 
-- [ ] **L20**: Bring the router Mac's packages to the pinned versions
-  - `status:` `blocked`
+- [x] **L20**: Bring the router Mac's packages to the pinned versions
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision L20
-  - `depends_on:` L20: install them with the next authorized update, or wait for a release
+  - `depends_on:` none (Dave gave his go on 2026-12-23, to another session, for option A: with the update)
   - `done_when:` The installed versions match requirements.txt, the earlier ones are written down, and the health check answers after the restart.
-  - `notes:` Recommended on record: with the next authorized update. The checks before a restart are in docs/OPERATIONS.md.
+  - `notes:` Recommended on record: with the next authorized update. The checks before a restart are in docs/OPERATIONS.md. 2026-12-24: done outside this file, by another session on Dave's go, together with the update of the installed router to `3fda229` and one restart. Read back the same evening by `claude:plan-session`, without a key: all eight packages that `requirements.txt` pins are installed at the pinned versions, the checkout is at `3fda229` with nothing changed in it, and the health check answers. Reported by the session that did it and not read back: the versions the host had were written down there first. No repository change. Record: NEXT_STEPS.json, `evidence.routerMacUpdate_20261224`.
 
 - [ ] **R7**: Close FastAPI's own documentation routes
   - `status:` `blocked`
@@ -532,9 +544,9 @@ Added by the review of 2026-12-23. Two more decisions it opened have no task yet
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); review of 2026-12-23
-  - `depends_on:` DLQ-39, then Dave's go for one update and one restart of the installed router. It takes his answers on L20 and on the model for Enhance prompt with it
+  - `depends_on:` The update and the one restart are done (2026-12-24, see the notes). Open: DLQ-53 and Dave entering the key in the app (L19) for the checks in the signed in app, and his answer on the model for Enhance prompt
   - `done_when:` The installed router runs current main and answers its health check. Each static response carries the security policy and the app opens with 0 policy violations in its console. The eight runtime packages are compared with the pins and the result is written down. Enhance prompt says what it will do there. Results are in the roadmap file.
-  - `notes:` The installed router runs the commit of the evening of 12-22. Nothing of plan phase 3 has run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
+  - `notes:` Until 2026-12-24 the installed router ran the commit of the evening of 12-22 and nothing of plan phase 3 had run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. 2026-12-24: on Dave's go another session brought the installed router to `3fda229` with the pinned packages (L20) and restarted it once. Read back by `claude:plan-session`, without a key: the checkout is at `3fda229`, the health check answers, the page is sent with the security policy header, a route that needs the key answers 401 without one, and the eight runtime packages are at the pins. Still open: the app was not opened with a key, so its console, Enhance prompt, a chat, a model run and a tool run are unseen there. Record: NEXT_STEPS.json, `evidence.routerMacUpdate_20261224`. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
 
 - [ ] **DLQ-68**: Slim the roadmap file
   - `status:` `blocked`
