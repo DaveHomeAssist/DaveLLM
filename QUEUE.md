@@ -1,5 +1,7 @@
 # DaveLLM Queue (`DaveHomeAssist/DaveLLM`)
 
+> **One task list:** `DB | Agent Work Queue` in Dave's Notion is the task list for every agent, and its page holds the full rules. This file is this repo's claim lock and working copy of those rows. Claim here first by push, then set the matching row (Queue Key `DaveLLM/DLQ-90`) to agree. Every new task gets a row too. Close both in the same session, with the date, the result and a commit or PR link. If the two disagree, check git and the PR, then correct both. If you cannot write to Notion, update this file and say so in your report.
+
 > **How to Claim (Codex, Claude and the Grok bots):** these steps are complete. No other file is needed to follow them.
 >
 > 1. **Sync.** `git fetch origin && git pull --rebase origin main`, then read this file again. Read [CLAUDE.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CLAUDE.md) and [AGENTS.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/AGENTS.md) before the first claim.
@@ -12,7 +14,7 @@
 >
 > **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D20, L18, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. One exception on Notion: claiming, updating and closing your own task in `DB | Agent Work Queue` is expected. Also never spend money, send anything outside the repository, or start subagents.
 
-**Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. If they disagree on who is working on it, this file wins.
+**Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. If they disagree on who is working on it, this file wins. The matching `DB | Agent Work Queue` row is then set to agree.
 
 - **Window:** Fri Dec 25, 2026 to Thu Jan 7, 2027
 - **Baseline:** `main` at `e440656`, read 2026-12-24T13:12:54+00:00
