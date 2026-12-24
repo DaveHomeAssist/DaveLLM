@@ -25,6 +25,7 @@ from davellm_computer_use import (
     ACTION_TOOLS, ALL_COMPUTER_TOOLS, GRID, OBSERVE_TOOLS, ComputerUseError, Frame, Look, RunLog,
     classify_action, encode_png, frame_point,
 )
+from davellm_computer_skills import SkillSet
 from davellm_run_context import CONTINUE_NUDGE, TEXT_CALL_NUDGE, wrote_tool_call_as_text
 from daveharness import ApprovalDecision, Harness, InMemoryRunStore, RunBudget, RunRequest
 
@@ -141,6 +142,7 @@ class ComputerSession:
     failure_limit: int = 5
     carried: int = 0  # messages from before the last Continue, whose failures no longer count
     history_chars: int = 24_000
+    skills: SkillSet | None = None
     status: str = "running"
     reason: str = ""
     finished: bool = False
@@ -212,6 +214,7 @@ class ComputerSession:
             "model": self.model,
             "step_limit": self.step_limit,
             "time_limit": self.time_limit,
+            "skills": None if self.skills is None else self.skills.to_dict(),
             "click_check": None if self.click_check is None else self.click_check.to_dict(),
             "pending": self.pending,
             "frame": None if frame is None else {**frame.metadata(), "number": self.log.frame_number},
@@ -560,6 +563,42 @@ async def _look(session: ComputerSession) -> str:
     return note + (NOTHING_CHANGED if same else "")
 
 
+def _tell_skills(session: ComputerSession) -> None:
+    emit(session, "skills", **session.skills.to_dict())
+
+
+async def _choose_skills(session: ComputerSession, ask: AskModel) -> None:
+    """Ask the model once which skills the task needs. A run that continues keeps the ones it has."""
+    skills = session.skills
+    if skills is None or skills.chosen is not None:
+        return
+    answer = "none"
+    if skills.choices:
+        await wait_if_paused(session)
+        try:
+            result = await ask(skills.question(session.prompt), [])
+        except SessionEnded as exc:
+            if exc.status != "model_error":
+                raise
+            result = {}  # no use as an answer, which takes every skill
+        message = result.get("message") if isinstance(result.get("message"), dict) else {}
+        answer = str(message.get("content") or "")
+    skills.choose(answer)
+    _tell_skills(session)
+
+
+def _with_skills(session: ComputerSession, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The transcript with the skills added to its instructions. They are never stored in it, so they can change."""
+    skills = session.skills
+    if skills is None:
+        return messages
+    if not skills.recovering and (session.unchanged or failures_in_a_row(messages[session.carried:])):
+        skills.recovering = True  # for the rest of the run
+        _tell_skills(session)
+    first, *rest = messages
+    return [{**first, "content": first["content"] + skills.prompt()}, *rest]
+
+
 async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict], schemas: list[dict]) -> dict:
     """One look at the screen and one reply from the model."""
     await wait_if_paused(session)
@@ -589,7 +628,7 @@ async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict],
         f"{note}Screenshot {session.step}, monitor {frame.monitor.id}. "
         f"{CLOSE_UP.format(whole=whole) if frame.region else ''}{NEXT_STEP}"
     )
-    sent = [*trim_history(messages, session.history_chars), _picture(await asyncio.to_thread(lambda: frame.png), text)]
+    sent = [*trim_history(_with_skills(session, messages), session.history_chars), _picture(await asyncio.to_thread(lambda: frame.png), text)]
     result = await ask(sent, schemas)
     message = result.get("message") if isinstance(result.get("message"), dict) else {}
     wrote_call = wrote_tool_call_as_text(result)
@@ -799,6 +838,7 @@ async def run_session(
             session.log.space = session.click_check.space
             emit(session, "click_check", **session.click_check.to_dict())
         session.update(status="running")
+        await _choose_skills(session, ask)
         remaining: list[dict[str, Any]] | None = messages
         while remaining is not None:
             remaining = await _run_from(session, remaining, registry, ask)

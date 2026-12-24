@@ -28,6 +28,36 @@ Pick one whose Ollama capabilities list both `vision` and `tools`, such as `qwen
 
 Open **Live**, pick the model, monitor and mode, and describe the task.
 
+## Skills
+
+Skills are short guides that a run follows, such as how to save a file or fill in a form. DaveLLM comes with none, and a run without them works as before. Give it a folder that holds one folder for each skill, each with a `SKILL.md`:
+
+| `DAVE_COMPUTER_USE_SKILLS` | Skills come from |
+|---|---|
+| Not set | `computer-skills` in the data folder, when it is there. A link to a folder elsewhere works. |
+| A path | That folder |
+| `off` | Nowhere |
+
+`SKILL.md` starts with a header that holds `name`, the same as its folder, and `description`, on one line. The text below the header is what the model reads, at most 8,000 characters. The files are read again for each run, so an edit counts from the next one. A file that cannot be used refuses the run and says which one it is.
+
+The name decides when a skill loads:
+
+| Skill | Loads |
+|---|---|
+| `desktop-basics` | In every run |
+| `mac-basics` | In every run on a Mac |
+| `desktop-recover` | Once an action failed, was not sent or changed nothing, for the rest of the run |
+| `mac-<name>` | Only on a Mac, where it replaces `<name>` |
+| Any other | When the model picks it |
+
+Before the first screenshot DaveLLM shows the model the task and the descriptions, and asks which skills it needs. An answer that names none, and does not say "none", loads them all. **Continue** keeps the skills of the run.
+
+Skills take at most half of the room that a run has for its instructions and history. What does not fit is left out, and Live names it. **Observe only** gets no skills, because they describe mouse and keyboard steps.
+
+A skill is an instruction to the model and cannot lift a rule: what must ask first still asks.
+
+Tested with a scripted model only. Which skills a real model picks, and whether they help it, is not measured yet.
+
 ## Modes
 
 | Mode | What happens |
@@ -131,7 +161,7 @@ A locked screen or an administrator prompt cannot be captured or controlled; the
 
 ## Tests
 
-`tests/test_computer_use.py` and `tests/test_computer_use_driver.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_use_mac.py` checks the Mac driver with a made-up Mac and runs anywhere. `tests/test_computer_mac_desktop.py` drives a real window on a Mac; CI runs it on `macos-latest`.
+`tests/test_computer_use.py`, `tests/test_computer_use_driver.py` and `tests/test_computer_skills.py` run anywhere with a mock desktop. `tests/test_computer_use_windows.py` drives the real input code against a real window; CI runs it on `windows-latest`. `tests/test_computer_use_mac.py` checks the Mac driver with a made-up Mac and runs anywhere. `tests/test_computer_mac_desktop.py` drives a real window on a Mac; CI runs it on `macos-latest`.
 
 ## Measured models (2026-12-22, local Ollama, practice window)
 
