@@ -141,7 +141,9 @@ def test_eval_chat_reports_tool_call_only_replies(router_factory):
 def test_eval_chat_inventory_and_node_errors(router_factory):
     _, client, _ = loaded(router_factory)
     assert client.post("/eval/chat", headers=AUTH, json=eval_body(node_id="missing")).status_code == 404
-    assert client.post("/eval/chat", headers=AUTH, json=eval_body()).status_code == 409
+    with respx.mock() as mock:  # no list loaded yet, and the node cannot be asked for one
+        mock.get(f"{TEST_NODE_URL}/api/tags").mock(side_effect=httpx.ConnectError("down"))
+        assert client.post("/eval/chat", headers=AUTH, json=eval_body()).status_code == 409
     with respx.mock(assert_all_called=False) as mock:
         mock_inventory(mock)
         client.get("/nodes/node-test/models", headers=AUTH)

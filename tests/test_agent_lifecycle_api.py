@@ -50,7 +50,9 @@ def test_lifecycle_auth_tools_off_validation_and_completed_events(router_factory
     router, client, _ = router_factory(tools=True)
     assert client.get("/tools/agent/runs/run_missing").status_code == 401
     assert client.get("/tools/agent/runs/run_missing", headers=AUTH).status_code == 404
-    assert new_run(client).status_code == 409
+    with respx.mock() as mock:  # no list loaded yet, and the node cannot be asked for one
+        mock.get(f"{TEST_NODE_URL}/api/tags").mock(side_effect=httpx.ConnectError("down"))
+        assert new_run(client).status_code == 409
     assert new_run(client, node_id="missing-node").status_code == 404
     with respx.mock(assert_all_called=True) as mock:
         inventory(client, mock)
