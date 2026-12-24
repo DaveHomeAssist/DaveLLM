@@ -79,6 +79,7 @@ The shell asks its own router on loopback for `GET /health` and `GET /computer/s
 | Host | Systems | What for | Seen |
 | --- | --- | --- | --- |
 | `redirector.gvt1.com` | Linux | The browser engine inside Electron downloads a spelling dictionary for the system's language (a `.bdic` file) from a Google CDN. Its spell checker, which marks misspelled words in text fields such as the message box, reads it. | Linux, Electron 44.9.1 |
+| `wrong-change.invalid` | Windows, macOS | A made up row for one run. | no |
 
 No DaveLLM code makes that request. It is one `GET` for the dictionary file, started for each session of the engine as the session is made, before the page loads. It carries the system's language (in the file name and in `Accept-Language`) and a `User-Agent` that names the app with its version, Electron, the engine and the operating system. It carries no cookie, no referrer, no key and nothing that was typed. Electron's documentation says the same of the spell checker as a whole: it sends no typed word to a Google service, and the dictionary files come from a Google CDN on Windows and Linux, while macOS uses the system's own spell checker and downloads none.
 
