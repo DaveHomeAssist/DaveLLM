@@ -54,7 +54,7 @@ static NSString *statePath, *place, *firstNote; static BOOL firstReady;
 }
 - (void)write {
   NSDictionary *state = @{@"pid": @(getpid()), @"rect": [self global:self.view.bounds], @"note": self.note.stringValue, @"notes": self.notes,
-    @"ready": @(self.ready.state == NSControlStateValueOn), @"sent": @(self.sent),
+    @"ready": self.ready.state == NSControlStateValueOn ? @YES : @NO, @"sent": @(self.sent),
     @"spots": @{@"Note": [self global:self.note.frame], @"Add note": [self global:self.add.frame], @"Ready": [self global:self.ready.frame], @"Send": [self global:self.send.frame]}};
   NSData *data = [NSJSONSerialization dataWithJSONObject:state options:NSJSONWritingSortedKeys error:nil];
   NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];

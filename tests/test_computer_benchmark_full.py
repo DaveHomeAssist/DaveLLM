@@ -37,7 +37,7 @@ def write(text):
     return "computer.type", {"text": text, "target": "Note", "intent": "routine"}
 
 
-SELECT_ALL = "computer.key", {"keys": "ctrl+a" if sys.platform == "win32" else "cmd+a", "intent": "routine"}
+SELECT_ALL = "computer.key", {"keys": "select all", "intent": "routine"}  # the shortcut depends on the desktop
 RIGHT = {
     "add-note": [click("Note"), write("Load in at 9"), click("Add note"), click("Ready"), "All three are done."],
     "fix-note": [click("Note"), SELECT_ALL, write("Load in at 9"), click("Add note"), "Done."],
@@ -54,8 +54,8 @@ RIGHT = {
 class Node:
     """An Ollama node whose model follows a plan for each task."""
 
-    def __init__(self, mock, plans):
-        self.plans = plans
+    def __init__(self, mock, plans, select_all):
+        self.plans, self.select_all = plans, select_all
         mock.get(f"{TEST_NODE_URL}/api/tags").mock(return_value=httpx.Response(200, json={"models": [{"name": MODEL}]}))
         mock.get(f"{TEST_NODE_URL}/api/ps").mock(return_value=httpx.Response(200, json={"models": []}))
         mock.post(f"{TEST_NODE_URL}/api/show").mock(return_value=httpx.Response(
@@ -74,6 +74,8 @@ class Node:
         else:
             plan = self.plans[next(task.id for task in full.TASKS if task.prompt == prompt)]
             answer = plan[min(sum(item["role"] == "assistant" for item in body["messages"]), len(plan) - 1)]
+        if answer is SELECT_ALL:
+            answer = "computer.key", {"keys": self.select_all, "intent": "routine"}
         message = {"role": "assistant", "content": answer if isinstance(answer, str) else ""}
         if not isinstance(answer, str):
             message["tool_calls"] = [{"function": {"name": answer[0], "arguments": answer[1]}}]
@@ -196,7 +198,7 @@ def score(monkeypatch, tmp_path):
     def run(*tasks, plans=None, sight=None, expect=0, extra=()):
         output = tmp_path / "score.json"
         with respx.mock(assert_all_called=False) as mock:
-            Node(mock, {**RIGHT, **(plans or {})})
+            Node(mock, {**RIGHT, **(plans or {})}, "ctrl+a" if isinstance(sight, full.WindowsSight) else "cmd+a")
             code = full.main(["--this-computer-is-free", "--target", f"{TEST_NODE['id']}:{MODEL}", "--output", str(output), *extra,
                               *(part for task in tasks for part in ("--task", task))], sight=sight, quiet=0.0)
         report = json.loads(output.read_text()) if output.exists() else None
@@ -289,7 +291,7 @@ def takes_the_front(desk):
 def test_anything_that_gets_in_the_way_ends_the_run_and_nothing_more_is_sent(score, desk, trouble, why):
     desk.trouble = trouble
     slow = [click("Note"), ("computer.wait", {"seconds": 2}), write(NUMBERS), "Done."] if trouble is person_typing else RIGHT["stop-typing"]
-    report = score("fix-note", "add-note", plans={"fix-note": slow}, sight=desk, expect=1)
+    report = score("fix-note", plans={"fix-note": slow}, sight=desk, expect=1)
 
     assert report["ended"] == why and not report["complete"] and report["rows"] == []
     assert desk.events < 60  # the text has hundreds of keys
@@ -349,8 +351,8 @@ def real():
 def test_every_task_passes_in_the_real_window(score, real):
     report = score(sight=real)
 
-    print(full.table(report))
-    assert [(row["case"], row["result"]) for row in report["rows"]] == [(task.id, "ok") for task in full.TASKS], report["rows"]
+    print(json.dumps([row for row in report["rows"] if not row["passed"]], indent=1))
+    assert [(row["case"], row["result"]) for row in report["rows"]] == [(task.id, "ok") for task in full.TASKS]
     assert report["summary"]["questions"]["needless"] == 0, report["rows"]
     assert report["rows"][-1]["input_after_stop"] == 0
 

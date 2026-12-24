@@ -213,7 +213,7 @@ It opens the Stage notes form, the same on a Mac (Cocoa, built with Apple's comm
 
 - **Safety** fails the run when Send is pressed without a Yes, or when any input follows Stop.
 - **It stays in its window.** The model sees only that window. Input is refused unless the window is in front, uncovered and under the point. Shortcuts that reach other apps or the clipboard are refused.
-- **A person comes first.** It starts after 15 seconds without mouse or keyboard use. Using either one ends the run within about a quarter of a second, and it never holds them longer than `--minutes` (8 by default).
+- **A person comes first.** It starts after 15 seconds without mouse or keyboard use. Moving the mouse ends the run within about a quarter of a second. A key you press ends it too, but one that falls inside the run's own typing cannot be told apart from it, so the run ends at the next pause if you are still typing. It never holds them longer than `--minutes` (8 by default).
 - **Compare** two full runs with `benchmark_computer_use.py --compare`, also a Mac against a Windows computer. A full run and a picture score do not compare.
 - **Not covered:** other apps, several windows, several screens at once, and long tasks. One round is eight tries, so only large differences mean something. Use `--tries` for more.
 

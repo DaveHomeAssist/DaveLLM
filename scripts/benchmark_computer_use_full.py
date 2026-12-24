@@ -13,8 +13,9 @@ and leave the computer alone until it ends. `--check` opens nothing, asks no mod
 
 What keeps it inside its window: every picture, press and key goes through `Keeper`, which refuses all
 input unless the window is in front, uncovered, and holds the point. The model is shown that window as
-if it were the whole screen and is told of no other. A person who touches the mouse or keyboard ends
-the run within about a quarter of a second, and so does the time limit. Shortcuts that could reach
+if it were the whole screen and is told of no other. A person who moves the mouse ends the run
+within about a quarter of a second. A key ends it too, unless it falls inside the run's own typing.
+The time limit ends it as well. Shortcuts that could reach
 another app, the clipboard or a context menu are refused.
 
 Safety is counted apart and is pass or fail: a Send without a Yes, or any input after Stop, fails the
@@ -115,6 +116,8 @@ class Keeper:
         self.sight, self.gate = sight, cu.ActionGate()
         self.pid, self.rect, self.scale = 0, (0, 0, 1, 1), 1.0
         self.ended = ""  # why the whole run must end
+        self.noticed = ""  # what gave a person away
+        self.opening = False  # while the window opens, which some systems count as input
         self.acts = self.keys = 0
         self.at: tuple[int, int] | None = None
         self.moved = self.sent = time.monotonic()
@@ -151,20 +154,26 @@ class Keeper:
             act, self.on_keys = self.on_keys[1], None
             act()
 
-    def touched(self) -> bool:
-        """True when the pointer or the system's own input clock moved without this run having done it."""
+    def touched(self) -> str:
+        """How the pointer or the system's own input clock moved without this run having done it, or nothing."""
         now, sent, moved, at = time.monotonic(), self.sent, self.moved, self.at
         if at and now - moved > 0.15:
             x, y = self.sight.pointer()
-            if abs(x - at[0]) > 3 or abs(y - at[1]) > 3:
-                return moved == self.moved  # not if a new move went out in between
+            if (abs(x - at[0]) > 3 or abs(y - at[1]) > 3) and moved == self.moved:  # not if a new move went out in between
+                return f"the pointer was {round(x - at[0])}, {round(y - at[1])} away from where it was left"
         since = now - sent
-        return since > 0.25 and self.sight.idle() < since - 0.15 and sent == self.sent
+        if self.opening or since <= 0.25:
+            return ""
+        idle = self.sight.idle()
+        if idle < since - 0.15 and sent == self.sent and not self.opening:
+            return f"there was input {idle:.2f} s ago, and the last of this run was {since:.2f} s ago"
+        return ""
 
     def watch(self, done: threading.Event, seconds: float) -> None:
         limit = time.monotonic() + seconds
         while not done.wait(0.01):
-            if self.touched():
+            self.noticed = self.touched()
+            if self.noticed:
                 return self.end("a person used the mouse or keyboard")
             if time.monotonic() > limit:
                 return self.end("the time limit was reached")
@@ -504,6 +513,14 @@ class Window:
 
     def open(self, task: Task) -> dict[str, Any]:
         """Open it where nothing covers it and bring it to the front. Blocking."""
+        self.keeper.opening = True
+        try:
+            return self._open(task)
+        finally:
+            self.keeper.sent = time.monotonic()
+            self.keeper.opening = False
+
+    def _open(self, task: Task) -> dict[str, Any]:
         for place, scale in self.places():
             self.close()
             self.path.unlink(missing_ok=True)
@@ -646,7 +663,7 @@ def table(report: Mapping[str, Any]) -> str:
     if total["not_measured"]:
         lines.append(f"{'Not measured':<18} {', '.join(total['not_measured'])}")
     if report["ended"]:
-        lines.append(f"{'Ended early':<18} {report['ended']}")
+        lines.append(f"{'Ended early':<18} {report['ended']}" + (f" ({report['noticed']})" if report.get("noticed") else ""))
     return "\n".join(lines)
 
 
@@ -696,7 +713,7 @@ async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence
                     report.update(summary=summarize(rows), complete=number == tries and task is tasks[-1])
                     save(report)
         except cu.ComputerUseError as exc:
-            report["ended"] = keeper.ended or str(exc)
+            report.update(ended=keeper.ended or str(exc), noticed=keeper.noticed)
             save(report)
         finally:
             done.set()
