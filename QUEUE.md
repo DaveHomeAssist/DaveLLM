@@ -43,11 +43,11 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 One task is open. It waits on no decision and on no start: take it by the claim steps above.
 
 - [ ] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:mickey`
+  - `claimed_at:` `2026-12-24T14:24:26+00:00`
+  - `lease_until:` `2026-12-24T16:24:26+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding DL-14 (the rest of it is DLQ-30 and DLQ-46); carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none (pull request #123, which edited the same line, was merged on 2026-12-24 at `6533ec2`; the line now also names `static/computer-use.js`)
