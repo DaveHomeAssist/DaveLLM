@@ -166,11 +166,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-67 held the desktop shell's first seconds to the test machine. Two more senders were seen on 2026-12-24. The browser the Playwright fixtures drive asks for `accounts.google.com` two to four times at each start (seen in a cloud workspace, not looked at on the CI runner). And with an http proxy variable set, two Python tests send a real request for a made up node host. Files: A shared helper for the launch arguments beside `tests/policy_watch.cjs`, the `tests/browser_*.cjs` fixtures, `tests/conftest.py`, the two tests (to be found: seven test files name that host), `docs/OPERATIONS.md` (one paragraph on what the tests contact), `CLAUDE.md`. Verify: The dead end's record before and after. One wrong change run for each guard (a fixture without the helper, a test without its mock), which must fail by name. In such a run the name rule of a browser is weakened and never taken away.
 
 - [ ] **DLQ-82**: Run the shell start check on Windows and on a Mac
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:16:35+00:00`
+  - `lease_until:` `2026-12-24T13:16:35+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-67
   - `depends_on:` none

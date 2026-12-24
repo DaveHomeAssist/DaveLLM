@@ -8,6 +8,7 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const { watchPolicy } = require("./policy_watch.cjs");
+const { launchHeld } = require("./held_browser.cjs");
 const base = process.env.SIDEBAR_URL || "http://127.0.0.1:18879";
 const key = process.env.SIDEBAR_KEY || "project-files-fixture";
 const auth = { "X-API-Key": key };
@@ -15,7 +16,7 @@ const stamp = Date.now();
 const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta one ${stamp}`, n1: `Loose one ${stamp}` };
 
 (async () => {
-    const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+    const browser = await launchHeld(chromium, { headless: true });
     try {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         context.setDefaultTimeout(8000);

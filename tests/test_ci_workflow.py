@@ -137,3 +137,14 @@ def test_every_browser_fixture_runs_after_the_install_and_under_its_condition():
         assert setting(step, "if") == setting(steps[install], "if") is not None, setting(step, "- name")
         limit = setting(step, "timeout-minutes")
         assert limit is not None and limit.isdigit(), setting(step, "- name")
+
+
+def test_the_shell_start_check_runs_on_all_three_systems():
+    # DLQ-82: docs/OPERATIONS.md lists what the desktop shell asks for by system, so each system checks it.
+    jobs = job_steps(workflow())
+    for name, steps in jobs.items():
+        runs = [step for step in steps if any("tests/browser_navigation.cjs" in line and "electron" in line for line in commands(step))]
+        assert len(runs) == 1, f"{name} does not run the shell start check"
+        if name != "checks":
+            assert setting(runs[0], "SHELL_START_ONLY") == '"1"', name
+            assert any("npm ci" in commands(step) for step in steps), f"{name} installs no Electron"

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from hostile_fs import build_hostile_tree
 from hostile_git import build_hostile_git
+from machine_guard import hold_to_this_machine
 
 
 TEST_API_KEY = "test-only-api-key"
@@ -46,6 +47,14 @@ def ollama_chat_ndjson(*lines):
         content="\n".join(json.dumps(line) for line in lines) + "\n",
         headers={"content-type": "application/x-ndjson"},
     )
+
+
+@pytest.fixture(autouse=True)
+def this_machine_only(monkeypatch):
+    """DLQ-81: fail a test that reaches for another machine; see tests/machine_guard.py."""
+    refused = hold_to_this_machine(monkeypatch)
+    yield refused
+    assert not refused, f"the test reached for another machine: {sorted(set(refused))}"
 
 
 @pytest.fixture(autouse=True)

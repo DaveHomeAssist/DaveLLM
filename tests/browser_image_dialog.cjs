@@ -36,6 +36,7 @@ const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { watchPolicy } = require("./policy_watch.cjs");
+const { launchHeld } = require("./held_browser.cjs");
 
 const root = path.resolve(__dirname, "..");
 const key = "image-dialog-fixture-key";
@@ -523,7 +524,7 @@ function standInGenerator(port) {
         const on = startRouter("nothing off", ports[1], {
             DAVE_COMFY_URL: `http://127.0.0.1:${ports[2]}`, DAVE_IMAGE_ENHANCE_MODEL: "fixture-model:latest",
         });
-        browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+        browser = await launchHeld(chromium, { headless: true });
         await bothOff(browser, off);
         await nothingOff(browser, on, generator);
         console.log("PASS: the image dialog asks the router once at each opening what is off and says it before a press, in the router's words, at its top: in view at six sizes, and still at its top on a screen too short for its prompt field. With image generation off and no Enhance model, Generate and Enhance prompt each show the router's own refusal, at desktop width and at three phone sizes, where the dialog never scrolls sideways and none of its controls overlap. An older answer never replaces a newer one, a router that cannot be asked leaves no note, a long word stays inside its note, nothing is queued, no request leaves a router, and 0 content security policy violations.");

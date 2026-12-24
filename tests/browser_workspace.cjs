@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { watchPolicy } = require("./policy_watch.cjs");
+const { launchHeld } = require("./held_browser.cjs");
 const { staticHeaders } = require("./static_policy.cjs");
 const root = path.resolve(__dirname, "../static");
 const tools = Object.fromEntries(Array.from({ length: 35 }, (_, i) => [i === 0 ? "calc.eval" : `fixture.tool${i}`, {
@@ -52,7 +53,7 @@ const server = http.createServer((request, response) => {
 (async () => {
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await chromium.launch({ headless: true });
+    const browser = await launchHeld(chromium, { headless: true });
     try {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         context.setDefaultTimeout(8000);
