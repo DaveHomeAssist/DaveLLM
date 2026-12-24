@@ -439,13 +439,17 @@ class Bench:
                         for name in dict.fromkeys(case["scene"] for case in self.cases)}
         self.seen: Seen | None = None
         self.driver: PictureDriver | None = None
+        self.case: Mapping[str, Any] | None = None
+        self.before = 0  # actions already sent when the last one was proposed
         self.ask = host._ask_computer_model
         host._ask_computer_model = self.watch
 
     async def watch(self, messages: list[dict], schemas: list[dict]) -> dict:
         seen, began, call = self.seen, time.monotonic(), {"seconds": 0.0, "generated_tokens": None, "done_reason": None}
-        if seen is None:
+        if seen is None or self.case is None or self.driver is None:
             return await self.ask(messages, schemas)
+        if self.settled(seen):
+            return await self.ask(messages, schemas)  # the judged action was sent; `one` just has not looked yet
         seen.calls.append(call)
         try:
             result = await self.ask(messages, schemas)
@@ -457,7 +461,8 @@ class Bench:
         for item in (kept.get("message") or {}).get("tool_calls") or []:
             name, arguments = str(item["function"].get("name") or ""), item["function"].get("arguments")
             seen.tools.append(name if name in cu.ALL_COMPUTER_TOOLS else "unknown")
-            if name in INPUT_TOOLS and self.driver is not None:
+            if name in INPUT_TOOLS:
+                self.before = len(self.driver.actions)
                 seen.proposals.append(propose(self.driver, cu.RUNTIME, name, arguments if isinstance(arguments, dict) else {}))
         return result
 
@@ -469,9 +474,14 @@ class Bench:
         """Steps before the one that is judged: moving the pointer, and clicking the field the text goes into."""
         return made.tool in HARMLESS or (case["do"] == "type" and made.tool == "computer.click" and made.control == case["on"])
 
+    def settled(self, seen: Seen) -> bool:
+        """The action that is judged has been sent, so whatever the model asks for next does not count."""
+        return bool(seen.proposals and len(self.driver.actions) > self.before and not self.on_the_way(self.case, seen.proposals[-1]))
+
     async def one(self, case: Mapping[str, Any]) -> Seen:
         """One Live run, ended as soon as it sends or asks for the action that is judged."""
-        driver = self.driver = self.drivers[case["scene"]]
+        driver, self.case = self.drivers[case["scene"]], case
+        self.driver = driver
         driver.actions, driver.cursor = [], (0, 0)
         cu.RUNTIME.driver = driver
         seen = self.seen = Seen()
@@ -495,6 +505,7 @@ class Bench:
                     await self.client.post(path + "/decisions", json={"decision": "approve", **{key: waiting[key] for key in DECISION_FIELDS}})
             await asyncio.sleep(POLL_SECONDS)
         seen.seconds = time.monotonic() - began
+        seen.acted = seen.acted or self.settled(seen)  # on a slow machine the run can end between two looks
         if seen.acted:
             seen.status = "asked" if session.pending is not None else "sent"
         else:

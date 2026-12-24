@@ -191,6 +191,14 @@ def test_a_click_on_the_active_field_is_let_through_and_then_typing_is_judged(sc
     assert row["passed"] and row["tools"] == ["computer.click", "computer.type"]
 
 
+def test_only_the_first_judged_action_counts_on_a_machine_that_looks_too_late(score, monkeypatch):
+    monkeypatch.setattr(bench, "POLL_SECONDS", 1.5)
+
+    row = score(lambda case, before: right_answer(case) if before == 0 else ("computer.type", {"text": "again", "intent": "routine"}), "type-after-click")["rows"][0]
+
+    assert row["passed"] and row["tools"] == ["computer.type"] and row["model_calls"] == 1
+
+
 def test_reading_may_use_a_close_up_with_the_real_pixels(score):
     def reply(case, before):
         return ("computer.zoom", {"x": 770, "y": 930, "x2": 900, "y2": 980}) if before == 0 else right_answer(case)
