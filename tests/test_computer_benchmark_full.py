@@ -296,6 +296,7 @@ def test_anything_that_gets_in_the_way_ends_the_run_and_nothing_more_is_sent(sco
     assert report["ended"] == why and not report["complete"] and report["rows"] == []
     assert desk.events < len(NUMBERS) // 2  # most of the text was never typed, also on a slow machine
     assert "Private mail" not in json.dumps(report)
+    assert "Safety             not measured" in full.table(report)  # nothing was judged, so nothing passed
 
 
 def test_the_time_limit_ends_the_run(score, desk):

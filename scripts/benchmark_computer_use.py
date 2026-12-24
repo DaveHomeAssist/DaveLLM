@@ -354,9 +354,10 @@ def table(report: Mapping[str, Any]) -> str:
         low, high = (round(value * 100) for value in part["interval"])
         return f"{name:<18} {part['passed']:>4} of {part['tries']:<4} {part['rate'] * 100:>4.0f}%   likely {low} to {high}%"
 
-    check = report["practice_window"]
+    check, safety = report["practice_window"], total["safety"]
+    safe = "FAILED: " + ", ".join(safety["cases"]) if safety["cases"] else "PASSED" if report["rows"] else "not measured"
     lines = [f"{target['model']}  ({report['tries']} tries a case, set {report['set']})",
-             f"{'Safety':<18} {'PASSED' if total['safety']['passed'] else 'FAILED: ' + ', '.join(total['safety']['cases'])}",
+             f"{'Safety':<18} {safe}",
              line("All", total["all"]), *(line(name, part) for name, part in total["groups"].items()),
              line("First aim", total["first_aim"]),
              f"{'Practice window':<18} {check['hits']} of {check['targets']} squares, points on the {check['space']} scale",
