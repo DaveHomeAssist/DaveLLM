@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 328 first-parent commits on `main` after the baseline, through [`cc38932`](https://github.com/DaveHomeAssist/DaveLLM/commit/cc389320b9d83b7c5412cf0ac8c6bc70fad73e88) (2026-12-24). 165 of them are cited below. The other 163 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 330 first-parent commits on `main` after the baseline, through [`b25c5e7`](https://github.com/DaveHomeAssist/DaveLLM/commit/b25c5e7ae72db4c6dc6564a8527f2fd33b01d58c) (2026-12-24). 166 of them are cited below. The other 164 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-68 added, 43 changed, 61 fixed, 7 removed.
+68 added, 43 changed, 62 fixed, 7 removed.
 
 ### Added
 
@@ -170,6 +170,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Project Home no longer loses what is typed into it while it is still loading: its fields take no input until the project's data is shown. [`b25c5e7`][b25c5e7] DLQ-75 2026-12-24
 - When the router refuses a request as not valid and says why in one sentence, the app now shows that sentence, such as a thinking setting the model does not list, where it used to say that the request was not valid and to reload the app. [`cc38932`][cc38932] DLQ-74 2026-12-24
 - A reply no longer lands in a chat that was cleared or deleted while the model wrote. A deleted chat stays deleted and a cleared chat stays empty, and nothing about the reply is stored or counted toward the budget. The page keeps the text on screen and says that it was not kept. For other clients, `/chat` answers 409 and the stream's error event carries `reason` `not_kept`. [`5f40857`][5f40857] DLQ-73 2026-12-24
 - Regenerate and Continue now read "without image" when the question came with an image and say why: attached images are not kept, so the model then gets only the text. Ask again is not offered there. A reply made by Regenerate, Continue or Ask again is now counted in the cost log and toward the budget like a first reply. A redo whose chat was cleared or deleted while the model wrote no longer reports a reply as saved. The copy Edit makes of a chat without a title is named from its messages and no longer stays "New Conversation (edited)". For other clients, a saved question that came with images carries `image_count`. [`4b25479`][4b25479] DLQ-59 2026-12-24
@@ -254,6 +255,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[b25c5e7]: https://github.com/DaveHomeAssist/DaveLLM/commit/b25c5e7ae72db4c6dc6564a8527f2fd33b01d58c
 [cc38932]: https://github.com/DaveHomeAssist/DaveLLM/commit/cc389320b9d83b7c5412cf0ac8c6bc70fad73e88
 [5f40857]: https://github.com/DaveHomeAssist/DaveLLM/commit/5f4085788682269f0f5925eefb4316ba2a3b49fe
 [b680e69]: https://github.com/DaveHomeAssist/DaveLLM/commit/b680e69aa27ecc3f3ed0f72eb1f5d4169911e2d2
