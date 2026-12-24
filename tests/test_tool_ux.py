@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 import respx
@@ -19,6 +20,7 @@ from test_notion_tools import _persistent_loop
 
 EDT = timezone(timedelta(hours=-4), "EDT")
 NOW = datetime(2026, 10, 12, 19, 50, tzinfo=EDT)
+SAVED_RUN_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "run_saved.json"
 
 
 def reply(content="", tool_calls=None):
@@ -433,6 +435,53 @@ def test_run_finished_by_an_approval_is_recorded_without_the_renderer(router_fac
     assert router.load_conversations()[conversation_id]["messages"] == [
         {"role": "user", "content": "Say done"}, {"role": "assistant", "content": "Wrote it."},
     ]
+
+
+def test_a_saved_run_is_what_the_browser_fixture_answers_with(router_factory, monkeypatch, tmp_path):
+    """DLQ-65: `tests/browser_console.cjs` answers for the router with this file when a run is saved.
+
+    The file holds what `/record` answers and what the chat holds afterwards, for a run whose one
+    `file.edit` call was approved. This test holds the router to it, so change the file only together
+    with that fixture.
+    """
+    fixture = json.loads(SAVED_RUN_FIXTURE.read_text(encoding="utf-8"))
+    question, answer = fixture["messages"]
+    notes = tmp_path / "notes.txt"
+    notes.write_text("before\n", encoding="utf-8")
+    monkeypatch.setenv("DAVE_ENABLE_EXTENDED_TOOLS", "true")
+    _, client, _ = router_factory(tools=True, tool_roots=[str(tmp_path)])
+    conversation_id = conversation(client)
+    edit = {"path": "notes.txt", "old_text": "before", "new_text": "after", "expected_count": 1}
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+            reply(tool_calls=[call("call_edit", "file.edit", edit)]), reply(answer["content"]),
+        ])
+        run_id = new_run(client, conversation_id=conversation_id, selected_tools=["file.edit"],
+                         messages=[question]).json()["run_id"]
+        pending = settled(client, run_id)["snapshot"]["pending_call"]
+        decided = client.post(f"/tools/agent/runs/{run_id}/decisions", headers=AUTH, json={
+            **{key: pending[key] for key in (
+                "call_id", "digest", "definition_fingerprint", "permission", "nonce")},
+            "decision": "approve",
+        })
+    assert decided.json()["status"] == "completed" and notes.read_text(encoding="utf-8") == "after\n"
+
+    recorded = client.post(f"/tools/agent/runs/{run_id}/record", headers=AUTH)
+    assert recorded.status_code == 200
+    assert recorded.json() == {**fixture["record"], "conversation_id": conversation_id}
+    shown = client.get(f"/conversations/{conversation_id}", headers=AUTH).json()
+    assert shown["messages"] == fixture["messages"]
+    # The chat had no title of its own, so its first question gives it one (DLQ-25).
+    assert shown["title"] == fixture["title"] == question["content"]
+    # The activity is filed under the place of the question, the first turn of this chat.
+    assert list(shown["tool_activity"]) == ["0"]
+    activity, expected = shown["tool_activity"]["0"], json.loads(json.dumps(fixture["saved_activity"]))
+    # How long the call took differs from run to run. Both sides give it as a number of milliseconds.
+    for side in (activity, expected):
+        took = side["calls"][0].pop("duration_ms")
+        assert isinstance(took, (int, float)) and not isinstance(took, bool) and took >= 0, side
+    assert activity == expected
 
 
 def test_a_finished_run_whose_conversation_was_deleted_records_nothing_and_raises_nothing(

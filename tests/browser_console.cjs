@@ -52,6 +52,13 @@ let runStatus = 'approval_required';
 // outside it. The waiting call comes from the fixture tests/test_queued_edit_review.py holds the router to.
 const waitingCalls = require('./fixtures/davellm/approval_pause_two_edits.json').pending_call.remaining_calls;
 const pending = { call_id: 'call_design', tool_name: 'file.edit', permission: 'write_files', arguments: { path: 'example.txt', old_text: 'before', new_text: 'after', expected_count: 1 }, remaining_calls: waitingCalls, digest: 'fixture-digest', definition_fingerprint: 'fixture-definition', nonce: 'fixture-nonce', expires_at: new Date(now + 300000).toISOString() };
+// DLQ-65: a run the router saved to its chat. The file holds what the router answers to the request to
+// save it and what the chat holds afterwards (tests/test_tool_ux.py holds the router to that file).
+const savedRun = require('./fixtures/davellm/run_saved.json');
+let saveAsked = 0;  // how often the page asked this router to save that run
+let savedIn = null;  // the chat the run was saved to, the place of its question there, and the chat's title
+let savedPlace = null;
+let savedTitle = null;
 // DLQ-42: the router numbers a run's snapshots (`optimistic_version`), and it answers an approval while
 // the approved work goes on. This router does the same for each run the page starts.
 let runName = 'run_design';
@@ -144,6 +151,25 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 const answer = run();
                 if (heldAnswer) await heldAnswer;
                 return json(answer);
+            }
+            // DLQ-65: the router saves a run that ended to its chat and says so. This router saves the one
+            // run named run_saved. That run's chat was made by the router behind this one, which never
+            // sees a run, so this router adds what the save put into the chat to the copy that router
+            // sends: the two turns at the end, the activity under the place of the question, and the title
+            // a first question gives a chat that has none.
+            if (path === '/tools/agent/runs/run_saved/record' && route.request().method() === 'POST') {
+                saveAsked += 1;
+                savedIn = toolRunBody.conversation_id;
+                return json({ ...savedRun.record, conversation_id: savedIn });
+            }
+            if (savedIn && path === `/conversations/${savedIn}` && route.request().method() === 'GET') {
+                const kept = await (await route.fetch()).json();
+                savedPlace = kept.messages.length;
+                savedTitle = kept.title === 'New Conversation' ? savedRun.title : kept.title;
+                return json({
+                    ...kept, title: savedTitle, messages: [...kept.messages, ...savedRun.messages],
+                    tool_activity: { ...kept.tool_activity, [savedPlace]: savedRun.saved_activity },
+                });
             }
             return route.continue();
         };
@@ -520,6 +546,83 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         runStatus = 'completed'; runVersion = 6;
         await cardShows('completed');
         await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
+        // DLQ-65: a run that saved. When a run ends, the page asks the router to save it, loads the chat
+        // again as the router keeps it, and shows the answer as a reply of that chat. The run's card
+        // is gone, and nothing says that the answer could not be saved. The runs above ended in a
+        // router that does not know them, so that router kept nothing of them and the page's copy of
+        // their chat holds questions the router's copy does not. This run gets a chat of its own, in
+        // which the page and the router count the same turns, as they do outside this fixture.
+        const [savedQuestion, savedAnswer] = savedRun.messages.map((message) => message.content);
+        await page.locator('#newConvoBtn').click();
+        await page.waitForFunction((earlier) => state.sessionId !== earlier && state.conversations[state.sessionId]?.messages.length === 0,
+            toolRunBody.conversation_id);
+        await startRun('run_saved', savedQuestion);
+        assert.deepEqual(await page.evaluate(() => [liveTurn.conversationId === state.sessionId, liveTurn.index]), [true, 0]);
+        await page.getByRole('button', { name: 'Approve once', exact: true }).click();
+        await cardShows('running');
+        runStatus = 'completed'; runVersion = 6;
+        await page.locator('.message-assistant').filter({ hasText: savedAnswer }).waitFor({ timeout: 10000 });
+        await page.locator('#runLedger').waitFor({ state: 'detached', timeout: 10000 });
+        await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
+        assert.equal(saveAsked, 1, 'the page asks the router once to save the run');
+        assert.equal(savedIn, toolRunBody.conversation_id);
+        assert.equal(savedPlace, 0, 'the chat held no turn before the run');
+        assert.equal(await page.evaluate(() => liveTurn), null);
+        assert.equal(await page.getByText('could not be saved').count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Retry save' }).count(), 0);
+        // The page holds the chat as the router keeps it: its title, the two turns at their places and
+        // what the tools did, filed under the question.
+        assert.deepEqual(await page.evaluate(() => {
+            const chat = state.conversations[state.sessionId];
+            return { chat: state.sessionId, title: chat.title, turns: chat.messages.map((m) => [m.role, m.content, m.routerIndex]), activity: chat.toolActivity };
+        }), {
+            chat: savedIn, title: savedTitle, activity: { [savedPlace]: savedRun.saved_activity },
+            turns: [['user', savedQuestion, savedPlace], ['assistant', savedAnswer, savedPlace + 1]],
+        });
+        assert.equal(await page.locator('#convoList .convo-title').filter({ hasText: savedTitle }).count(), 1);
+        assert.deepEqual(await page.locator('#responseBox .message-user, #responseBox .message-assistant').evaluateAll(
+            (bubbles) => bubbles.map((bubble) => bubble.classList.contains('message-user') ? 'user' : 'assistant')), ['user', 'assistant']);
+        // Under the question stays the record this tab made of the run while it watched it, with the
+        // run's steps. The router's shorter summary is for a tab that did not watch the run.
+        assert.equal(await page.locator('#responseBox details.tool-activity').count(), 1);
+        assert.equal(await page.evaluate(() => inlineRuns.get(JSON.stringify([state.sessionId, 0]))?.details
+            === document.querySelector('#responseBox .message-user + details.tool-activity')), true);
+        assert.equal(await page.locator('#responseBox .activity-hint').count(), 0);
+        // Another tab that opens the chat has only what the router saved. Its list of chats is this
+        // fixture's, with the chat as the router behind it lists it, under the title the save gave it.
+        // Under the question it draws the router's summary of the run: one call, what it was and how it
+        // ended. It names the tool and never the text the call changed.
+        const second = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        await second.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
+        const secondPolicy = await watchPolicy(second);
+        const tab = await second.newPage();
+        tab.on('pageerror', (error) => errors.push(error.message));
+        let savedListed = null;
+        await tab.route(`${base}/**`, async (route) => {
+            if (new URL(route.request().url()).pathname !== '/conversations' || route.request().method() !== 'GET') return serve(route);
+            savedListed = (await (await route.fetch()).json()).find((chat) => chat.conversation_id === savedIn);
+            return route.fulfill({ contentType: 'application/json', body: JSON.stringify([...conversations, { ...savedListed, title: savedTitle }]) });
+        });
+        await tab.goto(base, { waitUntil: 'networkidle' });
+        assert.ok(savedListed, 'the router behind this fixture lists the chat of the saved run');
+        await tab.evaluate((id) => switchConversation(id), savedIn);
+        await tab.locator('.message-assistant').filter({ hasText: savedAnswer }).waitFor({ timeout: 10000 });
+        assert.equal(await tab.locator('#convoList .convo-title').filter({ hasText: savedTitle }).count(), 1);
+        assert.deepEqual(await tab.locator('#responseBox .message-user, #responseBox .message-assistant').evaluateAll(
+            (bubbles) => bubbles.map((bubble) => bubble.classList.contains('message-user') ? 'user' : 'assistant')), ['user', 'assistant']);
+        assert.equal(await tab.locator('#runLedger').isVisible(), false);  // no run card in a tab that ran none
+        const savedCall = savedRun.saved_activity.calls[0];
+        const activity = tab.locator('#responseBox .message-user + details.tool-activity');
+        assert.equal(await tab.locator('#responseBox details.tool-activity').count(), 1);
+        assert.equal(await activity.locator(':scope > summary').innerText(), '1 tool call');
+        await activity.locator(':scope > summary').click();
+        assert.equal(await activity.locator('.run-step > summary').innerText(), `${savedCall.name} · ${savedCall.status}`);
+        await activity.locator('.run-step > summary').click();
+        assert.equal(await activity.locator('.run-step > p').innerText(), `Duration: ${savedCall.duration_ms} ms`);
+        assert.equal(await activity.locator('.activity-hint').innerText(), 'Saved summary only. Raw inputs and outputs stay in the original tab.');
+        assert.equal(/before|after|example\.txt/.test(await activity.innerText()), false);
+        await secondPolicy.check(tab, 'console fixture, second tab');
+        await second.close();
         // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide
         // window too short for the side rail, in both themes.
         for (const theme of ['light', 'dark']) {
@@ -685,6 +788,6 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on four pages.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, a run that saved to its chat and the saved summary of it in a second tab, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on five pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

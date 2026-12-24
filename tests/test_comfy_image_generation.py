@@ -548,6 +548,30 @@ def test_enhance_with_no_model_set_says_so_and_asks_no_node(image_router, monkey
     assert named.status_code == 200 and named.json()["model"] == "llama3:latest" and asked == ["llama3:latest"]
 
 
+def test_enhance_says_that_no_model_is_set_before_it_looks_at_the_node(image_router, monkeypatch):
+    """DLQ-65: a request can be refused for two reasons at once. The setting is named first.
+
+    No model set is a state of the router and holds for every node, so a client learns it whatever node
+    it named. A node is looked up only once a model is known, and an unknown one is then refused by name.
+    """
+    router, client, _data_dir, fake = image_router
+    asked = []
+    monkeypatch.setattr(router, "ollama_chat", lambda url, model, messages, **_kw: asked.append(model))
+    router.MODEL_INVENTORY[router.NODE_CONFIGS[0].id] = {"llama3:latest"}
+    unknown_node = {"prompt": "a red bicycle", "node_id": "no-such-node"}
+
+    both = client.post("/image/enhance", headers=AUTH, json=unknown_node)
+    assert (both.status_code, both.json()["detail"]) == (503, router.IMAGE_ENHANCE_NO_MODEL), both.text
+
+    # A model named in the request, or in the setting, leaves the node as the one reason.
+    named = client.post("/image/enhance", headers=AUTH, json={**unknown_node, "model": "llama3:latest"})
+    assert (named.status_code, named.json()["detail"]) == (404, "Node 'no-such-node' not found"), named.text
+    monkeypatch.setattr(router, "IMAGE_ENHANCE_MODEL", "llama3:latest")
+    setting = client.post("/image/enhance", headers=AUTH, json=unknown_node)
+    assert (setting.status_code, setting.json()["detail"]) == (404, "Node 'no-such-node' not found"), setting.text
+    assert asked == [] and fake.graphs == []
+
+
 # -- workflow and store units ---------------------------------------------------------
 
 

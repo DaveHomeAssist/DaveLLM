@@ -30,7 +30,7 @@
   ],
   "testedEnvironments": [
     "GitHub Actions CI on ubuntu-latest with Python 3.12, 3.13 and 3.14 and Node 22; main at 54dbce9 passed all three jobs on 2026-12-23",
-    "Seven Chromium fixtures in CI on Python 3.14, plus an Electron navigation fixture (the console fixture covers seven viewport widths)",
+    "Eight Chromium fixtures in CI on Python 3.14, plus an Electron navigation fixture (the console fixture covers seven viewport widths)",
     "Live on the router Mac Mickey at 164365c, updated on the evening of 2026-12-22 (ET): the tool probe passed 9 of 10 requests on each of two local models, with the web request skipped",
     "Changes after 164365c have not run on an installed router"
   ],

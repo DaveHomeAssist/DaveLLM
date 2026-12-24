@@ -131,6 +131,13 @@ jobs:
           PROJECT_FILES_SCREENSHOTS="$RUNNER_TEMP" node tests/browser_project_files.cjs
           node tests/browser_sidebar.cjs
 
+      # This fixture starts a router of its own, because it needs one whose image generator is off and whose
+      # Enhance prompt has no model.
+      - name: Image dialog fixture
+        if: matrix.python == '3.14'
+        timeout-minutes: 3
+        run: FIXTURE_PYTHON=python node tests/browser_image_dialog.cjs
+
       - name: Console keyboard and landmark fixtures
         if: matrix.python == '3.14'
         timeout-minutes: 2

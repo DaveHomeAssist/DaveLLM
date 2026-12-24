@@ -1,0 +1,28 @@
+{
+  "about": "A tool run that ended after its one file.edit call was approved, saved to a chat that had no turn and no title of its own (DLQ-65): what POST /tools/agent/runs/{run_id}/record answers, and the title, the two turns and the activity that GET /conversations/{id} returns for that chat afterwards. Two parts differ from run to run and are not held: the chat's ID, which the answer also carries, and how long the call took. tests/test_tool_ux.py holds the routes to the rest of this file, and tests/browser_console.cjs answers for the router with it.",
+  "record": {
+    "recorded": true,
+    "messages": 2
+  },
+  "title": "Apply the saved edit.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Apply the saved edit."
+    },
+    {
+      "role": "assistant",
+      "content": "The edit is applied."
+    }
+  ],
+  "saved_activity": {
+    "status": "completed",
+    "calls": [
+      {
+        "name": "file.edit",
+        "status": "success",
+        "duration_ms": 12.5
+      }
+    ]
+  }
+}
