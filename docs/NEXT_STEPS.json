@@ -1313,6 +1313,15 @@
           "what": "A reply that used its whole output limit with no visible text now writes exactly one row of the kind output_limit on /chat, /chat/stream and /chat/redo, and no ok row. GET /monitoring/models returns the count as output_limit, it is part of the failures, and the Cluster view names it on the model's line. The row holds the model, node id, kind and timings, never text. Model health is not touched, because the node answered.",
           "verification": "Failing tests came first: one per route in tests/test_vision_thinking_budget.py, reading reply_outcomes and the monitoring route, and one for the Cluster line in tests/test_model_scorecard.mjs.",
           "limits": "A mocked node. No model was run."
+        },
+        {
+          "id": "DLQ-80",
+          "commits": [
+            "ecf14ce9cb5f2e8f8359a7c7d3594ac0408016f3"
+          ],
+          "what": "The six routes that answer with raw bytes (image file, thumbnail, one-picture export, archive export, chat export, Computer Use frame) send X-Content-Type-Options nosniff and a fixed content type through file_answer in app.py. The image file is served as PNG, which is what the store keeps, whatever type the manifest recorded. The wallboard's server sends Referrer-Policy no-referrer and a permissions policy that turns off everything on the list, the microphone included. JSON answers and event streams are unchanged.",
+          "verification": "The failing tests came first in tests/test_raw_answers.py: it finds the routes in app.py by itself, and all six answered without the header. The wallboard service fixture reads the two new headers and asks the browser what they did.",
+          "limits": "A mock desktop and a fake image generator. Nothing ran on an installed router."
         }
       ],
       "limits": "Repository tests, browser fixtures and loopback runs in a cloud workspace and in CI. No task of the window has run on an installed router, on a node or against a model."
@@ -2373,7 +2382,7 @@
       "name": "Next window, phase 3: Hold what was built, carry out what Dave decides, and review (Fri 01-01 to Wed 01-06, defined 2026-12-24, the tasks that need no decision started 2026-12-24)",
       "goal": "Close the gaps in what the tests and CI hold, carry out what Dave decides, and review",
       "items": [
-        "DLQ-80 [open since 2026-12-24] P3: Send `nosniff` with the stored files and pictures the router hands out",
+        "DLQ-80 [done 2026-12-24, ecf14ce] P3: Send `nosniff` with the stored files and pictures the router hands out",
         "DLQ-81 [open since 2026-12-24] P3: Keep the test browsers and the Python tests on the test machine",
         "DLQ-82 [open since 2026-12-24] P3: Run the shell start check on Windows and on a Mac",
         "DLQ-83 [open since 2026-12-24] P3: Run the Computer Use browser fixture in CI, under the policy watch",

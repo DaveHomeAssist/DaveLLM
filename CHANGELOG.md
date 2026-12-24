@@ -5,14 +5,14 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 342 first-parent commits on `main` after the baseline, through [`3158118`](https://github.com/DaveHomeAssist/DaveLLM/commit/3158118eba9199bb76fb1861b9cb8d21f246e38b) (2026-12-24). 170 of them are cited below. The other 172 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 345 first-parent commits on `main` after the baseline, through [`ecf14ce`](https://github.com/DaveHomeAssist/DaveLLM/commit/ecf14ce9cb5f2e8f8359a7c7d3594ac0408016f3) (2026-12-24). 171 of them are cited below. The other 174 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-68 added, 43 changed, 66 fixed, 7 removed.
+68 added, 43 changed, 67 fixed, 7 removed.
 
 ### Added
 
@@ -245,6 +245,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Launcher and operations
 
+- Stored pictures, exports and Computer Use frames are sent with nosniff and a fixed type, and the wallboard's own server sends the referrer and permissions headers. [`ecf14ce`][ecf14ce] DLQ-80 2026-12-24
 - The Node lockfile moves the transitive package `semver` to 7.8.6, which clears the one finding `npm audit` reported (moderate, a slow regular expression in range parsing). [`89ae3fb`][89ae3fb] 2026-12-23
 - `node_status_monitor.py` parses status samples without silently dropping nodes. [`7e4a1f3`][7e4a1f3] [#100][pr100] 2026-10-28
 - The macOS launcher wrapper exits after it hands off to the desktop app, and overlapping detached launches are guarded before the backend starts. [`f10897f`][f10897f] [#94][pr94] 2026-10-17
@@ -259,6 +260,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[ecf14ce]: https://github.com/DaveHomeAssist/DaveLLM/commit/ecf14ce9cb5f2e8f8359a7c7d3594ac0408016f3
 [3158118]: https://github.com/DaveHomeAssist/DaveLLM/commit/3158118eba9199bb76fb1861b9cb8d21f246e38b
 [e5c3604]: https://github.com/DaveHomeAssist/DaveLLM/commit/e5c36042a327cbc97769fb9d460c36465cedc5b1
 [acdb36b]: https://github.com/DaveHomeAssist/DaveLLM/commit/acdb36bc7efab91ac6cfc1aa0066a3f9d220604d
