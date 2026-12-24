@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { watchPolicy } = require('./policy_watch.cjs');
+const { launchHeld } = require('./held_browser.cjs');
 
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 let submitted = null;
@@ -13,8 +14,7 @@ let statusRead;
 const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
 
 (async () => {
-    const browser = await chromium.launch({
-        executablePath: process.env.CHROME_BIN || undefined,  // CI uses Playwright's own Chromium
+    const browser = await launchHeld(chromium, {
         headless: process.env.CONSOLE_VISIBLE !== 'true',
         slowMo: process.env.CONSOLE_VISIBLE === 'true' ? 220 : 0,
     });

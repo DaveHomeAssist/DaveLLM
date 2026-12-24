@@ -166,11 +166,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` DLQ-67 held the desktop shell's first seconds to the test machine. Two more senders were seen on 2026-12-24. The browser the Playwright fixtures drive asks for `accounts.google.com` two to four times at each start (seen in a cloud workspace, not looked at on the CI runner). And with an http proxy variable set, two Python tests send a real request for a made up node host. Files: A shared helper for the launch arguments beside `tests/policy_watch.cjs`, the `tests/browser_*.cjs` fixtures, `tests/conftest.py`, the two tests (to be found: seven test files name that host), `docs/OPERATIONS.md` (one paragraph on what the tests contact), `CLAUDE.md`. Verify: The dead end's record before and after. One wrong change run for each guard (a fixture without the helper, a test without its mock), which must fail by name. In such a run the name rule of a browser is weakened and never taken away.
 
 - [ ] **DLQ-82**: Run the shell start check on Windows and on a Mac
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:16:35+00:00`
+  - `lease_until:` `2026-12-24T13:16:35+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-67
   - `depends_on:` none
@@ -178,11 +178,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `docs/OPERATIONS.md` lists what the desktop shell asks for at start for each system, and only the Linux row was seen (Electron 44.9.1). The Windows row rests on the engine being the same and the Mac row on Electron's documentation. The check runs in the Linux job only. D20, whether to stop the spelling dictionary download, is easier to answer with all three seen. Files: `.github/workflows/ci.yml` (the two desktop jobs), `tests/test_ci_workflow.py`, `tests/browser_navigation.cjs` (`verifyShellStart`), `tests/shell_node_connections.cjs`, `docs/OPERATIONS.md` (the table and what holds on a desktop system), `CLAUDE.md` (the DLQ-67 paragraph). Verify: The job logs of one main CI run, each naming the hosts it saw, and one wrong change run per system (a row taken out) that must fail. Limit to state: on a desktop system the first moment of a session follows the system's proxy setting, so there the check on the engine's log is the one that counts.
 
 - [ ] **DLQ-83**: Run the Computer Use browser fixture in CI, under the policy watch
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:20:54+00:00`
+  - `lease_until:` `2026-12-24T13:20:54+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-62 and DLQ-65
   - `depends_on:` none
@@ -190,11 +190,11 @@ The review of 2026-12-24 (DLQ-71) defined these eighteen. None waits on a decisi
   - `notes:` `tests/browser_computer_use.cjs` came with Computer Use (pull request #123). No CI job runs it, so nothing keeps it green, and it opens its pages without the policy watch the other nine fixtures use (DLQ-41, DLQ-62). README and PROJECT_SPEC count nine fixtures, and no test compares that count with the workflow. Files: `.github/workflows/ci.yml`, `tests/browser_computer_use.cjs`, `tests/test_ci_workflow.py`, `README.md`, `PROJECT_SPEC.md`, `CLAUDE.md`. Verify: A wrong change run: a fixture file that is added and not listed must fail the new test. The fixture's own run in CI on Python 3.14. The fixture belongs to the Computer Use work: tell its owner first and change only what the watch needs.
 
 - [ ] **DLQ-84**: Make the browser fixtures repeatable on one machine
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T11:21:42+00:00`
+  - `lease_until:` `2026-12-24T13:21:42+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-24); found with DLQ-65, DLQ-67, L22 and L23
   - `depends_on:` none

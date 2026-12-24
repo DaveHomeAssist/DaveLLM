@@ -74,11 +74,11 @@ Electron starts uvicorn on loopback, waits for public `GET /health`, injects `X-
 
 ### What the desktop shell contacts at start
 
-The shell asks its own router on loopback for `GET /health` and `GET /computer/status`, then loads the page from it, and the page talks to that router only. Apart from the router, the shell asks for these hosts in its first seconds:
+The shell asks its own router on loopback for `GET /health` and `GET /computer/status`, then loads the page from it, and the page talks to that router only. Apart from the router, the shell asks for these hosts in its first seconds. The CI runs the check below on Linux, Windows and macOS; macOS has no row, because it uses the system's own spell checker.
 
-| Host | Systems | What for |
-| --- | --- | --- |
-| `redirector.gvt1.com` | Windows, Linux | The browser engine inside Electron downloads a spelling dictionary for the system's language (a `.bdic` file) from a Google CDN. Its spell checker, which marks misspelled words in text fields such as the message box, reads it. |
+| Host | Systems | What for | Seen |
+| --- | --- | --- | --- |
+| `redirector.gvt1.com` | Windows, Linux | The browser engine inside Electron downloads a spelling dictionary for the system's language (a `.bdic` file) from a Google CDN. Its spell checker, which marks misspelled words in text fields such as the message box, reads it. | Linux, Electron 44.9.1 |
 
 No DaveLLM code makes that request. It is one `GET` for the dictionary file, started for each session of the engine as the session is made, before the page loads. It carries the system's language (in the file name and in `Accept-Language`) and a `User-Agent` that names the app with its version, Electron, the engine and the operating system. It carries no cookie, no referrer, no key and nothing that was typed. Electron's documentation says the same of the spell checker as a whole: it sends no typed word to a Google service, and the dictionary files come from a Google CDN on Windows and Linux, while macOS uses the system's own spell checker and downloads none.
 
@@ -101,6 +101,15 @@ What this does not show:
 - It covers the start only. What the page asks for later is held by its content security policy (connections to its own origin only). What the engine or the shell's own code might ask for later, on a timer, is not seen by this check.
 
 The engine's own network log (`--log-net-log`) would show the same on a real host. Such a file holds the `X-API-Key` header the shell adds to each request to its router, so it has to be kept like the key. The fixture's log holds a made up key and is removed when the check passes.
+
+### What the tests contact
+
+The tests stay on the machine that runs them.
+
+- The Python tests: `tests/conftest.py` makes a look up of another machine's name, and a connection or a datagram to another address, fail as it would with no network, and the test that did it fails, also when the code under test swallowed the error. A shell's proxy settings are taken away first. A program that a test starts is not covered.
+- The browsers of the fixtures: each starts through `tests/held_browser.cjs`, which sends every request for another host to a dead end on the test machine and resolves no outside name. A browser that asked for anything fails its fixture when it closes, and the message names the host. The browser's own sign-in check, which asked for `accounts.google.com` two to four times at each start, is pointed at a port on the test machine that nothing listens on.
+- The desktop shell check is described above.
+- What is not covered: installing packages and the browser itself, and the dependency audit, all of which ask other hosts by design.
 
 ### Install the one-click macOS launcher
 

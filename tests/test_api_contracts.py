@@ -1902,7 +1902,9 @@ def test_size_check_never_calls_a_model_for_a_long_conversation(router_factory, 
 
 def test_size_check_requires_a_loaded_inventory_and_a_known_model(router_factory):
     _, client, _ = router_factory()
-    assert _size_check(client, None, "hi").status_code == 409
+    with respx.mock() as mock:  # no list loaded yet, and the node cannot be asked for one
+        mock.get(f"{TEST_NODE_URL}/api/tags").mock(side_effect=httpx.ConnectError("down"))
+        assert _size_check(client, None, "hi").status_code == 409
     with respx.mock(assert_all_called=False) as mock:
         mock_inventory(mock)
         client.get("/nodes/node-test/models", headers=AUTH)

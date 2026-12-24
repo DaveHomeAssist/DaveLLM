@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { watchPolicy } = require('./policy_watch.cjs');
+const { launchHeld } = require('./held_browser.cjs');
 const base = process.env.CONSOLE_URL || 'http://127.0.0.1:8769';
 const output = process.env.CONSOLE_SCREENSHOTS || '/tmp/davellm-console-acceptance';
 const now = Date.now();
@@ -69,13 +70,19 @@ let onRunRead = null;  // set: called with a function that lets the next read of
 const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus, snapshot: { steps: 2, optimistic_version: runVersion, queued_calls: [], pending_call: runStatus === 'approval_required' ? pending : null, transcript: [] } });
 (async () => {
     fs.mkdirSync(output, { recursive: true });
-    const browser = await chromium.launch({
-        executablePath: process.env.CHROME_BIN || undefined,  // CI uses Playwright's own Chromium
+    const browser = await launchHeld(chromium, {
         headless: process.env.CONSOLE_VISIBLE !== 'true',
         slowMo: process.env.CONSOLE_VISIBLE === 'true' ? 180 : 0,
     });
     const errors = [];
     try {
+        // DLQ-84: each run makes one project in the router behind the fixture, and the phone check needs
+        // its row inside the screen, so the projects of earlier runs are taken away first.
+        const api = { headers: { 'X-API-Key': 'console-fixture-key' } };
+        const listed = await (await fetch(`${base}/projects`, api)).json();
+        for (const left of listed.projects.filter((entry) => entry.name.startsWith('Design acceptance '))) {
+            assert.ok((await fetch(`${base}/projects/${left.project_id}`, { ...api, method: 'DELETE' })).ok, `could not remove ${left.name}`);
+        }
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         await context.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
         // DLQ-41: every page this fixture opens is held to the router's content security policy.
