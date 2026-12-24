@@ -22,13 +22,13 @@
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T04:36:37+00:00 | Tasks | Count |
+| Group at 2026-12-24T05:28:32+00:00 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-67, DL-14 | 2 |
-| Held by an agent (`claimed`) | DLQ-65 | 1 |
-| Waiting on another task of the window | DLQ-66, DLQ-71 | 2 |
+| Claimable now (`open`) | DLQ-66, DLQ-67, DL-14 | 3 |
+| Held by an agent (`claimed`) | none | 0 |
+| Waiting on another task of the window | DLQ-71 | 1 |
 | Waiting on Dave | DLQ-39, DLQ-13, DLQ-30, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L18, R7, DL-FP-01, L14, DLQ-53, DLQ-54, DLQ-68, DLQ-69, DLQ-70 | 18 |
-| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63, DLQ-64 | 22 |
+| Done | DLQ-48, SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, DLQ-55, L22, DLQ-60, DLQ-61, DLQ-56, DLQ-57, DLQ-58, L23, L20, DLQ-59, DLQ-62, DLQ-63, DLQ-64, DLQ-65, L24 | 24 |
 
 The table is a snapshot of that time. Each task's own `status` line is what counts.
 
@@ -158,6 +158,18 @@ These are recorded defects that wait on no decision. NEXT_STEPS.json lists the L
   - `done_when:` The fixture waits for the dialog's first load before it fills the field. The failure is reproduced before the repair and gone after it. The page and the router are unchanged.
   - `notes:` Cause: Project Home is open before its fields are loaded, and the load writes the output folder field. The fixture filled that field and pressed Save, so a load that landed between the two stored an empty folder and the readback failed. A copy of the fixture whose first load answers exactly between the fill and the press failed at the same line with the same values. `03f9951` makes the first open wait for the load, as the second open has since 2026-12-21; with it a copy whose first load answers 400 ms late passed twice. Tests only. CI green at `fb0e73d`, which contains it (run 51480168422: Python 3.12, 3.13 and 3.14; the project files fixture passed on 3.14). Left as it is: the page lets a field of that dialog be typed into while it loads, and the load then replaces what was typed (noted for DLQ-71); the other fixtures were not searched for the same pattern.
 
+- [x] **L24**: The image dialog is wider than a phone screen and scrolls sideways
+  - `status:` `done`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-24T04:27:00+00:00`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `b40b918`
+  - `source:` Found on 2026-12-24 by the first main CI run of DLQ-65's new browser fixture (run 51506740905), which failed at phone width in the Python 3.14 job. Entered and closed by the session that delivered DLQ-65
+  - `depends_on:` none
+  - `done_when:` At three phone sizes the dialog cannot scroll sideways and no two of its controls lie on top of each other, as it opens and with the rows for a source image and a mask. The fixture fails before the repair and passes after it with more than one default font. Main CI is green.
+  - `notes:` Cause: rows of buttons and the gallery heading did not wrap, and the two columns of a row could not get narrower than the field they hold. On a phone the dialog's content was wider than the dialog, the dialog scrolled sideways, and a part of each row and of the status line was cut off; with Image to image or Inpaint the file field made it 184 px wider still. DLQ-65's fixture compared the refusal line with the screen alone. With the default font of the workspace it was written in, the line ended 4 px inside the screen and the check passed. With DejaVu Sans as the default font the widest row is 15 px wider, the line starts 11 px off the screen, and the pushed fixture fails with the message and at the line CI showed. `b40b918`: four rules under `.image-dialog` in `static/style.css` (rows of buttons and the gallery heading wrap, each column of an `.image-row` is half the row whatever it holds, the collections field fills its column). The fixture now holds, at 390, 375 and 320 px, that the dialog cannot scroll sideways and that no controls overlap, as it opens and with the source image rows, and reads "in view" as inside the part of the dialog that shows. Each rule taken away makes the fixture fail with both fonts. Checked with six default fonts and at fourteen widths. CI green at `b2d0e24`, which contains it (run 51514744733; on 3.14 the fixture passed in Chrome for Testing 149). Kept as a rule: a layout check has to hold with any default font. Left as it is: the eight other dialogs showed no sideways scroll at 390 and 320 px in one scan and are held by no check; the Clear mask button is stretched tall in its row; nothing was looked at on an installed router or on a real phone.
+
 ## Phase A2: Defined by the review, started by Dave on 2026-12-23
 
 The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decision. Dave started them on 2026-12-23: his word is recorded in NEXT_STEPS.json (`evidence.windowStart_20261223`), and each is `open` here and can be claimed like a Phase A task. Two wait on other tasks of the window and stay `blocked` until those are done: DLQ-66 on DLQ-65, and DLQ-71, the review, on all the others. The order and the exit gates of the window are in the first three phases of NEXT_STEPS.json. DLQ-55 to DLQ-59 belong to its phase 2, the rest to its phase 3. The finding numbers in `source` (P, Q and R) name rows of the plan's logs, which are kept in the project workspace and not in this repository: each task's notes carry what is needed.
@@ -282,27 +294,27 @@ The review of 2026-12-23 (DLQ-48) defined these fourteen. None waits on a decisi
   - `done_when:` The section lists every key the scripts write to lasting storage and keeps the rule that none holds message text, names of attachments, addresses or the key. A test compares the list with the scripts, and it failed first.
   - `notes:` `PROJECT_SPEC.md` section 8 allows only the suggestion preferences in the browser's lasting storage. The app keeps more than a dozen other settings there (the theme, the sort, the open project rows and others), each built on a decided task. None is meant to hold message content. Files: `PROJECT_SPEC.md`, a documentation contract test. Verify: The documentation contract tests. Holder, 2026-12-24T03:30:14+00:00: done. `f2183ed` (record `42e4d8f`): `PROJECT_SPEC.md` section 8 has a part of its own for the browser: a table of the sixteen keys the page's scripts write to `localStorage`, with what each holds and the script that writes it, the two keys that last only as long as the tab (`sessionStorage`), and the five keys the page removes at startup and no longer writes. The rule is kept and covers every key now: none holds message text, the name or the body of an attachment, an address, the API key or a system prompt, and a key holds a setting or IDs. Three new tests in `tests/test_documentation_contracts.py` read the writes out of `static/*.js` and compare them with the tables, so a key added without a row fails; the comparison failed first with fifteen keys written and not listed, and 23 wrong changes to the section and the scripts each fail a test. `CLAUDE.md` has the rule for a new key and the README points to the list. No script, page or router file changed. Proof: run 51498595026 on main, all five jobs green, 2,689 passed and 6 skipped on Python 3.12, 3.13 and 3.14, 310 Node tests, 269 passed on the Windows desktop and 138 on the Mac desktop, the fixtures with 0 policy violations, 0 deprecation notices. Left open: the tests compare key names and writing scripts, and what a value holds is read by a person; the suggestion record's own check accepts any short string as an ID; a comment in a script that names a store fails the test on purpose; where a browser or the desktop app keeps that storage, and when it is cleared, was not looked at.
 
-- [ ] **DLQ-65**: Hold the image dialog and a saved run in browser fixtures
-  - `status:` `claimed`
+- [x] **DLQ-65**: Hold the image dialog and a saved run in browser fixtures
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-24T03:16:35+00:00`
-  - `lease_until:` `2026-12-24T06:36:37+00:00`
-  - `branch_or_pr:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `b468fc6`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R15, R17 and R24 of the plan phase 3 log
   - `depends_on:` none
   - `done_when:` A fixture opens the image dialog and reads both refusal messages on the real page. The console fixture shows one run that saved. One route test pins the order of the two Enhance refusals. Each was seen failing first.
-  - `notes:` No browser fixture opens the image dialog, so its two refusal messages are held only by route tests. The console fixture has no route for saving a run, so it never shows a run that saved. No test holds which refusal Enhance gives when the node is unknown and no model is set. Files: `tests/browser_console.cjs` or a fixture of its own with the policy watch, `tests/test_comfy_image_generation.py`. Verify: The fixtures on Python 3.14 in CI.
+  - `notes:` No browser fixture opens the image dialog, so its two refusal messages are held only by route tests. The console fixture has no route for saving a run, so it never shows a run that saved. No test holds which refusal Enhance gives when the node is unknown and no model is set. Files: `tests/browser_console.cjs` or a fixture of its own with the policy watch, `tests/test_comfy_image_generation.py`. Verify: The fixtures on Python 3.14 in CI. Holder, 2026-12-24T05:28:19+00:00: done. `b468fc6` (record `3788e8c`): `tests/browser_image_dialog.cjs` starts a router of its own whose generator address is refused and that has no Enhance model, opens the image dialog the way a reader does, and reads both refusals on the real page, word for word. The console fixture shows one tool run that saved to its chat, held to `tests/fixtures/davellm/run_saved.json` together with the route tests. One route test pins that Enhance names the missing model before it looks at the node. Each was seen failing first. The first CI run (51506740905) FAILED in the Python 3.14 job at the new fixture, at phone width: the image dialog was wider than a phone screen, and the fixture compared with the screen alone, which held only with the narrower default font of the workspace it was written in. Repaired by L24 (`b40b918`, record `b2d0e24`). CI green at `b2d0e24` (run 51514744733: Python 3.12, 3.13 and 3.14 with 2691 passed and 6 skipped, Node 310, real Windows desktop 269, real Mac desktop 138; on 3.14 the image dialog fixture and the fixture step after it passed in Chrome for Testing 149). Left as it is: the fixture holds the dialog as it opens and with the rows for a source image, not every state of it; the image button stays two presses away, which is a point for the interface list and no defect; nothing was looked at on an installed router.
 
 - [ ] **DLQ-66**: Say in the image dialog what is off before a press
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding R18 of the plan phase 3 log
-  - `depends_on:` DLQ-65
+  - `depends_on:` none
   - `done_when:` Opening the dialog reads the status once. Generate and Enhance say why they are not available before a press, in the router's own fixed words. Tests failed first.
   - `notes:` The page reads `/image/status` nowhere. That image generation is off, or that Enhance has no model, reaches a reader only after a press on Generate or Enhance. After its next update the router Mac will be in exactly that state. Files: `static/image-dialog.js`, `static/image-tools.js`, their tests. Verify: `tests/test_image_tools.mjs` and the fixture of DLQ-65.
 
