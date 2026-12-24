@@ -35,6 +35,8 @@ ACTIONS = {
 }
 
 INSTALL = "npx playwright install --with-deps chromium"
+# DLQ-86: the install is a download, so a failed try is made once more, under the same time limit.
+INSTALL_TWICE = f"{INSTALL} || {INSTALL}"
 FIXTURE = re.compile(r"tests/browser_\w+\.cjs")
 
 
@@ -119,7 +121,7 @@ def test_the_browser_install_is_a_step_with_a_time_limit_of_its_own():
     installs = [(name, step) for name, steps in jobs.items() for step in steps if "playwright install" in step]
     assert [name for name, _ in installs] == ["checks"], "one install, in the job that runs the fixtures"
     step = installs[0][1]
-    assert commands(step) == [INSTALL], "the install shares its step, and so its time limit, with other commands"
+    assert commands(step) == [INSTALL_TWICE], "the install shares its step, and so its time limit, with other commands"
     limit = setting(step, "timeout-minutes")
     assert limit is not None and limit.isdigit() and int(limit) >= 5, limit
 
@@ -137,6 +139,18 @@ def test_every_browser_fixture_runs_after_the_install_and_under_its_condition():
         assert setting(step, "if") == setting(steps[install], "if") is not None, setting(step, "- name")
         limit = setting(step, "timeout-minutes")
         assert limit is not None and limit.isdigit(), setting(step, "- name")
+
+
+def test_every_job_has_a_time_limit_of_its_own():
+    # DLQ-86: without one a job that hangs runs to GitHub's own limit of six hours. The limit is the job's
+    # own line, not a step's, and the slowest green run of the check job had taken 18 minutes.
+    jobs = re.split(r"^  (?=[\w-]+:$)", workflow().split("\njobs:\n", 1)[1], flags=re.M)
+    limits = {}
+    for job in filter(str.strip, jobs):
+        found = re.search(r"^    timeout-minutes: (\d+)$", job, re.M)
+        limits[job.split(":", 1)[0].strip()] = found and int(found.group(1))
+    assert set(limits) == set(job_steps(workflow()))
+    assert all(limit and 10 <= limit <= 60 for limit in limits.values()), limits
 
 
 def test_the_shell_start_check_runs_on_all_three_systems():
