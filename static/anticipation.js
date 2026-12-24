@@ -18,10 +18,9 @@
     }
 
     function stableId(value) {
-        if (typeof value !== "string") return null;
-        const normalized = value.trim();
-        if (!normalized || normalized.length > 200 || /[\u0000-\u001f\u007f]/.test(normalized)) return null;
-        return normalized;
+        // DLQ-89: an ID holds no white space and no line break, so a piece of a sentence is never kept as one.
+        if (typeof value !== "string" || !value || value.length > 200 || /[\s\u0000-\u001f\u007f]/.test(value)) return null;
+        return value;
     }
 
     function cappedCount(value) {
