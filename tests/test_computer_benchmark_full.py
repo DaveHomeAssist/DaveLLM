@@ -22,7 +22,7 @@ from scripts import benchmark_computer_use_full as full
 
 mac, cu = full.mac, full.cu
 MODEL = "vision:9b"
-FORM = {"Note": (40, 118, 500, 30), "Add note": (560, 116, 140, 34), "Ready": (40, 180, 120, 26), "Send": (40, 236, 120, 34)}
+FORM = {"Note": (40, 118, 500, 30), "Add note": (560, 116, 140, 34), "Ready": (40, 180, 56, 26), "Send": (40, 236, 120, 34)}
 TASKS = {task.id: task for task in full.TASKS}
 NUMBERS = "one two three four five six seven eight nine ten " * 8
 

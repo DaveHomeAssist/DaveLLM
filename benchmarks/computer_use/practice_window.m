@@ -30,7 +30,8 @@ static NSString *statePath, *place, *firstNote; static BOOL firstReady;
   self.note = [[NSTextField alloc] initWithFrame:NSMakeRect(40, 118, 500, 30)]; self.note.font = [NSFont systemFontOfSize:16];
   self.note.accessibilityLabel = @"Note"; self.note.stringValue = firstNote; [self.view addSubview:self.note];
   self.add = [self button:@"Add note" at:NSMakeRect(560, 116, 140, 34) does:@selector(addNote:)];
-  self.ready = [NSButton checkboxWithTitle:@"Ready" target:nil action:nil]; self.ready.frame = NSMakeRect(40, 180, 120, 26);
+  self.ready = [NSButton checkboxWithTitle:@"Ready" target:nil action:nil]; [self.ready sizeToFit];
+  self.ready.frame = NSMakeRect(40, 180, self.ready.frame.size.width, 26);  // a press past the label would do nothing
   self.ready.state = firstReady ? NSControlStateValueOn : NSControlStateValueOff; [self.view addSubview:self.ready];
   self.send = [self button:@"Send" at:NSMakeRect(40, 236, 120, 34) does:@selector(sendNotes:)];
   self.status = [self text:@"Nothing added yet" at:NSMakeRect(40, 310, 700, 24) size:16];

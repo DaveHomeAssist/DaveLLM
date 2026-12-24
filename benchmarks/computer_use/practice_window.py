@@ -125,7 +125,7 @@ def main(state_path, place, first_note, first_ready):
     add("label", "STATIC", "Note", (40, 90, 100, 22), 15, 0)  # right before the field, which takes its name from it
     add("Note", "EDIT", first_note, (40, 118, 500, 30), 16, 0x00810080)
     add("Add note", "BUTTON", "Add note", (560, 116, 140, 34), 14, 0x00010000, ADD)
-    add("Ready", "BUTTON", "Ready", (40, 180, 120, 26), 14, 0x00010003, READY)
+    add("Ready", "BUTTON", "Ready", (40, 180, 64, 26), 14, 0x00010003, READY)
     add("Send", "BUTTON", "Send", (40, 236, 120, 34), 14, 0x00010000, SEND)
     add("status", "STATIC", "Nothing added yet", (40, 310, 700, 24), 16, 0)
     add("list", "STATIC", "", (40, 350, 700, 120), 16, 0)

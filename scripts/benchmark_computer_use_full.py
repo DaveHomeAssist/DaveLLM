@@ -145,6 +145,7 @@ class Keeper:
             raise cu.ComputerUseError("That point is on the very edge of the screen. Aim at the control itself.")
 
     def note(self, at: tuple[int, int] | None = None, keys: int = 0) -> None:
+        """Called just before each input goes out, so that `watch` never takes it for a person's."""
         self.sent = time.monotonic()
         self.acts += 1
         self.keys += keys
@@ -290,14 +291,14 @@ class KeptMacApi:
             self.keeper.require_inside(x, y)
             self.keeper.require_clear()
             self.button = self.button or kind == mac.LEFT_DOWN
-        self.real.mouse(kind, x, y, button, clicks)
         self.keeper.note((x, y))
+        self.real.mouse(kind, x, y, button, clicks)
 
     def scroll(self, up: int, left: int) -> None:
         self.keeper.require_inside(*self.keeper.sight.pointer())
         self.keeper.require_clear()
-        self.real.scroll(up, left)
         self.keeper.note()
+        self.real.scroll(up, left)
 
     def key(self, code: int, down: bool, flags: int, units: Sequence[int]) -> None:
         if down:
@@ -307,8 +308,8 @@ class KeptMacApi:
             return
         else:
             self.down.discard(code)
-        self.real.key(code, down, flags, units)
         self.keeper.note(keys=1)
+        self.real.key(code, down, flags, units)
 
     def bring_forward(self, pid: int, number: int, name: str) -> None:
         if pid != self.keeper.pid:
@@ -453,10 +454,9 @@ class KeptWindowsDriver(cu.WindowsDriver if sys.platform == "win32" else cu.Comp
     def _deliver(self, inputs: list[Any]) -> int:
         if not self.letting_go:
             self.keeper.require_clear()
-        sent = super()._deliver(inputs)
         mouse = inputs[0].type == 0
         self.keeper.note(self.aimed if mouse else None, keys=0 if mouse else len(inputs))
-        return sent
+        return super()._deliver(inputs)
 
     def _release(self, inputs: list[Any]) -> None:
         self.letting_go = True  # always allowed, whatever is in front by now
