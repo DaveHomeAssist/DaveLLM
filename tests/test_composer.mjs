@@ -434,7 +434,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
         STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "clearComposerAttachments", "endReplyWithError", "endReplyStopped", "refreshConversationTitle",
+    load(["sendMessage", "sendPreparedMessage", "clearComposerAttachments", "endReplyWithError", "endReplyStopped", "refreshConversationTitle", "refreshModelMemory",
         "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"], context);
     vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
@@ -1077,4 +1077,43 @@ test("DLQ-76: a run saved while the reader is in another chat takes its return b
     const { context, drawn } = savedRunHarness("b");
     await context.recordToolRun({ run_id: "run_1", status: "completed", snapshot: { transcript: [] } });
     assert.deepEqual(drawn, [null], "the open chat is drawn again, with no active run left");
+});
+
+// ---------------------------------------------------------------------------
+// DLQ-91: where the model's word for word memory of a long chat starts
+// ---------------------------------------------------------------------------
+test("the memory line goes above the message the router names, whatever else is on screen", () => {
+    const longChat = JSON.parse(readFileSync(new URL("./fixtures/davellm/long_chat.json", import.meta.url), "utf8"));
+    const context = load(["withRouterPlaces", "startsModelMemory", "memoryLineText"], {});
+    const messages = context.withRouterPlaces(longChat.messages);
+    messages.splice(2, 0, { role: "error", content: "Node timed out" });  // a bubble the router does not keep
+    const marked = (memory) => messages.filter((message) => context.startsModelMemory({ memory }, message)).map((message) => message.content);
+    assert.deepEqual(marked(longChat.memory), [longChat.messages[longChat.memory.from_index].content]);
+    for (const none of [null, undefined, {}, { from_index: null }]) assert.deepEqual(marked(none), []);
+    assert.match(context.memoryLineText({ failed: false }), /short summary/);
+    assert.match(context.memoryLineText({ failed: true }), /could not be summarized/);
+});
+
+test("a finished send moves the line without dropping what only this window holds", async () => {
+    const texts = Array.from({ length: 11 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `m${i}` }));
+    const kept = [...texts, { role: "assistant", content: "New reply" }];
+    let drawn = 0;
+    const context = load(["withRouterPlaces", "startsModelMemory", "refreshModelMemory"], {
+        state: { sessionId: "c", conversations: {} }, console, renderMessages: () => { drawn += 1; },
+        routerEndpoint: (path) => path, authHeaders: () => ({}),
+        fetch: async () => ({ ok: true, json: async () => ({ messages: kept, memory: { from_index: 11, failed: true } }) }),
+    });
+    const screen = context.withRouterPlaces(texts);
+    screen.splice(4, 0, { role: "error", content: "Node timed out" });
+    screen.push({ role: "assistant", content: "New reply", stats: { gen_tokens: 1 } });
+    context.state.conversations.c = { messages: screen, memory: null };
+    await context.refreshModelMemory("c");
+    const convo = context.state.conversations.c;
+    assert.equal(convo.messages, screen);
+    assert.equal(drawn, 1);
+    assert.equal(convo.memory.failed, true);
+    assert.deepEqual(screen.filter((m) => context.startsModelMemory(convo, m)).map((m) => m.content), ["New reply"]);
+    context.state.conversations.c = { messages: screen.slice(0, 5), memory: null };  // a short chat asks for nothing
+    await context.refreshModelMemory("c");
+    assert.equal(drawn, 1);
 });

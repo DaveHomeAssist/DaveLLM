@@ -1,0 +1,104 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Which desk runs the spring show?"
+    },
+    {
+      "role": "assistant",
+      "content": "An Ion, with the focus notes on paper."
+    },
+    {
+      "role": "user",
+      "content": "How many circuits are free?"
+    },
+    {
+      "role": "assistant",
+      "content": "Twelve, all on the second bar."
+    },
+    {
+      "role": "user",
+      "content": "Who holds the key?"
+    },
+    {
+      "role": "assistant",
+      "content": "The house manager."
+    },
+    {
+      "role": "user",
+      "content": "When is the load in?"
+    },
+    {
+      "role": "assistant",
+      "content": "Tuesday at nine."
+    },
+    {
+      "role": "user",
+      "content": "Is the bar rated for the new lights?"
+    },
+    {
+      "role": "assistant",
+      "content": "Yes, up to 400 pounds."
+    },
+    {
+      "role": "user",
+      "content": "What about the cyc?"
+    },
+    {
+      "role": "assistant",
+      "content": "It hangs on the last bar."
+    },
+    {
+      "role": "user",
+      "content": "Can we keep the old gel?"
+    },
+    {
+      "role": "assistant",
+      "content": "Yes, two frames are spare."
+    },
+    {
+      "role": "user",
+      "content": "Which cue starts the storm?"
+    },
+    {
+      "role": "assistant",
+      "content": "Cue 48."
+    },
+    {
+      "role": "user",
+      "content": "How long is the fade?"
+    },
+    {
+      "role": "assistant",
+      "content": "Six seconds."
+    },
+    {
+      "role": "user",
+      "content": "Do we need haze?"
+    },
+    {
+      "role": "assistant",
+      "content": "Only in the second act."
+    },
+    {
+      "role": "user",
+      "content": "Who calls the show?"
+    },
+    {
+      "role": "assistant",
+      "content": "The stage manager."
+    },
+    {
+      "role": "user",
+      "content": "When is the strike?"
+    },
+    {
+      "role": "assistant",
+      "content": "Sunday after the matinee."
+    }
+  ],
+  "memory": {
+    "from_index": 15,
+    "failed": false
+  }
+}
