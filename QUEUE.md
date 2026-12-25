@@ -119,16 +119,16 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Until 2026-12-24 the installed router ran the commit of the evening of 12-22 and nothing of plan phase 3 had run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. 2026-12-24: on Dave's go another session brought the installed router to `3fda229` with the pinned packages (L20) and restarted it once. Read back by `claude:plan-session`, without a key: the checkout is at `3fda229`, the health check answers, the page is sent with the security policy header, a route that needs the key answers 401 without one, and the eight runtime packages are at the pins. Still open: the app was not opened with a key, so its console, Enhance prompt, a chat, a model run and a tool run are unseen there. Record: NEXT_STEPS.json, `evidence.routerMacUpdate_20261224`. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
 
 - [ ] **DLQ-72**: Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-25T10:11:05+00:00`
+  - `lease_until:` `2026-12-25T12:11:05+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-24)
-  - `depends_on:` Dave's go for one update and one restart of the installed router; DLQ-53 and Dave entering the key in the app (L19) for the checks in the signed in app
+  - `depends_on:` Dave's go for one update and one restart of the installed router: given on 2026-12-25T10:05:36+00:00 ("Update and restart once"), for the code of `8917694` once its checks are green. Still open for the checks in the signed in app: DLQ-53 and Dave entering the key in the app (L19)
   - `done_when:` The installed router runs the main of that day and answers its health check. Each of these nine has a recorded result (seen, failed, or not shown with the reason): Edit after an error line cuts the chat at the edited message (DLQ-55); a chat row keeps the keyboard focus when the list is drawn again (DLQ-57); Regenerate and Continue say that they go without the image (DLQ-59); the Auto tool mode offers the search tools with a Markdown pick (DLQ-61); the page arrives with the four headers of the static files (DLQ-62); the image dialog says what is off before a press (DLQ-66); Continue joins its text with one space or none (SHOT-2); a question the router refused can be sent again (L17); a console notice closes by itself (L16).
-  - `notes:` The installed router runs `3fda229`, and main moved 42 commits past it by `5ffea56` (2026-12-24). Nothing the window of 2026-12-23 built has run on an installed router: its tests ran in a cloud workspace and in CI. No package pin changed since `3fda229`, so this is a checkout update and one restart. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
+  - `notes:` The go covers one fast forward and one restart, nothing else on that Mac. Until the holder writes the result here, please leave the installed checkout on the router Mac as it is: no commit, switch or pull in it. The installed router runs `3fda229`, and main moved 42 commits past it by `5ffea56` (2026-12-24). Nothing the window of 2026-12-23 built has run on an installed router: its tests ran in a cloud workspace and in CI. No package pin changed since `3fda229`, so this is a checkout update and one restart. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
 
 - [ ] **DLQ-30**: Cut the next release
   - `status:` `blocked`
@@ -547,6 +547,36 @@ None may be claimed until Dave starts the window of 2026-12-25 to 2027-01-07.
   - `source:` second review of 2026-12-24
   - `depends_on:` every other task of the window that needs no decision
   - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
+
+---
+
+## Phase G: Found on 2026-12-25, not started
+
+Two defects a second look at DLQ-73 found, both seen on the real page and router at `f67b546` with a stand in for the model. Dave has been asked. None may be claimed until Dave says so.
+
+- [ ] **DLQ-112**: Keep a reply with no text out of the chat
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` second look at DLQ-73, 2026-12-25
+  - `depends_on:` Dave's word to start
+  - `done_when:` On `/chat` and `/chat/stream` a reply that ends normally with no visible text and no tool call saves no assistant message and writes no cost row, performance row, embedding or artifact, as `/chat/redo` already does (`REDO_EMPTY`, `ANSWER_EMPTY`). The question stays, the page says in one fixed sentence that the model returned no text, and Ask again is offered. An empty reply that an older version saved no longer reaches a model.
+  - `notes:` Today the empty reply is saved, shows as an empty bubble and goes back to the model with the next message, which CLAUDE.md says must not happen ("Never persist an empty assistant turn"). Files: `app.py` (`chat`, `chat_stream`, `prepare_history_for_prompt` or the code that saves a reply, all below the pinned handlers), `static/composer.js`, `tests/test_stream_persistence.py`, `tests/test_composer.mjs`, one fixture taken from the real route, CLAUDE.md. Verify: a failing test for each route first. No row in the Notion task list yet.
+
+- [ ] **DLQ-113**: Say that an Ask again reply was not kept
+  - `status:` `blocked`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` second look at DLQ-73, 2026-12-25
+  - `depends_on:` Dave's word to start
+  - `done_when:` When a chat is cleared, deleted or changed while an Ask again reply is written, the stream's error event carries `reason` `not_kept`, as it does for a first send. The page keeps the text, says that it was not kept without calling it incomplete, and offers neither Regenerate nor Continue on it. Regenerate and Continue keep their own ending, where the earlier reply stays.
+  - `notes:` Today the page calls that text an incomplete reply and offers both, and pressing Continue answers "There is no reply to redo". Files: `app.py` (`chat_redo`), `static/composer.js` (`redoReply`), `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: a failing test on the route and one on the page first. No row in the Notion task list yet.
 
 ---
 
