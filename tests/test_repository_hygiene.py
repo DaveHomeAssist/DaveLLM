@@ -27,6 +27,7 @@ RUNTIME_DATA = (
     "dave_conversations.json",
     "dave_projects.json",
     "dave_settings.json",
+    "dave_router.lock",
     "dave_project_context.db",
     "dave_vectors.db",
     "feedback.db",

@@ -10,6 +10,7 @@ dave_conversations.json
 dave_projects.json
 dave_settings.json
 dave_data.json
+dave_router.lock
 knowledge_chunks.json
 node_modules/
 dist/

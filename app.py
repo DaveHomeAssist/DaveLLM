@@ -60,7 +60,7 @@ from project_context import (
     estimate_tokens as estimate_project_tokens,
 )
 from davellm_shell import ShellProcessRunner, prepare_shell_command
-
+from davellm_storage import SAVING, hold_data_folder, read_store, write_store
 # ============================================================
 # CONSTANTS
 # ============================================================
@@ -69,7 +69,7 @@ PRODUCT_VERSION = (Path(__file__).resolve().parent / "VERSION").read_text(
     encoding="utf-8"
 ).strip()
 BASE_DIR = Path(os.getenv("DAVE_DATA_DIR", ".")).expanduser().resolve()
-BASE_DIR.mkdir(parents=True, exist_ok=True)
+hold_data_folder(BASE_DIR)  # before anything in it is read; a second router on this folder stops here
 DATA_FILE = BASE_DIR / "dave_conversations.json"
 DEFAULT_CONVO_TITLE = "New Conversation"
 VECTOR_DB = BASE_DIR / "dave_vectors.db"
@@ -353,16 +353,16 @@ def migrate_conversation(conversation_id: str, data):
     return data
 
 def load_conversations() -> Dict[str, dict]:
-    """Load & migrate conversation history from disk."""
-    if not DATA_FILE.exists():
-        return {}
+    """Load & migrate conversation history from disk.
 
-    try:
-        with open(DATA_FILE, "r") as f:
-            raw = json.load(f)
-    except Exception as e:
-        print(f"⚠️ Failed to load conversations: {e}")
-        return {}
+    A file that is there and cannot be read stops the start (davellm_storage).
+    It was once read as "no chats", and the next save replaced it with that.
+
+    The three loaders keep their line counts, because the tool handlers further
+    down are pinned to their lines (tests/test_tool_catalog_provenance.py).
+    """
+
+    raw = read_store(DATA_FILE)
 
     migrated = {}
     for conversation_id, convo in raw.items():
@@ -381,14 +381,14 @@ def save_conversations(conversations: Dict[str, dict]):
     _write_json_atomically(DATA_FILE, conversations, "conversations")
 
 def load_projects() -> Dict[str, dict]:
-    if not PROJECTS_FILE.exists():
-        return {}
-    try:
-        with open(PROJECTS_FILE, "r") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"⚠️ Failed to load projects: {e}")
-        return {}
+    """Load the projects store.
+
+    A missing file means that no project was made yet. A damaged one stops
+    the start and is left as it is (see load_conversations).
+    """
+
+    return read_store(PROJECTS_FILE)
+
 
 def save_projects(projects: Dict[str, dict]):
     """Atomic write of the projects store.
@@ -401,15 +401,15 @@ def save_projects(projects: Dict[str, dict]):
 
 
 def load_settings() -> Dict[str, str]:
-    if not SETTINGS_FILE.exists():
-        return {}
-    try:
-        with open(SETTINGS_FILE, "r") as f:
-            value = json.load(f)
-        return value if isinstance(value, dict) else {}
-    except Exception as e:
-        print(f"⚠️ Failed to load settings: {e}")
-        return {}
+    """Load the settings store.
+
+    It holds the global instructions. A missing file means that none were
+    set. A damaged one stops the start and is left as it is (see
+    load_conversations).
+    """
+
+    return read_store(SETTINGS_FILE)
+
 
 
 def save_settings(settings: Dict[str, str]):
@@ -2698,19 +2698,13 @@ def _write_json_atomically(path: Path, value: Any, label: str) -> None:
     """Atomic write for safety — prevents corruption on crash.
 
     A failure removes the partial temporary file and raises PersistenceError,
-    so callers never acknowledge a change that is not on disk.
+    so callers never acknowledge a change that is not on disk. Saves run one at
+    a time (davellm_storage.write_store).
     """
-    tmp = path.with_suffix(".tmp")
     try:
-        with open(tmp, "w") as f:
-            json.dump(value, f, indent=2)
-        tmp.replace(path)  # Atomic rename
+        write_store(path, value)
     except OSError as e:
         print(f"⚠️ Failed to save {label}: {e}")
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
         raise PersistenceError(f"Failed to save {label}") from e
 
 
@@ -5719,8 +5713,9 @@ def _record_run(run_id: str, result, binding) -> dict:
     activity.update(_run_cause(result, binding) or {})
     updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
     title_from_first_message(updated)
-    save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
-    conversation.update(updated)
+    with SAVING:  # a chat saved between these lines would be missing from the copy, or this run from its file
+        save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
+        conversation.update(updated)
     RECORDED_TOOL_RUNS[run_id] = {
         "recorded": True, "conversation_id": binding.conversation_id, "messages": len(added),
     }
