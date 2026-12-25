@@ -31,19 +31,42 @@ _NAMED_SECRET = re.compile(
 _URL_PASSWORD = re.compile(r"(://[^\s/:@]*:)[^\s/@]+(?=@)")
 
 
+_KEY_BLOCK = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
+_KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
+_KEY_LINE = re.compile(r"\s*(?:[A-Za-z0-9+/=]*|(?:Proc-Type|DEK-Info):.*)\s*")
+
+
 def _hide_text(text: str) -> str:
+    # Whole keys go first: hiding `PRIVATE_KEY=-----BEGIN` by its name would leave the rest unrecognized.
+    text = _KEY_BLOCK.sub(HIDDEN, text)
     text = _NAMED_SECRET.sub(lambda found: found.group(1) + HIDDEN, text)
     return _SENSITIVE.sub(lambda found: found.group() if HIDDEN in found.group() else HIDDEN,
                           _URL_PASSWORD.sub(rf"\g<1>{HIDDEN}", text))
 
 
-def _hide(value: Any) -> Any:
+def _hide(value: Any, key: list[bool] | None = None) -> Any:
+    """`value` with its secrets hidden. `key` says whether a private key is open.
+
+    A tool that gives a file line by line spreads a key over the entries of a list, so entries share it.
+    """
     if isinstance(value, dict):
-        return {key: HIDDEN if isinstance(item, str) and _SECRET_KEY.search(str(key)) else _hide(item)
-                for key, item in value.items()}
+        return {name: HIDDEN if isinstance(item, str) and _SECRET_KEY.search(str(name)) else _hide(item, key)
+                for name, item in value.items()}
     if isinstance(value, list):
-        return [_hide(item) for item in value]
-    return _hide_text(value) if isinstance(value, str) else value
+        key = [False]
+        return [_hide(item, key) for item in value]
+    if not isinstance(value, str):
+        return value
+    if key is None:
+        return _hide_text(value)
+    if key[0]:
+        if end := _KEY_END.search(value):
+            key[0] = False
+            return HIDDEN + _hide_text(value[end.end():])
+        if _KEY_LINE.fullmatch(value):
+            return HIDDEN
+    key[0] = any(not _KEY_END.search(found.group()) for found in _KEY_BLOCK.finditer(value))
+    return _hide_text(value)
 
 
 def _cut(text: str, limit: int) -> str:

@@ -132,3 +132,21 @@ def test_a_long_read_still_says_which_lines_it_gave(router_factory, monkeypatch,
     assert step["status"] == "success", step
     assert step["output"].endswith("more characters not saved]") and len(step["output"]) < STEP_OUTPUT_CHARS + 60
     assert step["summary"].startswith("lines 1–300 of 400")
+
+
+def test_no_part_of_a_private_key_is_saved():
+    begin, end = "-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"
+    body = ["Proc-Type: 4,ENCRYPTED", "", "MIIBOwIBAAJBAKj34GkxFhD9", "0vcNLILnGkxFhD9abc+/x=="]
+    lines = ["port = 80", f'PRIVATE_KEY="{begin}', *body, f'{end}"', "after = the key"]
+    whole = "\n".join(lines)
+    numbered = [{"line": n, "text": line} for n, line in enumerate(lines)]
+    for value in (whole, {"content": whole}, {"lines": lines}, {"numbered_lines": numbered}):
+        text = saved_text(value if isinstance(value, str) else json.dumps(value), STEP_OUTPUT_CHARS)
+        assert "MIIB" not in text and "0vcN" not in text and "ENCRYPTED" not in text, text
+        assert "port = 80" in text and "after = the key" in text
+    # A read that stopped before the end of the key.
+    for value in ("\n".join(lines[:4]), json.dumps({"lines": lines[:4]})):
+        assert "MIIB" not in saved_text(value, STEP_OUTPUT_CHARS)
+    # A list in which one entry only names the first line of a key keeps its other entries.
+    found = {"matches": [{"path": "a.md", "text": begin}, {"path": "b.md", "text": "cue 4"}]}
+    assert "cue 4" in saved_text(json.dumps(found), STEP_OUTPUT_CHARS)
