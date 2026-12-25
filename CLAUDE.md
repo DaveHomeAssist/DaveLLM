@@ -138,7 +138,7 @@ python -m compileall -q daveharness
 python -m mypy daveharness
 python -m pytest -q
 # One file per call: node --check reads only the first file it is given.
-echo static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/computer-use.js static/image-tools.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js | xargs -n 1 node --check
+echo static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/computer-use.js static/image-tools.js static/console.js static/on-call.js static/wallboard.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js | xargs -n 1 node --check
 node --test tests/test_run_ledger_watch.mjs tests/test_approval_preview.mjs tests/test_console.mjs tests/test_markdown_render.mjs tests/test_composer.mjs tests/test_desktop_lifecycle.mjs tests/test_monitor_ui.mjs tests/test_notepad_loads.mjs tests/test_model_capabilities_ui.mjs tests/test_model_inventory_loads.mjs tests/test_incomplete_replies.mjs tests/test_image_tools.mjs tests/test_reply_sources.mjs tests/test_reply_redo.mjs tests/test_model_warm.mjs tests/test_model_scorecard.mjs tests/test_edit_resend.mjs tests/test_command_palette.mjs tests/test_notifications.mjs tests/test_computer_use.mjs tests/test_run_journal.mjs tests/test_auto_node.mjs tests/test_thinking_control.mjs tests/test_interface_review.mjs tests/test_unused_controls.mjs tests/test_sidebar_projects.mjs
 # Browser fixtures (CI runs them on 3.14 against loopback routers; see .github/workflows/ci.yml for the env):
 # node tests/browser_navigation.cjs, browser_workspace.cjs, browser_console.cjs, browser_tool_picker.cjs, browser_project_files.cjs, browser_sidebar.cjs, browser_computer_use.cjs
@@ -157,8 +157,8 @@ npm ls --depth=0
 npm audit --audit-level=high
 git diff --check
 # CI (.github/workflows/ci.yml) is the gate and runs more than this list. It also installs requirements-toolrunner.txt
-# (two toolpack runner tests skip without it), compiles scripts/check_notion_adapter.py, runs node --check on
-# static/console.js, static/on-call.js and static/wallboard.js, runs the tests under coverage and fails below 85 percent
+# (two toolpack runner tests skip without it), compiles scripts/check_notion_adapter.py, runs the tests under
+# coverage and fails below 85 percent
 # line coverage of the daveharness package (.coveragerc holds that minimum; never remove the file, for example with a
 # cleanup of .coverage*; tests/test_coverage_gate.py fails without it), holds davellm_notion at 90 percent branch
 # coverage, runs scripts/qualify_daveharness.py and scripts/measure_daveharness.py, and on 3.14 also runs
