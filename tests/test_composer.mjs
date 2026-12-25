@@ -45,6 +45,24 @@ test("Chat, unsupported requests, attachments and ordinary conversation skip too
     }
 });
 
+test("Auto offers the web tools for the news and for a site's top story", () => {
+    const web = { permission: "public_network", approval_required: false };
+    const files = { ...catalog, "web.search": web, "web.fetch": web };
+    const ask = (prompt, tools = files) => route(prompt, { catalog: tools });
+    for (const prompt of ["whats the top story on drudge report today", "What's the main headline on cnn.com right now?",
+        "Check the latest headlines on example.com", "latest news about the harbor bridge", "Latest news on the Harbor project files", "What is in the news?", "today's headlines"]) {
+        assert.deepEqual(ask(prompt), ["web.search", "web.read"], prompt);
+    }
+    // Only installed tools are offered, and none when the draft asks for none.
+    assert.deepEqual(ask("whats the top story on drudge report today", catalog), ["web.read"]);
+    assert.deepEqual(ask("No tools: whats the top story today"), []);
+    // A story to write, or one of Dave's own work, stays off the web.
+    for (const prompt of ["Write a top story for the school paper", "What is the top story in the sprint backlog?",
+        "Summarize the latest news from this project", "Tell me a story", "Give me a headline for this post"]) {
+        assert.deepEqual(ask(prompt), [], prompt);
+    }
+});
+
 test("Custom uses only available user selections and Auto caps its schemas", () => {
     assert.deepEqual(route("git.log", { mode: "custom", selected: ["missing", "file.write"] }), ["file.write"]);
     assert.deepEqual(route("git.log", { mode: "custom", selected: [] }), []);

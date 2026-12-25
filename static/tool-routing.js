@@ -22,6 +22,12 @@ globalThis.DaveToolRouting = (() => {
         ["web.read", /\b(?:read|summarize|open|check)\b.{0,60}https?:\/\//],
     ];
 
+    // A draft that asks for the news or a site's top story needs the web although it does not say so. A story or
+    // headline of Dave's own work, or one to be written, is no such request.
+    const news = /\b(?:top|main|lead|latest|breaking|biggest|today.s|current) (?:news|headlines?|story|stories)\b|\bnews (?:today|right now|about|on)\b|\bin the news\b|\bheadlines? (?:today|right now|on|at|from)\b/;
+    const notNews = /\b(?:write|draft|compose|rewrite|invent|backlog|sprint|codebase|notepad)\b|\b(?:this|the|my|our) (?:projects?|repo|repository|tickets?|files?|folder|chats?|conversations?)\b/;
+    const siteName = /\b[a-z0-9-]+\.(?:com|org|net|gov|edu|news|tv|co\.uk)\b/;
+
     // DLQ-15 (DL-TOOLUX-02 option B): the read-only pack sends these on every request, when installed.
     const READ_ONLY_PACK = [
         "file.list", "file.search", "file.read_lines", "md.outline", "md.section",
@@ -54,8 +60,10 @@ globalThis.DaveToolRouting = (() => {
         for (const name of text.match(/\b[a-z]\w*(?:\.[a-z]\w*)+\b/g) || []) {
             if (eligible(name)) candidates.add(name);
         }
+        const wantsNews = news.test(text) && !notNews.test(text);
+        if (wantsNews) for (const name of ["web.search", "web.read"]) if (eligible(name)) candidates.add(name);
         for (const [name, pattern] of rules) {
-            if (name.startsWith("file.") && /https?:\/\//.test(text)) continue;
+            if (name.startsWith("file.") && (/https?:\/\//.test(text) || (wantsNews && siteName.test(text)))) continue;
             if (pattern.test(text) && eligible(name)) candidates.add(name);
         }
         if (candidates.has("file.read_lines") && !text.includes("file.read ")) candidates.delete("file.read");
