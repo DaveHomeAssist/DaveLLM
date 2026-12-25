@@ -7,7 +7,7 @@ import pytest
 import respx
 
 from conftest import TEST_API_KEY
-from davellm_web import html_to_text, normalize_search_url
+from davellm_web import html_to_text, normalize_search_url, split_parts
 
 AUTH = {"X-API-Key": TEST_API_KEY}
 SEARCH_URL = "http://search.test:8890"
@@ -48,7 +48,7 @@ def test_html_to_text_keeps_visible_text_and_drops_code():
         "<h1>U.S. Regular</h1><p>National   average:<br>$4.478</p>"
         "<noscript>enable js</noscript><svg><text>logo</text></svg><ul><li>East</li><li>West</li></ul></body></html>"
     )
-    assert html_to_text(html) == "Fuel & prices\nHome\nU.S. Regular\nNational average:\n$4.478\nEast\nWest"
+    assert html_to_text(html) == "Fuel & prices\nHome\n# U.S. Regular\nNational average:\n$4.478\nEast\nWest"
 
 
 @pytest.mark.parametrize("separator", ["", "\n  "])
@@ -192,5 +192,71 @@ def test_web_read_limits_content_type_size_and_output(web):
         assert "byte limit" in run(client, "web.read", url="https://fuel.test/huge")["error"]
         assert run(client, "web.read", url="https://fuel.test/gone")["error"] == "The page returned HTTP 404"
         long = run(client, "web.read", url="https://fuel.test/long")["result"]
-    assert len(long) == router.MAX_TOOL_OUTPUT
-    assert long.endswith(f"[truncated: showing {router.MAX_TOOL_OUTPUT} of 25000 characters]")
+    assert len(long) <= router.MAX_TOOL_OUTPUT
+    assert long.endswith("[Part 1 of 6. The page goes on. If the answer is not above, "
+                         "call web.read again with the same url and part 2.]")
+
+
+def front_page(links_above):
+    """An invented news front page built like the real ones: small links first, then the main story in large type."""
+    above = "".join(f'<a href="/{i}">Small story number {i} about nothing much...</a><br>\n' for i in range(links_above))
+    return ('<html><head><title>EXAMPLE REPORT</title></head><body><tt><b><div id="top-left">' + above + "</div>"
+            '<center><font face="ARIAL"><font size="+7"><img src="/x.jpg"><br>\n'
+            '<a href="/main">HARBOR BRIDGE REOPENS</a><br></font></font></center>'
+            + "".join(f'<a href="/b{i}">Column link {i}...</a><br>' for i in range(40)) + "</b></tt></body></html>")
+
+
+def test_web_read_shows_which_line_of_a_front_page_is_the_main_story(web):
+    _, client = web()
+    with respx.mock(assert_all_called=True) as mock:
+        mock.get("https://93.184.216.34/").mock(
+            return_value=httpx.Response(200, text=front_page(5), headers={"content-type": "text/html"}))
+        text = run(client, "web.read", url="https://news.test/")["result"]
+    lines = text.split("\n")
+    assert lines[1] == "Small story number 0 about nothing much..."
+    assert [line for line in lines if line.startswith("#")] == ["# HARBOR BRIDGE REOPENS"]
+    assert "[Part" not in text  # a page that fits reads as one piece
+
+
+def test_web_read_reaches_a_main_story_past_the_output_limit(web):
+    router, client = web()
+    page = front_page(150)
+    assert html_to_text(page).index("HARBOR BRIDGE") > router.MAX_TOOL_OUTPUT
+    with respx.mock(assert_all_called=True) as mock:
+        mock.get("https://93.184.216.34/").mock(
+            return_value=httpx.Response(200, text=page, headers={"content-type": "text/html"}))
+        parts = [run(client, "web.read", url="https://news.test/", part=number) for number in (None, 2)]
+        beyond = run(client, "web.read", url="https://news.test/", part=3)
+    assert all(len(part["result"]) <= router.MAX_TOOL_OUTPUT for part in parts)
+    first, second = (part["result"] for part in parts)
+    assert "HARBOR BRIDGE" not in first and first.endswith("same url and part 2.]")
+    assert "\n# HARBOR BRIDGE REOPENS\n" in second and second.endswith("[Part 2 of 2: the end of the page.]")
+    bodies = [text.rsplit("\n", 1)[0] for text in (first, second)]
+    assert "\n".join(bodies) == html_to_text(page)  # nothing is lost between the parts
+    assert beyond["status"] == "error" and beyond["error"] == "The page has 2 parts; there is no part 3"
+
+
+@pytest.mark.parametrize("part", [0, -1, 1001, "two"])
+def test_web_read_refuses_a_part_that_is_no_part_number(web, part):
+    _, client = web()
+    with respx.mock:  # no page is asked for
+        assert run(client, "web.read", url="https://news.test/", part=part).get("status") != "success"
+
+
+@pytest.mark.parametrize("text", ["a" * 25, "word " * 9, "one line\n" * 5, "x" * 9 + "\n" + "y" * 30, "short", ""])
+def test_split_parts_lose_nothing_and_stay_in_the_limit(text):
+    parts = split_parts(text, 10)
+    assert "".join(parts) == text
+    assert all(len(part) <= 10 for part in parts)
+
+
+@pytest.mark.parametrize(("html", "expected"), [
+    ("<h1>Top</h1><h3>Lower <b>one</b></h3><p>text</p>", "# Top\n### Lower one\ntext"),
+    ("<font size=7>Big</font><p>a</p><font size=5>Not very</font><p>b</p>", "# Big\na\nNot very\nb"),
+    ("<font size='+7'><font color=red>Big</font></font><p>a</p><p>b</p>", "# Big\na\nb"),
+    ("<p><font size=7>O</font>nce upon a time</p><p>b</p>", "Once upon a time\nb"),
+    ("<font size=7>Never closed<p>a</p><p>b</p>", "Never closed\na\nb"),
+    ("<font size='huge'>Odd</font><p>a</p><p>b</p>", "Odd\na\nb"),
+])
+def test_html_to_text_marks_headings_and_large_type(html, expected):
+    assert html_to_text(html) == expected
