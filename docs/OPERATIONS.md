@@ -219,6 +219,7 @@ When `DAVE_DATA_DIR` is unset, persistence defaults to the process working direc
 - `cost_log.jsonl`
 - `run_journal.jsonl` (plus one rotated `run_journal.jsonl.1`): metadata-only tool-run events, never prompts, arguments or results
 - `project_uploads/`
+- `dave_router.lock`: empty; a running router holds a lock on it. Leave it in place
 
 None of these artifacts is tracked. `.gitignore` covers each of them and the image store (`images/` unless `DAVE_IMAGE_DIR` moves it), and `tests/test_repository_hygiene.py` fails when one is tracked or no longer ignored. [`examples/dave_projects.example.json`](examples/dave_projects.example.json) is a made-up example of the projects file.
 
@@ -237,6 +238,14 @@ lsof -nP -iTCP:8000 -sTCP:LISTEN
 No output means no process is listening on TCP port `8000`.
 
 ## Troubleshooting
+
+### The router stops at the start and names its data folder
+
+The last line of its log says which of these it is (`~/Library/Logs/DaveLLM/backend.error.log` for the macOS service). In each case the router changed nothing in the folder.
+
+- `cannot read <file>`: the chats, projects or settings file is there and is damaged. Before this check the router started with nothing and then saved over the file. Copy the damaged file somewhere safe first. Then put a good copy in its place, or move it away to start without it. The line names the place of the damage and none of the content.
+- `Another DaveLLM router is using the data folder`: two routers on one folder save over each other. Stop the other one, or give this one its own `DAVE_DATA_DIR`. After a crash nothing needs to be cleaned up, because the system drops the lock with the process.
+- `cannot lock its data folder`: the file system has no locks, as on some network shares. Keep the folder on a local disk.
 
 ### Connection refused
 

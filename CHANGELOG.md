@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-75 added, 53 changed, 73 fixed, 7 removed.
+75 added, 53 changed, 76 fixed, 7 removed.
 
 ### Added
 
@@ -186,6 +186,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A damaged chats, projects or settings file no longer costs what is in it. The router stops at its start, names the file and leaves it as it is. Before, it started with nothing and saved over the file. 2026-12-25
+- Two changes saved at the same moment no longer make one of them fail or leave a file that cannot be read. 2026-12-25
+- A second router on the same data folder stops at its start. Before, the two saved over each other's chats and projects. 2026-12-25
 - Project Home no longer wipes unsaved text when a file or artifact action, or the other part's Save, loads the page again. A dot marks a part with unsaved text, and closing the page asks before it drops any. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
 - A project that could not be created keeps the text typed into its form. [`637fb07`][637fb07] [#133][pr133] 2026-12-25
 - The record behind the suggestion chips keeps only values shaped like an ID, so no piece of typed text can end up in it. [`6f5d0f2`][6f5d0f2] DLQ-89 2026-12-24
