@@ -103,7 +103,7 @@ function homeHarness() {
         projectHomeStatus: { textContent: "" }, projectHomeInstructions: { focus() {} },
         projectHomeDialog: { open: false, showModal() { this.open = true; }, querySelectorAll: () => parts },
         refreshProjectHomepage: () => new Promise((resolve, reject) => loads.push({ resolve, reject })),
-        animateProjectHomepageIn() {}, requestAnimationFrame: (run) => run(), notifyConsole() {},
+        animateProjectHomepageIn() {}, resetProjectHome() {}, requestAnimationFrame: (run) => run(), notifyConsole() {},
         console: { error() {} },
     };
     vm.createContext(context);

@@ -84,7 +84,7 @@ jobs:
 
       - name: JavaScript syntax check
         run: |
-          for file in static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/computer-use.js static/image-tools.js static/console.js static/on-call.js static/wallboard.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js; do
+          for file in static/app.js static/runtime-picker.js static/composer.js static/run-ledger.js static/image-dialog.js static/command-palette.js static/notifications.js static/computer-use.js static/context-menu.js static/image-tools.js static/console.js static/on-call.js static/wallboard.js static/anticipation.js static/prompt-contract.js static/tool-routing.js static/vendor/gsap/gsap.min.js desktop/main.js desktop/preload.js; do
             node --check "$file"
           done
 

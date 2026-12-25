@@ -21,6 +21,10 @@ RECENT_TURNS = 10  # always sent word for word, the new question included
 # was written are sent word for word too, until there are more of them than this.
 HELD_TURNS = 6
 HELD_TOKENS = 2000
+# A summary request gives each message at least this many characters, and takes more requests otherwise.
+MIN_SHARE = 300
+_FRAME = 24  # the role, the blank line and the cut mark around one message
+_INSTRUCTIONS = 500  # the fixed words of a request
 
 
 @dataclass(frozen=True)
@@ -106,14 +110,29 @@ def _share(lengths: Sequence[int], budget: int) -> int:
     return max(lengths, default=0)
 
 
+def _room(previous: str, max_chars: int) -> int:
+    return max(0, max_chars - _INSTRUCTIONS - len(previous))
+
+
+def next_batch(previous: str, turns: List[dict], max_chars: int) -> List[dict]:
+    """The first of ``turns`` that fit one request with a readable part of each. At least one."""
+    left, count = _room(previous, max_chars), 0
+    for turn in turns:
+        left -= min(len(_words(turn)), MIN_SHARE) + _FRAME
+        if left < 0:
+            break
+        count += 1
+    return turns[:max(1, count)]
+
+
 def summary_request(previous: str, turns: Sequence[dict], max_chars: int) -> List[dict]:
     """The messages that ask a model to summarize ``turns`` on top of the summary it already has.
 
     Every turn is in it. When they do not all fit in ``max_chars``, the long ones are cut in the
-    middle and none is left out.
+    middle and none is left out. A list from ``next_batch`` keeps the whole request in that size.
     """
     texts = [_words(turn) for turn in turns]
-    limit = _share([len(text) for text in texts], max(0, max_chars - len(previous)))
+    limit = _share([len(text) for text in texts], max(0, _room(previous, max_chars) - _FRAME * len(texts)))
     lines = "\n\n".join(f"{turn.get('role', '')}: {_shortened(text, limit)}" for turn, text in zip(turns, texts))
     earlier = f"Summary so far:\n{previous}\n\nMessages after it:\n\n" if previous else ""
     return [

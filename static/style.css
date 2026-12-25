@@ -420,6 +420,11 @@ button.message-action:hover { background: var(--surface-300); }
 .approval-pending .chat-footer { padding-top: 0; }
 dialog { margin: auto; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-radius: 14px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); padding: 24px; overflow-y: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .35); }
+.context-menu { position: fixed; inset: auto; margin: 0; min-width: 210px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 6px; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+.context-menu button { display: block; width: 100%; min-height: 32px; padding: 6px 10px; text-align: left; border-color: transparent; background: transparent; font-weight: 400; }
+.context-menu button:hover, .context-menu button:focus { background: var(--surface-300); }
+.context-menu button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.context-menu-line { height: 1px; margin: 6px 4px; background: var(--border); }
 .sheet { width: 480px; }
 .sheet h2 { margin-bottom: 16px; }
 .sheet p { color: var(--muted); font-size: 13px; margin: 12px 0; }
@@ -427,7 +432,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .sheet input, .sheet select { width: 100%; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .sheet .dialog-actions { flex-wrap: wrap; align-items: center; }
-.instruction-budget-count { margin-right: auto; color: var(--muted); font: 12px var(--font-mono); }
+.instruction-budget-count { flex: 1 0 100%; color: var(--muted); font: 12px var(--font-mono); }
 .instruction-budget-count.over-budget { color: var(--danger); font-weight: 600; }
 .instructions-dialog { width: 760px; }
 .instructions-dialog-header { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
@@ -438,38 +443,55 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   max-height: 220px; display: block; margin: 6px 0;
 }
 .instructions-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.dialog-status, .component-status { color: var(--muted); font-size: 12px; margin: 8px 0; }
-.project-home-dialog { width: 1200px; }
+.dialog-status { color: var(--muted); font-size: 12px; margin: 8px 0; }
+/* Project Home: the menu is the budget, one part shows at a time, and only that part scrolls. */
+.project-home-dialog { width: 1200px; height: min(860px, calc(100dvh - 32px)); padding: 0; overflow: hidden; }
+.project-home-dialog[open] { display: flex; flex-direction: column; }
 .project-home-dialog [inert] { opacity: .6; }  /* DLQ-75: not loaded yet */
-.project-home-ambient { display: none; }
-.project-home-header, .project-home-toolbar, .context-budget-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.project-home-header p { color: var(--muted); font-size: 13px; }
-.project-home-kicker { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
-.project-home-toolbar-actions { display: flex; gap: 8px; }
-.project-component-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.project-component { border: 1px solid var(--border); padding: 20px; border-radius: 12px; min-width: 0; }
-.project-component-heading { display: flex; gap: 12px; margin-bottom: 16px; }
-.project-component-heading p, .brain-tier label span { display: block; color: var(--muted); font-size: 12px; }
-.component-number { color: var(--muted); font: 14px var(--font-mono); }
-.project-component-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; }
-.project-component-brain, .project-context-preview { grid-column: 1 / -1; }
-.brain-tier-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.brain-controls { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; margin-top: 14px; }
-.brain-controls input { width: 100px; }
-.context-budget-meter { display: flex; width: 100%; gap: 6px; }
-.budget-segment { background: var(--surface-300); padding: 8px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; min-width: 0; overflow-wrap: anywhere; }
-.budget-segment strong, .budget-segment span { display: block; }
+.project-home-dialog [hidden] { display: none; }
+.project-home-header, .project-home-unsaved { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.project-home-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.project-home-title p { color: var(--muted); font-size: 13px; }
+.project-home-chat { display: flex; gap: 8px; }
+.project-home-unsaved { flex-wrap: wrap; gap: 8px; padding: 10px 20px; background: var(--surface-300); }
+.project-home-unsaved p { flex: 1 1 200px; }
+.project-home-body { flex: 1; min-height: 0; display: flex; }
+.project-home-rail { width: 260px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 12px; border-right: 1px solid var(--border); overflow-y: auto; }
+.project-home-rail button { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: baseline; padding: 10px 12px; text-align: left; border-color: transparent; background: transparent; }
+.project-home-rail button:hover, .project-home-rail button[aria-current="true"] { background: var(--surface-300); }
+.project-rail-used { color: var(--muted); font: 12px var(--font-mono); }
+.over-budget .project-rail-used { color: inherit; }
+.project-rail-meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--border-strong); overflow: hidden; }
+.project-rail-meter span { display: block; height: 100%; background: var(--accent); }
+.over-budget .project-rail-meter span { background: var(--danger); }
+.unsaved-mark { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--accent); }
+.project-rail-total { margin-top: auto; padding: 10px 12px; color: var(--muted); font-size: 12px; }
+.project-home-part { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.project-part-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; }
+.project-part-scroll > * { flex-shrink: 0; }
+.project-part-scroll p, .brain-tier label span { color: var(--muted); font-size: 12px; }
+.project-home-part textarea { width: 100%; max-height: none; resize: none; }
+#projectHomeInstructions { flex: 1 0 140px; }
+.project-part-fields { display: flex; flex-wrap: wrap; gap: 14px; }
+.project-part-fields label { flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--muted); }
+.project-part-fields input, .project-part-fields select { display: block; width: 100%; margin-top: 4px; color: var(--text); }
+.project-part-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); font-size: 12px; }
+.project-part-foot > span { flex: 1 1 200px; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.project-part-foot > .over-budget { color: var(--danger); }
+#projectBrainStatus { display: block; }
+.brain-tier-grid { flex: 1 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.brain-tier { display: flex; flex-direction: column; gap: 6px; }
+.brain-tier label span { display: block; }
+.brain-tier textarea { flex: 1; min-height: 110px; }
 .over-budget { color: var(--danger); }
-.project-record { border-bottom: 1px solid var(--border); padding: 12px 0; }
-.project-record-main, .project-record-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.project-record-meta { color: var(--muted); font-size: 12px; }
-.project-record-actions button { font-size: 11px; min-height: 28px; }
-.project-upload-form { display: flex; flex-wrap: wrap; gap: 8px; }
-.project-file-drop { flex: 1; }
+.project-record { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border-bottom: 1px solid var(--border); padding: 10px 0; }
+.project-record > div:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.project-record small { display: block; color: var(--muted); }
+.project-record-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.project-record-actions button { font-size: 12px; min-height: 28px; }
+.project-file-choose { max-width: 100%; overflow-wrap: anywhere; }
 .project-empty-state { color: var(--muted); padding: 20px 0; }
-.project-context-preview { border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-.project-context-preview-toolbar { margin-top: 12px; }
-.project-context-preview-toolbar p { font-size: 12px; color: var(--muted); }
+.project-home-dialog > .dialog-status { margin: 0; padding: 6px 20px; border-top: 1px solid var(--border); }
 .console-notice { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: min(600px, 90vw); border: 1px solid var(--border-strong); border-radius: 10px; background: var(--panel); padding: 12px 16px; display: flex; gap: 12px; align-items: center; z-index: 100; }
 .console-notice button { flex: none; }
 .error-message, .info-banner { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
@@ -495,7 +517,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .layout.inspector-open .conversations { display: block; }
   .inspector { position: absolute; inset: 12px 12px 12px auto; width: 340px; max-width: calc(100% - 24px); z-index: 6; border-color: var(--border-strong); box-shadow: -30px 0 80px rgb(0 0 0 / .2); }
   .response { min-height: 0; }
-  .project-component-grid, .brain-tier-grid { grid-template-columns: minmax(0, 1fr); }
+  .brain-tier-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
   body { grid-template: 54px minmax(0, 1fr) 70px / minmax(0, 1fr); }
@@ -547,9 +569,19 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .run-ledger-actions button { flex: 1; }
   /* L16: under the top bar, so no notice covers a control of the composer. */
   .console-notice { top: 62px; bottom: auto; width: max-content; }
-  .project-home-dialog { padding: 16px; }
-  .context-budget-meter { flex-wrap: wrap; }
-  .budget-segment { flex-basis: 45% !important; }
+  .project-home-header { flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+  .project-home-title { flex: 1 1 60%; }
+  .project-home-chat { order: 1; width: 100%; }
+  .project-home-chat button { flex: 1; }
+  .project-home-body { flex-direction: column; }
+  .project-home-rail { width: auto; flex-flow: row wrap; padding: 6px; border-right: 0; border-bottom: 1px solid var(--border); overflow: visible; }
+  .project-home-rail button { flex: 1 1 auto; display: flex; flex-direction: column; align-items: stretch; gap: 5px; padding: 6px 4px; font-size: 11px; text-align: center; }
+  .project-rail-used, .project-rail-total { display: none; }
+  .project-home-part { min-height: 0; }
+  .project-part-scroll { padding: 14px; }
+  .project-part-foot { padding: 10px 14px; }
+  .project-part-foot > span { flex-basis: 100%; }
+  .project-part-foot > button { flex: 1 1 auto; }
   body.keyboard-open { height: var(--visual-height); min-height: 0; grid-template-rows: 48px minmax(0, 1fr); }
   body.keyboard-open .app-nav { display: none; }
 }
@@ -557,7 +589,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   button, input, select, .image-upload-btn { min-height: 44px; }
   button.icon-btn, button.action-icon { width: 44px; min-height: 44px; }
   /* DLQ-36: these controls set a smaller height in a rule of their own, which outranks the first line, so each is named. */
-  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch { min-height: 44px; }
+  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch, .context-menu button { min-height: 44px; }
   .message-feedback .action-icon { width: 44px; min-height: 44px; }
   summary { min-height: 44px; align-content: center; }
   .scroll-bottom-btn { --jump-height: 44px; }
@@ -574,6 +606,9 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   .project-home-dialog { width: min(1800px, 90vw); }
 }
 @media (max-height: 500px) {
+  /* Too short for a fixed head and foot: the whole dialog scrolls. */
+  .project-home-dialog { height: auto; overflow-y: auto; }
+  .project-home-dialog[open] { display: block; }
   /* DLQ-36: the side rail keeps its four views in a short window, without the mark and the initials. */
   .nav-brand, .nav-avatar { display: none; }
   .chat-footer { padding: 4px 12px 8px; }
@@ -688,6 +723,12 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .command-palette li { padding: 8px 12px; border-radius: 8px; cursor: pointer; }
 .command-palette li[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1px solid var(--border-strong); }
 .command-palette .command-palette-empty { color: var(--muted); cursor: default; }
+.command-palette li kbd { float: right; }
+kbd { font: 12px var(--font-mono); color: var(--muted); border: 1px solid var(--border-strong); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.shortcut-list { margin: 0; }
+.shortcut-row { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; }
+.shortcut-row dt { flex: 0 0 96px; }
+.shortcut-row dd { margin: 0; min-width: 0; font-size: 13px; }
 .command-palette-hint { margin: 8px 4px 0; font-size: 12px; color: var(--muted); }
 
 /* Computer Use live execution */

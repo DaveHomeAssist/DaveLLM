@@ -3,6 +3,64 @@
 // nothing at load except defining functions. initConsoleShell() wires the shortcut and history.
 
 const VIEW_NAMES = { chat: "Chat", projects: "Projects", cluster: "Cluster", live: "Live", settings: "Settings" };
+
+// Every shortcut, in one list: runShortcut acts on the entries that have `run`, the palette shows their keys
+// and Settings lists them all. "Mod" is Cmd on a Mac and Ctrl elsewhere, never both, because Ctrl K and
+// Ctrl N edit text on a Mac. A browser keeps Mod N for its own new window, so only the desktop app has it.
+const SHORTCUTS = [
+    { id: "palette", key: "k", keys: "Mod K", does: "Open the command palette", run: () => openCommandPalette() },
+    { id: "new-chat", key: "n", keys: "Mod N", does: "Start a new chat", desktop: true, run: () => { setConsoleView("chat"); createNewConversation(); } },
+    { id: "send", keys: "Enter", does: "Send the message" },
+    { id: "new-line", keys: "Shift Enter", does: "Start a new line in the message" },
+    { id: "tools", keys: "/ or @", does: "Choose a tool, at the start of the message" },
+    { id: "menu", keys: "Shift F10", does: "Open the menu of the chat, project, message, file or node that has the focus" },
+    { id: "close", keys: "Esc", does: "Close the open dialog, menu or side panel" },
+];
+
+function onMac() {
+    return /Mac|iPhone|iPad/.test(navigator.platform || "");
+}
+
+function availableShortcuts() {
+    return SHORTCUTS.filter((shortcut) => !shortcut.desktop || window.__DAVE_DESKTOP__);
+}
+
+function shortcutKeys(shortcut) {
+    return shortcut.keys.replace("Mod", onMac() ? "Cmd" : "Ctrl");
+}
+
+// A shortcut never acts behind an open dialog. The press is still taken, so the browser's own use of the
+// same keys does not surprise a reader who is in a form.
+function runShortcut(event) {
+    const [mod, other] = onMac() ? [event.metaKey, event.ctrlKey] : [event.ctrlKey, event.metaKey];
+    if (!mod || other || event.altKey || event.shiftKey || event.isComposing) return;
+    const shortcut = availableShortcuts().find((item) => item.run && item.key === event.key.toLowerCase());
+    if (!shortcut) return;
+    event.preventDefault();
+    if (!event.repeat && !document.querySelector("dialog[open]")) shortcut.run();
+}
+
+function renderShortcutReference() {
+    const list = document.getElementById("shortcutList");
+    list.replaceChildren();
+    for (const shortcut of availableShortcuts()) {
+        const row = uiElement("div", "shortcut-row");
+        const keys = uiElement("dt");
+        keys.append(uiElement("kbd", "", shortcutKeys(shortcut)));
+        row.append(keys, uiElement("dd", "", shortcut.does));
+        list.append(row);
+    }
+    document.getElementById("commandPaletteHint").textContent =
+        `Enter runs · arrows move · Esc closes · ${shortcutKeys(SHORTCUTS[0])} opens`;
+}
+
+function showShortcutReference() {
+    setConsoleView("settings");
+    const heading = document.getElementById("shortcutsHeading");
+    heading.scrollIntoView({ block: "center" });
+    heading.focus({ preventScroll: true });
+}
+
 let paletteCommands = [];
 let paletteShown = [];
 let paletteIndex = 0;
@@ -34,10 +92,11 @@ function buildPaletteCommands() {
     for (const [view, label] of Object.entries(VIEW_NAMES)) {
         commands.push({ label: `Go to ${label}`, keywords: "view open show", run: () => setConsoleView(view) });
     }
-    commands.push({ label: "New chat", keywords: "conversation start create", run: () => { setConsoleView("chat"); createNewConversation(); } });
+    commands.push({ label: "New chat", keywords: "conversation start create", shortcut: "new-chat", run: () => { setConsoleView("chat"); createNewConversation(); } });
     commands.push({ label: "Search conversations", keywords: "find history", run: () => focusConversationSearch() });
     commands.push({ label: "Warm the selected model", keywords: "load preload ollama", run: () => { setConsoleView("chat"); warmSelectedModel(); } });
     commands.push({ label: "Toggle light or dark theme", keywords: "theme appearance", run: () => themeToggle?.click() });
+    commands.push({ label: "Keyboard shortcuts", keywords: "keys help reference", run: () => showShortcutReference() });
     for (const node of state.nodes || []) {
         const status = state.nodeStatus?.[node.id]?.status || "unknown";
         commands.push({
@@ -73,6 +132,8 @@ function renderPalette() {
         item.setAttribute("role", "option");
         item.setAttribute("aria-selected", String(index === paletteIndex));
         item.textContent = command.label;
+        const shortcut = command.shortcut && availableShortcuts().find((entry) => entry.id === command.shortcut);
+        if (shortcut) item.append(uiElement("kbd", "", shortcutKeys(shortcut)));
         item.addEventListener("mousedown", (event) => { event.preventDefault(); runPaletteCommand(index); });
         list.append(item);
     });

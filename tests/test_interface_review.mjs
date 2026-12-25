@@ -32,6 +32,7 @@ test("creating a project sends the trimmed fields to the router", async () => {
     const sent = [];
     const form = { reset() {}, values: { name: " Show Ops ", description: "    ", instructions: "\n  Be brief.  \n" } };
     const context = run(["newProjectFields", "createProjectFlow"], {
+        keepNewProjectText: false,
         document: { getElementById: () => ({ querySelector: () => form }) },
         chooseDialog: async () => "create",
         FormData: class { constructor(target) { this.target = target; } get(key) { return this.target.values[key]; } },
@@ -56,6 +57,7 @@ test("a project form with only white space for a name creates nothing", async ()
     const sent = [];
     const form = { reset() {}, values: { name: "   ", description: "x", instructions: "y" } };
     const context = run(["newProjectFields", "createProjectFlow"], {
+        keepNewProjectText: false,
         document: { getElementById: () => ({ querySelector: () => form }) },
         chooseDialog: async () => "create",
         FormData: class { constructor(target) { this.target = target; } get(key) { return this.target.values[key]; } },
@@ -397,7 +399,7 @@ test("Project beside the message box, with a chat open, moves that chat and leav
     assert.deepEqual(reached.filter(([name]) => name === "setWorkingProject"), []);
 });
 
-function inlineChatProjectHarness({ sessionId = "c1", fields = { name: "  Erosyn v2  ", description: "  Agent ops ", instructions: "  Stay concise.\n" } } = {}) {
+function inlineChatProjectHarness({ sessionId = "c1", fields = { name: "  Erosyn v2  ", description: "  Agent ops ", instructions: "  Stay concise.\n" }, listFails = false, attachFails = 0 } = {}) {
     const reached = [];
     const note = (name) => (...args) => { reached.push([name, ...args]); };
     const options = [];
@@ -424,8 +426,9 @@ function inlineChatProjectHarness({ sessionId = "c1", fields = { name: "  Erosyn
     const list = [{ project_id: "A", name: "Alpha" }];
     const context = run([
         "uiElement", "newProjectFields", "instructionBudgetStatus", "populateChatProjectPicker", "showInlineProjectForm",
-        "handleChatProjectPickerChange", "openChatProjectPicker", "createInlineChatProject", "applyChatProject",
+        "noteChatProjectPickerKey", "handleChatProjectPickerChange", "openInlineFormIfChosen", "openChatProjectPicker", "createInlineChatProject", "applyChatProject",
     ], {
+        NEW_PROJECT_INSTRUCTION_LIMIT: 4096, chatProjectPickerStepping: false, setTimeout,
         reached, open, projects: list, selectedProjectId: "A", convoProjectFilter: "A", notepadLoadedProjectId: "A",
         modelSelect: { value: "gpt-oss:20b" },
         document: {
@@ -442,9 +445,10 @@ function inlineChatProjectHarness({ sessionId = "c1", fields = { name: "  Erosyn
             const body = JSON.parse(init.body);
             reached.push(["fetch", url, init.method, body]);
             if (url === "/projects") {
-                list.push({ project_id: "P_NEW", name: body.name });
+                if (!listFails) list.push({ project_id: "P_NEW", name: body.name });
                 return { ok: true, json: async () => ({ project_id: "P_NEW", name: body.name }) };
             }
+            if (attachFails > 0) { attachFails -= 1; return { ok: false }; }
             return { ok: true, json: async () => ({ project_id: body.project_id, system_prompt: "Stay concise." }) };
         },
         loadProjects: async () => { reached.push(["loadProjects"]); },
@@ -502,28 +506,86 @@ test("creating a project inline with no chat open sets the next chat's project, 
     const tooLong = inlineChatProjectHarness({ fields: { name: "DaveLLM", description: "", instructions: "x".repeat(16385) } });
     await tooLong.context.createInlineChatProject({ preventDefault() {} });
     assert.deepEqual(tooLong.reached.filter(([name]) => name === "fetch"), []);
-    assert.equal(tooLong.elements.chatProjectStatus.textContent, "Project instructions exceed the 4,096-token allocation.");
+    assert.equal(tooLong.elements.chatProjectStatus.textContent, "The instructions are too long for a new project. Shorten them to create it.");
 });
 
-test("project instruction token budget counter shows live used / 4,096 tokens and disables submit over budget", () => {
+test("one count gives characters and the router's own estimate, and says in words when text is too long", () => {
     const context = run(["instructionBudgetStatus", "renderInstructionBudget"]);
-    assert.deepEqual({ ...context.instructionBudgetStatus("   ") }, { tokens: 0, limit: 4096, over: false, text: "0 / 4,096 tokens" });
-    assert.deepEqual(
-        { ...context.instructionBudgetStatus("Dave LLM Development of Agent Harness, Computer Use Skills, and Associated Project Notes") },
-        { tokens: 22, limit: 4096, over: false, text: "22 / 4,096 tokens" },
-    );
-    assert.deepEqual({ ...context.instructionBudgetStatus("a".repeat(16384)) }, { tokens: 4096, limit: 4096, over: false, text: "4,096 / 4,096 tokens" });
+    const say = (value, limit) => context.instructionBudgetStatus(value, limit).text;
+    assert.equal(say("", 4096), "0 characters, about 0 of 4,096 tokens");
+    assert.equal(say("a", 4096), "1 character, about 1 of 4,096 tokens");
+    assert.equal(say("Dave LLM Development of Agent Harness, Computer Use Skills, and Associated Project Notes", 4096), "88 characters, about 22 of 4,096 tokens");
+    assert.equal(say("a".repeat(16384), 4096), "16,384 characters, about 4,096 of 4,096 tokens");
+    assert.equal(say("a".repeat(16385), 4096), "16,385 characters, about 4,097 of 4,096 tokens. Too long by about 1.");
+    // The router counts an emoji as one character. White space it will keep counts too.
+    assert.equal(say("\u{1F600}".repeat(100)), "100 characters, about 25 tokens");
+    assert.equal(say("  ab  "), "6 characters, about 2 tokens");
     const classes = new Set();
     const count = { textContent: "", classList: { toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } } };
+    const field = { setAttribute(name, value) { this[name] = value; } };
     const submit = { disabled: false };
-    context.renderInstructionBudget("a".repeat(16385), count, submit);
-    assert.equal(count.textContent, "4,097 / 4,096 tokens");
-    assert.equal(classes.has("over-budget"), true);
-    assert.equal(submit.disabled, true);
-    context.renderInstructionBudget("Short prompt", count, submit);
-    assert.equal(count.textContent, "3 / 4,096 tokens");
-    assert.equal(classes.has("over-budget"), false);
-    assert.equal(submit.disabled, false);
+    context.renderInstructionBudget("a".repeat(16385), 4096, count, field, submit);
+    assert.deepEqual([classes.has("over-budget"), submit.disabled, field["aria-invalid"]], [true, true, "true"]);
+    context.renderInstructionBudget("Short prompt", 4096, count, field, submit);
+    assert.deepEqual([classes.has("over-budget"), submit.disabled, field["aria-invalid"]], [false, false, "false"]);
+});
+
+test("the Instructions dialog measures project text against the attached project's own budget", () => {
+    const list = [{ project_id: "A", context_budget_tokens: 8192 }];
+    const limit = (projectId) => run(["projectBudgetQuotas", "attachedInstructionLimit"], {
+        projects: list, currentConversation: () => ({ project_id: projectId }),
+    }).attachedInstructionLimit();
+    assert.deepEqual([limit("A"), limit(null), limit("gone")], [2048, null, null]);
+});
+
+test("moving through the closed project menu with the arrow keys does not open the form until Apply", async () => {
+    const { context, elements } = inlineChatProjectHarness();
+    await context.openChatProjectPicker();
+    context.noteChatProjectPickerKey({ key: "ArrowDown" });
+    elements.chatProjectPicker.value = "+new";
+    context.handleChatProjectPickerChange();
+    assert.deepEqual([elements.inlineProjectForm.hidden, elements.chatProjectPicker.value], [true, "+new"]);
+    await context.applyChatProject();
+    assert.deepEqual([elements.inlineProjectForm.hidden, elements.chatProjectPicker.value], [false, "A"]);
+});
+
+test("a created project that the list does not hold yet is still the one the chat gets", async () => {
+    const { context, reached } = inlineChatProjectHarness({ listFails: true });
+    await context.createInlineChatProject({ preventDefault() {} });
+    assert.deepEqual(reached.filter(([name, url]) => name === "fetch" && url.endsWith("/project")).map((call) => call[3]), [{ project_id: "P_NEW" }]);
+});
+
+test("a chat that did not get its new project keeps it chosen, so another press attaches and creates nothing", async () => {
+    const { context, reached, elements } = inlineChatProjectHarness({ attachFails: 1 });
+    await context.createInlineChatProject({ preventDefault() {} });
+    assert.equal(elements.chatProjectStatus.textContent, "Project change failed: failed");
+    assert.deepEqual([elements.chatProjectPicker.value, elements.inlineProjectForm.hidden], ["P_NEW", true]);
+    await context.applyChatProject();
+    assert.equal(reached.filter(([name, url]) => name === "fetch" && url === "/projects").length, 1);
+    assert.equal(reached.at(-1)[0], "close");
+});
+
+test("New project keeps its text after a create that failed, and starts empty otherwise", async () => {
+    let resets = 0;
+    let ok = false;
+    const notices = [];
+    const form = { reset() { resets += 1; }, values: { name: "Show Ops", description: "", instructions: "Be brief." } };
+    const context = run(["newProjectFields", "createProjectFlow"], {
+        keepNewProjectText: false, console: { error() {} }, notifyConsole: (text) => notices.push(text),
+        document: { getElementById: () => ({ querySelector: () => form }) }, chooseDialog: async () => "create",
+        FormData: class { constructor(target) { this.target = target; } get(key) { return this.target.values[key]; } },
+        modelSelect: { value: "" }, routerEndpoint: (path) => path, authHeaders: (headers) => headers,
+        fetch: async () => ({ ok, status: 503, json: async () => ({ project_id: "p1" }) }),
+        localStorage: { setItem() {} }, loadProjects: async () => {}, loadConversationsFromBackend: async () => {}, state: {},
+        updateAnticipationPreferences() {}, renderConversationList() {}, renderMessages() {},
+    });
+    await context.createProjectFlow();
+    assert.deepEqual([resets, notices], [1, ["Could not create the project. New project still holds your text."]]);
+    ok = true;
+    await context.createProjectFlow();
+    assert.equal(resets, 1, "the text of the failed create is still there");
+    await context.createProjectFlow();
+    assert.equal(resets, 2);
 });
 
 test("nothing but the filter writes to the sidebar menu", () => {

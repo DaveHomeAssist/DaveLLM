@@ -302,7 +302,10 @@ async function sendPreparedMessage(resend = null) {
         renderConversationList();
         renderPredictions();
         schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history
-        if (accepted) refreshConversationTitle(cid);  // the router saved the message, and its title
+        if (accepted) {
+            refreshConversationTitle(cid);  // the router saved the message, and its title
+            refreshModelMemory(cid);
+        }
     }
 }
 
@@ -378,6 +381,32 @@ async function refreshConversationTitle(cid) {
         updateContextStrip();  // the bar above the chat shows the open chat's title too
     } catch (err) {
         console.warn("Could not refresh the chat title:", err);
+    }
+}
+
+// DLQ-91: a finished send can move the line of a long chat, or bring its first one. Only the line is
+// taken from the router's copy, for the reason above, and a new reply gets its place there, because the
+// line may stand above it. Never awaited by a send either.
+async function refreshModelMemory(cid) {
+    if ((state.conversations[cid]?.messages || []).length < 9) return;
+    try {
+        const res = await fetch(routerEndpoint(`/conversations/${cid}`), { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        const convo = state.conversations[cid];
+        if (!convo) return;
+        const kept = data.messages || [];
+        let last = -1;
+        for (const message of convo.messages) {
+            const next = kept[last + 1];
+            if (!Number.isInteger(message.routerIndex) && message.role === "assistant" && !message.isStreaming
+                && next?.role === "assistant" && next.content === message.content) message.routerIndex = last + 1;
+            if (Number.isInteger(message.routerIndex)) last = message.routerIndex;
+        }
+        convo.memory = data.memory || null;
+        if (state.sessionId === cid) renderMessages();
+    } catch (err) {
+        console.warn("Could not refresh the memory line:", err);
     }
 }
 
@@ -626,6 +655,7 @@ async function redoReply(mode) {
     // with it; a partial reply kept without a reload needs it fetched.
     renderConversationList();
     refreshConversationTitle(cid);
+    if (!replaced) refreshModelMemory(cid);  // the reload above brought it otherwise
 }
 
 // DLQ-05: a refused send shows a plain sentence, never a raw JSON body.
@@ -1075,6 +1105,7 @@ function renderMessages() {
             noteButton.type = "button";
             noteButton.className = "message-action";
             noteButton.textContent = "Add to notepad";
+            noteButton.dataset.needsSelection = "";
             noteButton.setAttribute("aria-label", `Append selected text from ${m.role} message to project notepad`);
             noteButton.addEventListener("click", () => appendSelectionToNotepad(msgDiv));
             messageActions.appendChild(noteButton);

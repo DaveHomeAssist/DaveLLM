@@ -111,7 +111,7 @@ The application is standalone. It is not an Open WebUI fork, wrapper, or plugin.
 | FR-09 | Templates | New conversations may use `general`, `code_review`, or `brainstorm`; template CRUD is not provided. |
 | FR-10 | Layered instructions | Global, project, and session layers resolve into one exact primary system message in global-to-project-to-session order, with later layers taking precedence. |
 | FR-11 | Instruction inspection | The UI shows editable available layers, precedence, character/token estimates, and a scrollable exact-effective preview. |
-| FR-12 | Project Home | Each project owns Instructions, File Context Uploads, Artifact History, and BRAIN as separate components with independent lifecycle controls. |
+| FR-12 | Project Home | Each project owns Instructions, File Context Uploads, Artifact History, and BRAIN as separate components with independent lifecycle controls. Unsaved text in one is never changed by an action on another, and closing asks before it is lost. |
 | FR-13 | Context preview | An authenticated preview returns exact next-request messages and budget use without calling a model or mutating the conversation. |
 | FR-14 | File context | Files are bounded to 10 MB. Only attached, successfully indexed UTF-8 text chunks are eligible for request context. |
 | FR-15 | Artifacts | Eligible assistant outputs from attached chats are captured; artifacts may be inspected, pinned, archived, edited, or deleted. |
@@ -439,7 +439,9 @@ Updated 2026-12-22 from `main` (queue items DLQ-13 to DLQ-25; last product chang
 - The opt-in Auto node picks among nodes that list the selected model and never changes the model; manual stays the default, and the legacy `/route/decision` routes are gone (DLQ-17). Among those nodes one that answers comes first and a `gpu` profile comes before a `cpu` profile (DLQ-38).
 - `static/app.js` is split into classic scripts that share globals and load in a fixed order (DLQ-18).
 - Edit on a past user message forks the conversation up to that message and puts the message in the composer; the original conversation is never changed (DLQ-19). Edit names the message by its place in the saved conversation and by its text, never by its place on the screen, so an attached image or an error line above it cannot move the cut; when the saved conversation no longer holds that text at that place, nothing is copied and the chat is loaded again (DLQ-55). The copy of a chat with no title of its own is named from the turns it keeps, or by the edited message once it is sent, never "New Conversation (edited)" (DLQ-59).
-- Ctrl or Cmd K opens a command palette, and each view has a hash route that Back and Forward follow (DLQ-20).
+- Ctrl K (Cmd K on a Mac) opens a command palette, and each view has a hash route that Back and Forward follow (DLQ-20). Ctrl or Cmd N starts a chat in the desktop app; a browser keeps those keys. No shortcut acts behind an open dialog, and Settings lists them all.
+- A right click, the menu key or Shift F10 opens a menu on a chat, a project, a message, a project file, an artifact or a node. Its entries press the item's own visible buttons, which stay. Text fields, links and selected text keep the system's menu, which the desktop window supplies.
+- Every instruction field shows its characters and the router's own token estimate, with the project's limit where there is one.
 - Each plain-chat ending except a Stop adds one row without text to the model scorecard behind `GET /monitoring/models` (DLQ-21). The Warm model button loads a listed model with plain chat's settings (DLQ-22).
 - Several `file.edit` calls from one model step are listed together for review; each still pauses for its own exact-call approval (DLQ-23).
 - Saved replies carry their model and node (`origin`), and Regenerate and Continue reuse them while that node still lists the model.

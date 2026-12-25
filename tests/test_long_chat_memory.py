@@ -10,7 +10,7 @@ import pytest
 import respx
 
 from conftest import TEST_API_KEY, ollama_chat_ndjson
-from davellm_memory import HELD_TOKENS, HELD_TURNS, plan_history, summary_request, turns_digest
+from davellm_memory import HELD_TOKENS, HELD_TURNS, next_batch, plan_history, summary_request, turns_digest
 
 AUTH = {"X-API-Key": TEST_API_KEY}
 # The first node, with the model that sorts first, is the one a summary must not go to by itself.
@@ -180,14 +180,21 @@ def test_a_summary_that_does_not_fit_the_chat_is_never_used(changed):
     assert (plan.start, plan.covers, plan.summary, plan.due) == (20, 0, "", True)
 
 
-def test_the_request_holds_every_message_and_stays_in_its_size():
-    many = turns(300, words="word " * 200)
-    text = summary_request("Earlier.", many, 12000)[1]["content"]
-    assert len(text) < 12000 + 300 * 20 + 600
-    assert all(f" {i}" in text for i in range(300))  # each one's end is there, so none was left out
+@pytest.mark.parametrize("size", [6144, 12288])
+@pytest.mark.parametrize("words", ["word " * 200, "ok"])
+def test_the_requests_hold_every_message_and_stay_in_their_size(size, words):
+    many, seen = turns(3000, words=words), 0
+    previous = ""
+    while seen < len(many):
+        batch = next_batch(previous, many[seen:], size)
+        request = summary_request(previous, batch, size)
+        assert sum(len(message["content"]) for message in request) <= size
+        # each one's end is there, so none was left out
+        assert all(f" {i}" in request[1]["content"] for i in range(seen, seen + len(batch)))
+        seen, previous = seen + len(batch), "s" * 3000
     short = [*turns(3), {"role": "user", "content": "a" * 50000}]
     text = summary_request("", short, 9000)[1]["content"]
-    assert "turn 0" in text and "turn 2" in text and text.count("a") > 8500
+    assert "turn 0" in text and "turn 2" in text and text.count("a") > 8300
 
 
 # While it is written ------------------------------------------------------------------------------
@@ -261,6 +268,40 @@ def test_a_failed_summary_is_told_and_tried_again(setup, answer):
     send(client, "/chat/stream")
     assert "Now it works." in nodes.last_prompt()[1]["content"]
     assert client.get("/conversations/long", headers=AUTH).json()["memory"]["failed"] is False
+
+
+def test_many_older_messages_are_summarized_in_steps_and_a_failed_step_keeps_the_earlier_ones(setup):
+    router, client, nodes = setup
+    router.CONVERSATIONS["long"] = {**chat(0), "messages": turns(100, words="word " * 200)}
+    asked = []
+
+    async def third_fails():
+        asked.append(1)
+        return httpx.Response(503) if len(asked) == 3 else f"Step {len(asked)}."
+
+    nodes.summary = third_fails
+    send(client, "/chat/stream")
+    covered = router.CONVERSATIONS["long"]["memory"]["covers"]
+    assert len(asked) == 3 and 0 < covered < 91
+    content = nodes.last_prompt()[1]["content"]
+    assert content.startswith(f"Summary of the first {covered} messages of this conversation:\nStep 2.")
+    assert f"[{91 - covered} earlier messages are not included here" in content
+    assert client.get("/conversations/long", headers=AUTH).json()["memory"]["failed"] is True
+    send(client, "/chat/stream")  # goes on from there
+    assert "Step 2." in nodes.summaries()[3][1]["messages"][1]["content"]
+    assert router.CONVERSATIONS["long"]["memory"]["covers"] == 93
+    assert "not included" not in nodes.last_prompt()[1]["content"]
+    assert client.get("/conversations/long", headers=AUTH).json()["memory"]["failed"] is False
+
+
+def test_a_summary_cut_off_by_its_output_limit_is_not_used(setup):
+    router, client, nodes = setup
+    router.CONVERSATIONS["long"] = chat(40)
+    nodes.summary = ollama_chat_ndjson(
+        {"message": {"role": "assistant", "content": "It began with"}, "done": True, "done_reason": "length"})
+    send(client, "/chat/stream")
+    assert "memory" not in router.CONVERSATIONS["long"] and router.CONVERSATIONS["long"]["memory_failed"] is True
+    assert "It began with" not in json.dumps(nodes.last_prompt())
 
 
 def test_a_summary_that_takes_too_long_gives_way_to_the_reply(setup):

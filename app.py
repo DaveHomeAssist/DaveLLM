@@ -3117,7 +3117,7 @@ def build_project_messages_for_node(
     )
 
 from davellm_memory import (  # DLQ-91, below the pinned tool handlers like the imports after it
-    HistoryPlan, missing_note, pending_note, plan_history, summary_request, summary_text, turns_digest,
+    HistoryPlan, missing_note, next_batch, pending_note, plan_history, summary_request, summary_text, turns_digest,
 )
 from hmac import compare_digest  # below the tool handlers to preserve their qualified fingerprints
 from davellm_ollama import (  # native /api/chat transport, kept below the handlers (see tests/test_tool_catalog_provenance.py)
@@ -3468,9 +3468,13 @@ def tool_call_only_notice(content: str, tool_calls: Sequence[dict]) -> dict | No
         "tools": tools,
     }
 
-SUMMARY_TIMEOUT = 120.0  # wall clock for one summary; the model may have to load first, as for a reply
-SUMMARY_NUM_PREDICT = 400
+SUMMARY_TIMEOUT = 120.0  # wall clock for one send; the model may have to load first, as for a reply
+SUMMARY_NUM_PREDICT = 800  # well above the 200 words asked for: a summary that is cut off is not used
 SUMMARY_INPUT_TOKENS = 4096
+
+
+def summary_input_chars(model_id: str) -> int:
+    return 3 * min(SUMMARY_INPUT_TOKENS, chat_num_ctx(model_id) // 2)
 
 
 def summary_thinking(node: NodeConfig, model_id: str) -> bool | str | None:
@@ -3482,17 +3486,18 @@ def summary_thinking(node: NodeConfig, model_id: str) -> bool | str | None:
     return think
 
 
-async def write_history_summary(node: NodeConfig, model_id: str, previous: str, turns: List[dict]) -> str:
+async def write_history_summary(
+    node: NodeConfig, model_id: str, previous: str, turns: List[dict], seconds: float = SUMMARY_TIMEOUT,
+) -> str:
     """Ask the chat's own model for a summary of ``turns``. An empty string means there is none.
 
     It runs on the event loop without holding it, and a Stop ends the request at the node too.
     """
-    input_tokens = min(SUMMARY_INPUT_TOKENS, chat_num_ctx(model_id) // 2)
     try:
         with NODE_ACTIVITY.track(node.url):  # DL-ROUTE-04
-            async with asyncio.timeout(SUMMARY_TIMEOUT):
+            async with asyncio.timeout(seconds):
                 async with ollama_chat(
-                    node.url, model_id, summary_request(previous, turns, input_tokens * 3),
+                    node.url, model_id, summary_request(previous, turns, summary_input_chars(model_id)),
                     stream=True, timeout=node_stream_timeout(),
                     first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
                     num_predict=SUMMARY_NUM_PREDICT, temperature=0.3,
@@ -3502,7 +3507,8 @@ async def write_history_summary(node: NodeConfig, model_id: str, previous: str, 
                 ) as stream:
                     async for _ in stream:
                         pass
-        if stream.completed and stream.content.strip():
+        # Text cut off by the output limit would stand for messages it never got to, so it is not used.
+        if stream.completed and stream.done_reason != "length" and stream.content.strip():
             return stream.content.strip()
         record_error("history_summary", "The model wrote no whole summary")
     except Exception as exc:
@@ -3515,27 +3521,43 @@ async def remember_history(
 ) -> dict:
     """Write the summary a plan is due and return the system message that carries it (DLQ-91).
 
-    The summary is kept with the chat, so the next messages use it again. It is kept only while the
-    chat still holds the turns it was made from: a chat that was cleared, deleted or changed while
-    the model wrote keeps nothing of it. The caller saves the chat.
+    A chat with more older turns than one request holds is summarized in steps, each on top of the
+    one before. Every step is kept with the chat, so a step that fails or runs out of time costs
+    only itself: the model is told how many messages it does not have, and the next send goes on
+    from there. A step is kept only while the chat still holds the turns it was made from: a chat
+    that was cleared, deleted or changed while the model wrote keeps nothing of it. The caller
+    saves the chat.
     """
-    text = await write_history_summary(node, model_id, plan.summary, plan.unread)
-    kept = conversation is not None and CONVERSATIONS.get(conversation_id) is conversation
-    if not text:
-        if kept:
+    clock = asyncio.get_running_loop().time
+    end = clock() + SUMMARY_TIMEOUT
+    text, covers = plan.summary, plan.covers
+
+    def kept() -> bool:
+        return conversation is not None and CONVERSATIONS.get(conversation_id) is conversation
+
+    while covers < plan.start and (left := end - clock()) > 0:
+        batch = next_batch(text, plan.turns[covers:plan.start], summary_input_chars(model_id))
+        written = await write_history_summary(node, model_id, text, batch, left)
+        if not written:
+            break
+        text, covers = written, covers + len(batch)
+        digest = turns_digest(plan.turns[:covers])
+        if kept():
+            now = [turn for _, turn in chat_turns(conversation.get("messages") or []) if turn.get("role") != "system"]
+            if turns_digest(now[:covers]) == digest:
+                conversation["memory"] = {
+                    "text": text, "covers": covers, "digest": digest,
+                    "model": model_id, "node_id": node.id, "at": datetime.now().isoformat(),
+                }
+                for key in ("summary", "last_summary_at"):  # of older routers
+                    conversation.pop(key, None)
+    missing = plan.start - covers
+    if kept():
+        conversation.pop("memory_failed", None)
+        if missing:
             conversation["memory_failed"] = True
-        return plan.message(missing_note(len(plan.unread)))
-    digest = turns_digest(plan.turns[:plan.start])
-    if kept:
-        now_kept = [turn for _, turn in chat_turns(conversation.get("messages") or []) if turn.get("role") != "system"]
-        if turns_digest(now_kept[:plan.start]) == digest:
-            conversation["memory"] = {
-                "text": text, "covers": plan.start, "digest": digest,
-                "model": model_id, "node_id": node.id, "at": datetime.now().isoformat(),
-            }
-            for key in ("memory_failed", "summary", "last_summary_at"):  # the last two are of older routers
-                conversation.pop(key, None)
-    return {"role": "system", "content": summary_text(text, plan.start)}
+    written_plan = HistoryPlan(plan.turns, plan.start, covers, text, False)
+    return written_plan.message(missing_note(missing) if missing else "")
 
 
 def put_memory(messages: List[dict], plan: HistoryPlan, memory: dict) -> None:
@@ -6922,7 +6944,7 @@ async def chat_size_check(req: ChatSizeCheckRequest, user_id: str = Depends(get_
     applies the stream's warm-cache rule, then compares the estimate with the node's limit.
     Read-only: no conversation is created or changed, no model is called, and nothing counts as
     in flight. When the stream would write a new summary of the earlier turns, a short note counts in
-    its place, which can be up to 400 tokens shorter. The limit stays advisory.
+    its place, which can be some hundred tokens shorter. The limit stays advisory.
     """
     existing = CONVERSATIONS.get(req.conversation_id) if req.conversation_id else None
     if existing is not None:

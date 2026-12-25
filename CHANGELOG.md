@@ -5,20 +5,24 @@ All user visible changes to DaveLLM since version 2.1.0.
 **No version has been cut since 2.1.0.** [`VERSION`](VERSION) still reads `2.1.0`, the repository has no tags and no releases, and each change below is unreleased. A release is a separate decision that has not been made. When a version is cut, the Unreleased heading takes that version and its date.
 
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
-- **Coverage:** the 371 first-parent commits on `main` after the baseline, through [`d98c918`](https://github.com/DaveHomeAssist/DaveLLM/commit/d98c918cf3d043ffa3a47e3b5eddf84fea0f6f80) (2026-12-24). 174 of them are cited below. The other 197 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
+- **Coverage:** the 384 first-parent commits on `main` after the baseline, through [`feb64e9`](https://github.com/DaveHomeAssist/DaveLLM/commit/feb64e9cac09e2b78cb16f93b2f509c1272fbc05) (2026-12-25). 179 of them are cited below. The other 205 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
 - **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-70 added, 43 changed, 70 fixed, 7 removed.
+75 added, 46 changed, 72 fixed, 7 removed.
 
 ### Added
 
 #### Chat
 
 - A line in a long chat that shows where the model's word for word memory starts. The model gets the messages above it as a short summary. The line says so when that summary could not be written. DLQ-91 2026-12-25
+- Right click menus on chats, projects, messages, project files, artifacts and nodes, also on the Menu key and Shift F10. An entry does what the item's own visible button does, with the same questions. Text fields, links and selected text keep the system's menu, which the desktop app now has too. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
+- A list of the keyboard shortcuts in Settings and in the command palette, and a shortcut for a new chat in the desktop app. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
+- A project can be created in the project picker of a chat, and the chat is attached to it. [`9685274`][9685274] 2026-12-25
+- A live count of characters and tokens in the forms that create a project. [`09b9f8e`][09b9f8e] 2026-12-25
 - Projects in the sidebar open to show their chats. With every chat shown, the chat list starts with one row for each project and goes on with the chats in no project. A row is a button that opens and closes the project's chats, and it shows how many chats it holds, a mark for unread replies inside it and, while it is closed, that a reply is being written inside it. A press moves no chat and changes neither the open chat, the list filter nor the project of the next chat. A chat that opens has its row opened. Which rows are open is kept in this browser as project IDs. [`76adf7f`][76adf7f] DLQ-50 2026-12-23
 - A Thinking control under the model picker in the Send to dialog. It offers the values Ollama lists for the selected model plus Model default, a plain switch for a model that has the thinking capability and lists no values, and nothing for any other model. The choice is kept per model in this browser, the Model chip shows it, and Send, Regenerate, Continue and Ask again send it for the model that answers. Tool runs send no thinking setting. [`bae2e34`][bae2e34] DLQ-33 2026-12-22
 - Ask again on a last question that has no reply. It answers the saved question through `POST /chat/redo` (mode `answer`) and does not save the question a second time. [`531fa44`][531fa44] DLQ-24 2026-12-22
@@ -112,6 +116,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- Project Home shows one part at a time beside a menu that is the budget: Instructions, BRAIN, Files and Artifacts with what each holds and its share, and Next request with the preview. Each part's Save button stays in view, on a phone too. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
+- Keyboard shortcuts use Cmd on a Mac and Ctrl elsewhere, and do nothing behind an open dialog. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
+- Every instruction field counts characters and tokens the way the router does, and says by how much a text is too long. [`637fb07`][637fb07] [#133][pr133] 2026-12-25
 - The starting mode of a chat is set in one place, the cards of an empty chat. The chip beside the message box, now named Mode, shows only in a short window that hides the cards. [`da7966d`][da7966d] DLQ-36 2026-12-22
 - Where a message goes is shown in one place, the Node and Model chips beside the message box. The Node chip carries the node's state as a dot and a word, the top bar no longer repeats the node and the model, and an empty chat only says what is still missing. [`2190d19`][2190d19] DLQ-36 2026-12-22
 - Search has one home, the box above the chat list. Enter runs it, the command palette's Search conversations lands in it, and the top bar holds no second search button. [`bdb2761`][bdb2761] DLQ-36 2026-12-22
@@ -173,6 +180,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 #### Chat and replies
 
 - Long chats: the summary of the earlier messages is written by the model and node that answer, covers all of them instead of the last six, is kept and used again, and no longer stops the router for everyone while it is written. Before, the first model by name on the first node wrote it. The reply bubble says when a summary is being written, and Clear deletes it. DLQ-91 2026-12-25
+- Project Home no longer wipes unsaved text when a file or artifact action, or the other part's Save, loads the page again. A dot marks a part with unsaved text, and closing the page asks before it drops any. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
+- A project that could not be created keeps the text typed into its form. [`637fb07`][637fb07] [#133][pr133] 2026-12-25
 - The record behind the suggestion chips keeps only values shaped like an ID, so no piece of typed text can end up in it. [`6f5d0f2`][6f5d0f2] DLQ-89 2026-12-24
 - A question sent with images says after a reload how many images it had and that they were not kept, instead of showing the text [image] or nothing. [`acdb36b`][acdb36b] DLQ-77 2026-12-24
 - Project Home no longer loses what is typed into it while it is still loading: its fields take no input until the project's data is shown. [`b25c5e7`][b25c5e7] DLQ-75 2026-12-24
@@ -265,6 +274,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[feb64e9]: https://github.com/DaveHomeAssist/DaveLLM/commit/feb64e9cac09e2b78cb16f93b2f509c1272fbc05
+[505fc91]: https://github.com/DaveHomeAssist/DaveLLM/commit/505fc91aebfbd274b35382e62a60851ebf2c05e1
+[637fb07]: https://github.com/DaveHomeAssist/DaveLLM/commit/637fb07a9c1f3c9fbd4a068ed9a3162b346e5516
+[09b9f8e]: https://github.com/DaveHomeAssist/DaveLLM/commit/09b9f8e1a86ab66496909b4bf6ab7e2cf5d750d8
+[9685274]: https://github.com/DaveHomeAssist/DaveLLM/commit/96852741332e8788dc9f07fa8c28be0840785a93
 [6f5d0f2]: https://github.com/DaveHomeAssist/DaveLLM/commit/6f5d0f2c942a0979613ed5046bf873192a1fbb4f
 [cf4c100]: https://github.com/DaveHomeAssist/DaveLLM/commit/cf4c100081a6774d5424a2c55dc084854855a224
 [9265f9d]: https://github.com/DaveHomeAssist/DaveLLM/commit/9265f9de49ef22bf2b92dcef4c25468ffd4a9360
@@ -439,6 +453,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
 [48928b2]: https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799
 [4069edd]: https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f
+[pr133]: https://github.com/DaveHomeAssist/DaveLLM/pull/133
 [pr131]: https://github.com/DaveHomeAssist/DaveLLM/pull/131
 [pr130]: https://github.com/DaveHomeAssist/DaveLLM/pull/130
 [pr5]: https://github.com/DaveHomeAssist/DaveLLM/pull/5

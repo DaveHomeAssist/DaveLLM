@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, session, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, session, shell } = require("electron");
 const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -148,6 +148,24 @@ async function registerStopHotkey() {
   }
 }
 
+// The page has its own menu for chats, projects and messages, and prevents this event there. A text field
+// and selected text get the system's edit commands, and a link its address.
+function editMenuItems(params) {
+  const can = params.editFlags || {};
+  if (params.isEditable) {
+    return [
+      { role: "undo", enabled: Boolean(can.canUndo) }, { role: "redo", enabled: Boolean(can.canRedo) }, { type: "separator" },
+      { role: "cut", enabled: Boolean(can.canCut) }, { role: "copy", enabled: Boolean(can.canCopy) },
+      { role: "paste", enabled: Boolean(can.canPaste) }, { type: "separator" }, { role: "selectAll" },
+    ];
+  }
+  const items = params.selectionText?.trim() ? [{ role: "copy" }] : [];
+  if (/^(https?:|mailto:)/i.test(params.linkURL || "")) {
+    items.push({ label: "Copy link address", click: () => clipboard.writeText(params.linkURL) });
+  }
+  return items;
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
@@ -176,6 +194,10 @@ function createWindow() {
     if (origin === API_BASE) return;
     event.preventDefault();
     openOutside(url);
+  });
+  win.webContents.on("context-menu", (_event, params) => {
+    const items = editMenuItems(params);
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
   });
   win.loadURL(API_BASE);
 }

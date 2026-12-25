@@ -115,6 +115,7 @@ def test_static_bundle_revalidates_and_api_headers_are_unchanged(router_factory)
         "/command-palette.js",
         "/notifications.js",
         "/computer-use.js",
+        "/context-menu.js",
         "/style.css",
         "/console.js",
         "/prompt-contract.js",
@@ -487,7 +488,7 @@ def test_legacy_instructions_are_canonicalized_and_summary_is_preserved(
         ],
         "user_id": "default",
     }
-    async def summary(_node, _model, _previous, _turns):
+    async def summary(*_args):
         return "Summary context"
 
     monkeypatch.setattr(router, "write_history_summary", summary)
@@ -601,7 +602,7 @@ def test_title_and_embeddings_use_raw_history_indexes(router_factory):
             if payload["messages"][0]["content"] == "You summarize prior chat turns concisely."
         ]
         assert len(summary_payloads) == 1
-        assert summary_payloads[0]["options"] == {"top_p": 1.0, "num_predict": 400, "temperature": 0.3, "num_ctx": 16384}
+        assert summary_payloads[0]["options"] == {"top_p": 1.0, "num_predict": 800, "temperature": 0.3, "num_ctx": 16384}
         assert summary_payloads[0]["stream"] is True
 
     with sqlite3.connect(router.VECTOR_DB) as connection:
@@ -930,7 +931,7 @@ def test_policy_hooks_reach_the_node_payload_on_every_plain_chat_path(router_fac
         node = router.NODE_CONFIGS[0]
         assert asyncio.run(router.write_history_summary(node, MODEL_ID, "", [{"role": "user", "content": "a"}] * 3)) == "sum"
         payload = json.loads(route.calls.last.request.content)
-        assert payload["options"] == {"top_p": 1.0, "num_predict": 400, "temperature": 0.3, "num_ctx": 4096}
+        assert payload["options"] == {"top_p": 1.0, "num_predict": 800, "temperature": 0.3, "num_ctx": 4096}
         assert payload["keep_alive"] == "5m"
         assert payload["stream"] is True
 

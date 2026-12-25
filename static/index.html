@@ -318,120 +318,138 @@
 </main>
 
     <dialog id="projectHomeDialog" class="project-home-dialog" aria-labelledby="projectHomeHeading">
-        <div class="project-home-ambient" aria-hidden="true"><span></span><span></span></div>
         <div class="project-home-header">
-            <div>
-                <span class="project-home-kicker">Project Homepage</span>
+            <div class="project-home-title">
                 <h2 id="projectHomeHeading">Project context</h2>
                 <p id="projectHomeDescription">One source of truth for the context added to every attached chat.</p>
+                <p id="projectAttachmentState" class="project-attachment-state" role="status">No active chat</p>
             </div>
-            <button id="projectHomeClose" type="button" class="text-btn">Close</button>
-        </div>
-        <div class="project-home-toolbar">
-            <div id="projectAttachmentState" class="project-attachment-state" role="status">No active chat</div>
-            <div class="project-home-toolbar-actions">
+            <div class="project-home-chat">
                 <button id="attachProjectChat" type="button" class="secondary">Attach active chat</button>
                 <button id="startProjectChat" type="button" class="primary">Start project chat</button>
             </div>
+            <button id="projectHomeClose" type="button" class="text-btn">Close</button>
         </div>
-        <section class="context-budget-panel" aria-labelledby="contextBudgetHeading">
-            <div>
-                <span class="project-home-kicker">Request allocation</span>
-                <h3 id="contextBudgetHeading">Context budget</h3>
-            </div>
-            <label for="projectContextBudget">Total tokens
-                <input id="projectContextBudget" type="number" min="1024" max="262144" step="1024" />
-            </label>
-            <div id="contextBudgetMeter" class="context-budget-meter" aria-label="Project context allocation"></div>
-        </section>
-        <div class="project-component-grid">
-            <section class="project-component project-component-instructions" aria-labelledby="projectHomeInstructionsHeading">
-                <div class="project-component-heading">
-                    <span class="component-number">01</span>
-                    <div><h3 id="projectHomeInstructionsHeading">Project Instructions</h3><p>Highest-level project direction, applied after the global default.</p></div>
+        <div id="projectHomeUnsaved" class="project-home-unsaved" role="alert" hidden>
+            <p id="projectHomeUnsavedText"></p>
+            <button id="keepProjectText" type="button" class="secondary">Keep editing</button>
+            <button id="discardProjectText" type="button" class="secondary danger-text">Discard and close</button>
+        </div>
+        <div class="project-home-body">
+            <nav class="project-home-rail" aria-label="Project parts">
+                <button type="button" data-open-part="instructions" aria-current="true">
+                    <span class="project-rail-name">Instructions<span class="unsaved-mark" hidden><span class="visually-hidden">, unsaved text</span></span></span>
+                    <span class="project-rail-used"></span>
+                    <span class="project-rail-meter" aria-hidden="true"><span></span></span>
+                </button>
+                <button type="button" data-open-part="brain">
+                    <span class="project-rail-name">BRAIN<span class="unsaved-mark" hidden><span class="visually-hidden">, unsaved text</span></span></span>
+                    <span class="project-rail-used"></span>
+                    <span class="project-rail-meter" aria-hidden="true"><span></span></span>
+                </button>
+                <button type="button" data-open-part="files">
+                    <span class="project-rail-name">Files<span class="unsaved-mark" hidden><span class="visually-hidden">, unsaved text</span></span></span>
+                    <span class="project-rail-used"></span>
+                    <span class="project-rail-meter" aria-hidden="true"><span></span></span>
+                </button>
+                <button type="button" data-open-part="artifacts">
+                    <span class="project-rail-name">Artifacts<span class="unsaved-mark" hidden><span class="visually-hidden">, unsaved text</span></span></span>
+                    <span class="project-rail-used"></span>
+                    <span class="project-rail-meter" aria-hidden="true"><span></span></span>
+                </button>
+                <button type="button" data-open-part="request">
+                    <span class="project-rail-name">Next request<span class="unsaved-mark" hidden><span class="visually-hidden">, unsaved text</span></span></span>
+                </button>
+                <p id="projectBudgetTotal" class="project-rail-total"></p>
+            </nav>
+            <section class="project-home-part" data-project-part="instructions" aria-labelledby="projectHomeInstructionsHeading">
+                <div class="project-part-scroll">
+                    <div><h3 id="projectHomeInstructionsHeading">Instructions</h3><p>Added to every chat in this project, after the global default.</p></div>
+                    <label class="visually-hidden" for="projectHomeInstructions">Project instruction text</label>
+                    <textarea id="projectHomeInstructions" aria-describedby="projectHomeInstructionsCount" rows="6" placeholder="Define how DaveLLM should work inside this project."></textarea>
+                    <div class="project-part-fields">
+                        <label for="projectOutputDirectory">Output folder for tool runs
+                            <input id="projectOutputDirectory" type="text" spellcheck="false" aria-describedby="projectOutputDirectoryHelp" />
+                        </label>
+                        <label for="projectContextBudget">Total budget in tokens
+                            <input id="projectContextBudget" type="number" min="1024" max="262144" step="1024" />
+                        </label>
+                    </div>
+                    <p id="projectOutputDirectoryHelp">The output folder has to exist inside the allowed tool roots. New tool runs save files there.</p>
                 </div>
-                <label for="projectOutputDirectory">Output folder
-                    <input id="projectOutputDirectory" type="text" spellcheck="false" aria-describedby="projectOutputDirectoryHelp" />
-                </label>
-                <p id="projectOutputDirectoryHelp" class="component-status">Existing absolute folder inside the allowed tool roots. New tool runs use this folder for files.</p>
-                <label class="visually-hidden" for="projectHomeInstructions">Project instruction text</label>
-                <textarea id="projectHomeInstructions" rows="8" placeholder="Define how DaveLLM should work inside this project."></textarea>
-                <div class="project-component-footer">
-                    <span id="projectHomeInstructionsCount">0 of 0 tokens</span>
+                <div class="project-part-foot">
+                    <span id="projectHomeInstructionsCount">0 characters, about 0 tokens</span>
                     <button id="saveProjectInstructions" type="button" class="primary">Save project settings</button>
                 </div>
             </section>
 
-            <section class="project-component project-component-files" aria-labelledby="projectFilesHeading">
-                <div class="project-component-heading">
-                    <span class="component-number">02</span>
-                    <div><h3 id="projectFilesHeading">File Context Uploads</h3><p>Project references selected into requests with source labels.</p></div>
-                </div>
-                <form id="projectFileForm" class="project-upload-form">
-                    <label for="projectFileInput" class="project-file-drop"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#paperclip"></use></svg><span>Choose a local reference</span></label>
-                    <input id="projectFileInput" type="file" hidden />
-                    <button id="uploadProjectFile" type="submit" class="secondary">Upload reference</button>
-                </form>
-                <div id="projectFilesStatus" class="component-status" role="status" aria-live="polite"></div>
-                <div id="projectFilesList" class="project-record-list"></div>
-            </section>
-
-            <section class="project-component project-component-artifacts" aria-labelledby="projectArtifactsHeading">
-                <div class="project-component-heading">
-                    <span class="component-number">03</span>
-                    <div><h3 id="projectArtifactsHeading">Artifact History</h3><p>Prior assistant outputs, retained, searchable, and available for context.</p></div>
-                </div>
-                <div id="projectArtifactsStatus" class="component-status" role="status" aria-live="polite"></div>
-                <div id="projectArtifactsList" class="project-record-list"></div>
-                <pre id="projectArtifactPreview" class="project-artifact-preview" hidden></pre>
-            </section>
-
-            <section class="project-component project-component-brain" aria-labelledby="projectBrainHeading">
-                <div class="project-component-heading">
-                    <span class="component-number">04</span>
-                    <div><h3 id="projectBrainHeading">BRAIN</h3><p>Durable tiers with threshold compaction and recoverable revisions.</p></div>
-                </div>
-                <div class="brain-tier-grid">
-                    <div class="brain-tier">
-                        <label for="brainPinned"><strong>Pinned facts and decisions</strong><span>Preserved verbatim</span></label>
-                        <textarea id="brainPinned" rows="5" placeholder="Facts and decisions that compaction must never rewrite."></textarea>
+            <section class="project-home-part" data-project-part="brain" aria-labelledby="projectBrainHeading" hidden>
+                <div class="project-part-scroll">
+                    <div><h3 id="projectBrainHeading">BRAIN</h3><p>What the project remembers. Earlier revisions can be restored.</p></div>
+                    <div class="brain-tier-grid">
+                        <div class="brain-tier">
+                            <label for="brainPinned"><strong>Pinned facts and decisions</strong><span>Preserved verbatim</span></label>
+                            <textarea id="brainPinned" rows="5" placeholder="Facts and decisions that compaction must never rewrite."></textarea>
+                        </div>
+                        <div class="brain-tier">
+                            <label for="brainActive"><strong>Active goals, contracts, and risks</strong><span>Protected structured context</span></label>
+                            <textarea id="brainActive" rows="5" placeholder="Current goals, operating constraints, and unresolved risks."></textarea>
+                        </div>
+                        <div class="brain-tier">
+                            <label for="brainRecent"><strong>Recent working context</strong><span>Compacted at the threshold</span></label>
+                            <textarea id="brainRecent" rows="5" placeholder="Recent context that may be summarized during compaction."></textarea>
+                        </div>
                     </div>
-                    <div class="brain-tier">
-                        <label for="brainActive"><strong>Active goals, contracts, and risks</strong><span>Protected structured context</span></label>
-                        <textarea id="brainActive" rows="5" placeholder="Current goals, operating constraints, and unresolved risks."></textarea>
-                    </div>
-                    <div class="brain-tier">
-                        <label for="brainRecent"><strong>Recent working context</strong><span>Compacted at the threshold</span></label>
-                        <textarea id="brainRecent" rows="5" placeholder="Recent context that may be summarized during compaction."></textarea>
+                    <div class="project-part-fields">
+                        <label for="brainThreshold">Compact at, in tokens
+                            <input id="brainThreshold" type="number" min="128" step="128" />
+                        </label>
+                        <label for="brainRevisionSelect">BRAIN revision to restore
+                            <select id="brainRevisionSelect"></select>
+                        </label>
                     </div>
                 </div>
-                <div class="brain-controls">
-                    <label for="brainThreshold">Compact at
-                        <input id="brainThreshold" type="number" min="128" step="128" />
-                        <span>tokens</span>
-                    </label>
-                    <span id="brainRevision">Revision 1</span>
-                </div>
-                <div class="project-component-footer brain-actions">
-                    <span id="projectBrainStatus" role="status" aria-live="polite">Ready</span>
+                <div class="project-part-foot">
+                    <span><span id="brainRevision">Revision 1</span><span id="projectBrainStatus" role="status" aria-live="polite">Ready</span></span>
                     <button id="deleteProjectBrain" type="button" class="text-btn danger-text">Delete</button>
-                    <label class="visually-hidden" for="brainRevisionSelect">BRAIN revision to restore</label>
-                    <select id="brainRevisionSelect" aria-label="BRAIN revision to restore"></select>
                     <button id="restoreProjectBrain" type="button" class="secondary">Restore revision</button>
                     <button id="compactProjectBrain" type="button" class="secondary">Compact now</button>
                     <button id="saveProjectBrain" type="button" class="primary">Save BRAIN</button>
                 </div>
             </section>
 
-            <details class="project-context-preview">
-                <summary>Inspect next request context</summary>
-                <div class="project-context-preview-toolbar">
-                    <p>Assemble the current composer, attached chat history, instructions, BRAIN, ranked files, and artifacts without calling a model.</p>
-                    <button id="previewProjectContext" type="button" class="secondary">Preview context</button>
+            <section class="project-home-part" data-project-part="files" aria-labelledby="projectFilesHeading" hidden>
+                <div class="project-part-scroll">
+                    <div><h3 id="projectFilesHeading">Files</h3><p>References picked for each request and named as sources.</p></div>
+                    <div id="projectFilesList" class="project-record-list"></div>
                 </div>
-                <div id="projectContextPreviewStatus" class="component-status" role="status" aria-live="polite"></div>
-                <pre id="projectContextPreviewOutput" class="project-context-preview-output" hidden></pre>
-            </details>
+                <form id="projectFileForm" class="project-part-foot">
+                    <span id="projectFilesStatus" role="status" aria-live="polite"></span>
+                    <button id="chooseProjectFile" type="button" class="secondary project-file-choose"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#paperclip"></use></svg><span>Choose a file</span></button>
+                    <input id="projectFileInput" type="file" aria-label="Project reference" hidden />
+                    <button id="uploadProjectFile" type="submit" class="primary">Upload</button>
+                </form>
+            </section>
+
+            <section class="project-home-part" data-project-part="artifacts" aria-labelledby="projectArtifactsHeading" hidden>
+                <div class="project-part-scroll">
+                    <div><h3 id="projectArtifactsHeading">Artifacts</h3><p>Earlier replies, kept and available to new requests.</p></div>
+                    <div id="projectArtifactsList" class="project-record-list"></div>
+                    <pre id="projectArtifactPreview" class="project-artifact-preview" tabindex="-1" hidden></pre>
+                </div>
+                <div class="project-part-foot"><span id="projectArtifactsStatus" role="status" aria-live="polite"></span></div>
+            </section>
+
+            <section class="project-home-part" data-project-part="request" aria-labelledby="projectRequestHeading" hidden>
+                <div class="project-part-scroll">
+                    <div><h3 id="projectRequestHeading">Next request</h3><p>Shows what the next message would send: the message box, the chat so far, instructions, BRAIN, files and artifacts. No model is called.</p></div>
+                    <pre id="projectContextPreviewOutput" class="project-context-preview-output" hidden></pre>
+                </div>
+                <div class="project-part-foot">
+                    <span id="projectContextPreviewStatus" role="status" aria-live="polite"></span>
+                    <button id="previewProjectContext" type="button" class="primary">Preview context</button>
+                </div>
+            </section>
         </div>
         <div id="projectHomeStatus" class="dialog-status" role="status" aria-live="polite"></div>
     </dialog>
@@ -446,22 +464,22 @@
         </div>
         <div class="instruction-layer">
             <label for="globalInstructions"><strong>1. Global default</strong></label>
-            <textarea id="globalInstructions" rows="6"></textarea>
+            <textarea id="globalInstructions" aria-describedby="globalInstructionsCount" rows="6"></textarea>
             <small id="globalInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div class="instruction-layer">
             <label for="projectInstructions"><strong>2. Project instructions</strong> <span id="instructionProjectName">No project attached</span></label>
-            <textarea id="projectInstructions" rows="4"></textarea>
+            <textarea id="projectInstructions" aria-describedby="projectInstructionsCount" rows="4"></textarea>
             <small id="projectInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div class="instruction-layer">
             <label for="sessionInstructions"><strong>3. Session override</strong></label>
-            <textarea id="sessionInstructions" rows="4" placeholder="Optional instructions for this session only"></textarea>
+            <textarea id="sessionInstructions" aria-describedby="sessionInstructionsCount" rows="4" placeholder="Optional instructions for this session only"></textarea>
             <small id="sessionInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div class="instruction-layer effective-instructions">
             <label for="effectiveInstructions"><strong>Exact instructions in effect</strong></label>
-            <textarea id="effectiveInstructions" rows="8" readonly></textarea>
+            <textarea id="effectiveInstructions" aria-describedby="effectiveInstructionsCount" rows="8" readonly></textarea>
             <small id="effectiveInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div id="instructionsStatus" class="dialog-status" role="status" aria-live="polite"></div>
@@ -576,12 +594,16 @@
     <div id="suggestionSettings">
     </div>
     </article>
+    <article class="card">
+    <h3 id="shortcutsHeading" tabindex="-1">Keyboard shortcuts</h3>
+    <dl id="shortcutList" class="shortcut-list" aria-labelledby="shortcutsHeading"></dl>
+    </article>
     </div>
     </main>
 <dialog id="commandPalette" class="command-palette" aria-label="Command palette">
     <input id="commandPaletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="commandPaletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a command, view, node or project" aria-label="Command">
     <ul id="commandPaletteList" role="listbox" aria-label="Commands"></ul>
-    <p class="command-palette-hint">Enter runs · arrows move · Esc closes · Ctrl or Cmd K opens</p>
+    <p id="commandPaletteHint" class="command-palette-hint">Enter runs · arrows move · Esc closes</p>
 </dialog>
 <dialog id="runtimeDialog" class="sheet" aria-labelledby="runtimeDialogHeading"><div class="section-heading"><h2 id="runtimeDialogHeading">Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
 <dialog id="projectPickerDialog" class="sheet" aria-labelledby="projectPickerHeading">
@@ -601,7 +623,7 @@
         <button type="button" id="applyChatProject" class="primary">Apply project</button>
     </div>
     <div id="inlineProjectActions" class="dialog-actions" hidden>
-        <span id="inlineProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 / 4,096 tokens</span>
+        <span id="inlineProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 characters, about 0 of 4,096 tokens</span>
         <button type="button" id="cancelInlineProject">Cancel</button>
         <button type="submit" form="inlineProjectForm" id="createInlineProject" class="primary">Create &amp; apply</button>
     </div>
@@ -766,7 +788,7 @@
     <label>Instructions<textarea id="newProjectInstructions" name="instructions" rows="4" aria-describedby="newProjectInstructionsCount"></textarea>
     </label>
     <div class="dialog-actions">
-    <span id="newProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 / 4,096 tokens</span>
+    <span id="newProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 characters, about 0 of 4,096 tokens</span>
     <button value="cancel" formnovalidate>Cancel</button>
     <button id="createNewProjectBtn" value="create" class="primary">Create project</button>
     </div>
@@ -789,6 +811,7 @@
     <script src="command-palette.js"></script>
     <script src="notifications.js"></script>
     <script src="computer-use.js"></script>
+    <script src="context-menu.js"></script>
 </body>
 
 </html>

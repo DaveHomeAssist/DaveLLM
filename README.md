@@ -252,6 +252,8 @@ Completed user and assistant messages expose keyboard-reachable Copy and Add to 
 
 Project Home is the inspectable owner for exactly four request-context components: Project Instructions, File Context Uploads, Artifact History, and BRAIN. Its baseline budget is deterministic: 25 percent instructions, 25 percent BRAIN, 30 percent files, and 20 percent artifacts. Unused capacity rolls forward to BRAIN, then files, then artifacts; instructions and protected BRAIN text are rejected instead of silently truncated. Preview context assembles the exact next-request messages without calling a model.
 
+The menu on the left is the budget: Instructions, BRAIN, Files and Artifacts each show what they hold and their share, and Next request holds the preview. One part shows at a time, with its Save button always in view. A dot marks a part with unsaved text. File and artifact actions, and the other part's Save, leave that text alone, and closing the page asks before it drops any.
+
 BRAIN stores pinned facts, active work, and compactable recent context in `dave_project_context.db`. Threshold and explicit compaction create immutable revisions; duplicate, resolved, superseded, and raw tool-log lines can be removed while pinned and active tiers remain verbatim. Delete is recoverable for `DAVE_BRAIN_RECOVERY_DAYS`, after which the daily worker permanently clears old content and starts a fresh revision history.
 
 The authenticated local CLI uses the running router and `DAVE_API_KEY`:
@@ -278,7 +280,7 @@ Project-context configuration:
 - `DAVE_BRAIN_COMPACT_TOKENS` — new-project compaction threshold, default `3072`.
 - `DAVE_BRAIN_RECOVERY_DAYS` — soft-delete recovery window, default `30`.
 
-The Project Homepage uses a vendored GSAP 3.15.0 core timeline for its precision-control-deck reveal and context-preview feedback. It animates transform and opacity only, switches directly to final states under `prefers-reduced-motion: reduce`, and performs no CDN request. The vendored notice is in `static/vendor/gsap/NOTICE.md`.
+The Project Homepage uses a vendored GSAP 3.15.0 core for its short opening movement and the context preview. It animates transform and opacity only, switches directly to final states under `prefers-reduced-motion: reduce`, and performs no CDN request. The vendored notice is in `static/vendor/gsap/NOTICE.md`.
 
 ## Console navigation and local suggestions
 
