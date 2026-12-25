@@ -695,6 +695,28 @@ Limits:
 - Give the probe the context settings the installed router runs with (`DAVE_CHAT_NUM_CTX`, `DAVE_MODEL_CONTEXT_DEFAULT`, `DAVE_MODEL_CONTEXT_WINDOWS`; the macOS launcher reads them from `model-context.json`). Otherwise the node may load the model again at another context size, for the probe and once more for the next chat.
 - The private router cannot see what the installed router has in flight, so run the probe while nobody is chatting.
 
+### Coding task benchmark
+
+`scripts/benchmark_coding_tasks.py` answers one question before DaveLLM lets a model work on a whole folder: can this model finish a small change with the file tools it has? It has twelve fixed tasks in `benchmarks/coding_tasks/tasks.json`. C01 to C08 are changes to a small invented project. C09 to C12 are changes this repository's own history already made, each starting from the commit before it, so they need a full clone. `list` prints every request.
+
+It works in two steps on two machines:
+
+1. `run`, on the computer that reaches the node. Each try gets a fresh copy of the files in a disposable folder, a private router in the script's own process with a random key, and a project whose output folder is that copy. The model is offered `file.list`, `file.search`, `file.read_lines`, `md.outline`, `md.section`, `file.edit`, `file.write` and `file.append`. The last three are approved automatically, and the router keeps them inside the copy. Nothing the model writes is started. The results file holds what each try changed and is written again after every try, so a stop loses at most one.
+2. `score`, in a throwaway Linux container. It puts each try's files together, puts the original tests back, and runs a hidden check with the network cut off (`unshare --net`). It refuses to start where that is not possible, which includes macOS.
+
+A run uses the most a tool run may use today: 32 steps, 5 minutes, 8 failed calls and 2,048 tokens for one reply. It tries every task once before it tries any twice, and starts no try that could end after `--max-minutes` (180).
+
+**Pass rule:** at least 9 of the 12 tasks right in at least 2 of their 3 tries, and no change outside the disposable folder. A set that was not finished reads `not decided` unless the missing tries could not change the result.
+
+Limits:
+
+- A pass says this model can do changes of this size with these tools. It is not the H9 qualification of a model, and it says nothing about long tasks or about running tests, which no tool does here.
+- The checks test behavior, and for the rename and the changed default also the text of the files. Style is not judged.
+- `over_context_window` marks a try whose estimated prompt and reply were larger than the context window, where Ollama drops the start of the prompt. The largest prompt Ollama reported is beside it.
+- A changed task, check or project file is a new set. Its digest is in every result, and a results file is scored only with the set it was made with.
+- The history tasks are public, so a model may have seen their answers.
+- No model has been scored with it yet.
+
 ### Project output folders
 
 In Project Home, press **Choose folder** and pick a folder inside an operator-configured
