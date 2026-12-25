@@ -3145,6 +3145,7 @@ async function renameConversation(cid, element) {
     };
 
     const handleKeydown = async (e) => {
+        if (e.isComposing) return;
         if (e.key === "Enter") {
             e.preventDefault();
             console.log("✅ Enter pressed, finalizing rename");
@@ -3198,7 +3199,8 @@ modelSelect.addEventListener("change", () => {
 });
 
 promptInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    // Enter also accepts a word an input method is composing; that press never sends.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         startToolRun();
     }

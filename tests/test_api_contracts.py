@@ -115,6 +115,7 @@ def test_static_bundle_revalidates_and_api_headers_are_unchanged(router_factory)
         "/command-palette.js",
         "/notifications.js",
         "/computer-use.js",
+        "/context-menu.js",
         "/style.css",
         "/console.js",
         "/prompt-contract.js",

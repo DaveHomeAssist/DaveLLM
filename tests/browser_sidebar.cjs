@@ -335,6 +335,8 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         const steps = await page.locator("#chatProjectPicker option").count();
         for (let step = 0; step < steps; step += 1) await page.keyboard.press("ArrowDown");
         assert.equal(await page.locator("#inlineProjectForm").isVisible(), false);
+        // The page counts a change in the same turn as an arrow press as moving, so let that turn end.
+        await page.evaluate(() => new Promise((done) => { setTimeout(done, 0); }));
         await page.locator("#chatProjectPicker").selectOption("");
         await page.locator("#chatProjectPicker").selectOption("+new");
         await page.locator("#inlineProjectForm").waitFor({ state: "visible" });
@@ -404,9 +406,145 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         await page.locator('#newProjectDialog button[value="cancel"]').click();
         await page.locator("#newProjectDialog").waitFor({ state: "hidden" });
 
+        // The right click menu. Its entries press the item's own buttons, so what they do is held above.
+        const menu = page.locator(".context-menu");
+        const entries = () => menu.getByRole("menuitem").allInnerTexts();
+        const choose = (label) => menu.getByRole("menuitem", { name: label, exact: true }).click();
+        const focusAt = () => page.evaluate(() => document.activeElement?.closest(".convo-item")?.dataset.conversationId || document.activeElement?.dataset.projectId || document.activeElement?.id);
+        await page.locator('[data-view="chat"]').click();
+        await row("n1").locator(".convo-preview").click({ button: "right" });
+        assert.deepEqual(await entries(), ["Open", "Rename", "Export as markdown", "Clear messages…", "Delete chat…"]);
+        assert.equal(await menu.getAttribute("aria-label"), `Chat ${titles.n1}`);
+        // Delete asks first, as its button does, and a refusal keeps the chat.
+        const asked = [];
+        const refuse = (dialog) => { asked.push(dialog.message()); return dialog.dismiss(); };
+        page.once("dialog", refuse);
+        await choose("Delete chat…");
+        assert.deepEqual([asked.length, await menu.count()], [1, 0]);
+        assert.match(asked[0], /cannot be undone/);
+        assert.equal(await projectOf(chats.n1), attached.project_id);
+        // By keyboard: Shift F10 and the menu key open it, arrows, Home and End move, and Escape gives the focus back.
+        for (const press of ["Shift+F10", "ContextMenu"]) {
+            await row("n1").focus();
+            await page.keyboard.press(press);
+            await menu.waitFor();
+            const at = () => page.evaluate(() => document.activeElement.textContent);
+            assert.equal(await at(), "Open");
+            await page.keyboard.press("ArrowUp");
+            assert.equal(await at(), "Delete chat…");
+            await page.keyboard.press("Home");
+            await page.keyboard.press("ArrowDown");
+            assert.equal(await at(), "Rename");
+            await page.keyboard.press("Escape");
+            assert.deepEqual([await menu.count(), await focusAt()], [0, chats.n1]);
+        }
+        // The list is drawn again while the menu is open: the menu and the chosen action stay with the chat.
+        await page.keyboard.press("Shift+F10");
+        await page.evaluate(() => renderConversationList());
+        await choose("Rename");
+        await page.locator(".rename-input").waitFor();
+        // A press that accepts a composed word neither renames nor sends.
+        const composing = (selector) => page.locator(selector).evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })));
+        assert.equal(await composing(".rename-input"), true);
+        assert.equal(await page.locator(".rename-input").count(), 1);
+        // A text field keeps the system's own menu.
+        await page.locator(".rename-input").click({ button: "right" });
+        assert.equal(await menu.count(), 0);
+        await page.keyboard.press("Escape");
+        await row("n1").waitFor();
+        await page.locator("#promptInput").fill("composed");
+        assert.equal(await composing("#promptInput"), true);
+        assert.equal(await page.locator("#promptInput").inputValue(), "composed");
+        await page.locator("#promptInput").fill("");
+        // The menu goes when its chat goes.
+        await row("n1").click({ button: "right" });
+        await page.evaluate((id) => { window.keptChat = state.conversations[id]; delete state.conversations[id]; renderConversationList(); }, chats.n1);
+        await menu.waitFor({ state: "detached" });
+        await page.evaluate((id) => { state.conversations[id] = window.keptChat; renderConversationList(); }, chats.n1);
+        // A project row.
+        await projectRow("Beta").click({ button: "right" });
+        assert.deepEqual((await entries()).slice(1), ["Open project page", "Start a chat in this project", "Show only this project's chats"]);
+        await choose("Show only this project's chats");
+        assert.equal((await appState()).filter, beta.project_id);
+        await page.locator("#projectSelect").selectOption("");
+        // A message: its own buttons, without Add to notepad, which needs selected text. Selected text keeps the system's menu.
+        await page.evaluate(() => {
+            currentConversation().messages = [{ role: "user", content: "A question", routerIndex: 0 }, { role: "assistant", content: "A saved answer", routerIndex: 1 }];
+            renderMessages();
+        });
+        const answer = page.locator("#responseBox .message-assistant");
+        await answer.locator(".message-content").click({ button: "right" });
+        const said = await entries();
+        assert.ok(["Copy", "Regenerate", "Good answer", "Bad answer"].every((label) => said.includes(label)) && !said.includes("Add to notepad"), said.join());
+        await page.keyboard.press("Escape");
+        await answer.locator(".message-content").evaluate((el) => window.getSelection().selectAllChildren(el));
+        await answer.locator(".message-content").click({ button: "right", position: { x: 8, y: 8 } });
+        assert.equal(await menu.count(), 0);
+        await page.evaluate(() => window.getSelection().removeAllRanges());
+        // A project card, then a file inside the Project Home dialog, where Escape closes the menu and not the dialog.
+        const note = await context.request.post(`${base}/projects/${beta.project_id}/files`, { headers: auth, multipart: { file: { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes") } } });
+        assert.equal(note.status(), 200);
+        await page.locator('[data-view="projects"]').click();
+        await page.locator("#projectCards .card").filter({ hasText: `Beta ${stamp}` }).click({ button: "right" });
+        await choose("Open project page");
+        const file = page.locator("#projectFilesList .project-record");
+        await file.waitFor();
+        await page.waitForFunction(() => /loaded/.test(projectHomeStatus.textContent) && !gsap.globalTimeline.getChildren().some((tween) => tween.isActive()));
+        await file.locator("strong").click({ button: "right" });
+        assert.deepEqual(await entries(), ["Reindex", "Detach", "Delete"]);
+        const inView = await menu.evaluate((el) => {
+            const frame = el.getBoundingClientRect();
+            return frame.left >= 0 && frame.right <= innerWidth && frame.top >= 0 && frame.bottom <= innerHeight
+                && el.contains(document.elementFromPoint(frame.left + 20, frame.top + 20));
+        });
+        assert.equal(inView, true, "the menu shows whole, on top of the dialog");
+        await page.keyboard.press("Escape");
+        assert.deepEqual([await menu.count(), await page.locator("#projectHomeDialog[open]").count()], [0, 1]);
+        await file.locator("strong").click({ button: "right" });
+        await choose("Detach");
+        await file.filter({ hasText: "detached" }).waitFor();
+        // A shortcut does nothing behind the open dialog.
+        await page.keyboard.press("Control+K");
+        assert.equal(await page.locator("#commandPalette[open]").count(), 0);
+        await page.locator("#projectHomeClose").click();
+        // A node that is offline offers the same refusal its button does.
+        await page.route(`${base}/nodes**`, (route) => route.fulfill({
+            json: route.request().url().endsWith("/nodes") ? [{ id: "n9", name: "Nine", url: "http://nine.invalid" }] : [],
+        }));
+        await page.locator('[data-view="cluster"]').click();
+        await page.locator('.node-card[data-node-id="n9"]').waitFor();
+        await page.waitForFunction(() => document.getElementById("clusterChecked").textContent !== "Checking cluster…");
+        await page.locator('.node-card[data-node-id="n9"]').click({ button: "right" });
+        assert.deepEqual(await entries(), ["Selected for chat", "Show connection details", "Check all nodes again"]);
+        assert.equal(await menu.getByRole("menuitem").first().getAttribute("aria-disabled"), "true");
+        await choose("Show connection details");
+        assert.equal(await page.locator('.node-card[data-node-id="n9"] details').getAttribute("open"), "");
+        // Settings lists the shortcuts, and the palette leads there.
+        await page.keyboard.press("Control+K");
+        await page.locator("#commandPaletteInput").fill("keyboard shortcuts");
+        await page.keyboard.press("Enter");
+        assert.equal(await focusAt(), "shortcutsHeading");
+        assert.deepEqual((await page.locator("#shortcutList kbd").allInnerTexts()).slice(0, 2), ["Ctrl K", "Enter"]);
+        // On a touch screen the entries are 44 px tall and the menu stays on the screen.
+        const phone = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+        await phone.addInitScript((value) => sessionStorage.setItem("dave_api_key_session", value), key);
+        phone.setDefaultTimeout(8000);
+        const small = await phone.newPage();
+        await small.route(`${base}/nodes**`, (route) => route.fulfill({ json: [] }));
+        await small.goto(base);
+        await small.waitForFunction(() => projects.length > 0);
+        await small.evaluate(() => setConsoleView("projects"));
+        await small.locator("#projectCards .card").first().click({ button: "right", position: { x: 250, y: 20 } });
+        const fit = await small.locator(".context-menu").evaluate((el) => {
+            const frame = el.getBoundingClientRect();
+            return { inside: frame.left >= 0 && frame.right <= innerWidth && frame.bottom <= innerHeight, tall: Math.min(...[...el.querySelectorAll("button")].map((item) => item.getBoundingClientRect().height)) };
+        });
+        assert.ok(fit.inside && fit.tall >= 44, JSON.stringify(fit));
+        await phone.close();
+
         assert.deepEqual(errors, []);
         await policy.check(page, "sidebar fixture");
-        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks, 0 content security policy violations.");
+        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, the right click menu of chats, projects, messages, files and nodes by pointer and keyboard, shortcuts behind a dialog, 6 theme and width checks, 0 content security policy violations.");
     } finally {
         await browser.close();
     }

@@ -420,6 +420,11 @@ button.message-action:hover { background: var(--surface-300); }
 .approval-pending .chat-footer { padding-top: 0; }
 dialog { margin: auto; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-radius: 14px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); padding: 24px; overflow-y: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .35); }
+.context-menu { position: fixed; inset: auto; margin: 0; min-width: 210px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 6px; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+.context-menu button { display: block; width: 100%; min-height: 32px; padding: 6px 10px; text-align: left; border-color: transparent; background: transparent; font-weight: 400; }
+.context-menu button:hover, .context-menu button:focus { background: var(--surface-300); }
+.context-menu button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.context-menu-line { height: 1px; margin: 6px 4px; background: var(--border); }
 .sheet { width: 480px; }
 .sheet h2 { margin-bottom: 16px; }
 .sheet p { color: var(--muted); font-size: 13px; margin: 12px 0; }
@@ -555,7 +560,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   button, input, select, .image-upload-btn { min-height: 44px; }
   button.icon-btn, button.action-icon { width: 44px; min-height: 44px; }
   /* DLQ-36: these controls set a smaller height in a rule of their own, which outranks the first line, so each is named. */
-  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch { min-height: 44px; }
+  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch, .context-menu button { min-height: 44px; }
   .message-feedback .action-icon { width: 44px; min-height: 44px; }
   summary { min-height: 44px; align-content: center; }
   .scroll-bottom-btn { --jump-height: 44px; }
@@ -686,6 +691,12 @@ dialog.command-palette { width: min(560px, calc(100vw - 24px)); padding: 12px; m
 .command-palette li { padding: 8px 12px; border-radius: 8px; cursor: pointer; }
 .command-palette li[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1px solid var(--border-strong); }
 .command-palette .command-palette-empty { color: var(--muted); cursor: default; }
+.command-palette li kbd { float: right; }
+kbd { font: 12px var(--font-mono); color: var(--muted); border: 1px solid var(--border-strong); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.shortcut-list { margin: 0; }
+.shortcut-row { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; }
+.shortcut-row dt { flex: 0 0 96px; }
+.shortcut-row dd { margin: 0; min-width: 0; font-size: 13px; }
 .command-palette-hint { margin: 8px 4px 0; font-size: 12px; color: var(--muted); }
 
 /* Computer Use live execution */

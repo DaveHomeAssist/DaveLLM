@@ -576,12 +576,16 @@
     <div id="suggestionSettings">
     </div>
     </article>
+    <article class="card">
+    <h3 id="shortcutsHeading" tabindex="-1">Keyboard shortcuts</h3>
+    <dl id="shortcutList" class="shortcut-list" aria-labelledby="shortcutsHeading"></dl>
+    </article>
     </div>
     </main>
 <dialog id="commandPalette" class="command-palette" aria-label="Command palette">
     <input id="commandPaletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="commandPaletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Type a command, view, node or project" aria-label="Command">
     <ul id="commandPaletteList" role="listbox" aria-label="Commands"></ul>
-    <p class="command-palette-hint">Enter runs · arrows move · Esc closes · Ctrl or Cmd K opens</p>
+    <p id="commandPaletteHint" class="command-palette-hint">Enter runs · arrows move · Esc closes</p>
 </dialog>
 <dialog id="runtimeDialog" class="sheet" aria-labelledby="runtimeDialogHeading"><div class="section-heading"><h2 id="runtimeDialogHeading">Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
 <dialog id="projectPickerDialog" class="sheet" aria-labelledby="projectPickerHeading">
@@ -789,6 +793,7 @@
     <script src="command-palette.js"></script>
     <script src="notifications.js"></script>
     <script src="computer-use.js"></script>
+    <script src="context-menu.js"></script>
 </body>
 
 </html>

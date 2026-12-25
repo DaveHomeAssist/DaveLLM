@@ -6,7 +6,7 @@ Tests that read the app's source read all of them, in the order index.html loads
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
-APP_SCRIPTS = ("app.js", "runtime-picker.js", "composer.js", "run-ledger.js", "image-dialog.js", "command-palette.js", "notifications.js", "computer-use.js")
+APP_SCRIPTS = ("app.js", "runtime-picker.js", "composer.js", "run-ledger.js", "image-dialog.js", "command-palette.js", "notifications.js", "computer-use.js", "context-menu.js")
 
 
 def app_source() -> str:

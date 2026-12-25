@@ -1055,6 +1055,7 @@ function renderMessages() {
             noteButton.type = "button";
             noteButton.className = "message-action";
             noteButton.textContent = "Add to notepad";
+            noteButton.dataset.needsSelection = "";
             noteButton.setAttribute("aria-label", `Append selected text from ${m.role} message to project notepad`);
             noteButton.addEventListener("click", () => appendSelectionToNotepad(msgDiv));
             messageActions.appendChild(noteButton);

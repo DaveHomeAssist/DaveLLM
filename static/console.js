@@ -306,6 +306,7 @@ function renderProjectCards() {
     if (!projects.length) container.append(uiElement("p", "empty-hint", "No projects yet. Create one to keep instructions and context together."));
     for (const project of projects) {
         const card = uiElement("article", "card");
+        card.dataset.projectId = project.project_id;
         const open = uiElement("button", "primary", "Open project");
         open.addEventListener("click", async () => {
             selectedProjectId = project.project_id;
@@ -598,6 +599,7 @@ function renderConsoleNodes(nodes) {
     for (const node of nodes) {
         const status = state.nodeStatus[node.id] || { status: "unknown", latency: null };
         const card = uiElement("article", `node-card ${node.id === state.selectedNode ? "active" : ""}`);
+        card.dataset.nodeId = node.id;
         const header = uiElement("div", "node-header");
         header.append(uiElement("h3", "node-name", node.name), uiElement("span", `node-status-label node-status-${status.status}`, status.status.toUpperCase()));
         const metrics = uiElement("div", "node-metrics");
@@ -976,8 +978,7 @@ function initConsoleShell() {
     refreshNodesBtn.onclick = refreshCluster;
     narrow.addEventListener("change", () => showHistory(!narrow.matches, false));
     document.addEventListener("keydown", (event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); openCommandPalette(); }
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") { event.preventDefault(); setConsoleView("chat"); createNewConversation(); }
+        runShortcut(event);
         if (event.key === "Escape" && consoleView === "chat" && !document.querySelector("dialog[open]")) { showInspector(inspectorTab, false); if (narrow.matches) showHistory(false); }
     });
     approvalTimer = setInterval(tickApprovalClock, 1000);
@@ -985,6 +986,8 @@ function initConsoleShell() {
     showHistory(historyVisible);
     initConsolePanelResizing();
     initCommandPalette();
+    renderShortcutReference();
+    initContextMenu();
     const linkedView = viewFromHash(location.hash);
     if (linkedView) setConsoleView(linkedView, { fromHistory: true });
 }

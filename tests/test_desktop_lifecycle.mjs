@@ -341,3 +341,19 @@ test("the shell start recorder changes nothing where the fixture did not ask for
   delete env.SHELL_START_NODE_LOG;
   assert.deepEqual((await names(env)).filter((name) => recording.includes(name)), []);
 });
+
+test("the window offers edit commands in a text field, copy on selected text and a link's address, and nothing else", () => {
+  const at = source.indexOf("function editMenuItems(");
+  const copied = [];
+  const context = vm.createContext({ clipboard: { writeText: (text) => copied.push(text) } });
+  vm.runInContext(source.slice(at, source.indexOf("\n}\n", at) + 2), context);
+  const roles = (params) => Array.from(context.editMenuItems(params), (item) => item.role || item.label || item.type);
+  assert.deepEqual(roles({ isEditable: true, editFlags: { canPaste: true } }), ["undo", "redo", "separator", "cut", "copy", "paste", "separator", "selectAll"]);
+  const field = context.editMenuItems({ isEditable: true, editFlags: { canPaste: true } });
+  assert.deepEqual([field[3].enabled, field[5].enabled], [false, true]);
+  assert.deepEqual(roles({ selectionText: "words" }), ["copy"]);
+  assert.deepEqual(roles({ selectionText: " ", linkURL: "javascript:alert(1)" }), []);
+  const link = context.editMenuItems({ linkURL: "https://example.com/a" });
+  link[0].click();
+  assert.deepEqual([link[0].label, copied], ["Copy link address", ["https://example.com/a"]]);
+});

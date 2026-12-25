@@ -14,7 +14,7 @@ const root = path.resolve(__dirname, "../static");
 const assets = new Set([
     "/", "/index.html", "/style.css", "/console.js", "/on-call.js", "/app.js", "/runtime-picker.js",
     "/composer.js", "/run-ledger.js", "/image-dialog.js", "/command-palette.js", "/notifications.js",
-    "/computer-use.js", "/anticipation.js", "/image-tools.js", "/prompt-contract.js", "/tool-routing.js",
+    "/computer-use.js", "/context-menu.js", "/anticipation.js", "/image-tools.js", "/prompt-contract.js", "/tool-routing.js",
     "/brand.svg", "/favicon.svg", "/vendor/lucide/lucide.svg", "/vendor/gsap/gsap.min.js",
 ]);
 const api = {
