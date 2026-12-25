@@ -427,7 +427,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .sheet input, .sheet select { width: 100%; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .sheet .dialog-actions { flex-wrap: wrap; align-items: center; }
-.instruction-budget-count { margin-right: auto; color: var(--muted); font: 12px var(--font-mono); }
+.instruction-budget-count { flex: 1 0 100%; color: var(--muted); font: 12px var(--font-mono); }
 .instruction-budget-count.over-budget { color: var(--danger); font-weight: 600; }
 .instructions-dialog { width: 760px; }
 .instructions-dialog-header { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 20px; }

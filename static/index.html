@@ -355,9 +355,9 @@
                 </label>
                 <p id="projectOutputDirectoryHelp" class="component-status">Existing absolute folder inside the allowed tool roots. New tool runs use this folder for files.</p>
                 <label class="visually-hidden" for="projectHomeInstructions">Project instruction text</label>
-                <textarea id="projectHomeInstructions" rows="8" placeholder="Define how DaveLLM should work inside this project."></textarea>
+                <textarea id="projectHomeInstructions" aria-describedby="projectHomeInstructionsCount" rows="8" placeholder="Define how DaveLLM should work inside this project."></textarea>
                 <div class="project-component-footer">
-                    <span id="projectHomeInstructionsCount">0 of 0 tokens</span>
+                    <span id="projectHomeInstructionsCount">0 characters, about 0 tokens</span>
                     <button id="saveProjectInstructions" type="button" class="primary">Save project settings</button>
                 </div>
             </section>
@@ -446,22 +446,22 @@
         </div>
         <div class="instruction-layer">
             <label for="globalInstructions"><strong>1. Global default</strong></label>
-            <textarea id="globalInstructions" rows="6"></textarea>
+            <textarea id="globalInstructions" aria-describedby="globalInstructionsCount" rows="6"></textarea>
             <small id="globalInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div class="instruction-layer">
             <label for="projectInstructions"><strong>2. Project instructions</strong> <span id="instructionProjectName">No project attached</span></label>
-            <textarea id="projectInstructions" rows="4"></textarea>
+            <textarea id="projectInstructions" aria-describedby="projectInstructionsCount" rows="4"></textarea>
             <small id="projectInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div class="instruction-layer">
             <label for="sessionInstructions"><strong>3. Session override</strong></label>
-            <textarea id="sessionInstructions" rows="4" placeholder="Optional instructions for this session only"></textarea>
+            <textarea id="sessionInstructions" aria-describedby="sessionInstructionsCount" rows="4" placeholder="Optional instructions for this session only"></textarea>
             <small id="sessionInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div class="instruction-layer effective-instructions">
             <label for="effectiveInstructions"><strong>Exact instructions in effect</strong></label>
-            <textarea id="effectiveInstructions" rows="8" readonly></textarea>
+            <textarea id="effectiveInstructions" aria-describedby="effectiveInstructionsCount" rows="8" readonly></textarea>
             <small id="effectiveInstructionsCount">0 characters, about 0 tokens</small>
         </div>
         <div id="instructionsStatus" class="dialog-status" role="status" aria-live="polite"></div>
@@ -601,7 +601,7 @@
         <button type="button" id="applyChatProject" class="primary">Apply project</button>
     </div>
     <div id="inlineProjectActions" class="dialog-actions" hidden>
-        <span id="inlineProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 / 4,096 tokens</span>
+        <span id="inlineProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 characters, about 0 of 4,096 tokens</span>
         <button type="button" id="cancelInlineProject">Cancel</button>
         <button type="submit" form="inlineProjectForm" id="createInlineProject" class="primary">Create &amp; apply</button>
     </div>
@@ -766,7 +766,7 @@
     <label>Instructions<textarea id="newProjectInstructions" name="instructions" rows="4" aria-describedby="newProjectInstructionsCount"></textarea>
     </label>
     <div class="dialog-actions">
-    <span id="newProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 / 4,096 tokens</span>
+    <span id="newProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 characters, about 0 of 4,096 tokens</span>
     <button value="cancel" formnovalidate>Cancel</button>
     <button id="createNewProjectBtn" value="create" class="primary">Create project</button>
     </div>

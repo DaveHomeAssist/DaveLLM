@@ -316,25 +316,30 @@ function renderProjectCards() {
     }
 }
 
-function instructionBudgetStatus(value, limit = 4096) {
-    const trimmed = String(value || "").trim();
-    const tokens = trimmed ? Math.ceil(Array.from(trimmed).length / 4) : 0;
-    const over = tokens > limit;
-    return {
-        tokens,
-        limit,
-        over,
-        text: `${tokens.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} tokens`,
-    };
+// The one count for every instruction field: characters as the router counts them (an emoji is one), and
+// its estimate of tokens, which is estimate_tokens in project_context.py. With a limit, the text says so
+// in words when the field is over it. Pass the text that will be saved.
+function instructionBudgetStatus(value, limit = null) {
+    const characters = Array.from(String(value || "")).length;
+    const tokens = Math.ceil(characters / 4);
+    const over = limit !== null && tokens > limit;
+    const say = (number) => number.toLocaleString("en-US");
+    const size = `${say(characters)} ${characters === 1 ? "character" : "characters"}, about ${say(tokens)}`;
+    const text = limit === null ? `${size} ${tokens === 1 ? "token" : "tokens"}` : `${size} of ${say(limit)} tokens`;
+    return { characters, tokens, limit, over, text: over ? `${text}. Too long by about ${say(tokens - limit)}.` : text };
 }
 
-function renderInstructionBudget(value, countElement, submitButton) {
-    if (!countElement) return;
-    const status = instructionBudgetStatus(value);
+function renderInstructionBudget(value, limit, countElement, field, submitButton) {
+    const status = instructionBudgetStatus(value, limit);
     countElement.textContent = status.text;
     countElement.classList.toggle("over-budget", status.over);
+    field?.setAttribute("aria-invalid", String(status.over));
     if (submitButton) submitButton.disabled = status.over;
+    return status;
 }
+
+// A new project starts with the router's default budget of 16,384 tokens, a quarter of it for instructions.
+const NEW_PROJECT_INSTRUCTION_LIMIT = 4096;
 
 function populateChatProjectPicker(selectedValue) {
     const picker = document.getElementById("chatProjectPicker");
@@ -370,7 +375,21 @@ function showInlineProjectForm(open, { focusField = true } = {}) {
     else document.getElementById("chatProjectPicker")?.focus({ preventScroll: true });
 }
 
+// On a closed menu the arrow keys change the choice at once, so a reader who only moves through the list
+// would land in the form. The form then waits for Apply; a choice from the open menu opens it as before.
+let chatProjectPickerStepping = false;
+
+function noteChatProjectPickerKey(event) {
+    if (event.altKey || !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "PageDown", "PageUp", "Home", "End"].includes(event.key)) return;
+    chatProjectPickerStepping = true;
+    setTimeout(() => { chatProjectPickerStepping = false; }, 0);
+}
+
 function handleChatProjectPickerChange() {
+    if (!chatProjectPickerStepping) openInlineFormIfChosen();
+}
+
+function openInlineFormIfChosen() {
     const picker = document.getElementById("chatProjectPicker");
     if (picker.value !== "+new") return;
     const active = (currentConversation() ? currentConversation().project_id : selectedProjectId) || "";
@@ -398,8 +417,8 @@ async function createInlineChatProject(event) {
         document.getElementById("inlineProjectName")?.focus({ preventScroll: true });
         return;
     }
-    if (instructionBudgetStatus(systemPrompt).over) {
-        status.textContent = "Project instructions exceed the 4,096-token allocation.";
+    if (instructionBudgetStatus(systemPrompt, NEW_PROJECT_INSTRUCTION_LIMIT).over) {
+        status.textContent = "The instructions are too long for a new project. Shorten them to create it.";
         document.getElementById("inlineProjectInstructions")?.focus({ preventScroll: true });
         return;
     }
@@ -421,6 +440,9 @@ async function createInlineChatProject(event) {
         if (!response.ok) throw new Error(await apiError(response));
         const created = await response.json();
         await loadProjects();
+        // A list that could not be read again must not leave the picker on No project, which would
+        // take the chat out of the project it is in.
+        if (!projects.some((project) => project.project_id === created.project_id)) projects.push(created);
         renderProjectCards();
         renderConversationList();
         populateChatProjectPicker(created.project_id);
@@ -436,7 +458,7 @@ async function createInlineChatProject(event) {
 
 async function applyChatProject() {
     const next = document.getElementById("chatProjectPicker").value;
-    if (next === "+new") { showInlineProjectForm(true); return; }
+    if (next === "+new") { openInlineFormIfChosen(); return; }
     const status = document.getElementById("chatProjectStatus");
     const button = document.getElementById("applyChatProject");
     button.disabled = true;
@@ -922,17 +944,18 @@ function initConsoleShell() {
     document.getElementById("inspectorInstructions").addEventListener("click", openInstructionsDialog);
     document.getElementById("inspectorPreview").addEventListener("click", previewInspector);
     document.getElementById("chatProjectPicker").addEventListener("change", handleChatProjectPickerChange);
+    document.getElementById("chatProjectPicker").addEventListener("keydown", noteChatProjectPickerKey);
     document.getElementById("openInlineProject").addEventListener("click", () => showInlineProjectForm(true));
     document.getElementById("cancelInlineProject").addEventListener("click", () => showInlineProjectForm(false));
     document.getElementById("inlineProjectForm").addEventListener("submit", createInlineChatProject);
     document.getElementById("applyChatProject").addEventListener("click", applyChatProject);
     document.getElementById("newProjectButton").addEventListener("click", async () => { await createProjectFlow(); renderProjectCards(); });
     const wireInstructionBudget = (form, field, count, submit) => {
-        if (!form || !field || !count) return;
-        const update = () => renderInstructionBudget(field.value, count, submit);
-        field.addEventListener("input", update);
-        form.addEventListener("reset", () => renderInstructionBudget("", count, submit));
-        update();
+        // Both create forms save the text without the white space around it (newProjectFields).
+        const update = (text) => renderInstructionBudget(text.trim(), NEW_PROJECT_INSTRUCTION_LIMIT, count, field, submit);
+        field.addEventListener("input", () => update(field.value));
+        form.addEventListener("reset", () => update(""));
+        update(field.value);
     };
     wireInstructionBudget(
         document.getElementById("newProjectForm"),

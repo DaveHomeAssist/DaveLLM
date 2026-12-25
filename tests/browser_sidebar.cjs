@@ -330,6 +330,12 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal(await projectOf(chats.n1), null);
         await page.locator("#contextProjectBtn").click();
         await page.locator("#projectPickerDialog[open]").waitFor();
+        // Moving through the closed menu with the arrow keys reaches + Add project without opening the form.
+        await page.locator("#chatProjectPicker").focus();
+        const steps = await page.locator("#chatProjectPicker option").count();
+        for (let step = 0; step < steps; step += 1) await page.keyboard.press("ArrowDown");
+        assert.equal(await page.locator("#inlineProjectForm").isVisible(), false);
+        await page.locator("#chatProjectPicker").selectOption("");
         await page.locator("#chatProjectPicker").selectOption("+new");
         await page.locator("#inlineProjectForm").waitFor({ state: "visible" });
         assert.equal(await page.evaluate(() => document.activeElement?.id), "inlineProjectName");
@@ -347,12 +353,12 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal(inlineFit, true, "inline project creation fits at 320px without sideways scroll");
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.waitForFunction(() => historyVisible === true);
-        assert.equal(await page.locator("#inlineProjectInstructionsCount").innerText(), "0 / 4,096 tokens");
+        assert.equal(await page.locator("#inlineProjectInstructionsCount").innerText(), "0 characters, about 0 of 4,096 tokens");
         const gammaName = `Gamma ${stamp}`;
         await page.locator("#inlineProjectName").fill(`  ${gammaName}  `);
         await page.locator("#inlineProjectDescription").fill("  Created from chat modal  ");
         await page.locator("#inlineProjectInstructions").fill("  Gamma rules.  ");
-        assert.equal(await page.locator("#inlineProjectInstructionsCount").innerText(), "3 / 4,096 tokens");
+        assert.equal(await page.locator("#inlineProjectInstructionsCount").innerText(), "12 characters, about 3 of 4,096 tokens");
         await page.locator("#createInlineProject").click();
         await page.locator("#projectPickerDialog").waitFor({ state: "hidden" });
         assert.equal(await page.evaluate(() => consoleView), "chat");
@@ -364,23 +370,36 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.deepEqual(await rowSays("Gamma"), ["true", `${gammaName}, 1 chat`]);
         assert.deepEqual(await chatsIn("Gamma"), [titles.n1]);
 
-        // New project dialog also shows live #### / 4,096 tokens, guards over-budget instructions, and resets on open.
+        // The same count, with the project's own limit, in Session instructions and in Project Home.
+        await page.evaluate(() => openInstructionsDialog());
+        await page.locator("#instructionsDialog[open]").waitFor();
+        await page.locator("#projectInstructions").fill("\u{1F600}".repeat(100));
+        assert.equal(await page.locator("#projectInstructionsCount").innerText(), "100 characters, about 25 of 4,096 tokens");
+        assert.equal(await page.locator("#sessionInstructionsCount").innerText(), "0 characters, about 0 tokens");
+        await page.locator("#instructionsClose").click();
+        await page.evaluate((id) => openProjectHome(id), attached.project_id);
+        await page.locator("#projectHomeStatus").filter({ hasText: "loaded" }).waitFor();
+        await page.locator("#projectHomeInstructions").fill("x".repeat(16385));
+        assert.equal(await page.locator("#projectHomeInstructionsCount").innerText(), "16,385 characters, about 4,097 of 4,096 tokens. Too long by about 1.");
+        await page.locator("#projectHomeClose").click();
+
+        // New project dialog also shows its characters and tokens, guards over-budget instructions, and resets on open.
         await page.locator('[data-view="projects"]').click();
         await page.locator("#newProjectButton").click();
         await page.locator("#newProjectDialog[open]").waitFor();
-        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "0 / 4,096 tokens");
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "0 characters, about 0 of 4,096 tokens");
         await page.locator("#newProjectInstructions").fill("Dave LLM Development of Agent Harness, Computer Use Skills, and Associated Project Notes");
-        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "22 / 4,096 tokens");
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "88 characters, about 22 of 4,096 tokens");
         assert.equal(await page.locator("#createNewProjectBtn").isDisabled(), false);
         await page.locator("#newProjectInstructions").fill("x".repeat(16385));
-        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "4,097 / 4,096 tokens");
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "16,385 characters, about 4,097 of 4,096 tokens. Too long by about 1.");
         assert.equal(await page.locator("#newProjectInstructionsCount").evaluate((el) => el.classList.contains("over-budget")), true);
         assert.equal(await page.locator("#createNewProjectBtn").isDisabled(), true);
         await page.locator('#newProjectDialog button[value="cancel"]').click();
         await page.locator("#newProjectDialog").waitFor({ state: "hidden" });
         await page.locator("#newProjectButton").click();
         await page.locator("#newProjectDialog[open]").waitFor();
-        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "0 / 4,096 tokens");
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "0 characters, about 0 of 4,096 tokens");
         assert.equal(await page.locator("#createNewProjectBtn").isDisabled(), false);
         await page.locator('#newProjectDialog button[value="cancel"]').click();
         await page.locator("#newProjectDialog").waitFor({ state: "hidden" });

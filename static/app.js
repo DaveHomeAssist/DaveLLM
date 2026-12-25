@@ -1005,14 +1005,19 @@ function newProjectFields(fields) {
     return { name: text("name"), description: text("description"), instructions: text("instructions") };
 }
 
+// The dialog closes before the router answers, so a create that failed keeps its text for the next opening.
+let keepNewProjectText = false;
+
 async function createProjectFlow() {
     const dialog = document.getElementById("newProjectDialog");
     const form = dialog.querySelector("form");
-    form.reset();
+    if (!keepNewProjectText) form.reset();
+    keepNewProjectText = false;
     if (await chooseDialog(dialog) !== "create") return;
     const { name, description, instructions: systemPrompt } = newProjectFields(new FormData(form));
     if (!name) return;
     const preferredModel = modelSelect?.value || "";
+    let created = false;
     try {
         const res = await fetch(routerEndpoint("/projects"), {
             method: "POST",
@@ -1025,6 +1030,7 @@ async function createProjectFlow() {
             })
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        created = true;
         const data = await res.json();
         selectedProjectId = data.project_id;
         localStorage.setItem("dave_project_id", selectedProjectId);
@@ -1036,7 +1042,9 @@ async function createProjectFlow() {
         renderMessages();
     } catch (e) {
         console.error("Failed to create project:", e);
-        notifyConsole("Could not create project", { failure: true });
+        keepNewProjectText = !created;
+        notifyConsole(created ? "The project was created, but the page could not load it. Reload to see it."
+            : "Could not create the project. New project still holds your text.", { failure: true });
     }
 }
 
@@ -2092,9 +2100,8 @@ function renderProjectBudget() {
         segment.title = `${label}: ${usage[key].toLocaleString()} used of ${quotas[key].toLocaleString()} tokens`;
         contextBudgetMeter.appendChild(segment);
     });
-    const instructionTokens = estimateInstructionTokens(projectHomeInstructions.value);
-    projectHomeInstructionsCount.textContent = `${instructionTokens.toLocaleString()} of ${quotas.project_instructions.toLocaleString()} tokens`;
-    projectHomeInstructionsCount.classList.toggle("over-budget", instructionTokens > quotas.project_instructions);
+    const { tokens: instructionTokens } = renderInstructionBudget(
+        projectHomeInstructions.value, quotas.project_instructions, projectHomeInstructionsCount, projectHomeInstructions);
     brainThreshold.max = quotas.brain + Math.max(0, quotas.project_instructions - instructionTokens);
 }
 
@@ -2712,13 +2719,11 @@ async function startProjectChat() {
     }
 }
 
-function estimateInstructionTokens(value) {
-    return Math.max(0, Math.ceil(String(value || "").length / 4));
-}
-
-function formatInstructionCount(value) {
-    const text = String(value || "");
-    return `${text.length.toLocaleString()} characters, about ${estimateInstructionTokens(text).toLocaleString()} tokens`;
+// What the attached project's own budget leaves for its instructions, or null with no project.
+function attachedInstructionLimit() {
+    const projectId = currentConversation()?.project_id;
+    const project = projectId && projects.find((item) => item.project_id === projectId);
+    return project?.context_budget_tokens ? projectBudgetQuotas(project.context_budget_tokens).project_instructions : null;
 }
 
 function composeInstructionPreview() {
@@ -2736,11 +2741,11 @@ function composeInstructionPreview() {
 }
 
 function updateInstructionCounts() {
-    globalInstructionsCount.textContent = formatInstructionCount(globalInstructions.value);
-    projectInstructionsCount.textContent = formatInstructionCount(projectInstructions.value);
-    sessionInstructionsCount.textContent = formatInstructionCount(sessionInstructions.value);
+    globalInstructionsCount.textContent = instructionBudgetStatus(globalInstructions.value).text;
+    renderInstructionBudget(projectInstructions.value, attachedInstructionLimit(), projectInstructionsCount, projectInstructions);
+    sessionInstructionsCount.textContent = instructionBudgetStatus(sessionInstructions.value).text;
     effectiveInstructions.value = composeInstructionPreview();
-    effectiveInstructionsCount.textContent = formatInstructionCount(effectiveInstructions.value);
+    effectiveInstructionsCount.textContent = instructionBudgetStatus(effectiveInstructions.value).text;
 }
 
 function populateInstructionDialog(data) {
@@ -2811,10 +2816,10 @@ async function saveInstructionLayers() {
                 body: JSON.stringify(payload),
             },
         );
-        if (!response.ok) throw new Error(await response.text() || `HTTP ${response.status}`);
+        if (!response.ok) throw new Error(await apiError(response));
         const data = await response.json();
-        populateInstructionDialog(data);
         await loadProjects();
+        populateInstructionDialog(data);
         instructionsStatus.textContent = "Saved. These exact instructions apply to the next message.";
     } catch (error) {
         console.error("Failed to save instructions:", error);
