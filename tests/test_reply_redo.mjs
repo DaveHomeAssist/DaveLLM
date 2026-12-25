@@ -159,7 +159,7 @@ function redoContext(messages, respond, overrides = {}) {
         ...overrides,
     };
     vm.createContext(ctx);
-    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle",
+    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle", "refreshModelMemory",
         "getSelectedModelMeta", "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"];
     vm.runInContext(`${labels}\n${thinkingState}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
     return { ctx, state, requests, notices, reloaded, listTitles, headerTitles, warnings, messages: () => state.conversations.c1.messages };

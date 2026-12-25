@@ -302,7 +302,10 @@ async function sendPreparedMessage(resend = null) {
         renderConversationList();
         renderPredictions();
         schedulePromptSizeCheck();  // a draft typed meanwhile now follows a longer history
-        if (accepted) refreshConversationTitle(cid);  // the router saved the message, and its title
+        if (accepted) {
+            refreshConversationTitle(cid);  // the router saved the message, and its title
+            refreshModelMemory(cid);
+        }
     }
 }
 
@@ -378,6 +381,32 @@ async function refreshConversationTitle(cid) {
         updateContextStrip();  // the bar above the chat shows the open chat's title too
     } catch (err) {
         console.warn("Could not refresh the chat title:", err);
+    }
+}
+
+// DLQ-91: a finished send can move the line of a long chat, or bring its first one. Only the line is
+// taken from the router's copy, for the reason above, and a new reply gets its place there, because the
+// line may stand above it. Never awaited by a send either.
+async function refreshModelMemory(cid) {
+    if ((state.conversations[cid]?.messages || []).length < 9) return;
+    try {
+        const res = await fetch(routerEndpoint(`/conversations/${cid}`), { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        const convo = state.conversations[cid];
+        if (!convo) return;
+        const kept = data.messages || [];
+        let last = -1;
+        for (const message of convo.messages) {
+            const next = kept[last + 1];
+            if (!Number.isInteger(message.routerIndex) && message.role === "assistant" && !message.isStreaming
+                && next?.role === "assistant" && next.content === message.content) message.routerIndex = last + 1;
+            if (Number.isInteger(message.routerIndex)) last = message.routerIndex;
+        }
+        convo.memory = data.memory || null;
+        if (state.sessionId === cid) renderMessages();
+    } catch (err) {
+        console.warn("Could not refresh the memory line:", err);
     }
 }
 
@@ -498,7 +527,7 @@ async function editAndResend(m) {
         const data = await res.json();
         const now = new Date().toISOString();
         state.conversations[data.conversation_id] = {
-            title: data.title, messages: withRouterPlaces(data.messages), created_at: now, updated_at: now,
+            title: data.title, messages: withRouterPlaces(data.messages), memory: data.memory || null, created_at: now, updated_at: now,
             project_id: data.project_id || null, system_prompt: data.system_prompt || "",
         };
         await switchConversation(data.conversation_id);
@@ -626,6 +655,7 @@ async function redoReply(mode) {
     // with it; a partial reply kept without a reload needs it fetched.
     renderConversationList();
     refreshConversationTitle(cid);
+    if (!replaced) refreshModelMemory(cid);  // the reload above brought it otherwise
 }
 
 // DLQ-05: a refused send shows a plain sentence, never a raw JSON body.
@@ -742,6 +772,7 @@ function renderEmptyChatState() {
 
 // DL-UX-01: the router's stream status events, shown in the reply bubble until the first token.
 const STREAM_STATUS_TEXT = {
+    summarizing: "Summarizing the earlier messages of this long chat first…",  // DLQ-91
     waiting: "Waiting for the model (loading it and reading your message)…",
     thinking: "Thinking…",
 };
@@ -990,6 +1021,24 @@ function renderLiveMessage(message, redrawContent = true) {
     if (redrawContent) followLatest();
 }
 
+// DLQ-91: the router says from which saved message on the next send carries a long chat word for word
+// (`memory` of GET /conversations/{id}). The line goes above that message, found by its router place.
+function startsModelMemory(convo, message) {
+    return Number.isInteger(convo.memory?.from_index) && message.routerIndex === convo.memory.from_index;
+}
+
+function memoryLineText(memory) {
+    return memory.failed
+        ? "The messages above this line could not be summarized last time, so the model may not know them. It tries again with your next message."
+        : "The model gets the messages above this line as a short summary, and the ones below it word for word.";
+}
+
+function memoryLine(memory) {
+    const line = uiElement("div", memory.failed ? "memory-line is-failed" : "memory-line", memoryLineText(memory));
+    line.setAttribute("role", "note");
+    return line;
+}
+
 function renderMessages() {
     const convo = state.conversations[state.sessionId];
 
@@ -1023,6 +1072,7 @@ function renderMessages() {
 
     convo.messages.forEach((m, index) => {
         if (!m || !m.role) return;
+        if (startsModelMemory(convo, m)) responseBox.appendChild(memoryLine(convo.memory));
 
         const msgDiv = document.createElement("div");
         msgDiv.className = `message message-${m.role}`;

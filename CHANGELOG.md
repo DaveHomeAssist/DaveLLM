@@ -12,12 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-75 added, 53 changed, 73 fixed, 7 removed.
+76 added, 53 changed, 74 fixed, 7 removed.
 
 ### Added
 
 #### Chat
 
+- A line in a long chat that shows where the model's word for word memory starts. The model gets the messages above it as a short summary. The line says so when that summary could not be written. DLQ-91 2026-12-25
 - Right click menus on chats, projects, messages, project files, artifacts and nodes, also on the Menu key and Shift F10. An entry does what the item's own visible button does, with the same questions. Text fields, links and selected text keep the system's menu, which the desktop app now has too. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
 - A list of the keyboard shortcuts in Settings and in the command palette, and a shortcut for a new chat in the desktop app. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
 - A project can be created in the project picker of a chat, and the chat is attached to it. [`9685274`][9685274] 2026-12-25
@@ -186,6 +187,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Long chats: the summary of the earlier messages is written by the model and node that answer, covers all of them instead of the last six, is kept and used again, and no longer stops the router for everyone while it is written. Before, the first model by name on the first node wrote it. The reply bubble says when a summary is being written, and Clear deletes it. DLQ-91 2026-12-25
 - Project Home no longer wipes unsaved text when a file or artifact action, or the other part's Save, loads the page again. A dot marks a part with unsaved text, and closing the page asks before it drops any. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
 - A project that could not be created keeps the text typed into its form. [`637fb07`][637fb07] [#133][pr133] 2026-12-25
 - The record behind the suggestion chips keeps only values shaped like an ID, so no piece of typed text can end up in it. [`6f5d0f2`][6f5d0f2] DLQ-89 2026-12-24
