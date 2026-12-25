@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-75 added, 46 changed, 72 fixed, 7 removed.
+75 added, 52 changed, 74 fixed, 7 removed.
 
 ### Added
 
@@ -164,6 +164,12 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Security and privacy
 
+- The desktop app sends its API key only after the router on its port proved that it holds the same key, and asks again while it runs. A router from before this change gives no proof, so update and restart the router before you open the updated app. [`81be6aa`][81be6aa] 2026-12-25
+- The router takes in nothing of a request that comes without the key, stops a request at 32 MiB, and takes at most eight images in one message. [`81be6aa`][81be6aa] 2026-12-25
+- File read refuses protected files such as `.env` and private keys, as the other file tools do. [`81be6aa`][81be6aa] 2026-12-25
+- Git tools work on a checked copy of the repository's settings, so a settings change while a tool runs cannot start a program. [`81be6aa`][81be6aa] 2026-12-25
+- The image client refuses a redirect and an answer of the generator that is too large. [`81be6aa`][81be6aa] 2026-12-25
+- The runner for remote jobs reads the configuration file it checked, also when another file is put in its place. [`81be6aa`][81be6aa] 2026-12-25
 - Every file of the page is sent with three more headers. `X-Content-Type-Options: nosniff` stops a browser from guessing the type of a file, and the types of the pages, scripts, style sheets and SVG images no longer depend on the host's own table, which on Windows could call a script plain text. `Referrer-Policy: no-referrer` keeps the router's address, which can be a private host name, out of every request the page makes and every link a reader follows. `Permissions-Policy` takes away the device and sensor features the page does not use (camera, screen capture, location, reading the clipboard, USB, serial, HID and MIDI devices, payments, motion sensors, idle detection) and keeps the microphone for voice input; only browsers built on Chromium, the desktop app among them, read that header. The answer to a revalidation (304) carries all three, and API routes are unchanged. [`b2fb797`][b2fb797] DLQ-62 2026-12-24
 - The router accepts a ComfyUI address only on its own machine. Prompts, source images and results pass through ComfyUI, and `DAVE_COMFY_URL` was used as given. It now has to be an `http` or `https` address whose host is `localhost` or a loopback IP, and no name is looked up. With any other address the router still starts: it logs one line, answers `POST /image/generate`, `POST /image/jobs` and `POST /image/{id}/quality` with 503 and a message that names the setting, gives the same reason in `GET /image/status`, and never contacts that address. Chat and the saved image library work as before. `DAVE_COMFY_ALLOW_REMOTE=true` allows another host and logs one line that says so. [`3114f60`][3114f60] DLQ-43 2026-12-23
 - The page is sent with a content security policy. Scripts, styles and connections come from the page's own origin only, images also from `data:` and `blob:` addresses made in the page, and the page holds no frame, plugin or base element, cannot be framed by another page and posts forms only to its own origin. The browser refuses an inline script, an inline style and a request to another host, so text that reaches the page cannot run as code or send anything out. The page needed no change to fit. Every file of the page carries the policy, and so does the answer to a revalidation (304), so a browser that kept the page from before gets the policy on its next load. An image in a message that is an address on another host is no longer loaded; uploads and generated images show as before. API routes keep their own headers, and FastAPI's own documentation pages are not part of the page and carry no policy. A test holds the header on every kind of file and reads the pages and scripts for what the policy refuses, and the eight browser fixtures fail on any violation. [`b83f999`][b83f999] DLQ-41 2026-12-23
@@ -218,6 +224,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- A tool that is not selected for a message no longer runs when the model writes the call as text. The run stops and says why, as it did for the usual form of a call. [`81be6aa`][81be6aa] 2026-12-25
 - Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. Not tested with a real model yet. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
 - The activity of a tool run stays under its own question when an unsent message or an error line sits above it, and no longer shows under a later question with the same words. A run saved while another chat is open takes its Return to active tool run button away at once. [`bf5a167`][bf5a167] DLQ-76 2026-12-24
 - A tool run whose own task in the router fails now ends at once and says so, in the run, the chat and the saved summary, with one fixed message and the reason code `run_task_failed`. It used to stay `running` until the router dropped it an hour later, and the start of a run left no trace. The error's type name goes to the recent errors, never its text. [`a928f12`][a928f12] DLQ-56 2026-12-24
@@ -242,6 +249,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Nodes and models
 
+- A reply of a node has a size limit, and a streamed one ends after an hour (`DAVE_NODE_STREAM_TIMEOUT`) also when the node keeps sending. [`81be6aa`][81be6aa] 2026-12-25
 - The model scorecard counts a reply that used its whole output limit with nothing to show, on every chat route, and names it, instead of leaving it out or counting it as a success. [`3158118`][3158118] DLQ-79 2026-12-24
 - `/chat` and `/eval/chat` rebuild a model inventory lost to a router restart, as the stream already did. [`3c91704`][3c91704] DLQ-06 2026-12-20
 - The hourly summarizer runs off the event loop, so the router keeps answering while it works. [`513dd7e`][513dd7e] DLQ-04 2026-12-20
@@ -275,6 +283,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
 [feb64e9]: https://github.com/DaveHomeAssist/DaveLLM/commit/feb64e9cac09e2b78cb16f93b2f509c1272fbc05
+[81be6aa]: https://github.com/DaveHomeAssist/DaveLLM/commit/81be6aa85d859ff21fcc935a00d98574798f9f32
 [505fc91]: https://github.com/DaveHomeAssist/DaveLLM/commit/505fc91aebfbd274b35382e62a60851ebf2c05e1
 [637fb07]: https://github.com/DaveHomeAssist/DaveLLM/commit/637fb07a9c1f3c9fbd4a068ed9a3162b346e5516
 [09b9f8e]: https://github.com/DaveHomeAssist/DaveLLM/commit/09b9f8e1a86ab66496909b4bf6ab7e2cf5d750d8

@@ -1690,11 +1690,12 @@ Public constants each module defines, including the fixed refusal messages.
 | Name | Value |
 |---|---|
 | `ALTERNATES_MAX_BYTES` | `65536` |
+| `COPIED_FILES` | `["HEAD", "packed-refs", "shallow"]` |
+| `COPIED_FOLDERS` | `["refs", "reftable", "info"]` |
 | `DIFF_SAFETY` | `["--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"]` |
 | `DISCOVERY_METADATA` | `["HEAD", "config", "commondir", "gitdir"]` |
 | `FILE_MAX_CHARS` | `1024` |
 | `FILE_NOT_AT_REVISION` | `File not found at that revision` |
-| `FILTER_COMMANDS` | `["clean", "smudge", "process"]` |
 | `FIXED_CONFIG` | `[["core.fsmonitor", "false"], ["core.hooksPath", "/dev/null"], ["core.pager", "cat"], ["core.askPass", ""], ["credential.helper", ""], ["core.attributesFile", "/dev/null"], ["core.excludesFile", "/dev/null"], ["core.untrackedCache", "false"], ["core.quotePath", "false"], ["log.showSignature", "false"], ["log.mailmap", "false"], ["status.submoduleSummary", "false"], ["diff.submodule", "short"], ["submodule.recurse", "false"], ["safe.bareRepository", "explicit"], ["protocol.allow", "never"], ["color.ui", "false"], ["gc.auto", "0"], ["maintenance.auto", "false"]]` |
 | `GITFILE_MAX_BYTES` | `4096` |
 | `GIT_CAPTURE_BYTES` | `1048576` |
@@ -1709,6 +1710,7 @@ Public constants each module defines, including the fixed refusal messages.
 | `INVALID_REVISION` | `Invalid revision` |
 | `LOG_DEFAULT_COMMITS` | `20` |
 | `LOG_MAX_COMMITS` | `50` |
+| `METADATA_MAX_BYTES` | `67108864` |
 | `MIN_GIT_VERSION` | `[2, 32]` |
 | `MODE_CONFLICT` | `Use staged or revisions, not both` |
 | `NOT_A_FILE_AT_REVISION` | `Path is not a file at that revision` |

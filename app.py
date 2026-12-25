@@ -2630,10 +2630,10 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict], 
     finally:
         usage["duration_ms"] = round((time.monotonic() - started) * 1000, 3)
     if allowed:
-        called = {
-            call.get("function", {}).get("name")
-            for call in result.get("message", {}).get("tool_calls", [])
-        }
+        # The harness also reads a tool call from a reply whose text is one JSON object, so ask
+        # its own reader what this reply calls. A list of the tool_calls field alone would miss
+        # that form, and the selection has to hold for both.
+        called = _tools_called(result)
         if any(name not in allowed for name in called):
             _refuse_tool_not_offered(usage)
     return result
@@ -3124,6 +3124,8 @@ from davellm_ollama import (  # native /api/chat transport, kept below the handl
     OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
     ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
 )
+# A streamed reply that keeps sending is never idle, so it has a wall clock of its own.
+NODE_STREAM_TIMEOUT = _env_seconds("DAVE_NODE_STREAM_TIMEOUT", 3600.0)
 from davellm_node_profiles import (
     NodeActivity, NodeProfile, estimate_prompt_tokens, parse_node_profiles, prompt_size_check,
     prompt_size_estimate, reads_only_new_message,
@@ -3637,6 +3639,22 @@ class ChatRequest(BaseModel):
     node_policy: Literal["manual", "auto"] = "manual"
     project_id: Optional[str] = None
 
+MAX_CHAT_IMAGES = 8
+MAX_CHAT_IMAGES_SIZE = 4 * MAX_IMAGE_SIZE
+
+
+def check_chat_images(images: Optional[List[str]]) -> None:
+    """Refuse too many images, one that is too large, or too much of them together."""
+    if not images:
+        return
+    if len(images) > MAX_CHAT_IMAGES:
+        raise HTTPException(400, f"Too many images (max {MAX_CHAT_IMAGES})")
+    if any(len(image) > MAX_IMAGE_SIZE for image in images):
+        raise HTTPException(400, f"Image too large (max {MAX_IMAGE_SIZE // 1024 // 1024}MB base64)")
+    if sum(map(len, images)) > MAX_CHAT_IMAGES_SIZE:
+        raise HTTPException(400, f"Images too large together (max {MAX_CHAT_IMAGES_SIZE // 1024 // 1024}MB base64)")
+
+
 # ============================================================
 # LOCAL IMAGE GENERATION (kept below the pinned tool handlers)
 # ============================================================
@@ -4147,8 +4165,11 @@ async def brain_compaction_worker() -> None:
 # ============================================================
 
 @app.get("/health")
-def health():
+def health(request: Request, response: Response):
     """Public process readiness only; operational details require authentication."""
+    proof = backend_proof(request)
+    if proof:
+        response.headers["X-Dave-Proof"] = proof
     return {
         "status": "ok",
         "version": PRODUCT_VERSION,
@@ -5147,11 +5168,26 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     }
 
 
+from daveharness.parser import parse_tool_calls, reply_message  # noqa: E402
+
 # L13: fixed text, so neither the name the model chose nor its argument is in it.
 TOOL_NOT_OFFERED = (
     "The model called a tool that was not offered for this message, so the run stopped. That call did "
     "not run. Turn on the tool it needs, or send the message as plain chat."
 )
+
+
+def _tools_called(result: dict) -> set[str]:
+    """The tools a model reply calls, as DaveHarness will read it.
+
+    A reply whose text is a JSON object with a ``name`` can be an ordinary answer, so a name from text
+    counts only when it is a registered tool. The harness runs nothing for any other name.
+    """
+    message = reply_message(result)
+    calls, _error = parse_tool_calls(message)
+    if message.get("tool_calls"):
+        return {call.name for call in calls}
+    return {call.name for call in calls if HARNESS_REGISTRY.get(call.name) is not None}
 
 
 def _refuse_tool_not_offered(usage: dict) -> None:
@@ -6722,11 +6758,7 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     if not user_text.strip() and not req.images:
         raise HTTPException(400, "Prompt or images required")
     
-    # Validate image sizes
-    if req.images:
-        for img in req.images:
-            if len(img) > MAX_IMAGE_SIZE:
-                raise HTTPException(400, f"Image too large (max {MAX_IMAGE_SIZE // 1024 // 1024}MB base64)")
+    check_chat_images(req.images)
 
     # Determine project context
     existing_convo = CONVERSATIONS.get(req.conversation_id)
@@ -7078,11 +7110,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     if not user_text.strip() and not req.images:
         raise HTTPException(400, "Prompt or images required")
     
-    # Validate image sizes
-    if req.images:
-        for img in req.images:
-            if len(img) > MAX_IMAGE_SIZE:
-                raise HTTPException(400, f"Image too large (max {MAX_IMAGE_SIZE // 1024 // 1024}MB base64)")
+    check_chat_images(req.images)
 
     # Determine project context
     existing_convo = CONVERSATIONS.get(req.conversation_id)
@@ -7201,6 +7229,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 async with ollama_chat(
                     node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
                     first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
+                    stream_timeout=NODE_STREAM_TIMEOUT,
                     num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                     options=chat_node_options(node, preferred_model),
                     keep_alive=chat_keep_alive(conversation),
@@ -7678,6 +7707,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             async with ollama_chat(
                 node.url, preferred_model, messages_for_node, stream=True, timeout=node_stream_timeout(),
                 first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
+                stream_timeout=NODE_STREAM_TIMEOUT,
                 num_predict=req.max_tokens, temperature=chat_temperature(req.temperature),
                 options=chat_node_options(node, preferred_model),
                 keep_alive=chat_keep_alive(conversation),
@@ -8438,6 +8468,85 @@ async def decide_computer_run(run_id: str, req: LifecycleDecisionRequest, user_i
         raise HTTPException(409, "The waiting action changed. Look at the new one before you answer.")
     computer_loop.decide_session(session, req.decision)
     return session.snapshot()
+
+# Request bodies ---------------------------------------------------------------------------------
+# FastAPI reads a whole body before it asks require_api_key, so without this any caller that reaches
+# the router could make it take in an upload of any size. The largest legitimate bodies are two source
+# images for image editing, a chat with images and an audio file, all as base64 or multipart.
+MAX_REQUEST_BODY = 32 * 1024 * 1024
+REQUEST_BODY_TOO_LARGE = f"Request too large (max {MAX_REQUEST_BODY // 1024 // 1024}MB)"
+
+
+from starlette.datastructures import Headers  # noqa: E402
+from starlette.middleware import Middleware  # noqa: E402
+
+
+class RequestBodyGuard:
+    """Hold back the body of a request without the key, and stop any body at MAX_REQUEST_BODY.
+
+    A request without the key goes on with an empty body, so its route answers exactly as before (401,
+    or 503 with no key configured) and nothing of the body is taken in.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = Headers(scope=scope)
+        try:
+            require_api_key(headers.get("x-api-key"))
+            admitted = True
+        except HTTPException:
+            admitted = False
+        declared = headers.get("content-length", "")
+        if admitted and declared.isascii() and declared.isdigit() and int(declared[:20]) > MAX_REQUEST_BODY:
+            return await JSONResponse({"detail": REQUEST_BODY_TOO_LARGE}, 413)(scope, receive, send)
+        taken, ended = 0, False
+
+        async def guarded():
+            nonlocal taken, ended
+            if not admitted and not ended:
+                ended = True
+                return {"type": "http.request", "body": b"", "more_body": False}
+            message = await receive()
+            if not admitted:
+                while message["type"] == "http.request":  # never handed on, only waited past
+                    message = await receive()
+                return message
+            taken += len(message.get("body", b""))
+            if taken > MAX_REQUEST_BODY:
+                raise HTTPException(413, REQUEST_BODY_TOO_LARGE)
+            return message
+
+        await self.app(scope, guarded, send)
+
+
+# Last in the list is innermost, so its answers get the CORS headers like any other.
+app.user_middleware.append(Middleware(RequestBodyGuard))
+
+
+# Backend proof -----------------------------------------------------------------------------------
+# The desktop shell sends the API key to whatever listens on the router's port. It asks for this proof
+# first (desktop/main.js). Only a caller on this machine that did not come through a proxy gets one,
+# and it names the address the router was really reached at, so an answer cannot be fetched from elsewhere.
+import hmac  # noqa: E402
+
+BACKEND_PROOF_CONTEXT = "davellm-backend-proof-v1"
+FORWARDING_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "via")
+
+
+def backend_proof(request: Request) -> Optional[str]:
+    challenge = request.headers.get("x-dave-challenge", "")
+    client, server = request.scope.get("client"), request.scope.get("server")
+    if (API_KEY is None or not re.fullmatch(r"[0-9a-f]{64}", challenge) or not client or not server
+            or client[0] not in ("127.0.0.1", "::1")
+            or any(name in request.headers for name in FORWARDING_HEADERS)):
+        return None
+    text = f"{BACKEND_PROOF_CONTEXT}:{server[0]}:{server[1]}:{challenge}"
+    return hmac.new(API_KEY.encode("utf-8"), text.encode("ascii"), "sha256").hexdigest()
+
 
 # Serve only the explicit browser bundle. Source, Git metadata, and data stay private.
 STATIC_DIR = Path(__file__).resolve().parent / "static"

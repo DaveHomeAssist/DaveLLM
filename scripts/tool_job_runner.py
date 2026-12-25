@@ -11,8 +11,25 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from davellm_files import open_admitted_file, read_descriptor
 from davellm_toolpack import admitted_arguments, bounded_result
 from davellm_toolpack_runner import JobRunner
+
+
+def read_private_config(path: Path) -> bytes:
+    """Read the operator's configuration from the one file that was checked.
+
+    The path is opened once, following no link, and the owner, the mode and the link count are read from
+    that open file, so a file put in its place afterwards is never the one that is used.
+    """
+    descriptor = open_admitted_file(path)
+    try:
+        info = os.fstat(descriptor)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o022 or info.st_nlink != 1:
+            raise ValueError("The configuration must be a private file of this user")
+        return read_descriptor(descriptor, 65536)
+    finally:
+        os.close(descriptor)
 
 
 def main():
@@ -46,13 +63,7 @@ def main():
             raise ValueError
         envelope = json.loads(payload)
         admitted_arguments(args.tool, envelope["arguments"])
-        config_path = Path(args.config)
-        if config_path.is_symlink() or not config_path.is_absolute() or config_path.stat().st_size > 65536:
-            raise ValueError
-        from davellm_files import read_admitted_bytes
-        if config_path.stat().st_uid != os.geteuid() or config_path.stat().st_mode & 0o022:
-            raise ValueError
-        config = json.loads(read_admitted_bytes(config_path, 65536))
+        config = json.loads(read_private_config(Path(args.config)))
         runner = JobRunner(config, envelope["user"])
         result = runner.execute(args.tool, envelope["arguments"])
         result.update(tool=args.tool, host=socket.gethostname())

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence, cast
 
 from .contracts import ParsedToolCall
 from .limits import PayloadLimitError, PayloadLimits, DEFAULT_PAYLOAD_LIMITS, bounded_loads, validate_payload
@@ -29,6 +29,19 @@ def _strip_json_fence(content: str) -> str:
     if stripped.startswith("```") and stripped.endswith("```"):
         return stripped[3:-3].strip()
     return stripped
+
+
+def reply_message(result: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The message of a model reply that the loop acts on, in either reply shape."""
+    choices = result.get("choices")
+    if isinstance(choices, Sequence) and choices:
+        choice = choices[0]
+        if isinstance(choice, Mapping) and isinstance(choice.get("message"), Mapping):
+            return cast(Mapping[str, Any], choice["message"])
+    message = result.get("message")
+    if isinstance(message, Mapping):
+        return message
+    return result
 
 
 def parse_tool_calls(message: Mapping[str, Any], *, limits: PayloadLimits = DEFAULT_PAYLOAD_LIMITS) -> tuple[list[ParsedToolCall], str | None]:

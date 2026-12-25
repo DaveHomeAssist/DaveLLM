@@ -275,6 +275,7 @@ Project-context configuration:
 - `DAVE_NODE_CONNECT_TIMEOUT` — seconds to connect to a node before giving up, default `10`.
 - `DAVE_NODE_FIRST_CHUNK_TIMEOUT` — seconds a streamed chat may wait for its first line (model load plus prompt reading), default `300`.
 - `DAVE_NODE_IDLE_TIMEOUT` — seconds a streamed chat may wait between lines once tokens flow, default `120`.
+- `DAVE_NODE_STREAM_TIMEOUT` — seconds for a whole streamed reply, also one that keeps sending, default `3600`.
 - `DAVE_NODE_TOTAL_TIMEOUT` — seconds for a whole non-streaming reply (`/chat` and each tool-loop model turn), default `600`.
 - `DAVE_PROJECT_CONTEXT_TOKENS` — new-project context budget, default `16384`.
 - `DAVE_BRAIN_COMPACT_TOKENS` — new-project compaction threshold, default `3072`.

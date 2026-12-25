@@ -325,18 +325,17 @@ def test_existing_file_read_still_passes_the_containment_contract(extended, host
     contract = PathToolContract(
         tool="file.read",
         arguments=lambda path: {"path": path},
-        enforces_denylist=False,
+        enforces_denylist=True,
         refusal=None,
         invalid=({}, {"path": ""}, {"path": "README.md", "extra": True}),
     )
     assert_path_contract(contract, hostile_tree, run_path_contract(router.TOOL_REGISTRY, contract, hostile_tree))
 
 
-def test_existing_file_read_is_not_covered_by_the_denylist_yet(extended, hostile_tree):
-    """The qualified file.read is deliberately unchanged; applying the denylist is a separate decision."""
+def test_the_qualified_file_read_refuses_protected_files_too(extended, hostile_tree):
     router = extended()
     result = router.tool_file_read({"path": str(hostile_tree.at(".env"))})
-    assert result.status == "success" and sentinel(".env") in result.result
+    assert result.status == "error" and sentinel(".env") not in f"{result.result}{result.error}"
     refused(router, hostile_tree.at(".env"))
 
 

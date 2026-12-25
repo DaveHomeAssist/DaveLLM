@@ -585,6 +585,16 @@
     },
     "davellm_git": {
       "ALTERNATES_MAX_BYTES": 65536,
+      "COPIED_FILES": [
+        "HEAD",
+        "packed-refs",
+        "shallow"
+      ],
+      "COPIED_FOLDERS": [
+        "refs",
+        "reftable",
+        "info"
+      ],
       "DIFF_SAFETY": [
         "--no-color",
         "--no-ext-diff",
@@ -599,11 +609,6 @@
       ],
       "FILE_MAX_CHARS": 1024,
       "FILE_NOT_AT_REVISION": "File not found at that revision",
-      "FILTER_COMMANDS": [
-        "clean",
-        "smudge",
-        "process"
-      ],
       "FIXED_CONFIG": [
         [
           "core.fsmonitor",
@@ -699,6 +704,7 @@
       "INVALID_REVISION": "Invalid revision",
       "LOG_DEFAULT_COMMITS": 20,
       "LOG_MAX_COMMITS": 50,
+      "METADATA_MAX_BYTES": 67108864,
       "MIN_GIT_VERSION": [
         2,
         32

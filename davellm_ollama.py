@@ -97,6 +97,52 @@ class OllamaToolsUnsupported(httpx.HTTPStatusError):
     """
 
 
+# What a node can make the router hold. A real reply stays far below each of them.
+MAX_REPLY_BYTES = 16 * 1024 * 1024
+MAX_ERROR_BYTES = 64 * 1024
+MAX_STREAM_LINE_BYTES = 4 * 1024 * 1024
+MAX_STREAM_BYTES = 64 * 1024 * 1024  # each token is a JSON line of its own, so this is mostly wrapping
+REPLY_TOO_LARGE = "The node sent a reply that is too large"
+_IDENTITY = {"Accept-Encoding": "identity"}
+
+
+class _BodyReader:
+    """Collects a response body up to its limit: an error body is cut there, any other is refused."""
+
+    def __init__(self, response: httpx.Response) -> None:
+        self.response = response
+        self.limit = MAX_REPLY_BYTES if response.is_success else MAX_ERROR_BYTES
+        self.body = bytearray()
+
+    def add(self, chunk: bytes) -> bool:
+        """Take one chunk; False when nothing more is wanted."""
+        self.body.extend(chunk)
+        if len(self.body) <= self.limit:
+            return True
+        if self.response.is_success:
+            raise OllamaResponseError(REPLY_TOO_LARGE)
+        del self.body[self.limit:]
+        return False
+
+    def finished(self) -> httpx.Response:
+        return httpx.Response(self.response.status_code, content=bytes(self.body), request=self.response.request)
+
+
+async def _read_bounded(response: httpx.Response) -> httpx.Response:
+    """The response with its body read, for a caller that needs ``text`` or ``json()``."""
+    reader = _BodyReader(response)
+    async for chunk in response.aiter_raw():
+        if not reader.add(chunk):
+            break
+    return reader.finished()
+
+
+async def _request_bounded(method: str, url: str, *, timeout: Any, payload: Optional[dict] = None) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream(method, url, json=payload, headers=_IDENTITY) as response:
+            return await _read_bounded(response)
+
+
 # DLQ-32: how much of a refused tool request's body is read to learn why it was refused.
 TOOLS_REFUSAL_BODY_LIMIT = 4096
 
@@ -408,6 +454,10 @@ class OllamaChatStream:
     ``httpx.ReadTimeout``, the same exception an httpx read timeout raises, so
     callers keep their existing handling. ``None`` leaves that deadline off.
     A non-2xx reply's error body is read within the first-chunk budget too.
+
+    A node that keeps sending passes both of those, so ``stream_timeout`` is the wall
+    clock for the whole reply from the request start (again ``httpx.ReadTimeout``), and
+    one line and the whole stream each have a size limit (``OllamaStreamError``).
     """
 
     def __init__(
@@ -418,12 +468,14 @@ class OllamaChatStream:
         *,
         first_chunk_timeout: Optional[float] = None,
         idle_timeout: Optional[float] = None,
+        stream_timeout: Optional[float] = None,
     ) -> None:
         self.endpoint = endpoint
         self.payload = payload
         self.timeout = timeout
         self.first_chunk_timeout = first_chunk_timeout
         self.idle_timeout = idle_timeout
+        self.stream_timeout = stream_timeout
         self._started: Optional[float] = None
         self.content = ""
         self.thinking = ""
@@ -442,7 +494,8 @@ class OllamaChatStream:
             client = await stack.enter_async_context(httpx.AsyncClient(timeout=self.timeout))
             try:
                 response = await asyncio.wait_for(
-                    stack.enter_async_context(client.stream("POST", self.endpoint, json=self.payload)),
+                    stack.enter_async_context(client.stream(
+                        "POST", self.endpoint, json=self.payload, headers=_IDENTITY)),
                     self.first_chunk_timeout,
                 )
             except asyncio.TimeoutError:
@@ -451,10 +504,10 @@ class OllamaChatStream:
                 # Read the error body (so .response.text is available to the handler) within the same
                 # first-chunk budget: a node that sends error headers and then stalls must still time out.
                 try:
-                    await asyncio.wait_for(response.aread(), self._first_chunk_wait())
+                    failed = await asyncio.wait_for(_read_bounded(response), self._first_chunk_wait())
                 except asyncio.TimeoutError:
                     raise httpx.ReadTimeout("The node stopped sending its error before the first-chunk deadline") from None
-                response.raise_for_status()
+                failed.raise_for_status()
         except BaseException:
             await stack.aclose()  # __aexit__ never runs when __aenter__ raises
             raise
@@ -474,19 +527,50 @@ class OllamaChatStream:
         if stack is not None:
             await stack.aclose()
 
+    def _stream_wait(self) -> Optional[float]:
+        """What is left of the wall clock for the whole reply."""
+        if self.stream_timeout is None:
+            return None
+        return max(0.0, self.stream_timeout - (asyncio.get_running_loop().time() - (self._started or 0.0)))
+
+    async def _lines(self, response: httpx.Response) -> AsyncIterator[str]:
+        """The reply's lines. httpx's own line reader holds a line of any length."""
+        line = bytearray()
+        total = 0
+        async for chunk in response.aiter_raw():
+            total += len(chunk)
+            if total > MAX_STREAM_BYTES:
+                raise OllamaStreamError(REPLY_TOO_LARGE)
+            *ended, rest = chunk.split(b"\n")
+            for piece in ended:
+                line.extend(piece)
+                if len(line) > MAX_STREAM_LINE_BYTES:
+                    raise OllamaStreamError(REPLY_TOO_LARGE)
+                yield line.decode("utf-8", errors="replace")
+                line.clear()
+            line.extend(rest)
+            if len(line) > MAX_STREAM_LINE_BYTES:
+                raise OllamaStreamError(REPLY_TOO_LARGE)
+        if line:
+            yield line.decode("utf-8", errors="replace")
+
     async def __aiter__(self) -> AsyncIterator[OllamaChatChunk]:
         if self._response is None:
             raise RuntimeError("OllamaChatStream must be entered with 'async with' before iterating")
-        lines = self._response.aiter_lines()
+        lines = self._lines(self._response)
         first = True
         while True:
             wait = self._first_chunk_wait() if first else self.idle_timeout
+            left = self._stream_wait()
+            total_is_next = left is not None and (wait is None or left < wait)
+            if total_is_next:
+                wait = left
             try:
                 line = await asyncio.wait_for(lines.__anext__(), wait)
             except StopAsyncIteration:
                 break
             except asyncio.TimeoutError:
-                which = "first-chunk" if first else "idle"
+                which = "total" if total_is_next else "first-chunk" if first else "idle"
                 raise httpx.ReadTimeout(f"The node stopped sending before the {which} deadline") from None
             first = False
             chunk = parse_ollama_chat_line(line)
@@ -513,8 +597,7 @@ async def ollama_loaded_models(node_url: str, *, timeout: float) -> Optional[fro
     "did not answer" and ranks that node behind every node that answered.
     """
     async def probe() -> Any:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.get(f"{node_url.rstrip('/')}{OLLAMA_PS_PATH}")
+        response = await _request_bounded("GET", f"{node_url.rstrip('/')}{OLLAMA_PS_PATH}", timeout=timeout)
         return response.json().get("models") if response.is_success else None
 
     try:
@@ -544,8 +627,7 @@ async def ollama_load_model(
         payload["options"] = dict(options)
     if keep_alive is not None:
         payload["keep_alive"] = keep_alive
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        response = await client.post(_endpoint(node_url), json=payload)
+    response = await _request_bounded("POST", _endpoint(node_url), timeout=timeout, payload=payload)
     response.raise_for_status()
 
 
@@ -591,16 +673,11 @@ def ollama_chat_complete(
         model, messages, stream=False, num_predict=num_predict, temperature=temperature,
         options=options, keep_alive=keep_alive, think=think, format=format,
     )
-    async def request() -> httpx.Response:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            # post() includes the entire body read, even for a non-2xx response.
-            return await client.post(
-                _endpoint(node_url), json=payload, headers={"Accept-Encoding": "identity"},
-            )
-
     async def complete() -> httpx.Response:
         try:
-            return await asyncio.wait_for(request(), total_timeout)
+            # Includes the entire body read, even for a non-2xx response.
+            return await asyncio.wait_for(
+                _request_bounded("POST", _endpoint(node_url), timeout=timeout, payload=payload), total_timeout)
         except asyncio.TimeoutError:
             raise httpx.ReadTimeout(
                 "The node did not finish its reply before the total deadline",
@@ -611,7 +688,12 @@ def ollama_chat_complete(
         # The background summarizer calls this synchronous path from its event
         # loop. Preserve that path; asyncio.run() is only for deadline-bound chat.
         with httpx.Client(timeout=timeout) as client:
-            response = client.post(_endpoint(node_url), json=payload, headers={"Accept-Encoding": "identity"})
+            with client.stream("POST", _endpoint(node_url), json=payload, headers=_IDENTITY) as streamed:
+                reader = _BodyReader(streamed)
+                for chunk in streamed.iter_raw():
+                    if not reader.add(chunk):
+                        break
+            response = reader.finished()
     else:
         response = asyncio.run(complete())
     response.raise_for_status()
@@ -635,6 +717,7 @@ def ollama_chat_stream(
     think: Optional[Think] = None,
     first_chunk_timeout: Optional[float] = None,
     idle_timeout: Optional[float] = None,
+    stream_timeout: Optional[float] = None,
 ) -> OllamaChatStream:
     """A not-yet-entered ``OllamaChatStream`` for ``async with``; no I/O here."""
     payload = build_ollama_chat_payload(
@@ -643,7 +726,7 @@ def ollama_chat_stream(
     )
     return OllamaChatStream(
         _endpoint(node_url), payload, timeout,
-        first_chunk_timeout=first_chunk_timeout, idle_timeout=idle_timeout,
+        first_chunk_timeout=first_chunk_timeout, idle_timeout=idle_timeout, stream_timeout=stream_timeout,
     )
 
 
@@ -663,6 +746,7 @@ def ollama_chat(
     options: Optional[Mapping[str, Any]] = None, keep_alive: Optional[KeepAlive] = None,
     think: Optional[Think] = None, first_chunk_timeout: Optional[float] = None,
     idle_timeout: Optional[float] = None,
+    stream_timeout: Optional[float] = None,
 ) -> OllamaChatStream: ...
 
 
@@ -680,6 +764,7 @@ def ollama_chat(
     think: Optional[Think] = None,
     first_chunk_timeout: Optional[float] = None,
     idle_timeout: Optional[float] = None,
+    stream_timeout: Optional[float] = None,
     total_timeout: Optional[float] = None,
     format: Optional[str] = None,
 ) -> Union[OllamaChatResult, OllamaChatStream]:
@@ -690,8 +775,8 @@ def ollama_chat(
     ``OllamaChatStream`` for ``async with ... as stream: async for chunk in stream``).
     ``node_url`` is a validated ``NodeConfig.url``; ``messages`` are already in
     native shape (see ``ollama_user_message``). ``timeout`` is a number or an
-    ``httpx.Timeout``; the stream-only ``first_chunk_timeout`` / ``idle_timeout``
-    are ignored for a complete (non-streaming) call, and the complete-only
+    ``httpx.Timeout``; the stream-only ``first_chunk_timeout``, ``idle_timeout``
+    and ``stream_timeout`` are ignored for a complete (non-streaming) call, and the complete-only
     ``total_timeout`` (wall clock for the whole reply) and ``format`` are
     ignored for a stream.
     """
@@ -702,6 +787,6 @@ def ollama_chat(
     if stream:
         return ollama_chat_stream(
             node_url, model, messages, **kwargs,
-            first_chunk_timeout=first_chunk_timeout, idle_timeout=idle_timeout,
+            first_chunk_timeout=first_chunk_timeout, idle_timeout=idle_timeout, stream_timeout=stream_timeout,
         )
     return ollama_chat_complete(node_url, model, messages, **kwargs, total_timeout=total_timeout, format=format)
