@@ -274,7 +274,7 @@ const attachProjectChatBtn = document.getElementById("attachProjectChat");
 const startProjectChatBtn = document.getElementById("startProjectChat");
 const projectOutputDirectory = document.getElementById("projectOutputDirectory");
 const projectContextBudget = document.getElementById("projectContextBudget");
-const contextBudgetMeter = document.getElementById("contextBudgetMeter");
+const projectBudgetTotal = document.getElementById("projectBudgetTotal");
 const projectHomeInstructions = document.getElementById("projectHomeInstructions");
 const projectHomeInstructionsCount = document.getElementById("projectHomeInstructionsCount");
 const saveProjectInstructionsBtn = document.getElementById("saveProjectInstructions");
@@ -300,6 +300,11 @@ const previewProjectContextBtn = document.getElementById("previewProjectContext"
 const projectContextPreviewStatus = document.getElementById("projectContextPreviewStatus");
 const projectContextPreviewOutput = document.getElementById("projectContextPreviewOutput");
 const projectHomeStatus = document.getElementById("projectHomeStatus");
+const projectHomeUnsaved = document.getElementById("projectHomeUnsaved");
+const projectHomeUnsavedText = document.getElementById("projectHomeUnsavedText");
+const keepProjectTextBtn = document.getElementById("keepProjectText");
+const discardProjectTextBtn = document.getElementById("discardProjectText");
+const chooseProjectFileBtn = document.getElementById("chooseProjectFile");
 
 // ---------------------------------------------
 // UTIL
@@ -1981,86 +1986,12 @@ function animateProjectHomepageIn() {
     if (!window.gsap || !projectHomeDialog?.open) return;
     resetProjectHomeMotion();
     projectHomeMotion = window.gsap.matchMedia();
-    const targets = projectHomeDialog.querySelectorAll(
-        ".project-home-header, .project-home-toolbar, .context-budget-panel, .project-component, .project-context-preview, .project-home-ambient span",
-    );
+    const targets = projectHomeDialog.querySelectorAll(".project-home-header, .project-home-body");
     projectHomeMotion.add("(prefers-reduced-motion: no-preference)", () => {
-        const timeline = window.gsap.timeline({
-            defaults: { ease: "power3.out" },
-        });
-        timeline
-            .fromTo(
-                projectHomeDialog.querySelectorAll(".project-home-ambient span"),
-                { autoAlpha: 0, scale: 0.72 },
-                { autoAlpha: 0.28, scale: 1, duration: 0.9, stagger: 0.1 },
-                0,
-            )
-            .fromTo(
-                projectHomeDialog.querySelector(".project-home-header"),
-                { autoAlpha: 0, y: -14 },
-                { autoAlpha: 1, y: 0, duration: 0.34 },
-                0.03,
-            )
-            .fromTo(
-                projectHomeDialog.querySelectorAll(".project-home-toolbar, .context-budget-panel"),
-                { autoAlpha: 0, y: 12 },
-                { autoAlpha: 1, y: 0, duration: 0.38, stagger: 0.06 },
-                0.12,
-            )
-            .fromTo(
-                projectHomeDialog.querySelectorAll(".project-component"),
-                { autoAlpha: 0, y: 22, scale: 0.985 },
-                {
-                    autoAlpha: 1,
-                    y: 0,
-                    scale: 1,
-                    duration: 0.46,
-                    stagger: 0.065,
-                    clearProps: "transform,opacity,visibility",
-                },
-                0.2,
-            )
-            .fromTo(
-                projectHomeDialog.querySelectorAll(".component-number"),
-                { autoAlpha: 0, scale: 0.65, rotation: -16 },
-                {
-                    autoAlpha: 1,
-                    scale: 1,
-                    rotation: 0,
-                    duration: 0.3,
-                    stagger: 0.055,
-                    ease: "back.out(1.45)",
-                    clearProps: "transform,opacity,visibility",
-                },
-                0.28,
-            )
-            .fromTo(
-                projectHomeDialog.querySelectorAll(".budget-segment"),
-                { autoAlpha: 0, scaleX: 0.15, transformOrigin: "left center" },
-                {
-                    autoAlpha: 1,
-                    scaleX: 1,
-                    duration: 0.34,
-                    stagger: 0.045,
-                    clearProps: "transform,opacity,visibility",
-                },
-                0.3,
-            )
-            .fromTo(
-                projectHomeDialog.querySelector(".project-context-preview"),
-                { autoAlpha: 0, y: 10 },
-                {
-                    autoAlpha: 1,
-                    y: 0,
-                    duration: 0.3,
-                    clearProps: "transform,opacity,visibility",
-                },
-                0.46,
-            );
-        return () => timeline.kill();
-    });
-    projectHomeMotion.add("(prefers-reduced-motion: reduce)", () => {
-        window.gsap.set(targets, { clearProps: "all" });
+        // Opacity, never visibility: a field that is not visible cannot take the focus.
+        const reveal = window.gsap.fromTo(targets, { opacity: 0, y: 10 },
+            { opacity: 1, y: 0, duration: 0.28, stagger: 0.05, ease: "power3.out", clearProps: "transform,opacity" });
+        return () => reveal.kill();
     });
 }
 
@@ -2085,24 +2016,120 @@ function renderProjectBudget() {
         || projectHomeData.context_budget.total;
     const quotas = projectBudgetQuotas(total);
     const usage = projectHomeData.context_budget.usage;
-    const segments = [
-        ["Instructions", "project_instructions", 25],
-        ["BRAIN", "brain", 25],
-        ["Files", "file_context", 30],
-        ["Artifacts", "artifact_history", 20]
-    ];
-    contextBudgetMeter.replaceChildren();
-    segments.forEach(([label, key, percentage]) => {
-        const segment = document.createElement("div");
-        segment.className = "budget-segment";
-        segment.style.flexBasis = `${percentage}%`;
-        segment.textContent = `${label} ${percentage}%\n${usage[key].toLocaleString()} / ${quotas[key].toLocaleString()}`;
-        segment.title = `${label}: ${usage[key].toLocaleString()} used of ${quotas[key].toLocaleString()} tokens`;
-        contextBudgetMeter.appendChild(segment);
-    });
     const { tokens: instructionTokens } = renderInstructionBudget(
         projectHomeInstructions.value, quotas.project_instructions, projectHomeInstructionsCount, projectHomeInstructions);
     brainThreshold.max = quotas.brain + Math.max(0, quotas.project_instructions - instructionTokens);
+    renderProjectRail({ ...usage, project_instructions: instructionTokens }, quotas);
+    projectBudgetTotal.textContent = `${total.toLocaleString()} tokens for each request`;
+}
+
+// The menu of Project Home is its budget: each part with what it holds, its share and unsaved text.
+const PROJECT_PART_BUDGETS = { instructions: "project_instructions", brain: "brain", files: "file_context", artifacts: "artifact_history" };
+
+function renderProjectRail(usage, quotas) {
+    const unsaved = unsavedProjectParts();
+    projectHomeDialog.querySelectorAll("[data-open-part]").forEach((button) => {
+        const part = button.dataset.openPart;
+        button.querySelector(".unsaved-mark").hidden = !unsaved.includes(part);
+        const key = PROJECT_PART_BUDGETS[part];
+        if (!key) return;
+        const over = usage[key] > quotas[key];
+        // Files and artifacts may hold more than their share: a request takes the ones that fit.
+        const picked = over && ["files", "artifacts"].includes(part);
+        const used = button.querySelector(".project-rail-used");
+        used.textContent = `${usage[key].toLocaleString()} / ${quotas[key].toLocaleString()}`;
+        button.classList.toggle("over-budget", over && part === "instructions");
+        button.title = `${usage[key].toLocaleString()} tokens, share ${quotas[key].toLocaleString()}${picked ? ". A request takes what fits" : ""}`;
+        button.querySelector(".project-rail-meter span").style.width = `${quotas[key] ? Math.min(100, usage[key] / quotas[key] * 100) : 0}%`;
+    });
+    if (!unsaved.length) projectHomeUnsaved.hidden = true;
+}
+
+function showProjectPart(part) {
+    projectHomeDialog.querySelectorAll("[data-project-part]").forEach((section) => { section.hidden = section.dataset.projectPart !== part; });
+    projectHomeDialog.querySelectorAll("[data-open-part]").forEach((button) => {
+        if (button.dataset.openPart === part) button.setAttribute("aria-current", "true");
+        else button.removeAttribute("aria-current");
+    });
+}
+
+// The fields a reader writes in, by the part that saves them, and the value the router holds for each.
+// A field that differs is unsaved, and a refresh leaves every field of that part alone.
+const PROJECT_FIELDS = {
+    instructions: [projectHomeInstructions, projectOutputDirectory, projectContextBudget],
+    brain: [brainPinned, brainActive, brainRecent, brainThreshold],
+};
+const projectHomeSaved = new Map();
+let projectBrainBase = null;  // the BRAIN revision that the text in the fields started from
+
+function unsavedProjectParts() {
+    return Object.keys(PROJECT_FIELDS).filter((part) => PROJECT_FIELDS[part]
+        .some((field) => projectHomeSaved.has(field) && projectHomeSaved.get(field) !== field.value));
+}
+
+// Fills a part from the router unless it holds unsaved text. True when it was filled.
+function fillProjectPart(part, values) {
+    if (unsavedProjectParts().includes(part)) return false;
+    PROJECT_FIELDS[part].forEach((field, index) => {
+        if (field.value !== String(values[index])) field.value = values[index];
+        projectHomeSaved.set(field, field.value);
+    });
+    return true;
+}
+
+function projectPartValues(part) {
+    return PROJECT_FIELDS[part].map((field) => field.value);
+}
+
+// The router now holds these values. What was typed since they were read stays unsaved. A refresh that
+// is still on its way may carry older text, so it is dropped.
+function markProjectPartSaved(part, values) {
+    PROJECT_FIELDS[part].forEach((field, index) => projectHomeSaved.set(field, values[index]));
+    projectHomeRefresh += 1;
+}
+
+// Leaves Project Home, after a question when a part holds unsaved text.
+let projectHomeLeaving = null;
+
+function leaveProjectHome(discardLabel, leave) {
+    const parts = unsavedProjectParts();
+    if (!parts.length) return leave();
+    const names = { instructions: "Instructions", brain: "BRAIN" };
+    projectHomeLeaving = { leave, returnTo: document.activeElement };
+    projectHomeUnsavedText.textContent = `Unsaved changes in ${parts.map((part) => names[part]).join(" and ")}.`;
+    discardProjectTextBtn.textContent = discardLabel;
+    projectHomeUnsaved.hidden = false;
+    keepProjectTextBtn.focus();
+}
+
+function closeProjectHome() {
+    if (!projectHomeUnsaved.hidden) return keepProjectText();
+    return leaveProjectHome("Discard and close", () => projectHomeDialog.close());
+}
+
+function keepProjectText() {
+    projectHomeUnsaved.hidden = true;
+    projectHomeLeaving?.returnTo?.focus?.();
+    projectHomeLeaving = null;
+}
+
+function discardProjectText() {
+    const leaving = projectHomeLeaving;
+    projectHomeUnsaved.hidden = true;
+    projectHomeLeaving = null;
+    return leaving?.leave();
+}
+
+// A list is built again after each action on it. The keyboard focus goes back to the same button of the
+// same record, or to the menu when the record is gone.
+function keepRecordFocus(list, draw) {
+    const button = list.contains(document.activeElement) ? document.activeElement : null;
+    const record = button?.closest(".project-record");
+    const place = record ? [...record.querySelectorAll("button")].indexOf(button) : -1;
+    draw();
+    if (!record) return;
+    const again = [...list.querySelectorAll(".project-record")].find((item) => item.dataset.recordId === record.dataset.recordId);
+    (again?.querySelectorAll("button")[place] || projectHomeDialog.querySelector('[aria-current="true"]')).focus();
 }
 
 function renderProjectAttachmentState() {
@@ -2137,6 +2164,7 @@ function renderProjectFiles(files) {
     files.forEach((file) => {
         const record = document.createElement("div");
         record.className = "project-record";
+        record.dataset.recordId = file.file_id;
         const copy = document.createElement("div");
         const title = document.createElement("strong");
         title.textContent = file.display_name;
@@ -2170,6 +2198,7 @@ function renderProjectArtifacts(artifacts) {
     artifacts.forEach((artifact) => {
         const record = document.createElement("div");
         record.className = "project-record";
+        record.dataset.recordId = artifact.artifact_id;
         const copy = document.createElement("div");
         const title = document.createElement("strong");
         title.textContent = `${artifact.pinned ? "Pinned · " : ""}${artifact.title}`;
@@ -2229,41 +2258,50 @@ function populateProjectHomepage(data) {
     projectHomeHeading.textContent = data.project.name;
     projectHomeDescription.textContent = data.project.description
         || "One source of truth for the context added to every attached chat.";
-    projectContextBudget.value = data.context_budget.total;
-    projectOutputDirectory.value = data.project.output_directory || "";
-    projectHomeInstructions.value = data.components.project_instructions.content || "";
-    renderProjectBudget();
-    renderProjectAttachmentState();
-    renderProjectFiles(data.components.file_context_uploads || []);
-    renderProjectArtifacts(data.components.artifact_history || []);
+    fillProjectPart("instructions", [
+        data.components.project_instructions.content || "",
+        data.project.output_directory || "",
+        data.context_budget.total,
+    ]);
     const brain = data.components.brain;
     const brainDeleted = Boolean(brain.deleted_at);
-    brainPinned.value = brainDeleted ? "" : (brain.pinned_text || "");
-    brainActive.value = brainDeleted ? "" : (brain.active_text || "");
-    brainRecent.value = brainDeleted ? "" : (brain.recent_text || "");
-    brainThreshold.value = brain.compact_threshold;
-    [brainPinned, brainActive, brainRecent, brainThreshold].forEach((field) => {
-        field.disabled = brainDeleted;
-    });
+    const brainFilled = fillProjectPart("brain", brainDeleted
+        ? ["", "", "", brain.compact_threshold]
+        : [brain.pinned_text || "", brain.active_text || "", brain.recent_text || "", brain.compact_threshold]);
+    if (brainFilled) projectBrainBase = brain.revision;
+    renderProjectBudget();
+    renderProjectAttachmentState();
+    keepRecordFocus(projectFilesList, () => renderProjectFiles(data.components.file_context_uploads || []));
+    keepRecordFocus(projectArtifactsList, () => renderProjectArtifacts(data.components.artifact_history || []));
+    PROJECT_FIELDS.brain.forEach((field) => { field.disabled = brainDeleted && brainFilled; });
     saveProjectBrainBtn.disabled = brainDeleted;
     compactProjectBrainBtn.disabled = brainDeleted;
     deleteProjectBrainBtn.disabled = brainDeleted;
-    brainRevision.textContent = `Revision ${brain.revision} · ${brain.token_count.toLocaleString()} tokens`;
-    projectBrainStatus.textContent = brainDeleted
-        ? "Soft deleted. Restore a prior revision to reactivate it."
-        : (brain.should_compact ? "Compaction threshold reached." : "Ready");
+    brainRevision.textContent = `Revision ${brain.revision}, ${brain.token_count.toLocaleString()} tokens`;
+    if (!brainFilled && brain.revision !== projectBrainBase) {
+        projectBrainStatus.textContent = "BRAIN changed somewhere else while you were writing. Copy your text, then close and open this page.";
+    } else {
+        projectBrainStatus.textContent = brainDeleted
+            ? "Soft deleted. Restore a prior revision to reactivate it."
+            : (brain.should_compact ? "Compaction threshold reached." : "Ready");
+    }
     loadBrainRevisions();
 }
+
+// Only the newest refresh is shown, so a slow answer never puts back older text.
+let projectHomeRefresh = 0;
 
 async function refreshProjectHomepage(message = "") {
     if (!projectHomeProjectId) return;
     if (message) projectHomeStatus.textContent = message;
+    const turn = ++projectHomeRefresh;
     const response = await fetch(
         routerEndpoint(`/projects/${encodeURIComponent(projectHomeProjectId)}/homepage`),
         { headers: authHeaders() }
     );
     if (!response.ok) throw new Error(await apiError(response));
-    populateProjectHomepage(await response.json());
+    const data = await response.json();
+    if (turn === projectHomeRefresh) populateProjectHomepage(data);
 }
 
 // DLQ-36: which project the sidebar's Project Home button opens: the one the list is filtered to,
@@ -2281,8 +2319,18 @@ async function openProjectHomepage() {
 let projectHomeOpening = 0;
 
 function holdProjectHome(held) {
-    projectHomeDialog.querySelectorAll(".project-home-toolbar, .context-budget-panel, .project-component-grid")
+    projectHomeDialog.querySelectorAll(".project-home-chat, .project-home-rail, .project-home-part")
         .forEach((part) => { part.inert = held; });
+}
+
+// A new opening starts at Instructions and holds nothing of the project that was open before.
+function resetProjectHome() {
+    projectHomeSaved.clear();
+    projectHomeUnsaved.hidden = true;
+    projectHomeLeaving = null;
+    projectContextPreviewOutput.hidden = true;
+    [projectFilesStatus, projectArtifactsStatus, projectContextPreviewStatus].forEach((status) => { status.textContent = ""; });
+    showProjectPart("instructions");
 }
 
 async function openProjectHome(projectId) {
@@ -2294,6 +2342,7 @@ async function openProjectHome(projectId) {
     projectHomeProjectId = projectId;
     projectHomeStatus.textContent = "Loading project context...";
     const opening = ++projectHomeOpening;
+    resetProjectHome();
     holdProjectHome(true);
     if (!projectHomeDialog.open) projectHomeDialog.showModal();
     try {
@@ -2312,6 +2361,8 @@ async function openProjectHome(projectId) {
 
 async function saveProjectInstructions() {
     if (!projectHomeProjectId) return;
+    const opening = projectHomeOpening;
+    const values = projectPartValues("instructions");
     saveProjectInstructionsBtn.disabled = true;
     projectHomeStatus.textContent = "Saving project settings...";
     try {
@@ -2328,6 +2379,7 @@ async function saveProjectInstructions() {
             }
         );
         if (!response.ok) throw new Error(await apiError(response));
+        if (opening === projectHomeOpening) markProjectPartSaved("instructions", values);
         await loadProjects();
         await refreshProjectHomepage();
         projectHomeStatus.textContent = "Project settings saved. New tool runs use the saved output folder.";
@@ -2356,8 +2408,7 @@ async function uploadProjectReference(event) {
         if (!response.ok) throw new Error(await apiError(response));
         const uploaded = await response.json();
         projectFileInput.value = "";
-        const label = projectFileForm.querySelector(".project-file-drop span");
-        if (label) label.textContent = "Choose a local reference";
+        chooseProjectFileBtn.querySelector("span").textContent = "Choose a file";
         projectFilesStatus.textContent = uploaded.status === "indexed"
             ? `${uploaded.display_name} indexed for project context.`
             : `${uploaded.display_name} stored with status: ${uploaded.status.replaceAll("_", " ")}.`;
@@ -2429,6 +2480,7 @@ async function openProjectArtifact(artifactId) {
         const artifact = await response.json();
         projectArtifactPreview.textContent = artifact.body || "";
         projectArtifactPreview.hidden = false;
+        projectArtifactPreview.scrollIntoView({ block: "nearest" });
         projectArtifactsStatus.textContent = `Viewing ${artifact.title}.`;
     } catch (error) {
         projectArtifactsStatus.textContent = `Open failed: ${error.message}`;
@@ -2472,6 +2524,8 @@ async function deleteProjectArtifact(artifact) {
 
 async function saveProjectBrain() {
     if (!projectHomeData || !projectHomeProjectId) return;
+    const opening = projectHomeOpening;
+    const values = projectPartValues("brain");
     saveProjectBrainBtn.disabled = true;
     projectBrainStatus.textContent = "Saving BRAIN...";
     try {
@@ -2485,12 +2539,16 @@ async function saveProjectBrain() {
                     active_text: brainActive.value,
                     recent_text: brainRecent.value,
                     compact_threshold: Number.parseInt(brainThreshold.value, 10),
-                    expected_revision: projectHomeData.components.brain.revision
+                    expected_revision: projectBrainBase
                 })
             }
         );
         if (!response.ok) throw new Error(await apiError(response));
         const brain = await response.json();
+        if (opening === projectHomeOpening) {
+            markProjectPartSaved("brain", values);
+            projectBrainBase = brain.revision;
+        }
         await refreshProjectHomepage();
         projectBrainStatus.textContent = brain.compaction_queued
             ? "Saved. Threshold compaction queued in FastAPI."
@@ -2502,7 +2560,15 @@ async function saveProjectBrain() {
     }
 }
 
+// Compact, Restore and Delete work on the saved BRAIN and replace the text on the page.
+function brainTextWarning() {
+    return unsavedProjectParts().includes("brain") ? " Your unsaved BRAIN text will be lost." : "";
+}
+
 async function compactProjectBrain() {
+    const opening = projectHomeOpening;
+    const warning = brainTextWarning();
+    if (warning && !confirm(`Compact the saved BRAIN?${warning}`)) return;
     compactProjectBrainBtn.disabled = true;
     projectBrainStatus.textContent = "Creating a recoverable compaction revision...";
     try {
@@ -2511,6 +2577,7 @@ async function compactProjectBrain() {
             { method: "POST", headers: authHeaders() }
         );
         if (!response.ok) throw new Error(await apiError(response));
+        if (opening === projectHomeOpening) markProjectPartSaved("brain", projectPartValues("brain"));
         await refreshProjectHomepage();
         projectBrainStatus.textContent = "Compacted. Pinned and active tiers were preserved verbatim.";
     } catch (error) {
@@ -2522,7 +2589,8 @@ async function compactProjectBrain() {
 
 async function restoreProjectBrain() {
     const revision = Number.parseInt(brainRevisionSelect.value, 10);
-    if (!revision || !confirm(`Restore BRAIN revision ${revision}? The current revision remains recoverable.`)) return;
+    if (!revision || !confirm(`Restore BRAIN revision ${revision}? The current revision remains recoverable.${brainTextWarning()}`)) return;
+    const opening = projectHomeOpening;
     projectBrainStatus.textContent = `Restoring revision ${revision}...`;
     try {
         const response = await fetch(
@@ -2530,6 +2598,7 @@ async function restoreProjectBrain() {
             { method: "POST", headers: authHeaders() }
         );
         if (!response.ok) throw new Error(await apiError(response));
+        if (opening === projectHomeOpening) markProjectPartSaved("brain", projectPartValues("brain"));
         await refreshProjectHomepage();
         projectBrainStatus.textContent = `Revision ${revision} restored as a new revision.`;
     } catch (error) {
@@ -2538,7 +2607,8 @@ async function restoreProjectBrain() {
 }
 
 async function deleteProjectBrain() {
-    if (!confirm("Soft delete active BRAIN content? Every revision remains available for restore.")) return;
+    if (!confirm(`Soft delete active BRAIN content? Every revision remains available for restore.${brainTextWarning()}`)) return;
+    const opening = projectHomeOpening;
     projectBrainStatus.textContent = "Soft deleting BRAIN...";
     try {
         const response = await fetch(
@@ -2546,6 +2616,7 @@ async function deleteProjectBrain() {
             { method: "DELETE", headers: authHeaders() }
         );
         if (!response.ok) throw new Error(await apiError(response));
+        if (opening === projectHomeOpening) markProjectPartSaved("brain", projectPartValues("brain"));
         await refreshProjectHomepage();
         projectBrainStatus.textContent = "BRAIN soft deleted. Restore a revision to reactivate it.";
     } catch (error) {
@@ -2709,7 +2780,11 @@ async function openProjectWorkspace(projectId) {
     updateContextStrip();
 }
 
-async function startProjectChat() {
+function startProjectChat() {
+    return leaveProjectHome("Discard and start chat", createProjectChat);
+}
+
+async function createProjectChat() {
     selectedProjectId = projectHomeProjectId;
     localStorage.setItem("dave_project_id", selectedProjectId);
     const conversationId = await createConversationFromTemplate(templateSelect?.value || "general");
@@ -3327,24 +3402,28 @@ if (editProjectBtn) {
     editProjectBtn.addEventListener("click", openProjectHomepage);
 }
 
-if (projectHomeClose) {
-    projectHomeClose.addEventListener("click", () => {
-        resetProjectHomeMotion();
-        projectHomeDialog.close();
-    });
-}
-
-if (projectHomeDialog) {
-    projectHomeDialog.addEventListener("close", resetProjectHomeMotion);
-}
-
-if (projectHomeInstructions) {
-    projectHomeInstructions.addEventListener("input", renderProjectBudget);
-}
-
-if (projectContextBudget) {
-    projectContextBudget.addEventListener("input", renderProjectBudget);
-}
+projectHomeClose.addEventListener("click", closeProjectHome);
+keepProjectTextBtn.addEventListener("click", keepProjectText);
+discardProjectTextBtn.addEventListener("click", discardProjectText);
+chooseProjectFileBtn.addEventListener("click", () => projectFileInput.click());
+projectHomeDialog.addEventListener("close", resetProjectHomeMotion);
+projectHomeDialog.addEventListener("input", renderProjectBudget);
+projectHomeDialog.querySelector(".project-home-rail").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-open-part]");
+    if (button) showProjectPart(button.dataset.openPart);
+});
+// Escape is read as a key and not only as the dialog's cancel event: the browser closes a dialog on a
+// second Escape without asking the page.
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !projectHomeDialog.open) return;
+    event.preventDefault();
+    closeProjectHome();
+});
+projectHomeDialog.addEventListener("cancel", (event) => {
+    if (event.target !== projectHomeDialog) return;  // the file chooser sends one too
+    event.preventDefault();
+    closeProjectHome();
+});
 
 if (saveProjectInstructionsBtn) {
     saveProjectInstructionsBtn.addEventListener("click", saveProjectInstructions);
@@ -3357,8 +3436,7 @@ if (projectFileForm) {
 if (projectFileInput) {
     projectFileInput.addEventListener("change", () => {
         const name = projectFileInput.files?.[0]?.name;
-        const label = projectFileForm.querySelector(".project-file-drop span");
-        if (label) label.textContent = name || "Choose a local reference";
+        chooseProjectFileBtn.querySelector("span").textContent = name || "Choose a file";
     });
 }
 

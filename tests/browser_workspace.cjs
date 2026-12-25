@@ -133,6 +133,7 @@ const server = http.createServer((request, response) => {
         await instructions.fill("typed after the load");
         assert.equal(await instructions.inputValue(), "typed after the load");
         await page.locator("#projectHomeClose").click();
+        await page.locator("#discardProjectText").click();
         await page.locator("#inspectorToggle").click();
         const history = page.locator("#historyResize");
         const inspector = page.locator("#inspectorResize");

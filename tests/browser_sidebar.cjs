@@ -7,6 +7,7 @@
 // search, because a chat gets words only from a model.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { holdProjectHomePage } = require("./project_home_page.cjs");
 const { watchPolicy } = require("./policy_watch.cjs");
 const { launchHeld } = require("./held_browser.cjs");
 const base = process.env.SIDEBAR_URL || "http://127.0.0.1:18879";
@@ -379,11 +380,13 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal(await page.locator("#projectInstructionsCount").innerText(), "100 characters, about 25 of 4,096 tokens");
         assert.equal(await page.locator("#sessionInstructionsCount").innerText(), "0 characters, about 0 tokens");
         await page.locator("#instructionsClose").click();
+        await holdProjectHomePage(page, context, attached.project_id);
         await page.evaluate((id) => openProjectHome(id), attached.project_id);
         await page.locator("#projectHomeStatus").filter({ hasText: "loaded" }).waitFor();
         await page.locator("#projectHomeInstructions").fill("x".repeat(16385));
         assert.equal(await page.locator("#projectHomeInstructionsCount").innerText(), "16,385 characters, about 4,097 of 4,096 tokens. Too long by about 1.");
         await page.locator("#projectHomeClose").click();
+        await page.locator("#discardProjectText").click();
 
         // New project dialog also shows its characters and tokens, guards over-budget instructions, and resets on open.
         await page.locator('[data-view="projects"]').click();
@@ -488,6 +491,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         await page.locator("#projectCards .card").filter({ hasText: `Beta ${stamp}` }).click({ button: "right" });
         await choose("Open project page");
         const file = page.locator("#projectFilesList .project-record");
+        await page.locator('[data-open-part="files"]').click();
         await file.waitFor();
         await page.waitForFunction(() => /loaded/.test(projectHomeStatus.textContent) && !gsap.globalTimeline.getChildren().some((tween) => tween.isActive()));
         await file.locator("strong").click({ button: "right" });
