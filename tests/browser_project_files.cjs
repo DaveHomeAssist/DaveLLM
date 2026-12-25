@@ -24,12 +24,16 @@ const auth = { "X-API-Key": "project-files-fixture" };
         page.on("pageerror", (error) => errors.push(error.message));
         await page.route(`${base}/nodes**`, (route) => route.fulfill({ json: [] }));
         await page.goto(base);
+        // The page puts the focus on the instructions one frame after the load. A fill that starts before
+        // that frame types into the instructions, so the folder stays as it was.
+        const focusSettled = () => page.waitForFunction(() => document.activeElement?.id === "projectHomeInstructions");
         await page.locator("#projectSelect").selectOption(project.project_id);
         await page.locator("#editProject").click();
         await page.locator("#projectHomeDialog[open]").waitFor();
         // L23: the dialog is open before its fields are loaded, and the load writes the field filled below.
         // A load that landed between the fill and the press of Save stored an empty folder.
         await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
+        await focusSettled();
         await page.locator("#projectOutputDirectory").fill("/tmp/project-output");
         await page.locator("#saveProjectInstructions").click();
         await page.locator("#projectHomeStatus").filter({ hasText: "Project settings saved" }).waitFor();
@@ -38,6 +42,7 @@ const auth = { "X-API-Key": "project-files-fixture" };
         await page.locator("#editProject").click();
         // Wait for the reopened dialog to finish loading, or the load overwrites the field filled below.
         await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
+        await focusSettled();
         assert.equal(await page.locator("#projectOutputDirectory").inputValue(), "/tmp/project-output");
         await page.locator("#projectOutputDirectory").fill("/outside");
         await page.locator("#saveProjectInstructions").click();
