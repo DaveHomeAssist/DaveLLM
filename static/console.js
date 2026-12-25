@@ -316,7 +316,7 @@ function renderProjectCards() {
     }
 }
 
-async function openChatProjectPicker() {
+function populateChatProjectPicker(selectedValue) {
     const picker = document.getElementById("chatProjectPicker");
     picker.replaceChildren();
     const none = uiElement("option", "", "No project");
@@ -327,13 +327,91 @@ async function openChatProjectPicker() {
         option.value = project.project_id;
         picker.append(option);
     }
-    picker.value = (currentConversation() ? currentConversation().project_id : selectedProjectId) || "";
+    const add = uiElement("option", "", "+ Add project…");
+    add.value = "+new";
+    picker.append(add);
+    picker.value = projects.some((project) => project.project_id === selectedValue) ? selectedValue : "";
+}
+
+function showInlineProjectForm(open, { focusField = true } = {}) {
+    const form = document.getElementById("inlineProjectForm");
+    const choose = document.getElementById("chatProjectChoose");
+    const pickerActions = document.getElementById("chatProjectActions");
+    const inlineActions = document.getElementById("inlineProjectActions");
+    if (!form || !choose || !pickerActions || !inlineActions) return;
+    if (open) form.reset();
+    choose.hidden = open;
+    pickerActions.hidden = open;
+    form.hidden = !open;
+    inlineActions.hidden = !open;
+    document.getElementById("chatProjectStatus").textContent = "";
+    if (!focusField) return;
+    if (open) document.getElementById("inlineProjectName")?.focus({ preventScroll: true });
+    else document.getElementById("chatProjectPicker")?.focus({ preventScroll: true });
+}
+
+function handleChatProjectPickerChange() {
+    const picker = document.getElementById("chatProjectPicker");
+    if (picker.value !== "+new") return;
+    const active = (currentConversation() ? currentConversation().project_id : selectedProjectId) || "";
+    picker.value = projects.some((project) => project.project_id === active) ? active : "";
+    showInlineProjectForm(true);
+}
+
+async function openChatProjectPicker() {
+    const active = (currentConversation() ? currentConversation().project_id : selectedProjectId) || "";
+    populateChatProjectPicker(active);
+    showInlineProjectForm(false, { focusField: false });
     document.getElementById("chatProjectStatus").textContent = "";
     document.getElementById("projectPickerDialog").showModal();
 }
 
+async function createInlineChatProject(event) {
+    if (event) event.preventDefault();
+    const form = document.getElementById("inlineProjectForm");
+    const status = document.getElementById("chatProjectStatus");
+    const createBtn = document.getElementById("createInlineProject");
+    const cancelBtn = document.getElementById("cancelInlineProject");
+    const { name, description, instructions: systemPrompt } = newProjectFields(new FormData(form));
+    if (!name) {
+        status.textContent = "Enter a project name.";
+        document.getElementById("inlineProjectName")?.focus({ preventScroll: true });
+        return;
+    }
+    createBtn.disabled = true;
+    cancelBtn.disabled = true;
+    status.textContent = "";
+    const preferredModel = typeof modelSelect !== "undefined" && modelSelect?.value ? modelSelect.value : "";
+    try {
+        const response = await fetch(routerEndpoint("/projects"), {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({
+                name,
+                system_prompt: systemPrompt,
+                preferred_model: preferredModel || undefined,
+                description
+            })
+        });
+        if (!response.ok) throw new Error(await apiError(response));
+        const created = await response.json();
+        await loadProjects();
+        renderProjectCards();
+        renderConversationList();
+        populateChatProjectPicker(created.project_id);
+        showInlineProjectForm(false, { focusField: false });
+        await applyChatProject();
+    } catch (error) {
+        status.textContent = `Could not create project: ${error.message}`;
+    } finally {
+        createBtn.disabled = false;
+        cancelBtn.disabled = false;
+    }
+}
+
 async function applyChatProject() {
     const next = document.getElementById("chatProjectPicker").value;
+    if (next === "+new") { showInlineProjectForm(true); return; }
     const status = document.getElementById("chatProjectStatus");
     const button = document.getElementById("applyChatProject");
     button.disabled = true;
@@ -818,6 +896,10 @@ function initConsoleShell() {
     fitContext();
     document.getElementById("inspectorInstructions").addEventListener("click", openInstructionsDialog);
     document.getElementById("inspectorPreview").addEventListener("click", previewInspector);
+    document.getElementById("chatProjectPicker").addEventListener("change", handleChatProjectPickerChange);
+    document.getElementById("openInlineProject").addEventListener("click", () => showInlineProjectForm(true));
+    document.getElementById("cancelInlineProject").addEventListener("click", () => showInlineProjectForm(false));
+    document.getElementById("inlineProjectForm").addEventListener("submit", createInlineChatProject);
     document.getElementById("applyChatProject").addEventListener("click", applyChatProject);
     document.getElementById("newProjectButton").addEventListener("click", async () => { await createProjectFlow(); renderProjectCards(); });
     document.getElementById("settingsTheme").addEventListener("click", () => themeToggle.click());

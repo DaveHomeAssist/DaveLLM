@@ -584,7 +584,27 @@
     <p class="command-palette-hint">Enter runs · arrows move · Esc closes · Ctrl or Cmd K opens</p>
 </dialog>
 <dialog id="runtimeDialog" class="sheet" aria-labelledby="runtimeDialogHeading"><div class="section-heading"><h2 id="runtimeDialogHeading">Send to</h2><button data-close-dialog="runtimeDialog">Done</button></div><div id="runtimeSelectors"></div><p>Applies to your next message. Earlier replies keep their original content.</p></dialog>
-<dialog id="projectPickerDialog" class="sheet" aria-labelledby="projectPickerHeading"><div class="section-heading"><h2 id="projectPickerHeading">Project for this chat</h2><button data-close-dialog="projectPickerDialog">Done</button></div><select id="chatProjectPicker" aria-label="Attach project to chat"></select><p>Changes the instructions and context for future messages only.</p><div id="chatProjectStatus" role="status"></div><button id="applyChatProject" class="primary">Apply project</button></dialog>
+<dialog id="projectPickerDialog" class="sheet" aria-labelledby="projectPickerHeading">
+    <div class="section-heading"><h2 id="projectPickerHeading">Project for this chat</h2><button type="button" data-close-dialog="projectPickerDialog">Done</button></div>
+    <div id="chatProjectChoose">
+        <select id="chatProjectPicker" aria-label="Attach project to chat"></select>
+    </div>
+    <form id="inlineProjectForm" hidden>
+        <label for="inlineProjectName">Name<input id="inlineProjectName" name="name" required maxlength="120"></label>
+        <label for="inlineProjectDescription">Description<textarea id="inlineProjectDescription" name="description" rows="2"></textarea></label>
+        <label for="inlineProjectInstructions">Instructions<textarea id="inlineProjectInstructions" name="instructions" rows="4"></textarea></label>
+    </form>
+    <p>Changes the instructions and context for future messages only.</p>
+    <div id="chatProjectStatus" class="dialog-status" role="status"></div>
+    <div id="chatProjectActions" class="dialog-actions">
+        <button type="button" id="openInlineProject">Add project</button>
+        <button type="button" id="applyChatProject" class="primary">Apply project</button>
+    </div>
+    <div id="inlineProjectActions" class="dialog-actions" hidden>
+        <button type="button" id="cancelInlineProject">Cancel</button>
+        <button type="submit" form="inlineProjectForm" id="createInlineProject" class="primary">Create &amp; apply</button>
+    </div>
+</dialog>
 <dialog id="templateDialog" class="sheet" aria-labelledby="templateDialogHeading"><div class="section-heading"><h2 id="templateDialogHeading">Starting mode</h2><button data-close-dialog="templateDialog">Done</button></div><div id="templateControls"></div></dialog>
 <dialog id="imageDialog" class="image-dialog" aria-labelledby="imageDialogHeading">
     <div class="section-heading"><h2 id="imageDialogHeading">Generate image</h2><button type="button" data-close-dialog="imageDialog">Done</button></div>

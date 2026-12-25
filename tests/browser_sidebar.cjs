@@ -321,6 +321,47 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
                 if (process.env.SIDEBAR_SCREENSHOTS) await page.screenshot({ path: `${process.env.SIDEBAR_SCREENSHOTS}/sidebar-${theme}-${width}.png` });
             }
         }
+        // Inline project creation inside Project for this chat creates a project and attaches it to the open
+        // chat without switching to Projects, via either + Add project… in the menu or Add project.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForFunction(() => historyVisible === true);
+        await open("n1");
+        await page.locator("#viewTitle").filter({ hasText: titles.n1 }).waitFor();
+        assert.equal(await projectOf(chats.n1), null);
+        await page.locator("#contextProjectBtn").click();
+        await page.locator("#projectPickerDialog[open]").waitFor();
+        await page.locator("#chatProjectPicker").selectOption("+new");
+        await page.locator("#inlineProjectForm").waitFor({ state: "visible" });
+        assert.equal(await page.evaluate(() => document.activeElement?.id), "inlineProjectName");
+        await page.locator("#cancelInlineProject").click();
+        await page.locator("#chatProjectChoose").waitFor({ state: "visible" });
+        assert.equal(await page.locator("#chatProjectPicker").inputValue(), "");
+        await page.locator("#openInlineProject").click();
+        await page.locator("#inlineProjectForm").waitFor({ state: "visible" });
+        await page.setViewportSize({ width: 320, height: 568 });
+        const inlineFit = await page.evaluate(() => {
+            const dialog = document.getElementById("projectPickerDialog");
+            const frame = dialog.getBoundingClientRect();
+            return frame.left >= -0.5 && frame.right <= innerWidth + 0.5 && dialog.scrollWidth <= dialog.clientWidth + 1;
+        });
+        assert.equal(inlineFit, true, "inline project creation fits at 320px without sideways scroll");
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.waitForFunction(() => historyVisible === true);
+        const gammaName = `Gamma ${stamp}`;
+        await page.locator("#inlineProjectName").fill(`  ${gammaName}  `);
+        await page.locator("#inlineProjectDescription").fill("  Created from chat modal  ");
+        await page.locator("#inlineProjectInstructions").fill("  Gamma rules.  ");
+        await page.locator("#createInlineProject").click();
+        await page.locator("#projectPickerDialog").waitFor({ state: "hidden" });
+        assert.equal(await page.evaluate(() => consoleView), "chat");
+        assert.equal((await appState()).open, chats.n1);
+        assert.equal(await page.locator("#contextProjectValue").innerText(), gammaName);
+        const attached = await api("get", `/conversations/${chats.n1}`);
+        assert.ok(attached.project_id && attached.project_id !== alpha.project_id && attached.project_id !== beta.project_id);
+        assert.match(attached.system_prompt, /Gamma rules\./);
+        assert.deepEqual(await rowSays("Gamma"), ["true", `${gammaName}, 1 chat`]);
+        assert.deepEqual(await chatsIn("Gamma"), [titles.n1]);
+
         assert.deepEqual(errors, []);
         await policy.check(page, "sidebar fixture");
         console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, 6 theme and width checks, 0 content security policy violations.");

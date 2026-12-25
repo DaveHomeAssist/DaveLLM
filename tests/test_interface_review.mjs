@@ -397,6 +397,109 @@ test("Project beside the message box, with a chat open, moves that chat and leav
     assert.deepEqual(reached.filter(([name]) => name === "setWorkingProject"), []);
 });
 
+function inlineChatProjectHarness({ sessionId = "c1", fields = { name: "  Erosyn v2  ", description: "  Agent ops ", instructions: "  Stay concise.\n" } } = {}) {
+    const reached = [];
+    const note = (name) => (...args) => { reached.push([name, ...args]); };
+    const options = [];
+    let focused = null;
+    const elements = {
+        chatProjectPicker: {
+            value: "A",
+            replaceChildren() { options.length = 0; },
+            append(option) { options.push(option); },
+            focus() { focused = "chatProjectPicker"; },
+        },
+        chatProjectChoose: { hidden: false },
+        chatProjectActions: { hidden: false },
+        inlineProjectForm: { hidden: true, values: fields, reset() { reached.push(["reset"]); } },
+        inlineProjectActions: { hidden: true },
+        inlineProjectName: { focus() { focused = "inlineProjectName"; } },
+        chatProjectStatus: { textContent: "" },
+        createInlineProject: { disabled: false },
+        cancelInlineProject: { disabled: false },
+        applyChatProject: { disabled: false },
+        projectPickerDialog: { showModal: note("showModal"), close: note("close") },
+    };
+    const open = sessionId ? { project_id: "A", system_prompt: "old" } : null;
+    const list = [{ project_id: "A", name: "Alpha" }];
+    const context = run([
+        "uiElement", "newProjectFields", "populateChatProjectPicker", "showInlineProjectForm",
+        "handleChatProjectPickerChange", "openChatProjectPicker", "createInlineChatProject", "applyChatProject",
+    ], {
+        reached, open, projects: list, selectedProjectId: "A", convoProjectFilter: "A", notepadLoadedProjectId: "A",
+        modelSelect: { value: "gpt-oss:20b" },
+        document: {
+            getElementById: (id) => elements[id],
+            createElement: (tag) => ({ tag, className: "", textContent: "", value: "" }),
+        },
+        FormData: class { constructor(target) { this.target = target; } get(key) { return this.target.values[key]; } },
+        state: { sessionId },
+        flushProjectNotepadSave: async () => {},
+        routerEndpoint: (path) => path,
+        authHeaders: (headers) => headers,
+        apiError: async () => "failed",
+        fetch: async (url, init) => {
+            const body = JSON.parse(init.body);
+            reached.push(["fetch", url, init.method, body]);
+            if (url === "/projects") {
+                list.push({ project_id: "P_NEW", name: body.name });
+                return { ok: true, json: async () => ({ project_id: "P_NEW", name: body.name }) };
+            }
+            return { ok: true, json: async () => ({ project_id: body.project_id, system_prompt: "Stay concise." }) };
+        },
+        loadProjects: async () => { reached.push(["loadProjects"]); },
+        renderProjectCards: note("renderProjectCards"),
+        renderConversationList: note("renderConversationList"),
+        setWorkingProject: note("setWorkingProject"),
+        closeProjectNotepad: note("closeProjectNotepad"),
+        updateAnticipationPreferences: note("updateAnticipationPreferences"),
+        updateContextStrip: note("updateContextStrip"),
+        showProjectRowOf: note("showProjectRowOf"),
+    });
+    vm.runInContext("function currentConversation() { return open; }", context);
+    return { context, reached, elements, options, open, focused: () => focused };
+}
+
+test("choosing + Add project in the chat project dialog opens the inline form and restores the previous selection on cancel", async () => {
+    const { context, elements, options, focused } = inlineChatProjectHarness();
+    await context.openChatProjectPicker();
+    assert.deepEqual(options.map((opt) => [opt.value, opt.textContent]), [["", "No project"], ["A", "Alpha"], ["+new", "+ Add project…"]]);
+    assert.equal(elements.chatProjectPicker.value, "A");
+    elements.chatProjectPicker.value = "+new";
+    context.handleChatProjectPickerChange();
+    assert.equal(elements.chatProjectPicker.value, "A", "cancelling returns to the chat's current project");
+    assert.deepEqual([elements.chatProjectChoose.hidden, elements.inlineProjectForm.hidden, focused()], [true, false, "inlineProjectName"]);
+    context.showInlineProjectForm(false);
+    assert.deepEqual([elements.chatProjectChoose.hidden, elements.inlineProjectForm.hidden, focused()], [false, true, "chatProjectPicker"]);
+});
+
+test("creating a project inline attaches it to the open chat without closing the chat", async () => {
+    const { context, reached, open } = inlineChatProjectHarness({ sessionId: "c1" });
+    let prevented = false;
+    await context.createInlineChatProject({ preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(context.state.sessionId, "c1", "the open chat stays open");
+    assert.deepEqual(reached[0], ["fetch", "/projects", "POST", {
+        name: "Erosyn v2", system_prompt: "Stay concise.", preferred_model: "gpt-oss:20b", description: "Agent ops",
+    }]);
+    assert.deepEqual(reached.find(([kind, url]) => kind === "fetch" && url === "/conversations/c1/project"),
+        ["fetch", "/conversations/c1/project", "PUT", { project_id: "P_NEW" }]);
+    assert.deepEqual({ ...open }, { project_id: "P_NEW", system_prompt: "Stay concise." });
+    assert.equal(context.selectedProjectId, "P_NEW");
+    assert.equal(reached.at(-1)[0], "close");
+});
+
+test("creating a project inline with no chat open sets the next chat's project, and a blank name creates nothing", async () => {
+    const nextChat = inlineChatProjectHarness({ sessionId: null });
+    await nextChat.context.createInlineChatProject({ preventDefault() {} });
+    assert.deepEqual(nextChat.reached.filter(([name]) => name === "setWorkingProject"), [["setWorkingProject", "P_NEW"]]);
+
+    const blank = inlineChatProjectHarness({ fields: { name: "   ", description: "x", instructions: "y" } });
+    await blank.context.createInlineChatProject({ preventDefault() {} });
+    assert.deepEqual(blank.reached.filter(([name]) => name === "fetch"), []);
+    assert.equal(blank.elements.chatProjectStatus.textContent, "Enter a project name.");
+});
+
 test("nothing but the filter writes to the sidebar menu", () => {
     const writes = [...source.matchAll(/projectSelect\.value = [^;]+;/g)].map((match) => match[0]);
     assert.ok(writes.length >= 1);
