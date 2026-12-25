@@ -40,19 +40,19 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
-One task is open. It waits on no decision and on no start: take it by the claim steps above.
+No tasks in this phase remain open. The completed DL-14 entry is retained below.
 
-- [ ] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
-  - `status:` `claimed`
+- [x] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `codex:mickey`
-  - `claimed_at:` `2026-12-24T14:24:26+00:00`
-  - `lease_until:` `2026-12-24T16:24:26+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_at:` `2026-12-25T08:46:59+00:00`
+  - `lease_until:` `2026-12-25T10:46:59+00:00`
+  - `branch_or_pr:` `dcb9b913546c9415dce8ee56a36c503e0de69aa0`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), finding DL-14 (the rest of it is DLQ-30 and DLQ-46); carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none (pull request #123, which edited the same line, was merged on 2026-12-24 at `6533ec2`; the line now also names `static/computer-use.js`)
   - `done_when:` The line in CLAUDE.md names the same files as the JavaScript syntax check in CI.
-  - `notes:` Missing at the baseline: `static/console.js`, `static/on-call.js` and `static/wallboard.js`. A note under the list names them meanwhile.
+  - `notes:` Completed 2026-12-25: the 18 documented scripts match CI in order and pass Node 22 syntax checks. The focused documentation and workflow tests passed (21 tests). GitHub CI run [51757832884](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51757832884) passed all five jobs at `dcb9b91`. The original worktree and its uncommitted patch remain intact.
 
 ---
 
