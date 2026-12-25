@@ -141,7 +141,7 @@ Pre-send size check (DL-ROUTE-05). The composer calls it about 600 ms after typi
 {"prompt_tokens": 13520, "prompt_token_limit": 2500, "over_limit": true, "reads_new_message_only": false, "node_id": "duncan", "model": "gpt-oss:120b"}
 ```
 
-`prompt_token_limit` is `null` when the node has no profile limit for the model, and `over_limit` is then `false`. `reads_new_message_only` is `true` when the node still holds the conversation's cached prefix (the same rule as the stream's waiting status below), and `prompt_tokens` then counts only the draft. The check is read-only: it creates or changes no conversation, calls no model, and does not count as in flight. Earlier turns past the 10-message history window count as the summary placeholder, which can be up to 150 tokens shorter than the model summary the stream writes. It probes `GET /api/ps` (2 s limit) only when the cached prefix could apply. Errors match the stream: a failed inventory refresh returns `409`, an unavailable model `400`, an unknown node `404`, and a different project on an attached conversation `409`. The limit stays advisory: sending is never blocked or rerouted.
+`prompt_token_limit` is `null` when the node has no profile limit for the model, and `over_limit` is then `false`. `reads_new_message_only` is `true` when the node still holds the conversation's cached prefix (the same rule as the stream's waiting status below), and `prompt_tokens` then counts only the draft. The check is read-only: it creates or changes no conversation, calls no model, and does not count as in flight. When the stream would write a new summary of the earlier messages (DLQ-91), a short note counts in its place, which can be up to 400 tokens shorter. It probes `GET /api/ps` (2 s limit) only when the cached prefix could apply. Errors match the stream: a failed inventory refresh returns `409`, an unavailable model `400`, an unknown node `404`, and a different project on an attached conversation `409`. The limit stays advisory: sending is never blocked or rerouted.
 
 ### `POST /eval/chat`
 
@@ -189,6 +189,8 @@ The count covers streamed and plain chat, summaries and tool-loop model turns, a
 ```text
 data: {"status":"waiting","model_loaded":false,"others_in_flight":1,"done":false}
 ```
+
+DLQ-91: when a chat is longer than 10 messages and the summary of its earlier ones has to be written or extended, `POST /chat/stream` and `POST /chat/redo` first send `{"status":"summarizing","done":false}`. The model and node of the request write it (at most 120 s), and the `waiting` event follows. When it fails, the reply still comes, and the model is told how many earlier messages it does not have. The router keeps the summary with the conversation and uses it again, so most messages send no such event. `GET /conversations/{id}` carries `memory`: `null` while the next message sends the whole conversation, otherwise `{"from_index": 15, "failed": false}`. `from_index` is the zero based place in `messages` of the first message that is sent word for word; everything before it reaches the model as the summary. `failed` is `true` when the last try to write one failed; the next message tries again.
 
 If the model sends reasoning before its first token, one `{"status":"thinking","done":false}` follows. The reasoning text itself is never forwarded. The renderer shows the status in the empty reply bubble until the first token arrives.
 

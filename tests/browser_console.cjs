@@ -32,6 +32,9 @@ const model = 'gpt-oss:120b-long-model-name';
 // file), under this fixture's model name.
 const modelEntry = { ...require('./fixtures/davellm/model_inventory.json').models.find((entry) => entry.id === 'gpt-oss:20b'), id: model };
 const modelMarks = 'tools · thinking · up to 128K context · Q4_K_M';
+// DLQ-91: a long chat and the place its word for word memory starts at, as the router answers
+// (tests/test_long_chat_memory.py holds the route to that file).
+const longChat = require('./fixtures/davellm/long_chat.json');
 let sent = null;
 const requested = [];  // DLQ-37: every path the page asked this router for, in order
 let holdReply = false;  // DLQ-24: the router has the message, and the model has not written a word
@@ -111,6 +114,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             });
             if (path === '/conversations') return json(conversations);
             if (/^\/conversations\/design_\d$/.test(path)) return json(conversations.find((c) => path.endsWith(c.conversation_id)));
+            if (path === '/conversations/long_chat') return json({ conversation_id: 'long_chat', title: 'Spring show', project_id: null, tool_activity: {}, ...longChat });
             if (path.endsWith('/memories')) return json({ memories: [] });
             if (titleStep && path === '/conversations/from_template') return json({ conversation_id: 'conv_title', template: 'general', project_id: null, system_prompt: '', session_override: '' });
             // The router's copy after the failed reply: the saved message and the title made from it.
@@ -756,6 +760,34 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.ok(jump.height >= 44, `Jump to latest is ${jump.height}px tall on a touch screen`);
         await phone.locator('#scrollBottomBtn').click();
         await phone.locator('#scrollBottomBtn.visible').waitFor({ state: 'detached' });
+        await phone.setViewportSize({ width: 390, height: 844 });
+        await frames();
+        // DLQ-91: in a long chat one line stands right above the first message the model gets word for word,
+        // inside the message list at each size, and it says so when the summary could not be written.
+        for (const failed of [false, true]) {
+            longChat.memory.failed = failed;
+            await phone.evaluate(async () => { await loadConversationHistory('long_chat'); await switchConversation('long_chat'); });
+            const line = phone.locator('#responseBox .memory-line');
+            await line.filter({ hasText: failed ? 'could not be summarized' : 'as a short summary' }).waitFor();
+            assert.equal(await line.count(), 1);
+            for (const [width, height] of [[390, 844], [320, 568], [1280, 800]]) {
+                await phone.setViewportSize({ width, height });
+                await frames();
+                await line.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+                await frames();
+                const seen = await line.evaluate((el) => {
+                    const [box, list] = [el, document.getElementById('responseBox')].map((item) => item.getBoundingClientRect());
+                    const around = [el.previousElementSibling, el.nextElementSibling];
+                    return {
+                        inside: box.left >= list.left && box.right <= list.right && box.height > 0 && el.scrollWidth <= el.clientWidth,
+                        above: around[0].querySelector('.message-content').innerText, below: around[1].querySelector('.message-content').innerText,
+                    };
+                });
+                const from = longChat.memory.from_index;
+                assert.deepEqual(seen, { inside: true, above: longChat.messages[from - 1].content, below: longChat.messages[from].content }, `${width}x${height}: the memory line`);
+                await phone.screenshot({ path: `${output}/memory-line-${failed ? 'failed' : 'summary'}-${width}.png` });
+            }
+        }
         await phone.setViewportSize({ width: 390, height: 844 });
         await frames();
         await phone.locator('[data-view="cluster"]').click();

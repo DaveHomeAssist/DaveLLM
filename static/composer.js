@@ -498,7 +498,7 @@ async function editAndResend(m) {
         const data = await res.json();
         const now = new Date().toISOString();
         state.conversations[data.conversation_id] = {
-            title: data.title, messages: withRouterPlaces(data.messages), created_at: now, updated_at: now,
+            title: data.title, messages: withRouterPlaces(data.messages), memory: data.memory || null, created_at: now, updated_at: now,
             project_id: data.project_id || null, system_prompt: data.system_prompt || "",
         };
         await switchConversation(data.conversation_id);
@@ -742,6 +742,7 @@ function renderEmptyChatState() {
 
 // DL-UX-01: the router's stream status events, shown in the reply bubble until the first token.
 const STREAM_STATUS_TEXT = {
+    summarizing: "Summarizing the earlier messages of this long chat first…",  // DLQ-91
     waiting: "Waiting for the model (loading it and reading your message)…",
     thinking: "Thinking…",
 };
@@ -990,6 +991,24 @@ function renderLiveMessage(message, redrawContent = true) {
     if (redrawContent) followLatest();
 }
 
+// DLQ-91: the router says from which saved message on the next send carries a long chat word for word
+// (`memory` of GET /conversations/{id}). The line goes above that message, found by its router place.
+function startsModelMemory(convo, message) {
+    return Number.isInteger(convo.memory?.from_index) && message.routerIndex === convo.memory.from_index;
+}
+
+function memoryLineText(memory) {
+    return memory.failed
+        ? "The messages above this line could not be summarized last time, so the model may not know them. It tries again with your next message."
+        : "The model gets the messages above this line as a short summary, and the ones below it word for word.";
+}
+
+function memoryLine(memory) {
+    const line = uiElement("div", memory.failed ? "memory-line is-failed" : "memory-line", memoryLineText(memory));
+    line.setAttribute("role", "note");
+    return line;
+}
+
 function renderMessages() {
     const convo = state.conversations[state.sessionId];
 
@@ -1023,6 +1042,7 @@ function renderMessages() {
 
     convo.messages.forEach((m, index) => {
         if (!m || !m.role) return;
+        if (startsModelMemory(convo, m)) responseBox.appendChild(memoryLine(convo.memory));
 
         const msgDiv = document.createElement("div");
         msgDiv.className = `message message-${m.role}`;

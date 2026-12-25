@@ -1255,6 +1255,7 @@ async function loadConversationHistory(cid) {
             title: data.title,
             messages: withRouterPlaces(data.messages),
             toolActivity: data.tool_activity || {},
+            memory: data.memory || null,
             created_at: data.created_at,
             updated_at: data.updated_at,
             project_id: data.project_id || null,
@@ -1836,6 +1837,7 @@ async function clearConversation(cid) {
         const convo = state.conversations[cid];
         convo.messages = [];
         convo.toolActivity = {};
+        convo.memory = null;
         for (const key of inlineRuns.keys()) if (JSON.parse(key)[0] === cid) inlineRuns.delete(key);
         renderMessages();
     } catch (err) {

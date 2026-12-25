@@ -1078,3 +1078,18 @@ test("DLQ-76: a run saved while the reader is in another chat takes its return b
     await context.recordToolRun({ run_id: "run_1", status: "completed", snapshot: { transcript: [] } });
     assert.deepEqual(drawn, [null], "the open chat is drawn again, with no active run left");
 });
+
+// ---------------------------------------------------------------------------
+// DLQ-91: where the model's word for word memory of a long chat starts
+// ---------------------------------------------------------------------------
+test("the memory line goes above the message the router names, whatever else is on screen", () => {
+    const longChat = JSON.parse(readFileSync(new URL("./fixtures/davellm/long_chat.json", import.meta.url), "utf8"));
+    const context = load(["withRouterPlaces", "startsModelMemory", "memoryLineText"], {});
+    const messages = context.withRouterPlaces(longChat.messages);
+    messages.splice(2, 0, { role: "error", content: "Node timed out" });  // a bubble the router does not keep
+    const marked = (memory) => messages.filter((message) => context.startsModelMemory({ memory }, message)).map((message) => message.content);
+    assert.deepEqual(marked(longChat.memory), [longChat.messages[longChat.memory.from_index].content]);
+    for (const none of [null, undefined, {}, { from_index: null }]) assert.deepEqual(marked(none), []);
+    assert.match(context.memoryLineText({ failed: false }), /short summary/);
+    assert.match(context.memoryLineText({ failed: true }), /could not be summarized/);
+});

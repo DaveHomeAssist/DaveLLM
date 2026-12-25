@@ -12,12 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-69 added, 43 changed, 69 fixed, 7 removed.
+70 added, 43 changed, 70 fixed, 7 removed.
 
 ### Added
 
 #### Chat
 
+- A line in a long chat that shows where the model's word for word memory starts. The model gets the messages above it as a short summary. The line says so when that summary could not be written. DLQ-91 2026-12-25
 - Projects in the sidebar open to show their chats. With every chat shown, the chat list starts with one row for each project and goes on with the chats in no project. A row is a button that opens and closes the project's chats, and it shows how many chats it holds, a mark for unread replies inside it and, while it is closed, that a reply is being written inside it. A press moves no chat and changes neither the open chat, the list filter nor the project of the next chat. A chat that opens has its row opened. Which rows are open is kept in this browser as project IDs. [`76adf7f`][76adf7f] DLQ-50 2026-12-23
 - A Thinking control under the model picker in the Send to dialog. It offers the values Ollama lists for the selected model plus Model default, a plain switch for a model that has the thinking capability and lists no values, and nothing for any other model. The choice is kept per model in this browser, the Model chip shows it, and Send, Regenerate, Continue and Ask again send it for the model that answers. Tool runs send no thinking setting. [`bae2e34`][bae2e34] DLQ-33 2026-12-22
 - Ask again on a last question that has no reply. It answers the saved question through `POST /chat/redo` (mode `answer`) and does not save the question a second time. [`531fa44`][531fa44] DLQ-24 2026-12-22
@@ -171,6 +172,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Long chats: the summary of the earlier messages is written by the model and node that answer, covers all of them instead of the last six, is kept and used again, and no longer stops the router for everyone while it is written. Before, the first model by name on the first node wrote it. The reply bubble says when a summary is being written, and Clear deletes it. DLQ-91 2026-12-25
 - The record behind the suggestion chips keeps only values shaped like an ID, so no piece of typed text can end up in it. [`6f5d0f2`][6f5d0f2] DLQ-89 2026-12-24
 - A question sent with images says after a reload how many images it had and that they were not kept, instead of showing the text [image] or nothing. [`acdb36b`][acdb36b] DLQ-77 2026-12-24
 - Project Home no longer loses what is typed into it while it is still loading: its fields take no input until the project's data is shown. [`b25c5e7`][b25c5e7] DLQ-75 2026-12-24
