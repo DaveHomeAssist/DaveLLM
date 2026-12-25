@@ -234,6 +234,7 @@ All runtime paths resolve beneath `DAVE_DATA_DIR`; when unset, they resolve bene
 |---|---|
 | `dave_conversations.json` | Conversation messages and metadata, and the steps of finished tool runs: what each call was asked and gave, shortened, with recognized secrets hidden. |
 | `dave_projects.json` | Core project metadata and plain-text notepads. |
+| `dave_router.lock` | Empty. The running router holds a lock on it, so a second one on the same folder stops at its start. |
 | `dave_settings.json` | Editable runtime settings, including the global instruction layer. |
 | `dave_project_context.db` | Project profiles, files/chunks, artifacts, and BRAIN state/revisions. |
 | `dave_vectors.db` | Conversation embedding index. |

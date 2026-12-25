@@ -376,6 +376,9 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         // The same count, with the project's own limit, in Session instructions and in Project Home.
         await page.evaluate(() => openInstructionsDialog());
         await page.locator("#instructionsDialog[open]").waitFor();
+        // The page puts the focus on the session field one frame after the window opens. A fill that starts
+        // before that frame types into the session field, so wait until the focus is there.
+        await page.waitForFunction(() => document.activeElement?.id === "sessionInstructions");
         await page.locator("#projectInstructions").fill("\u{1F600}".repeat(100));
         assert.equal(await page.locator("#projectInstructionsCount").innerText(), "100 characters, about 25 of 4,096 tokens");
         assert.equal(await page.locator("#sessionInstructionsCount").innerText(), "0 characters, about 0 tokens");
