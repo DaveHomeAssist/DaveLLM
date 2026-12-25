@@ -71,7 +71,7 @@ def test_api_keys_use_constant_time_byte_comparison(router_factory, monkeypatch)
         response = client.get("/nodes", headers={"X-API-Key": candidate})
         assert response.status_code == (200 if candidate == TEST_API_KEY else 401)
     assert comparisons == [(candidate.encode("utf-8"), TEST_API_KEY.encode("utf-8"))
-                           for candidate in candidates]
+                           for candidate in candidates for _ in range(2)]  # RequestBodyGuard, then the route
 
 
 def test_constant_time_comparison_accepts_non_ascii_key_values(router_factory):

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import crypto from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +11,12 @@ import { promisify } from "node:util";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
+
+// The header a router that holds `key` answers a health question with (backend_proof in app.py).
+function proofHeaders(options, key, address = "127.0.0.1:8000") {
+  const text = `davellm-backend-proof-v1:${address}:${options.headers["X-Dave-Challenge"]}`;
+  return { "x-dave-proof": crypto.createHmac("sha256", key).update(text).digest("hex") };
+}
 
 function desktop(hasLock, env = {}) {
   const calls = { ready: 0, quit: 0, spawned: 0, restored: 0, focused: 0 };
@@ -26,6 +33,7 @@ function desktop(hasLock, env = {}) {
       if (name === "child_process") return { spawn() { calls.spawned += 1; } };
       if (name === "path") return path;
       if (name === "http") return {};
+      if (name === "crypto") return crypto;
       throw new Error(`Unexpected dependency: ${name}`);
     },
     process: { env, platform: "darwin", cwd: () => "/fixture" },
@@ -80,14 +88,14 @@ async function stopHotkey({ enabled = true, taken = false, stopStatuses = [200] 
     constructor() { this.webContents = { setWindowOpenHandler() {}, on() {} }; }
     loadURL() {}
   }
-  const answer = (callback, statusCode, body) => {
+  const answer = (callback, statusCode, body, headers = {}) => {
     const response = new EventEmitter();
-    Object.assign(response, { statusCode, resume() {}, setEncoding() {} });
+    Object.assign(response, { statusCode, headers, resume() {}, setEncoding() {} });
     callback(response);
     setImmediate(() => { response.emit("data", JSON.stringify(body)); response.emit("end"); });
   };
   const http = {
-    get(_url, _options, callback) { answer(callback, 200, {}); return new EventEmitter(); },
+    get(_url, options, callback) { answer(callback, 200, {}, proofHeaders(options, "fixture-key")); return new EventEmitter(); },
     request(url, options, callback) {
       const request = new EventEmitter();
       request.end = () => {
@@ -109,10 +117,10 @@ async function stopHotkey({ enabled = true, taken = false, stopStatuses = [200] 
           unregisterAll() { calls.unregistered += 1; },
         },
       };
-      return { child_process: {}, path, http }[name];
+      return { child_process: {}, path, http, crypto }[name];
     },
     process: { env: { DAVE_BACKEND_MANAGED: "true", DAVE_API_KEY: "fixture-key" }, platform: "win32", cwd: () => "/fixture" },
-    __dirname: "/fixture/desktop", setTimeout: (run) => setImmediate(run), URL,
+    __dirname: "/fixture/desktop", setTimeout: (run) => setImmediate(run), URL, performance,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
   await settle();
@@ -158,7 +166,9 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 // Runs the desktop through startup to the point where its window exists. The backend is
 // managed elsewhere and answers its health check at once, so nothing is spawned.
-async function startedDesktop() {
+async function startedDesktop({ proof = (options) => proofHeaders(options, "fixture-only"), clock = performance, env = {} } = {}) {
+  const asked = [];
+  const inject = [];
   const windows = [];
   const failures = [];
   const app = new EventEmitter();
@@ -181,7 +191,7 @@ async function startedDesktop() {
         return {
           app, BrowserWindow, ipcMain: { on() {}, handle() {} }, shell: { openExternal() {} },
           dialog: { showErrorBox(title, message) { failures.push(`${title}: ${message}`); } },
-          session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} } } },
+          session: { defaultSession: { webRequest: { onBeforeSendHeaders(_filter, listener) { inject.push(listener); } } } },
           globalShortcut: { register() { return false; }, unregisterAll() {} },
         };
       }
@@ -189,8 +199,14 @@ async function startedDesktop() {
       if (name === "path") return path;
       if (name === "http") {
         return {
-          get(_url, _options, respond) { respond({ statusCode: 200, resume() {} }); return { on() {} }; },
-          request(_url, _options, respond) {
+          get(_url, options, respond) {
+            asked.push(["GET /health", JSON.stringify(options.headers).includes("fixture-only")]);
+            const headers = proof(options);
+            respond({ statusCode: 200, headers, resume() {} });
+            return { on() {} };
+          },
+          request(url, options, respond) {
+            asked.push([`${options.method} ${new URL(url).pathname}`, options.headers["X-API-Key"] === "fixture-only"]);
             const request = { on() {}, end() {
               const response = new EventEmitter();
               Object.assign(response, { statusCode: 200, setEncoding() {} });
@@ -201,15 +217,63 @@ async function startedDesktop() {
           },
         };
       }
+      if (name === "crypto") return crypto;
       throw new Error(`Unexpected dependency: ${name}`);
     },
-    process: { env: { DAVE_API_KEY: "fixture-only", DAVE_BACKEND_MANAGED: "true" }, platform: "darwin", cwd: () => "/fixture" },
+    process: { env: { DAVE_API_KEY: "fixture-only", DAVE_BACKEND_MANAGED: "true", ...env }, platform: "darwin", cwd: () => "/fixture" },
     __dirname: "/fixture/desktop",
-    setTimeout, URL,
+    setTimeout, URL, performance: clock,
   });
   for (let i = 0; i < 20 && windows.length === 0; i += 1) await turn();
-  return { windows, failures };
+  // What the engine is told for one request of the page.
+  const pageRequest = () => new Promise((resolve) => inject[0]({ requestHeaders: {} }, resolve));
+  return { windows, failures, asked, pageRequest };
 }
+
+test("the key goes only to a backend that proved it holds the same key", async () => {
+  const { asked, pageRequest, failures } = await startedDesktop();
+  assert.deepEqual(failures, []);
+  assert.deepEqual(asked, [["GET /health", false], ["GET /computer/status", true]]);
+  assert.equal((await pageRequest()).requestHeaders["X-API-Key"], "fixture-only");
+});
+
+test("a program that took the router's port gets no key and no window", async () => {
+  const impostors = {
+    silent: () => ({}),
+    guessing: (options) => proofHeaders(options, "another-key"),
+    // It asked the real router on another port, which names its own address in its proof.
+    passingOn: (options) => proofHeaders(options, "fixture-only", "127.0.0.1:9000"),
+    repeating: () => proofHeaders({ headers: { "X-Dave-Challenge": "00".repeat(32) } }, "fixture-only"),
+  };
+  for (const [name, proof] of Object.entries(impostors)) {
+    const { windows, failures, asked, pageRequest } = await startedDesktop({ proof, env: { DAVE_STARTUP_TIMEOUT_MS: "1" } });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(windows.length, 0, name);
+    assert.match(failures.join(), /did not prove that it is this DaveLLM router.*restart the router/, name);
+    assert.deepEqual({ ...(await pageRequest()) }, { cancel: true }, name);
+    assert.equal(asked.some(([, carriedKey]) => carriedKey), false, name);
+  }
+});
+
+test("the proof is asked for again once it is a few seconds old", async () => {
+  let now = 0;
+  let honest = true;
+  const { asked, pageRequest } = await startedDesktop({
+    clock: { now: () => now }, proof: (options) => (honest ? proofHeaders(options, "fixture-only") : {}),
+  });
+  const questions = () => asked.filter(([route]) => route === "GET /health").length;
+  await pageRequest();
+  const before = questions();
+  now += 4000;
+  await pageRequest();
+  assert.equal(questions(), before);
+  now += 6000;
+  await Promise.all([pageRequest(), pageRequest(), pageRequest()]);
+  assert.equal(questions(), before + 1);
+  honest = false;
+  now += 6000;
+  assert.deepEqual({ ...(await pageRequest()) }, { cancel: true });
+});
 
 test("the window is sandboxed, isolated and without Node, and loads the local backend", async () => {
   const { windows, failures } = await startedDesktop();

@@ -4,6 +4,7 @@
 const { app, BrowserWindow, ipcMain, session } = require("electron");
 const assert = require("node:assert/strict");
 const { execFileSync, spawn } = require("node:child_process");
+const { createHmac } = require("node:crypto");
 const { readFileSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
@@ -572,7 +573,10 @@ app.whenReady().then(async () => {
         const pathname = new URL(request.url, "http://fixture.invalid").pathname;
         if (shell) shell.requests.push(`${request.method} ${pathname}`);
         if (request.method === "GET" && shell && shellApi.has(pathname)) {
-            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+            // The shell sends its key only to a router that proves it holds the same one (backend_proof in app.py).
+            const question = `davellm-backend-proof-v1:127.0.0.1:${server.address().port}:${request.headers["x-dave-challenge"]}`;
+            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store",
+                ...(pathname === "/health" ? { "X-Dave-Proof": createHmac("sha256", fixtureKey).update(question).digest("hex") } : {}) });
             response.end(JSON.stringify(shellApi.get(pathname)));
             return;
         }

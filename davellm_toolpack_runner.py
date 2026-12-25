@@ -330,6 +330,9 @@ class JobRunner:
                 if diff.truncated or digest(diff.stdout.decode("utf-8", "replace")) != args["expected_digest"]:
                     raise ToolpackError("Diff changed or exceeded the preview budget")
                 # Named index only: unrelated staged work was refused above; hooks and filters are disabled by run_git.
+                if (repo.git_dir / "MERGE_HEAD").exists():
+                    raise ToolpackError("Repository is in the middle of a merge; nothing was written")
+                before = repo.git("rev-parse", "--verify", "--quiet", "HEAD").stdout.decode().strip()
                 self.effect_started = True
                 repo.output("add", "--", *files)
                 staged = repo.output("diff", "--cached", *DIFF_SAFETY, "--", *files)
@@ -340,7 +343,12 @@ class JobRunner:
                 # Commit the validated index, never restage working files through
                 # commit's pathspec mode after checking the approved snapshot.
                 repo.output("-c", "user.name=" + author.get("name", "DaveLLM operator"), "-c", "user.email=" + author.get("email", "operator@localhost"), "commit", "--no-gpg-sign", "-m", args["message"])
-                return {"outcome": "verified", "head": repo.output("rev-parse", "HEAD").stdout.decode().strip()}
+                # The commit moved the private copy's branch. Move the repository's own, only from the commit it was made on.
+                head = repo.output("rev-parse", "HEAD").stdout.decode().strip()
+                branch = repo.git("symbolic-ref", "--quiet", "HEAD").stdout.decode().strip()
+                target = [branch] if branch else ["--no-deref", "HEAD"]
+                repo.live("update-ref", "-m", "commit: " + args["message"].splitlines()[0], *target, head, before or "0" * len(head))
+                return {"outcome": "verified", "head": head}
             branch = args["branch"]
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_/-]{0,119}", branch) or "//" in branch or branch.endswith("/"):
                 raise ToolpackError("Push branch is invalid")

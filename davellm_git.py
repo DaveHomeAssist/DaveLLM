@@ -14,8 +14,11 @@ only even for a hostile repository, so every Git process goes through
   writes the index), and every network protocol is refused.
 - Fixed ``GIT_CONFIG_*`` overrides disable fsmonitor, hooks, the pager,
   credential helpers, attribute files, signature checks, submodule recursion,
-  and implicit bare repositories. Filter drivers found in the repository's
-  configuration are overridden with empty commands.
+  and implicit bare repositories.
+- After admission Git works on a private Git directory: a copy of the refs and
+  of the repository's settings without filter drivers and includes, next to
+  the real objects and index. A repository whose configuration changes while a
+  tool runs therefore cannot add a filter program.
 - Diff-producing commands also pass ``--no-ext-diff`` and ``--no-textconv``.
 
 Repositories are admitted only when the requested folder passes the extended
@@ -36,7 +39,9 @@ import shutil
 import signal
 import stat
 import subprocess
+import tempfile
 import time
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -102,7 +107,15 @@ FIXED_CONFIG = (
     ("gc.auto", "0"),
     ("maintenance.auto", "false"),
 )
-FILTER_COMMANDS = ("clean", "smudge", "process")
+# Settings that never reach the private copy of a repository's configuration: filters name programs,
+# includes name other files, and the rest is settled by the environment.
+DROPPED_SECTIONS = (b"filter", b"include", b"includeif")
+DROPPED_SETTINGS = (b"core.worktree", b"core.bare", b"extensions.worktreeconfig")
+_CONFIG_NAME = re.compile(rb"[A-Za-z0-9-]+")
+# What the private Git directory holds of the repository's own.
+COPIED_FILES = ("HEAD", "packed-refs", "shallow")
+COPIED_FOLDERS = ("refs", "reftable", "info")
+METADATA_MAX_BYTES = 64 * 1_048_576
 # Diff-producing commands never run external diff programs or text converters.
 DIFF_SAFETY = ("--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all")
 
@@ -135,8 +148,7 @@ def git_executable() -> str:
     return _git_cache["path"]
 
 
-def git_environment(executable: str, extra: Mapping[str, str] = {},
-                    overrides: Sequence[tuple[str, str]] = ()) -> dict[str, str]:
+def git_environment(executable: str, extra: Mapping[str, str] = {}) -> dict[str, str]:
     """A from-scratch environment: nothing is inherited from the DaveLLM process."""
     env = {
         "PATH": os.pathsep.join([os.path.dirname(executable), "/usr/bin", "/bin"]),
@@ -157,9 +169,8 @@ def git_environment(executable: str, extra: Mapping[str, str] = {},
         "GIT_ALLOW_PROTOCOL": "davellm-no-network",
         **extra,
     }
-    config = [*FIXED_CONFIG, *overrides]
-    env["GIT_CONFIG_COUNT"] = str(len(config))
-    for index, (key, value) in enumerate(config):
+    env["GIT_CONFIG_COUNT"] = str(len(FIXED_CONFIG))
+    for index, (key, value) in enumerate(FIXED_CONFIG):
         env[f"GIT_CONFIG_KEY_{index}"] = key
         env[f"GIT_CONFIG_VALUE_{index}"] = value
     return env
@@ -295,8 +306,18 @@ def run_git(args: Sequence[str], *, cwd: Path, deadline: float, env: Mapping[str
 class Repository:
     top: Path
     display: str
-    env: dict[str, str]
+    env: dict[str, str]  # names the private Git directory
     deadline: float
+    git_dir: Path  # the repository's own
+    live_env: dict[str, str]
+
+    def live(self, *args: str) -> GitResult:
+        """Run on the repository's own Git directory. Only for commands that never read the content of
+        a working file, because its configuration can change at any time and name a filter."""
+        result = run_git(args, cwd=self.top, env=self.live_env, deadline=self.deadline)
+        if result.returncode != 0 and not result.truncated:
+            raise FileToolError(GIT_FAILED)
+        return result
 
     def git(self, *args: str, limit: int = GIT_CAPTURE_BYTES) -> GitResult:
         return run_git(args, cwd=self.top, env=self.env, deadline=self.deadline, limit=limit)
@@ -381,13 +402,19 @@ def open_repository(arguments: Mapping[str, Any], resolve: Callable[[str], Path]
         raise FileToolError(UNSUPPORTED_REPOSITORY)
     # From here on Git uses exactly the admitted locations and never discovers others.
     located = {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(top)}
-    listing = run_git(("config", "--list", "-z"), cwd=top, env=git_environment(git, located),
+    listing = run_git(("config", "--list", "--show-scope", "-z"), cwd=top, env=git_environment(git, located),
                       deadline=deadline)
     if listing.returncode != 0 or listing.truncated:
         raise FileToolError(GIT_FAILED)
-    env = git_environment(git, located, _filter_overrides(listing.stdout))
+    private, private_git = _private_git_dir(git_dir, common_dir, _private_config(listing.stdout), deadline)
+    env = git_environment(git, {
+        "GIT_DIR": str(private_git), "GIT_WORK_TREE": str(top), "GIT_OBJECT_DIRECTORY": str(objects),
+        "GIT_INDEX_FILE": str(git_dir / "index"),
+    })
     display = relative_display(top, deepest_root(top, roots))
-    return Repository(top, display, env, deadline)
+    repository = Repository(top, display, env, deadline, git_dir, git_environment(git, located))
+    weakref.finalize(repository, shutil.rmtree, private, ignore_errors=True)
+    return repository
 
 
 # Files Git opens while discovering a repository, before anything we validate later.
@@ -497,20 +524,80 @@ def _free_of_links(*directories: Path) -> bool:
     return True
 
 
-def _filter_overrides(listing: bytes) -> list[tuple[str, str]]:
-    """Empty commands for every filter driver the repository configures."""
-    drivers = set()
-    for entry in listing.split(b"\0"):
-        key = entry.split(b"\n", 1)[0].decode("utf-8", "surrogateescape")
-        section, _, rest = key.partition(".")
-        driver, _, variable = rest.rpartition(".")
-        if section == "filter" and driver and variable in FILTER_COMMANDS:
-            drivers.add(driver)
-    overrides = []
-    for driver in sorted(drivers):
-        overrides += [(f"filter.{driver}.{command}", "") for command in FILTER_COMMANDS]
-        overrides.append((f"filter.{driver}.required", "false"))
-    return overrides
+def _private_config(listing: bytes) -> bytes:
+    """The repository's own settings as one plain file, without the ones that name filters or other files.
+
+    ``listing`` is ``git config --list --show-scope -z``: scope and entry in turn, with includes already
+    expanded. The settings DaveLLM forces are in the ``command`` scope and stay in the environment.
+    """
+    fields = listing.split(b"\0")
+    lines = []
+    for scope, entry in zip(fields[::2], fields[1::2]):
+        if scope not in (b"local", b"worktree"):
+            continue
+        key, has_value, value = entry.partition(b"\n")
+        section, _, rest = key.partition(b".")
+        subsection, dotted, variable = rest.rpartition(b".")
+        if section.lower() in DROPPED_SECTIONS or key.lower() in DROPPED_SETTINGS:
+            continue
+        if not _CONFIG_NAME.fullmatch(section) or not _CONFIG_NAME.fullmatch(variable):
+            continue
+        quoted = subsection.replace(b"\\", b"\\\\").replace(b'"', b'\\"')
+        lines.append(b"[" + section + (b' "' + quoted + b'"' if dotted else b"") + b"]")
+        if has_value:
+            escaped = value.replace(b"\\", b"\\\\").replace(b'"', b'\\"').replace(b"\n", b"\\n")
+            lines.append(b"\t" + variable + b' = "' + escaped + b'"')
+        else:
+            lines.append(b"\t" + variable)
+    return b"\n".join(lines) + b"\n"
+
+
+def _copy_metadata(source: Path, target: Path, deadline: float) -> None:
+    """Copy the small files Git reads for refs and status; objects and the index stay where they are."""
+    names = [name for name in COPIED_FILES if (source / name).is_file()]
+    names += [entry.name for entry in os.scandir(source) if entry.name.startswith("sharedindex.")]
+    for folder in COPIED_FOLDERS:
+        for directory, _, files in os.walk(source / folder):
+            relative = Path(directory).relative_to(source)
+            (target / relative).mkdir(parents=True, exist_ok=True)
+            names += [str(relative / name) for name in files if not name.endswith(".lock")]
+    for name in names:
+        if time.monotonic() >= deadline:
+            raise FileToolError(GIT_TIMED_OUT)
+        try:
+            data = read_admitted_bytes(source / name, METADATA_MAX_BYTES)
+        except FileToolError as exc:
+            if str(exc) == FILE_NOT_FOUND:  # a ref deleted or packed meanwhile
+                continue
+            raise
+        (target / name).write_bytes(data)
+
+
+def _private_git_dir(git_dir: Path, common_dir: Path, config: bytes, deadline: float) -> tuple[Path, Path]:
+    """A private folder and the Git directory in it, whose configuration nobody else can change.
+
+    Git reads its configuration again in every process, so a filter written into the repository's own
+    file after the check would run. These processes read the checked copy instead.
+    """
+    private = Path(tempfile.mkdtemp(prefix="davellm-git-"))
+    try:
+        common = private / "common"
+        common.mkdir()
+        _copy_metadata(common_dir, common, deadline)
+        (common / "refs").mkdir(exist_ok=True)
+        (common / "config").write_bytes(config)
+        if git_dir == common_dir:
+            return private, common
+        linked = private / "worktree"
+        linked.mkdir()
+        _copy_metadata(git_dir, linked, deadline)
+        (linked / "commondir").write_text("../common\n")
+        return private, linked
+    except (OSError, FileToolError) as exc:
+        shutil.rmtree(private, ignore_errors=True)
+        if isinstance(exc, FileToolError) and str(exc) == GIT_TIMED_OUT:
+            raise
+        raise FileToolError(UNSUPPORTED_REPOSITORY) from None
 
 
 # Revisions and paths --------------------------------------------------------------------------

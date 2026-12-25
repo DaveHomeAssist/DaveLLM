@@ -251,18 +251,51 @@ def build_workflow(spec: ImageSpec, checkpoint: str) -> dict[str, Any]:
     return graph
 
 
+MAX_ANSWER_BYTES = 8 * 1024 * 1024
+MAX_PICTURE_BYTES = 64 * 1024 * 1024
+MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+MAX_SOCKET_HEADER_BYTES = 64 * 1024
+MAX_SOCKET_MESSAGE_BYTES = 8 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class _Answer:
+    content_type: str
+    content: bytes
+
+    def json(self) -> Any:
+        return json.loads(self.content)
+
+
+def _ask(method: str, url: str, *, limit: int = MAX_ANSWER_BYTES, **options: Any) -> _Answer:
+    """One request to the generator. Raises ``requests.RequestException`` for anything but a 2xx answer.
+
+    A redirect is refused: it would carry the prompt or a source image to an address that
+    ``is_loopback_url`` has not seen. No more than ``limit`` bytes of the answer are read.
+    """
+    send = requests.post if method == "POST" else requests.get
+    with send(url, proxies=_NO_PROXY, allow_redirects=False, stream=True, **options) as response:
+        if 300 <= response.status_code < 400:
+            raise requests.TooManyRedirects("The generator answered with a redirect")
+        response.raise_for_status()
+        body = bytearray()
+        for chunk in response.iter_content(65536):
+            body.extend(chunk)
+            if len(body) > limit:
+                raise requests.RequestException("The generator sent an answer that is too large")
+        return _Answer(response.headers.get("Content-Type", ""), bytes(body))
+
+
 def upload_image(base_url: str, payload: bytes, *, kind: str = "source", timeout: float = 30.0) -> str:
     """Upload a PNG/JPEG to ComfyUI's temp folder; return the annotated name LoadImage expects."""
     name = f"davellm-{kind}-{uuid.uuid4().hex[:12]}.png"
     try:
-        response = requests.post(
-            f"{base_url}/upload/image",
+        info = _ask(
+            "POST", f"{base_url}/upload/image",
             files={"image": (name, payload, "image/png")},
             data={"type": "temp", "overwrite": "true"},
-            timeout=timeout, proxies=_NO_PROXY,
-        )
-        response.raise_for_status()
-        info = response.json()
+            timeout=timeout,
+        ).json()
     except (requests.RequestException, ValueError) as exc:
         raise ComfyError("Could not hand the source image to the local generator") from exc
     stored = info.get("name") or name
@@ -277,7 +310,7 @@ def interrupt(base_url: str, prompt_id: Optional[str] = None) -> None:
         if body is None:
             continue
         try:
-            requests.post(f"{base_url}{path}", json=body, timeout=5, proxies=_NO_PROXY)
+            _ask("POST", f"{base_url}{path}", json=body, timeout=5)
         except requests.RequestException:
             pass
 
@@ -307,9 +340,10 @@ class _WebSocket:
         header = b""
         while b"\r\n\r\n" not in header:
             chunk = sock.recv(4096)
-            if not chunk:
-                raise OSError("websocket handshake closed")
             header += chunk
+            if not chunk or len(header) > MAX_SOCKET_HEADER_BYTES:
+                sock.close()
+                raise OSError("websocket handshake closed or too long")
         head, ws._buffer = header.split(b"\r\n\r\n", 1)
         if b" 101 " not in head.split(b"\r\n", 1)[0] + b" ":
             sock.close()
@@ -337,6 +371,8 @@ class _WebSocket:
             (length,) = struct.unpack(">H", self._read(2))
         elif length == 127:
             (length,) = struct.unpack(">Q", self._read(8))
+        if length > MAX_SOCKET_MESSAGE_BYTES:
+            raise OSError("websocket frame too large")
         mask = self._read(4) if second & 0x80 else None
         payload = self._read(length)
         if mask:
@@ -360,6 +396,10 @@ class _WebSocket:
                 pieces.append(payload)
             else:
                 continue
+            if not text:
+                pieces.clear()  # a picture preview: nothing here reads it
+            if sum(map(len, pieces)) > MAX_SOCKET_MESSAGE_BYTES:
+                raise OSError("websocket message too large")
             if fin and text:
                 yield b"".join(pieces).decode("utf-8", errors="replace")
 
@@ -430,9 +470,8 @@ class ProgressWatcher:
 
 def status(base_url: str, timeout: float = 2.0) -> dict[str, Any]:
     try:
-        response = requests.get(f"{base_url}/system_stats", timeout=timeout, proxies=_NO_PROXY)
-        response.raise_for_status()
-        stats = response.json() if response.content else {}
+        answer = _ask("GET", f"{base_url}/system_stats", timeout=timeout)
+        stats = answer.json() if answer.content else {}
         system = stats.get("system", {}) if isinstance(stats, dict) else {}
         devices = stats.get("devices", []) if isinstance(stats, dict) else []
         return {
@@ -470,9 +509,7 @@ def generate(
         body: dict[str, Any] = {"prompt": build_workflow(spec, checkpoint)}
         if watcher and watcher.connected:
             body["client_id"] = watcher.client_id
-        queued = requests.post(f"{base_url}/prompt", json=body, timeout=10, proxies=_NO_PROXY)
-        queued.raise_for_status()
-        prompt_id = queued.json()["prompt_id"]
+        prompt_id = _ask("POST", f"{base_url}/prompt", json=body, timeout=10).json()["prompt_id"]
         if watcher:
             watcher.prompt_id = prompt_id
         deadline = started + timeout
@@ -482,9 +519,7 @@ def generate(
             if cancel is not None and cancel.is_set():
                 interrupt(base_url, prompt_id)
                 raise ComfyCancelled("Cancelled")
-            history = requests.get(f"{base_url}/history/{prompt_id}", timeout=5, proxies=_NO_PROXY)
-            history.raise_for_status()
-            entry = history.json().get(prompt_id)
+            entry = _ask("GET", f"{base_url}/history/{prompt_id}", timeout=5).json().get(prompt_id)
             if entry:
                 images = entry.get("outputs", {}).get("9", {}).get("images", [])
                 if images:
@@ -499,14 +534,14 @@ def generate(
             sleep(poll_interval)
         if image_meta is None:
             raise ComfyError("Image generation timed out")
-        image = _fetch_view(base_url, image_meta)
-        content_type = image.headers.get("Content-Type", "image/png").split(";")[0].strip() or "image/png"
+        image = _fetch_view(base_url, image_meta, MAX_PICTURE_BYTES)
+        content_type = (image.content_type or "image/png").split(";")[0].strip() or "image/png"
         if not content_type.startswith("image/"):
             raise ComfyError("ComfyUI returned a non-image response")
         thumb = None
         if thumb_meta:
             try:
-                thumb = _fetch_view(base_url, thumb_meta).content
+                thumb = _fetch_view(base_url, thumb_meta, MAX_THUMBNAIL_BYTES).content
             except requests.RequestException:
                 thumb = None
         out_w, out_h = spec.output_size()
@@ -529,14 +564,11 @@ def generate(
             watcher.stop()
 
 
-def _fetch_view(base_url: str, meta: dict[str, Any]) -> requests.Response:
-    response = requests.get(
-        f"{base_url}/view",
+def _fetch_view(base_url: str, meta: dict[str, Any], limit: int) -> _Answer:
+    return _ask(
+        "GET", f"{base_url}/view", limit=limit, timeout=30,
         params={"filename": meta["filename"], "subfolder": meta.get("subfolder", ""), "type": meta.get("type", "temp")},
-        timeout=30, proxies=_NO_PROXY,
     )
-    response.raise_for_status()
-    return response
 
 
 def data_url(content_type: str, payload: bytes) -> str:
