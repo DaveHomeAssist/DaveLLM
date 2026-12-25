@@ -702,7 +702,7 @@ Limits:
 It works in two steps on two machines:
 
 1. `run`, on the computer that reaches the node. Each try gets a fresh copy of the files in a disposable folder, a private router in the script's own process with a random key, and a project whose output folder is that copy. The model is offered `file.list`, `file.search`, `file.read_lines`, `md.outline`, `md.section`, `file.edit`, `file.write` and `file.append`. The last three are approved automatically, and the router keeps them inside the copy. Nothing the model writes is started. The results file holds what each try changed and is written again after every try, so a stop loses at most one.
-2. `score`, in a throwaway Linux container. It puts each try's files together, puts the original tests back, and runs a hidden check with the network cut off (`unshare --net`). It refuses to start where that is not possible, which includes macOS.
+2. `score`, in a throwaway Linux container. It puts each try's files together, puts the original tests back, and runs a hidden check with the network cut off (`unshare --net`). The code can still reach every file of the container, so nothing in it may matter. It refuses to start without `--throwaway-container`, on a system that is not a container, and where the network cannot be cut off.
 
 A run uses the most a tool run may use today: 32 steps, 5 minutes, 8 failed calls and 2,048 tokens for one reply. It tries every task once before it tries any twice, and starts no try that could end after `--max-minutes` (180).
 

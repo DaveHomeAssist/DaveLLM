@@ -144,7 +144,7 @@ container, because that is where a model's code is executed.
 python scripts/benchmark_coding_tasks.py list
 DAVE_NODES='[{"id":"<node-id>","name":"<name>","url":"http://<ollama-host>:11434"}]' \
   python scripts/benchmark_coding_tasks.py run --authorize-live --target <node-id>:<model> --output results.json
-python scripts/benchmark_coding_tasks.py score results.json
+python scripts/benchmark_coding_tasks.py score results.json --throwaway-container
 ```
 
 The pass rule and the limits are in [the tool catalog](docs/DAVELLM_TOOLS.md#coding-task-benchmark).

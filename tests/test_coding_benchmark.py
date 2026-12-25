@@ -291,13 +291,22 @@ def test_nothing_is_sent_without_the_word_of_the_operator(monkeypatch, tmp_path,
     assert "exists already" in capsys.readouterr().err and output.read_text(encoding="utf-8") == "kept"
 
 
-def test_scoring_refuses_where_the_network_stays_on(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(bench, "NO_NETWORK", ("no-such-program",))
-    monkeypatch.setattr(bench, "check_try", lambda *_a, **_k: pytest.fail("a check was started"))
+@pytest.mark.parametrize("word, container, cut", [(False, True, True), (True, False, True), (True, True, False)])
+def test_scoring_needs_the_word_a_container_and_a_cut_network(word, container, cut, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(bench, "in_a_container", lambda: container)
+    monkeypatch.setattr(bench, "network_can_be_cut", lambda: cut)
+    monkeypatch.setattr(bench, "score_results", lambda *_a, **_k: pytest.fail("scoring was started"))
     results = tmp_path / "results.json"
     results.write_text("{}", encoding="utf-8")
-    assert bench.main(["score", str(results)]) == 2
-    assert "throwaway Linux container" in capsys.readouterr().err
+    assert bench.main(["score", str(results), *(["--throwaway-container"] if word else [])]) == 2
+    assert "throwaway-container" in capsys.readouterr().err
+
+
+def test_an_ordinary_host_is_no_container_and_a_missing_tool_cuts_no_network(monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+    monkeypatch.setattr(bench, "CONTAINER_MARKS", ("/no/such/mark",))
+    monkeypatch.setattr(bench, "NO_NETWORK", ("no-such-program",))
+    assert not bench.in_a_container() and not bench.network_can_be_cut()
 
 
 def test_results_of_another_set_are_not_scored():

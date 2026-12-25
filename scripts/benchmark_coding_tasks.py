@@ -11,15 +11,16 @@ The work is split in two, because a model's code is never started on the operato
          nothing else. It starts none of the changed files. It writes one results file with what
          each try changed.
   score  In a throwaway Linux container. Puts each try's files together and runs the hidden checks
-         on them, with the network cut off. It refuses to start where it cannot cut the network
-         off, which includes macOS.
+         on them, with the network cut off. The code can still reach every file of the container,
+         so nothing in it may matter. It refuses to start without --throwaway-container, on a
+         system that does not look like a container, and where the network cannot be cut off.
 
 `run` sends nothing without --authorize-live and one --target NODE_ID:MODEL_ID that DAVE_NODES names:
 
   DAVE_NODES='[{"id": "<node-id>", "name": "<name>", "url": "http://<ollama-host>:11434"}]' \\
       python scripts/benchmark_coding_tasks.py run --authorize-live \\
       --target <node-id>:<model> --output results.json
-  python scripts/benchmark_coding_tasks.py score results.json --output score.json
+  python scripts/benchmark_coding_tasks.py score results.json --throwaway-container --output score.json
 
 The private router gets its own random key and data folder. Of the operator's settings it keeps the
 node list, the context size and the node timeouts, so that the node is asked as the installed router
@@ -81,6 +82,9 @@ CHECK_SECONDS = 300
 CHECK_TAIL_CHARS = 1_500
 # A network namespace of its own holds no way out, not even to this machine.
 NO_NETWORK = ("unshare", "--net", "--map-root-user")
+
+# Cutting the network off does not protect files, so scoring also needs a system made to be thrown away.
+CONTAINER_MARKS = ("/.dockerenv", "/run/.containerenv")
 
 
 class SetProblem(RuntimeError):
@@ -332,6 +336,12 @@ def network_can_be_cut() -> bool:
         return False
 
 
+def in_a_container() -> bool:
+    """Whether this system says it is a container or a cloud session. An ordinary Linux host does not."""
+    return (any(Path(mark).exists() for mark in CONTAINER_MARKS)
+            or os.environ.get("CLAUDE_CODE_REMOTE") == "true")
+
+
 def check_try(task: Mapping[str, Any], base: Path, changes: Mapping[str, str | None], *,
               isolate: Sequence[str] = NO_NETWORK) -> dict[str, Any]:
     """Run a task's hidden check and the tests that must still pass on the files one try left."""
@@ -436,6 +446,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--sandbox-parent", type=Path, help="Folder in which the disposable folders are created.")
     score = commands.add_parser("score", help="Run the hidden checks. Only in a throwaway Linux container.")
     score.add_argument("results", type=Path)
+    score.add_argument("--throwaway-container", action="store_true",
+                       help="Required. Confirms that this container holds nothing that matters.")
     score.add_argument("--output", type=Path, help="Also write the score to this file as JSON.")
     return parser
 
@@ -480,9 +492,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "run":
             return _run_command(parser, args, progress)
-        if not network_can_be_cut():
-            raise SetProblem("Scoring runs code a model wrote, so it needs a throwaway Linux container in which "
-                             "the network can be cut off (unshare --net). This computer cannot do that.")
+        if not (args.throwaway_container and in_a_container() and network_can_be_cut()):
+            raise SetProblem("Scoring runs code a model wrote, and that code can reach every file here. It needs "
+                             "--throwaway-container, a system that is a container and holds nothing that matters, "
+                             "and a network that can be cut off (unshare --net).")
         score = score_results(json.loads(args.results.read_text(encoding="utf-8")), progress=progress)
         if args.output:
             _write_report(args.output, score)
