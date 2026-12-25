@@ -15,7 +15,7 @@ const assets = new Set([
     "/", "/index.html", "/style.css", "/console.js", "/on-call.js", "/app.js", "/runtime-picker.js",
     "/composer.js", "/run-ledger.js", "/image-dialog.js", "/command-palette.js", "/notifications.js",
     "/computer-use.js", "/context-menu.js", "/anticipation.js", "/image-tools.js", "/prompt-contract.js", "/tool-routing.js",
-    "/brand.svg", "/favicon.svg", "/vendor/lucide/lucide.svg", "/vendor/gsap/gsap.min.js",
+    "/brand.svg", "/favicon.svg", "/vendor/lucide/lucide.svg", "/vendor/gsap/gsap.min.js", "/vendor/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2",
 ]);
 const api = {
     "/tools": { tools: {} }, "/projects": { projects: [] }, "/conversations": [],
@@ -62,7 +62,7 @@ const server = http.createServer((request, response) => {
     }
     if (!assets.has(pathname)) { response.writeHead(404).end(); return; }
     const file = path.join(root, pathname === "/" ? "index.html" : pathname);
-    response.setHeader("Content-Type", ({ ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" })[path.extname(file)] || "text/html");
+    response.setHeader("Content-Type", ({ ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" })[path.extname(file)] || "text/html");
     // DLQ-83: the page comes with the router's own headers, and the fixture holds it to them.
     for (const [name, value] of Object.entries(staticHeaders())) response.setHeader(name, value);
     response.end(fs.readFileSync(file));
