@@ -697,8 +697,10 @@ Limits:
 
 ### Project output folders
 
-In Project Home, set **Output folder** to an existing absolute directory inside an
-operator-configured `DAVE_TOOL_ROOTS` folder, then choose **Save project settings**. The backend
+In Project Home, press **Choose folder** and pick a folder inside an operator-configured
+`DAVE_TOOL_ROOTS` folder, or type its absolute path, then choose **Save project settings**. The
+picker lists folders only, from `GET /tool-folders`: never a file, a link, a secret folder such as
+`.ssh`, or a place outside the roots. With no roots set it says how to add one. The backend
 validates and stores it as `output_directory`; project create and update accept the same field.
 Clear it to disable project file access. This setting never adds allowed roots.
 

@@ -583,6 +583,41 @@ def _option(arguments: Mapping[str, Any], name: str, default: Any) -> Any:
     return default if value is None else value
 
 
+FOLDER_LIST_MAX = 500
+
+
+def list_folders(path: Path) -> tuple[list[str], bool]:
+    """Names of the folders directly inside an admitted, resolved ``path``, and whether some were left out.
+
+    For the output folder picker in Project Home. Links, secrets and ignored folders are left out. The
+    folder is opened without following a symlink, as every file read is, so one swapped in after
+    admission fails instead of listing another place. Raises OSError or PathNotAllowed.
+    """
+    descriptor = None
+    if DESCRIPTOR_WALK and os.scandir in os.supports_fd:
+        descriptor = open_directory_descriptor(path)
+    elif _still_linked(path):
+        raise PathNotAllowed()
+    names: list[str] = []
+    truncated = False
+    try:
+        with os.scandir(path if descriptor is None else descriptor) as scan:
+            for seen, entry in enumerate(scan):
+                if seen >= LIST_SCAN_LIMIT:
+                    truncated = True
+                    break
+                if is_secret_name(entry.name) or entry.name in DEFAULT_IGNORED_DIRS or _entry_kind(entry) != "dir":
+                    continue
+                names.append(entry.name)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    if descriptor is None and _still_linked(path):
+        raise PathNotAllowed()
+    names.sort(key=lambda name: (name.casefold(), name))
+    return names[:FOLDER_LIST_MAX], truncated or len(names) > FOLDER_LIST_MAX
+
+
 def _lstat(path: Path) -> os.stat_result:
     error = PATH_NOT_FOUND
     try:

@@ -218,7 +218,7 @@ There is no `/api` prefix.
 - Readiness and inventory: `/health`, `/nodes`, `/nodes/status`, `/nodes/{node_id}/models`, `/nodes/{node_id}/models/warm`, `/nodes/{node_id}/loaded`
 - Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed), `/chat/redo` (Regenerate, Continue and Ask again); all three take an optional `think` that must be a value the model lists (DLQ-33), `/chat/size-check`, and the stateless `/eval/chat`
 - Conversations and instructions: `/conversations/...` (including `fork`, `images`, `memories` and `export`), `/instructions/global`
-- Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad
+- Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad; `/tool-folders` lists the folders an output folder can be
 - Local transcription: `/audio/transcribe`
 - Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI; an address on another host is refused at start unless `DAVE_COMFY_ALLOW_REMOTE` is set
 - Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record), and the legacy `/tools/agent/run` and `/tools/agent/resume`

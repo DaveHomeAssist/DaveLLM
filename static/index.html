@@ -375,7 +375,20 @@
                             <input id="projectContextBudget" type="number" min="1024" max="262144" step="1024" />
                         </label>
                     </div>
-                    <p id="projectOutputDirectoryHelp">The output folder has to exist inside the allowed tool roots. New tool runs save files there.</p>
+                    <p id="projectOutputDirectoryHelp">New tool runs save files in the output folder. Choose one, or type the full path of a folder inside the allowed tool roots.</p>
+                    <div class="project-folder-actions">
+                        <button id="chooseProjectFolder" type="button" class="secondary" aria-expanded="false" aria-controls="projectFolderPicker">Choose folder</button>
+                        <button id="clearProjectFolder" type="button" class="text-btn">Clear folder</button>
+                    </div>
+                    <div id="projectFolderPicker" class="project-folder-picker" role="group" aria-label="Choose the output folder" hidden>
+                        <p id="projectFolderPlace" role="status"></p>
+                        <div id="projectFolderList" class="project-folder-list"></div>
+                        <div class="project-folder-actions">
+                            <button id="projectFolderUp" type="button" class="secondary">Up</button>
+                            <button id="useProjectFolder" type="button" class="secondary">Use this folder</button>
+                            <button id="cancelProjectFolder" type="button" class="text-btn">Cancel</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="project-part-foot">
                     <span id="projectHomeInstructionsCount">0 characters, about 0 tokens</span>
