@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-75 added, 52 changed, 73 fixed, 7 removed.
+76 added, 52 changed, 73 fixed, 7 removed.
 
 ### Added
 
@@ -41,6 +41,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and approvals
 
+- A coding task benchmark, `scripts/benchmark_coding_tasks.py`. One model gets twelve small changes to make in a folder, three tries each, with the file tools DaveLLM has today. `run` works on disposable copies and starts nothing the model wrote; `score` runs hidden checks and starts only in a throwaway Linux container with the network cut off. No model has been scored with it yet. [`048c1df`][048c1df] 2026-12-25
 - A plain language tool probe, `scripts/probe_tool_requests.py`. It sends ten fixed requests, worded without tool names, to one named model through the tool run route, on a private router against a sample project in a disposable folder. It rejects every approval and prints a JSON score with a pass, fail or skipped for each request and no message text. It runs only with `--authorize-live`. No model has been scored with it yet, and the October 2026 result of 5 of 10 used wording that was not kept, so it is not a baseline for the score. [`1e51cdf`][1e51cdf] DLQ-35 2026-12-22
 - A run journal that holds metadata only (`run_journal.jsonl`: ids, kinds, statuses, counts and timings) and a Recent tool runs list in the Cluster view (`GET /monitoring/runs`). [`a445cf2`][a445cf2] DLQ-16 2026-12-22
 - Queued `file.edit` calls from one model step are listed together under the pending one for review. Each call still needs its own approval. [`bec0950`][bec0950] DLQ-23 2026-12-22
@@ -284,6 +285,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 [d5f0b36]: https://github.com/DaveHomeAssist/DaveLLM/commit/d5f0b36fe23330156e1ff95c4504ed82ed97b627
 [feb64e9]: https://github.com/DaveHomeAssist/DaveLLM/commit/feb64e9cac09e2b78cb16f93b2f509c1272fbc05
 [81be6aa]: https://github.com/DaveHomeAssist/DaveLLM/commit/81be6aa85d859ff21fcc935a00d98574798f9f32
+[048c1df]: https://github.com/DaveHomeAssist/DaveLLM/commit/048c1df396b8d1b4853ca4a72f43d083927451a0
 [505fc91]: https://github.com/DaveHomeAssist/DaveLLM/commit/505fc91aebfbd274b35382e62a60851ebf2c05e1
 [637fb07]: https://github.com/DaveHomeAssist/DaveLLM/commit/637fb07a9c1f3c9fbd4a068ed9a3162b346e5516
 [09b9f8e]: https://github.com/DaveHomeAssist/DaveLLM/commit/09b9f8e1a86ab66496909b4bf6ab7e2cf5d750d8
