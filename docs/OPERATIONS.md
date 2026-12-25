@@ -209,7 +209,7 @@ After health, node status, and inventory checks pass:
 
 When `DAVE_DATA_DIR` is unset, persistence defaults to the process working directory. When set, these artifacts resolve beneath it:
 
-- `dave_conversations.json`
+- `dave_conversations.json`: also holds the inputs and outputs of finished tool runs, so parts of files and web pages a tool read. Treat a copy or a backup of it like those files
 - `dave_projects.json`
 - `dave_settings.json`
 - `dave_project_context.db`

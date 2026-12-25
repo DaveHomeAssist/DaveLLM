@@ -1,5 +1,5 @@
 {
-  "about": "A tool run that ended after its one file.edit call was approved, saved to a chat that had no turn and no title of its own (DLQ-65): what POST /tools/agent/runs/{run_id}/record answers, and the title, the two turns and the activity that GET /conversations/{id} returns for that chat afterwards. Two parts differ from run to run and are not held: the chat's ID, which the answer also carries, and how long the call took. tests/test_tool_ux.py holds the routes to the rest of this file, and tests/browser_console.cjs answers for the router with it.",
+  "about": "A tool run that ended after its one file.edit call was approved, saved to a chat that had no turn and no title of its own (DLQ-65): what POST /tools/agent/runs/{run_id}/record answers, and the title, the two turns and the activity that GET /conversations/{id} returns for that chat afterwards. Two parts differ from run to run and are not held: the chat's ID, which the answer also carries, and how long the call took. tests/test_tool_ux.py holds the routes to the rest of this file, and tests/browser_console.cjs answers for the router with it. The call keeps its input and output, as the chat saves them.",
   "record": {
     "recorded": true,
     "messages": 2
@@ -21,7 +21,9 @@
       {
         "name": "file.edit",
         "status": "success",
-        "duration_ms": 12.5
+        "duration_ms": 12.5,
+        "input": "{\"path\": \"notes.txt\", \"old_text\": \"before\", \"new_text\": \"after\", \"expected_count\": 1}",
+        "output": "{\"bytes_after\": 6, \"bytes_before\": 7, \"first_changed_line\": 1, \"line_endings\": \"lf\", \"path\": \"notes.txt\", \"replacements\": 1}"
       }
     ]
   }

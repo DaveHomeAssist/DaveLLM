@@ -500,3 +500,34 @@ test("DLQ-42: a second watch on a run ends the first, so one decision and one Re
     context.toolRunStreamAbort.abort();
     await second;
 });
+
+test("the steps the router saved read as they did on the run's card, and older runs as before", () => {
+    const context = ledgerHarness();
+    const source = appSource();
+    const start = source.indexOf("function savedStepText(call) {");
+    vm.runInContext(source.slice(start, source.indexOf("\nfunction archiveToolActivity", start)), context);
+    context.addRunRecovery = () => {};
+    const calls = [
+        { name: "file.read_lines", status: "success", duration_ms: 3, input: '{"path":"a.md"}',
+            output: '{"start_line":1,"line_count":2,"total_lines":9,"text":"<b>one</b>"}' },
+        { name: "md.outline", status: "failed", input: '{"path":"x.md"}', error: "File not found" },
+        { name: "file.write", status: "not run", input: '{"path":"b.txt","content":"new"}' },
+        { name: "file.list", status: "success", summary: "Entries: 80", input: "{}", output: '{"entries": [… [9 more characters not saved]' },
+        { name: "git.log", status: "success", summary: "Commits returned: 2", dropped: true },
+    ];
+    const view = context.savedActivity({ status: "completed", calls }, "look");
+    const rows = view.children.slice(1, 1 + calls.length);
+    assert.deepEqual(rows.map((row) => row.children[0].textContent), [
+        "✓ Read a.md · lines 1–2 of 9", "✗ Outlined x.md · File not found", "– Write b.txt · not run",
+        "✓ Listed the tool root · Entries: 80", "git.log · success · Commits returned: 2",
+    ]);
+    assert.equal(rows[1].className, "run-step run-step-failed");
+    assert.match(rows[0].children[2].textContent, /"path": "a.md"[\s\S]*<b>one<\/b>/);  // text, never markup
+    assert.match(rows[1].children[2].textContent, /File not found$/);
+    assert.equal(rows[4].children.length, 2, "a step without saved details has no block for them");
+    assert.match(view.children.at(-1).textContent, /size limit/);
+    const note = (steps) => context.savedActivity({ status: "completed", calls: steps }, "look").children.at(-1).textContent;
+    assert.match(note(calls.slice(0, 1)), /^Saved with the chat/);
+    assert.match(note([{ name: "file.read", status: "success" }]), /^Saved summary only/);
+    assert.equal(note([]), "Model answered without tools");
+});

@@ -692,6 +692,24 @@ function addRunRecovery(details, status, prompt, cause = "") {
     details.append(hint, edit);
 }
 
+// One line for a step the router saved. A step saved with its input reads as it did on the run's card;
+// one without (saved by an older router, or dropped for size) shows its name and how it ended.
+function savedStepText(call) {
+    if (typeof call.input !== "string") return [call.name, call.status, call.summary].filter(Boolean).join(" · ");
+    const label = (TOOL_STEP_LABELS[call.name] || (() => `Used ${call.name || "a tool"}`))(toolRunParse(call.input) || {});
+    if (call.status === "success") {
+        const result = toolRunParse(call.output);
+        return `✓ ${label} · ${result ? toolStepOutcome(call.name, result) : call.summary || "done"}`;
+    }
+    return call.status === "not run" ? `– ${label} · not run` : `✗ ${label} · ${call.error || "failed"}`;
+}
+
+function savedStepBody(call) {
+    const input = toolRunParse(call.input);
+    return [call.name, input ? JSON.stringify(input, null, 2) : call.input, "", call.error, call.output]
+        .filter((part) => part !== undefined).join("\n").trimEnd();
+}
+
 function savedActivity(activity, prompt) {
     const details = document.createElement("details");
     details.className = "tool-activity";
@@ -705,18 +723,29 @@ function savedActivity(activity, prompt) {
     details.append(summary);
     for (const call of calls) {
         const row = document.createElement("details");
-        row.className = "run-step";
+        row.className = `run-step${call.status === "failed" ? " run-step-failed" : ""}`;
         const title = document.createElement("summary");
-        title.textContent = [call.name, call.status, call.summary].filter(Boolean).join(" · ");
+        title.textContent = savedStepText(call);
         const timing = document.createElement("p");
         timing.textContent = Number.isFinite(call.duration_ms) ? `Duration: ${call.duration_ms} ms` : "No duration recorded";
         row.append(title, timing);
+        if (typeof call.input === "string") {
+            const body = document.createElement("pre");
+            body.textContent = savedStepBody(call);
+            row.append(body);
+        }
         details.append(row);
     }
-    const note = document.createElement("p");
-    note.className = "activity-hint";
-    note.textContent = "Saved summary only. Raw inputs and outputs stay in the original tab.";
-    details.append(note);
+    if (calls.length) {
+        const note = document.createElement("p");
+        note.className = "activity-hint";
+        note.textContent = calls.some((call) => call.dropped)
+            ? "The inputs and outputs of some steps were not kept, because of the size limit for saved steps."
+            : calls.some((call) => typeof call.input === "string")
+                ? "Saved with the chat. Long text is shortened, and secrets the router recognized are hidden."
+                : "Saved summary only. The inputs and outputs of this run were not kept.";
+        details.append(note);
+    }
     if (failed) addRunRecovery(details, activity.status, prompt, runCause(activity));
     return details;
 }

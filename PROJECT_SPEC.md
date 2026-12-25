@@ -232,7 +232,7 @@ All runtime paths resolve beneath `DAVE_DATA_DIR`; when unset, they resolve bene
 
 | Artifact | Purpose |
 |---|---|
-| `dave_conversations.json` | Conversation messages and metadata. |
+| `dave_conversations.json` | Conversation messages and metadata, and the steps of finished tool runs: what each call was asked and gave, shortened, with recognized secrets hidden. |
 | `dave_projects.json` | Core project metadata and plain-text notepads. |
 | `dave_settings.json` | Editable runtime settings, including the global instruction layer. |
 | `dave_project_context.db` | Project profiles, files/chunks, artifacts, and BRAIN state/revisions. |

@@ -611,15 +611,15 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.deepEqual(await page.locator('#responseBox .message-user, #responseBox .message-assistant').evaluateAll(
             (bubbles) => bubbles.map((bubble) => bubble.classList.contains('message-user') ? 'user' : 'assistant')), ['user', 'assistant']);
         // Under the question stays the record this tab made of the run while it watched it, with the
-        // run's steps. The router's shorter summary is for a tab that did not watch the run.
+        // run's steps. The router's saved copy is for a tab that did not watch the run.
         assert.equal(await page.locator('#responseBox details.tool-activity').count(), 1);
         assert.equal(await page.evaluate(() => inlineRuns.get(JSON.stringify([state.sessionId, 0]))?.details
             === document.querySelector('#responseBox .message-user + details.tool-activity')), true);
         assert.equal(await page.locator('#responseBox .activity-hint').count(), 0);
         // Another tab that opens the chat has only what the router saved. Its list of chats is this
         // fixture's, with the chat as the router behind it lists it, under the title the save gave it.
-        // Under the question it draws the router's summary of the run: one call, what it was and how it
-        // ended. It names the tool and never the text the call changed.
+        // Under the question it draws the steps the router saved: one call, what it was asked, what it
+        // gave and how it ended.
         const second = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         await second.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
         const secondPolicy = await watchPolicy(second);
@@ -644,11 +644,13 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.equal(await tab.locator('#responseBox details.tool-activity').count(), 1);
         assert.equal(await activity.locator(':scope > summary').innerText(), '1 tool call');
         await activity.locator(':scope > summary').click();
-        assert.equal(await activity.locator('.run-step > summary').innerText(), `${savedCall.name} · ${savedCall.status}`);
+        assert.equal(await activity.locator('.run-step > summary').innerText(), '✓ Edit notes.txt · done');
         await activity.locator('.run-step > summary').click();
         assert.equal(await activity.locator('.run-step > p').innerText(), `Duration: ${savedCall.duration_ms} ms`);
-        assert.equal(await activity.locator('.activity-hint').innerText(), 'Saved summary only. Raw inputs and outputs stay in the original tab.');
-        assert.equal(/before|after|example\.txt/.test(await activity.innerText()), false);
+        // What the call was asked and what it gave are saved with the chat, so they are there in any tab.
+        const savedText = await activity.locator('.run-step > pre').innerText();
+        assert.ok(savedText.includes('"new_text": "after"') && savedText.includes(savedCall.output), savedText);
+        assert.equal(await activity.locator('.activity-hint').innerText(), 'Saved with the chat. Long text is shortened, and secrets the router recognized are hidden.');
         await secondPolicy.check(tab, 'console fixture, second tab');
         await second.close();
         // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide

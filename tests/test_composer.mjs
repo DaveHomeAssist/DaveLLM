@@ -189,7 +189,7 @@ test("inline summaries stay scoped to the turn, collapse successes and expose fa
         querySelector: () => null,
         cloneNode: () => ({ removeAttribute(name) { assert.equal(name, "id"); } }),
     };
-    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedActivity", "archiveToolActivity"], {
+    const context = load(["runCause", "liveRunCause", "addRunRecovery", "savedStepText", "savedActivity", "archiveToolActivity"], {
         inlineRuns, runLedgerEvents: sourceList, runLedgerTranscript: sourceList,
         runLedgerReason: { textContent: "Stopped" },
         document: { createElement: () => ({ children: [], addEventListener() {}, append(...children) { this.children.push(...children); } }) },

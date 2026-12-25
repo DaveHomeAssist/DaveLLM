@@ -12,12 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-76 added, 53 changed, 74 fixed, 7 removed.
+77 added, 53 changed, 74 fixed, 7 removed.
 
 ### Added
 
 #### Chat
 
+- The steps of a finished tool run are saved with its chat, with what each call was asked and what it gave, so they are still there after DaveLLM restarts. Long text is shortened, and secrets the router recognizes are hidden. Runs saved before this change keep showing their short summary. 2026-12-25
 - A line in a long chat that shows where the model's word for word memory starts. The model gets the messages above it as a short summary. The line says so when that summary could not be written. DLQ-91 2026-12-25
 - Right click menus on chats, projects, messages, project files, artifacts and nodes, also on the Menu key and Shift F10. An entry does what the item's own visible button does, with the same questions. Text fields, links and selected text keep the system's menu, which the desktop app now has too. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
 - A list of the keyboard shortcuts in Settings and in the command palette, and a shortcut for a new chat in the desktop app. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
