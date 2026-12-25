@@ -57,7 +57,7 @@
     </nav>
     <!-- TOP BAR -->
     <header class="topbar">
-        <h1 class="brand"><span>DaveLLM</span></h1>
+        <h1 class="brand"><span>Dave<b>LLM</b></span></h1>
 <button id="historyToggle" class="icon-btn" aria-label="Toggle conversations" aria-expanded="true"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-left"></use></svg></button><strong id="viewTitle">New conversation</strong>
         <div class="topbar-actions"><button id="inspectorToggle" class="icon-btn" aria-label="Toggle context inspector" aria-expanded="false" aria-controls="inspectorPanel"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#panel-right"></use></svg></button>
             <button id="credentialBtn" class="icon-btn" title="Set browser session API key" aria-label="Set browser session API key"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8m-3 3 2 2m-5 1 2 2" /></svg></button>
@@ -375,7 +375,20 @@
                             <input id="projectContextBudget" type="number" min="1024" max="262144" step="1024" />
                         </label>
                     </div>
-                    <p id="projectOutputDirectoryHelp">The output folder has to exist inside the allowed tool roots. New tool runs save files there.</p>
+                    <p id="projectOutputDirectoryHelp">New tool runs save files in the output folder. Choose one, or type the full path of a folder inside the allowed tool roots.</p>
+                    <div class="project-folder-actions">
+                        <button id="chooseProjectFolder" type="button" class="secondary" aria-expanded="false" aria-controls="projectFolderPicker">Choose folder</button>
+                        <button id="clearProjectFolder" type="button" class="text-btn">Clear folder</button>
+                    </div>
+                    <div id="projectFolderPicker" class="project-folder-picker" role="group" aria-label="Choose the output folder" hidden>
+                        <p id="projectFolderPlace" role="status"></p>
+                        <div id="projectFolderList" class="project-folder-list"></div>
+                        <div class="project-folder-actions">
+                            <button id="projectFolderUp" type="button" class="secondary">Up</button>
+                            <button id="useProjectFolder" type="button" class="secondary">Use this folder</button>
+                            <button id="cancelProjectFolder" type="button" class="text-btn">Cancel</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="project-part-foot">
                     <span id="projectHomeInstructionsCount">0 characters, about 0 tokens</span>

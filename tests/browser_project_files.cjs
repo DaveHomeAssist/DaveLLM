@@ -43,6 +43,82 @@ const auth = { "X-API-Key": "project-files-fixture" };
         await page.locator("#saveProjectInstructions").click();
         await page.locator("#projectHomeStatus").filter({ hasText: "Save failed" }).waitFor();
         assert.equal((await (await context.request.get(`${base}/projects/${project.project_id}`, { headers: auth })).json()).output_directory, "/tmp/project-output");
+        // The folder picker: it opens at the roots when the field holds a folder it cannot open, goes down
+        // and up, fills the field without saving, and Escape closes it before it closes Project Home.
+        const shows = "/tmp/project-output/Show files";
+        require("node:fs").mkdirSync(`${shows}/Load in`, { recursive: true });
+        const field = page.locator("#projectOutputDirectory");
+        const picker = page.locator("#projectFolderPicker");
+        const place = page.locator("#projectFolderPlace");
+        const folder = (name) => page.locator("#projectFolderList button", { hasText: name });
+        await page.locator("#chooseProjectFolder").click();
+        await place.filter({ hasText: "Allowed folders" }).waitFor();
+        await folder("/tmp/project-output").click();
+        await folder("Show files").click();
+        await folder("Load in").click();
+        await place.filter({ hasText: "has no folders inside it" }).waitFor();
+        await page.locator("#projectFolderUp").click();
+        await folder("Load in").waitFor();
+        assert.equal(await field.inputValue(), "/outside", "looking around changes nothing");
+        await page.keyboard.press("Escape");
+        assert.ok(await picker.isHidden());
+        assert.ok(await page.locator("#projectHomeDialog").evaluate((el) => el.open), "Escape closes the picker only");
+        await field.fill(shows);
+        await page.locator("#chooseProjectFolder").click();
+        await folder("Load in").click();
+        await place.filter({ hasText: "Load in" }).waitFor();
+        await page.locator("#useProjectFolder").click();
+        assert.equal(await field.inputValue(), `${shows}/Load in`);
+        assert.ok(await picker.isHidden());
+        assert.ok(await page.locator('[data-open-part="instructions"] .unsaved-mark').isVisible(), "a chosen folder is unsaved until Save");
+        await page.locator("#saveProjectInstructions").click();
+        await page.locator("#projectHomeStatus").filter({ hasText: "Project settings saved" }).waitFor();
+        await page.locator("#clearProjectFolder").click();
+        assert.equal(await field.inputValue(), "");
+        // While a folder loads, and after it could not be listed, the one shown before cannot be taken for it.
+        await page.locator("#chooseProjectFolder").click();
+        await folder("/tmp/project-output").click();
+        await folder("Show files").waitFor();
+        const use = page.locator("#useProjectFolder");
+        assert.ok(await use.isEnabled());
+        let answer;
+        const held = new Promise((resolve) => { answer = resolve; });
+        await page.route(`${base}/tool-folders**`, async (route) => { await held; await route.fulfill({ status: 404, json: { detail: "Folder fixture refusal" } }); });
+        await folder("Show files").click();
+        await place.filter({ hasText: "Loading folders" }).waitFor();
+        assert.ok(await use.isDisabled(), "a folder that is still loading cannot be used");
+        answer();
+        await place.filter({ hasText: "Folders could not be listed" }).waitFor();
+        assert.ok(await use.isDisabled(), "a folder that could not be listed cannot be used");
+        await page.unroute(`${base}/tool-folders**`);
+        await folder("Show files").click();
+        await folder("Load in").waitFor();
+        assert.ok(await use.isEnabled());
+        await page.locator("#cancelProjectFolder").click();
+        // At each size the open picker stays inside the dialog and every control of it can be reached.
+        await page.locator("#chooseProjectFolder").click();
+        await folder("/tmp/project-output").click();
+        await folder("Show files").waitFor();
+        for (const [width, height] of [[1440, 900], [390, 844], [320, 640]]) {
+            await page.setViewportSize({ width, height });
+            for (const id of ["chooseProjectFolder", "clearProjectFolder", "projectFolderUp", "useProjectFolder", "cancelProjectFolder"]) {
+                await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+                const box = await page.locator(`#${id}`).boundingBox();
+                assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${id} is cut at ${width}x${height}`);
+            }
+            assert.ok(await page.locator("#projectHomeDialog").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `sideways scroll at ${width}`);
+            await page.screenshot({ path: `${process.env.PROJECT_FILES_SCREENSHOTS || require("node:os").tmpdir()}/project-folder-picker-${width}.png` });
+        }
+        await page.locator("#cancelProjectFolder").click();
+        // A router with no tool roots says what to do.
+        await page.route(`${base}/tool-folders**`, (route) => route.fulfill({ json: { path: "", parent: null, folders: [], truncated: false } }));
+        await page.locator("#chooseProjectFolder").click();
+        await place.filter({ hasText: "No folders are allowed yet" }).waitFor();
+        await page.unroute(`${base}/tool-folders**`);
+        await page.locator("#cancelProjectFolder").click();
+        await field.fill("/tmp/project-output");
+        await page.locator("#saveProjectInstructions").click();
+        await page.locator("#projectHomeStatus").filter({ hasText: "Project settings saved" }).waitFor();
         for (const theme of ["light", "dark"]) {
             await page.evaluate((value) => document.documentElement.dataset.theme = value, theme);
             for (const [width, height] of [[1440, 900], [375, 812], [844, 390], [320, 256], [3840, 1080]]) {
@@ -78,7 +154,7 @@ const auth = { "X-API-Key": "project-files-fixture" };
         assert.ok((await page.locator("#runLedgerApproval").innerText()).includes("Output folder: /tmp/project-output"));
         assert.deepEqual(errors, []);
         await policy.check(page, "project files fixture");
-        console.log("PASS: project folder save/readback, reopen, invalid-save preservation, keyboard focus, 10 theme/viewport checks, 0 content security policy violations");
+        console.log("PASS: project folder save/readback, folder picker, reopen, invalid-save preservation, keyboard focus, 10 theme/viewport checks, 0 content security policy violations");
     } finally {
         await browser.close();
     }

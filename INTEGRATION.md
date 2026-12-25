@@ -273,6 +273,10 @@ Non-executing resume outcomes are distinct: `approval_not_found`, `approval_call
 
 `GET /projects/{project_id}/notepad` returns the project-scoped plain text. `PUT` autosaves a bounded `content` string. The notepad does not create artifact history, rich text, or browser-persisted note copies.
 
+### Output folder picker
+
+`GET /tool-folders` lists the configured tool roots; `?path=<absolute folder>` lists the folders directly inside one. The answer is `path`, `parent` (`null` for a root or the list of roots), `folders` (each `name` and `path`) and `truncated`. It needs `X-API-Key`, reads only, and leaves out files, links, secret folders and ignored folders such as `.git`. A folder that is outside the roots, missing, secret or unreadable gets the same 404. Saving a project still validates `output_directory`.
+
 ### Project Homepage and context contracts
 
 `GET /projects/{project_id}/homepage` returns the project record, attached conversation IDs, exact baseline quotas, usage, and four independently owned components: Project Instructions, File Context Uploads, Artifact History, and BRAIN.

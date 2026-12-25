@@ -16,7 +16,7 @@ const baseline = "179a79c0459a77976249bbf1f7a3672496726dcc";
 const views = { chat: "Chat", projects: "Projects", cluster: "Cluster", settings: "Settings" };
 const assets = new Set([
     "index.html", "style.css", "console.js", "on-call.js", "prompt-contract.js", "anticipation.js", "image-tools.js",
-    "tool-routing.js", "app.js", "runtime-picker.js", "composer.js", "run-ledger.js", "image-dialog.js", "command-palette.js", "notifications.js", "computer-use.js", "context-menu.js", "vendor/gsap/gsap.min.js", "vendor/lucide/lucide.svg", "brand.svg", "favicon.svg",
+    "tool-routing.js", "app.js", "runtime-picker.js", "composer.js", "run-ledger.js", "image-dialog.js", "command-palette.js", "notifications.js", "computer-use.js", "context-menu.js", "vendor/gsap/gsap.min.js", "vendor/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2", "vendor/lucide/lucide.svg", "brand.svg", "favicon.svg",
 ]);
 const api = new Map([
     ["/tools", []], ["/projects", []], ["/conversations", []],
@@ -596,7 +596,7 @@ app.whenReady().then(async () => {
             return;
         }
         if (request.method === "GET" && assets.has(name)) {
-            const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+            const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
             response.writeHead(200, { "Content-Type": types[path.extname(name)], "Cache-Control": "no-store", ...policy });
             response.end(staticFile(name));
             return;

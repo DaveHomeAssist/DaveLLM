@@ -1641,6 +1641,7 @@ Public constants each module defines, including the fixed refusal messages.
 | `CURSOR_VERSION` | `c1` |
 | `DEFAULT_IGNORED_DIRS` | `[".git", ".trash", "__pycache__", "node_modules", "venv"]` |
 | `FILE_NOT_FOUND` | `File not found; list or search the folder to check the path` |
+| `FOLDER_LIST_MAX` | `500` |
 | `LIST_DEFAULT_DEPTH` | `1` |
 | `LIST_DEFAULT_ENTRIES` | `100` |
 | `LIST_MAX_DEPTH` | `3` |

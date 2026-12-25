@@ -4535,6 +4535,42 @@ def get_project_homepage(project_id: str, user_id: str = Depends(get_current_use
     }
 
 
+from davellm_files import has_secret_component, list_folders  # kept below the pinned handlers
+
+FOLDER_NOT_LISTED = "That folder cannot be opened. Choose another one."
+
+
+def _allowed_folder(path: str) -> Path:
+    """An absolute path inside a tool root, resolved; admit_path adds the secret denylist around it."""
+    folder = Path(path)
+    if not folder.is_absolute():
+        raise ValueError("not absolute")
+    folder = folder.resolve()
+    if not any(folder == root or folder.is_relative_to(root) for root in TOOL_ROOTS):
+        raise ValueError("outside the tool roots")
+    return folder
+
+
+@app.get("/tool-folders")
+def list_tool_folders(path: str = "", _auth=Depends(require_api_key)):
+    """Folders a project's output folder can be: the tool roots, or the folders inside ``path``.
+
+    Read-only. Every refusal is the same answer, so it never tells what exists outside the roots.
+    """
+    if not path:
+        roots = sorted({str(root) for root in TOOL_ROOTS if root.is_dir() and not has_secret_component(root)})
+        return {"path": "", "parent": None, "folders": [{"name": root, "path": root} for root in roots],
+                "truncated": False}
+    try:
+        folder = admit_path(path, _allowed_folder)
+        names, truncated = list_folders(folder)
+    except (OSError, ValueError):  # PathNotAllowed is an OSError
+        raise HTTPException(404, FOLDER_NOT_LISTED) from None
+    inside = any(folder != root and folder.is_relative_to(root) for root in TOOL_ROOTS)
+    return {"path": str(folder), "parent": str(folder.parent) if inside else None,
+            "folders": [{"name": name, "path": str(folder / name)} for name in names], "truncated": truncated}
+
+
 @app.post("/projects/{project_id}/context-preview")
 def preview_project_context(
     project_id: str,
@@ -7926,6 +7962,7 @@ STATIC_CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
 }
 
 

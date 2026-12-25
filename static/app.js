@@ -273,6 +273,14 @@ const projectAttachmentState = document.getElementById("projectAttachmentState")
 const attachProjectChatBtn = document.getElementById("attachProjectChat");
 const startProjectChatBtn = document.getElementById("startProjectChat");
 const projectOutputDirectory = document.getElementById("projectOutputDirectory");
+const chooseProjectFolderBtn = document.getElementById("chooseProjectFolder");
+const clearProjectFolderBtn = document.getElementById("clearProjectFolder");
+const projectFolderPicker = document.getElementById("projectFolderPicker");
+const projectFolderPlace = document.getElementById("projectFolderPlace");
+const projectFolderList = document.getElementById("projectFolderList");
+const projectFolderUpBtn = document.getElementById("projectFolderUp");
+const useProjectFolderBtn = document.getElementById("useProjectFolder");
+const cancelProjectFolderBtn = document.getElementById("cancelProjectFolder");
 const projectContextBudget = document.getElementById("projectContextBudget");
 const projectBudgetTotal = document.getElementById("projectBudgetTotal");
 const projectHomeInstructions = document.getElementById("projectHomeInstructions");
@@ -2332,7 +2340,84 @@ function resetProjectHome() {
     projectHomeLeaving = null;
     projectContextPreviewOutput.hidden = true;
     [projectFilesStatus, projectArtifactsStatus, projectContextPreviewStatus].forEach((status) => { status.textContent = ""; });
+    closeProjectFolderPicker();
     showProjectPart("instructions");
+}
+
+// The output folder picker. The router lists only folders inside the tool roots, and Save still checks
+// the choice. An empty path is the list of the roots. Only the newest request is drawn.
+const NO_TOOL_FOLDERS = "No folders are allowed yet. Set DAVE_TOOL_ROOTS (on the Mac, tool-roots.json in the data folder), then start DaveLLM again.";
+let projectFolderRequest = 0;
+let projectFolderShown = { path: "", parent: null };
+
+function closeProjectFolderPicker() {
+    projectFolderRequest += 1;
+    projectFolderPicker.hidden = true;
+    chooseProjectFolderBtn.setAttribute("aria-expanded", "false");
+}
+
+function setProjectFolder(path) {
+    projectOutputDirectory.value = path;
+    projectOutputDirectory.dispatchEvent(new Event("input", { bubbles: true }));
+    closeProjectFolderPicker();
+    chooseProjectFolderBtn.focus();
+}
+
+async function fetchToolFolders(path) {
+    const response = await fetch(routerEndpoint(`/tool-folders?path=${encodeURIComponent(path)}`), { headers: authHeaders() });
+    if (!response.ok) throw new Error(await apiError(response));
+    return response.json();
+}
+
+function drawProjectFolders(data) {
+    projectFolderShown = data;
+    let place = data.path || (data.folders.length ? "Allowed folders" : NO_TOOL_FOLDERS);
+    if (data.path && !data.folders.length) place += " has no folders inside it.";
+    if (data.truncated) place += " (not every folder is shown; type the path of one that is missing)";
+    projectFolderPlace.textContent = place;
+    projectFolderList.replaceChildren(...data.folders.map((folder) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = folder.name;
+        button.addEventListener("click", () => showProjectFolders(folder.path));
+        return button;
+    }));
+    projectFolderList.scrollTop = 0;
+    projectFolderUpBtn.hidden = useProjectFolderBtn.hidden = !data.path;
+    useProjectFolderBtn.disabled = false;
+    (data.path ? useProjectFolderBtn : projectFolderList.querySelector("button") || cancelProjectFolderBtn).focus();
+}
+
+// With orRoots, a folder that cannot be opened gives way to the list of the roots.
+async function showProjectFolders(path, orRoots = false) {
+    const request = ++projectFolderRequest;
+    projectFolderPlace.textContent = "Loading folders...";
+    // Until the new list is drawn, this button would still take the folder shown before.
+    useProjectFolderBtn.disabled = true;
+    try {
+        const data = await fetchToolFolders(path).catch((error) => {
+            if (!path || !orRoots) throw error;
+            return fetchToolFolders("");
+        });
+        if (request === projectFolderRequest) drawProjectFolders(data);
+    } catch (error) {
+        if (request === projectFolderRequest) projectFolderPlace.textContent = `Folders could not be listed: ${error.message}`;
+    }
+}
+
+function toggleProjectFolderPicker() {
+    if (!projectFolderPicker.hidden) return closeProjectFolderPicker();
+    projectFolderShown = { path: "", parent: null };
+    projectFolderList.replaceChildren();
+    projectFolderUpBtn.hidden = useProjectFolderBtn.hidden = true;
+    projectFolderPicker.hidden = false;
+    chooseProjectFolderBtn.setAttribute("aria-expanded", "true");
+    return showProjectFolders(projectOutputDirectory.value.trim(), true);
+}
+
+function cancelProjectFolderPicker() {
+    closeProjectFolderPicker();
+    chooseProjectFolderBtn.focus();
 }
 
 async function openProjectHome(projectId) {
@@ -3408,6 +3493,17 @@ projectHomeClose.addEventListener("click", closeProjectHome);
 keepProjectTextBtn.addEventListener("click", keepProjectText);
 discardProjectTextBtn.addEventListener("click", discardProjectText);
 chooseProjectFileBtn.addEventListener("click", () => projectFileInput.click());
+chooseProjectFolderBtn.addEventListener("click", toggleProjectFolderPicker);
+clearProjectFolderBtn.addEventListener("click", () => setProjectFolder(""));
+projectFolderUpBtn.addEventListener("click", () => showProjectFolders(projectFolderShown.parent || ""));
+useProjectFolderBtn.addEventListener("click", () => setProjectFolder(projectFolderShown.path));
+cancelProjectFolderBtn.addEventListener("click", cancelProjectFolderPicker);
+// Escape closes the picker first, and Project Home only on the next press.
+projectFolderPicker.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    cancelProjectFolderPicker();
+});
 projectHomeDialog.addEventListener("close", resetProjectHomeMotion);
 projectHomeDialog.addEventListener("input", renderProjectBudget);
 projectHomeDialog.querySelector(".project-home-rail").addEventListener("click", (event) => {
