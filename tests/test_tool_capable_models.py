@@ -251,3 +251,51 @@ def test_the_reason_keeps_the_calls_that_ran_before_it(tool_router):
     saved = router.load_conversations()[conversation_id]["tool_activity"]["0"]
     assert [step["name"] for step in saved["calls"]] == ["system.info"]
     assert saved["reason_code"] == "tool_not_offered"
+
+
+OTHER_CALL = {"tool": "file.read", "arguments": {"path": "README.md"}}
+
+
+@pytest.mark.parametrize("message", [
+    {"content": json.dumps(OTHER_CALL)},
+    {"content": json.dumps({"name": "file.read", "arguments": json.dumps(OTHER_CALL["arguments"])})},
+    {"content": "```json\n" + json.dumps(OTHER_CALL) + "\n```"},
+    {"content": json.dumps(OTHER_CALL), "tool_calls": []},
+    {"content": json.dumps(OTHER_CALL), "tool_calls": None},
+], ids=["tool", "name", "fenced", "empty_tool_calls", "null_tool_calls"])
+def test_a_call_written_as_json_is_held_to_the_offered_tools(tool_router, message):
+    router, client, mock = tool_router
+    chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+        httpx.Response(200, json={"message": {"role": "assistant", **message}, "done": True}), DONE])
+    final = settled(client, new_run(client, model=TOOLS_MODEL, selected_tools=["system.info"]).json()["run_id"])
+    assert final["terminal_explanation"]["reason_code"] == "tool_not_offered"
+    assert final["snapshot"]["executed_call_ids"] == [] and chat.call_count == 1
+
+
+def test_the_offered_tools_are_checked_on_the_message_the_harness_runs(tool_router):
+    """DaveHarness reads ``choices`` before ``message``, so the check has to as well."""
+    router, client, mock = tool_router
+    mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[httpx.Response(200, json={
+        "message": {"role": "assistant", "content": "Done."},
+        "choices": [{"message": {"role": "assistant", "content": json.dumps(OTHER_CALL)}}],
+    }), DONE])
+    final = settled(client, new_run(client, model=TOOLS_MODEL, selected_tools=["system.info"]).json()["run_id"])
+    assert final["terminal_explanation"]["reason_code"] == "tool_not_offered"
+    assert final["snapshot"]["executed_call_ids"] == []
+
+
+def test_an_offered_tool_called_as_json_still_runs(tool_router):
+    router, client, mock = tool_router
+    mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+        reply(content=json.dumps({"tool": "system.info", "arguments": {}})), DONE])
+    final = settled(client, new_run(client, model=TOOLS_MODEL, selected_tools=["system.info"]).json()["run_id"])
+    assert final["status"] == "completed" and len(final["snapshot"]["executed_call_ids"]) == 1
+
+
+def test_a_json_answer_that_names_no_registered_tool_does_not_end_the_run(tool_router):
+    router, client, mock = tool_router
+    mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+        reply(content=json.dumps({"name": "Ada", "role": "engineer"})), DONE])
+    final = settled(client, new_run(client, model=TOOLS_MODEL, selected_tools=["system.info"]).json()["run_id"])
+    assert final["status"] == "completed" and final["terminal_explanation"] is None
+    assert [step["status"] for step in final["model_usage"]] == ["completed", "completed"]

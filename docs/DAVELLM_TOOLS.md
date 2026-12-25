@@ -54,7 +54,7 @@ The macOS launcher reads `DAVE_TOOL_ROOTS` and the Tools100 settings from owner-
 
 The [October 18 source review](TOOLS100_READINESS.md#reconciliation--october-18-2026) records existing connection/provenance fixtures and exact-source CI. That closes the reviewed source-evidence question, not live-model qualification; no additional handler change or H9 run follows merely from the intentional fingerprint change.
 
-These tools are unchanged by the extended tools. `file.read` still returns at most 5,000 characters and does not apply the protected-path rules below.
+`file.read` returns at most 5,000 characters and refuses the protected names listed below for the extended tools, as written and after symlinks are followed. This intentionally changes its source fingerprint; the catalog fixture is updated, and earlier qualification evidence does not qualify the revised handler. `file.write` and `file.append` do not apply that list; each of their calls needs approval.
 
 ## Extended file tools
 

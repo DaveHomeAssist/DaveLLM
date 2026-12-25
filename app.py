@@ -1155,7 +1155,7 @@ async def execute_tool(tool_req: ToolRequest) -> ToolResult:
 def tool_file_read(params: Dict) -> ToolResult:
     """Read file contents with size limit."""
     try:
-        safe_path = resolve_tool_path(params.get("path", ""))
+        safe_path = resolve_readable_path(params.get("path", ""))
 
         # DLA-03: the open never leaves the admitted root (no symlinked component, no hard link,
         # regular files only), and the size limit is checked on the opened file, not the path.
@@ -1315,7 +1315,7 @@ from davellm_files import (  # imported here, below the handlers, for the same r
     LIST_DEFAULT_DEPTH, LIST_DEFAULT_ENTRIES, LIST_MAX_DEPTH, LIST_MAX_ENTRIES, READ_DEFAULT_LINES,
     READ_MAX_LINES, READ_MAX_START_LINE, SEARCH_DEFAULT_MATCHES, SEARCH_MAX_MATCHES,
     SEARCH_MAX_QUERY_CHARS, AmbiguousRelativePath, FileToolError, PathNotAllowed, admit_path,
-    anchor_path, encode_result, list_files, read_lines, search_files,
+    anchor_path, encode_result, has_secret_component, list_files, read_lines, search_files,
 )
 
 EXTENDED_TOOL_FAILURE = "File tool failed"
@@ -2498,6 +2498,20 @@ def run_tool_roots() -> list[Path]:
     return TOOL_ROOTS
 
 
+def resolve_readable_path(path: str) -> Path:
+    """``resolve_tool_path`` for file.read, which also refuses the protected names of the extended tools.
+
+    Checked as written and again once symlinks are followed. Only the denylist is added: containment and
+    relative paths, with their messages, stay as resolve_tool_path has them.
+    """
+    if isinstance(path, str) and (has_secret_component(path) or has_secret_component(os.path.expanduser(path))):
+        raise PathNotAllowed()
+    resolved = resolve_tool_path(path)
+    if has_secret_component(resolved):
+        raise PathNotAllowed()
+    return resolved
+
+
 def anchor_run_tool_path(path: str) -> str:
     binding = HOST_RUN_CONTEXT.get()
     return path if binding and binding.project_id else anchor_path(path, TOOL_ROOTS)
@@ -2630,10 +2644,10 @@ async def _invoke_harness_model_once(messages: List[Dict], schemas: List[Dict], 
     finally:
         usage["duration_ms"] = round((time.monotonic() - started) * 1000, 3)
     if allowed:
-        called = {
-            call.get("function", {}).get("name")
-            for call in result.get("message", {}).get("tool_calls", [])
-        }
+        # Names come from called_tool_names, which reads a reply the way the harness does, so a call
+        # written as JSON text is held to the same list as a structured one. Keep this line count.
+        called = called_tool_names(result)
+
         if any(name not in allowed for name in called):
             _refuse_tool_not_offered(usage)
     return result
@@ -5073,11 +5087,35 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
     }
 
 
+from daveharness import parse_tool_calls  # noqa: E402
+from daveharness.engine import model_reply_message  # noqa: E402
+
+
 # L13: fixed text, so neither the name the model chose nor its argument is in it.
 TOOL_NOT_OFFERED = (
     "The model called a tool that was not offered for this message, so the run stopped. That call did "
     "not run. Turn on the tool it needs, or send the message as plain chat."
 )
+
+
+def called_tool_names(reply: Any) -> set[str | None]:
+    """The names of the tools a model reply calls, read as DaveHarness reads them before it runs a call.
+
+    A structured call counts whatever name it carries. With none, DaveHarness takes a reply that is one
+    JSON object as a call, so a registered name in it counts too. Any other JSON is an answer the
+    harness never runs, and it is left to the harness as before.
+    """
+    message = model_reply_message(reply)
+    native = message.get("tool_calls")
+    if native:
+        names = set()
+        for call in native if isinstance(native, list) else [native]:
+            function = call.get("function") if isinstance(call, dict) else None
+            name = function.get("name") if isinstance(function, dict) else None
+            names.add(name if isinstance(name, str) else None)  # None is never an offered tool
+        return names
+    calls, _error = parse_tool_calls(message)
+    return {call.name for call in calls} & set(HARNESS_REGISTRY.public_catalog())
 
 
 def _refuse_tool_not_offered(usage: dict) -> None:

@@ -540,6 +540,25 @@ class InMemoryPendingCallStore:
             )
 
 
+def model_reply_message(result: Any) -> Mapping[str, Any]:
+    """The assistant message of a model reply: the one place that says which part of it counts.
+
+    A host that checks a reply before the harness runs its calls reads it through this function, so
+    both look at the same message.
+    """
+    if not isinstance(result, Mapping):
+        raise ValueError("Model invoker must return an object")
+    choices = result.get("choices")
+    if isinstance(choices, Sequence) and choices:
+        choice = choices[0]
+        if isinstance(choice, Mapping) and isinstance(choice.get("message"), Mapping):
+            return cast(Mapping[str, Any], choice["message"])
+    message = result.get("message")
+    if isinstance(message, Mapping):
+        return message
+    return result
+
+
 async def _invoke_model(
     invoke_model: ModelInvoker,
     transcript: list[dict[str, Any]],
@@ -564,17 +583,7 @@ async def _invoke_model(
 
     result = await asyncio.wait_for(call_model(), timeout=timeout_seconds)
     validate_payload(result)
-    if not isinstance(result, Mapping):
-        raise ValueError("Model invoker must return an object")
-    choices = result.get("choices")
-    if isinstance(choices, Sequence) and choices:
-        choice = choices[0]
-        if isinstance(choice, Mapping) and isinstance(choice.get("message"), Mapping):
-            return cast(Mapping[str, Any], choice["message"])
-    message = result.get("message")
-    if isinstance(message, Mapping):
-        return message
-    return result
+    return model_reply_message(result)
 
 
 @dataclass(slots=True)
