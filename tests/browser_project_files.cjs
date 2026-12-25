@@ -75,6 +75,26 @@ const auth = { "X-API-Key": "project-files-fixture" };
         await page.locator("#projectHomeStatus").filter({ hasText: "Project settings saved" }).waitFor();
         await page.locator("#clearProjectFolder").click();
         assert.equal(await field.inputValue(), "");
+        // While a folder loads, and after it could not be listed, the one shown before cannot be taken for it.
+        await page.locator("#chooseProjectFolder").click();
+        await folder("/tmp/project-output").click();
+        await folder("Show files").waitFor();
+        const use = page.locator("#useProjectFolder");
+        assert.ok(await use.isEnabled());
+        let answer;
+        const held = new Promise((resolve) => { answer = resolve; });
+        await page.route(`${base}/tool-folders**`, async (route) => { await held; await route.fulfill({ status: 404, json: { detail: "Folder fixture refusal" } }); });
+        await folder("Show files").click();
+        await place.filter({ hasText: "Loading folders" }).waitFor();
+        assert.ok(await use.isDisabled(), "a folder that is still loading cannot be used");
+        answer();
+        await place.filter({ hasText: "Folders could not be listed" }).waitFor();
+        assert.ok(await use.isDisabled(), "a folder that could not be listed cannot be used");
+        await page.unroute(`${base}/tool-folders**`);
+        await folder("Show files").click();
+        await folder("Load in").waitFor();
+        assert.ok(await use.isEnabled());
+        await page.locator("#cancelProjectFolder").click();
         // At each size the open picker stays inside the dialog and every control of it can be reached.
         await page.locator("#chooseProjectFolder").click();
         await folder("/tmp/project-output").click();

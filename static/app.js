@@ -2382,6 +2382,7 @@ function drawProjectFolders(data) {
     }));
     projectFolderList.scrollTop = 0;
     projectFolderUpBtn.hidden = useProjectFolderBtn.hidden = !data.path;
+    useProjectFolderBtn.disabled = false;
     (data.path ? useProjectFolderBtn : projectFolderList.querySelector("button") || cancelProjectFolderBtn).focus();
 }
 
@@ -2389,6 +2390,8 @@ function drawProjectFolders(data) {
 async function showProjectFolders(path, orRoots = false) {
     const request = ++projectFolderRequest;
     projectFolderPlace.textContent = "Loading folders...";
+    // Until the new list is drawn, this button would still take the folder shown before.
+    useProjectFolderBtn.disabled = true;
     try {
         const data = await fetchToolFolders(path).catch((error) => {
             if (!path || !orRoots) throw error;
