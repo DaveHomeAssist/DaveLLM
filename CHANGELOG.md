@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-75 added, 52 changed, 73 fixed, 7 removed.
+75 added, 53 changed, 73 fixed, 7 removed.
 
 ### Added
 
@@ -116,6 +116,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- A new look. The dark theme is Midnight Signal, with cyan main buttons and gold budget bars, and the light theme is Arctic. The page has a font of its own, headings use sentence case, and the colors of chat ages fade from the accent color to gray. The message box is lit while it has the focus, and a line runs along its top edge while the model answers, unless the system asks for less motion. [`389a037`][389a037] 2026-12-25
 - Project Home shows one part at a time beside a menu that is the budget: Instructions, BRAIN, Files and Artifacts with what each holds and its share, and Next request with the preview. Each part's Save button stays in view, on a phone too. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
 - Keyboard shortcuts use Cmd on a Mac and Ctrl elsewhere, and do nothing behind an open dialog. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
 - Every instruction field counts characters and tokens the way the router does, and says by how much a text is too long. [`637fb07`][637fb07] [#133][pr133] 2026-12-25
@@ -281,6 +282,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Node configuration and the active conversation count in the public `/health` answer, which now returns status and version only. [`179a79c`][179a79c] [#61][pr61] 2026-10-06
 - Browser copies of conversations and feedback text in `localStorage`, and the model preference on conversation templates, which pointed at hardcoded local model paths. The router is the only conversation source. [`e7fa5d8`][e7fa5d8] [#5][pr5] 2026-09-10
 
+[389a037]: https://github.com/DaveHomeAssist/DaveLLM/commit/389a0373ed97c1ed8698055ab89d332bbfd73d2a
 [d5f0b36]: https://github.com/DaveHomeAssist/DaveLLM/commit/d5f0b36fe23330156e1ff95c4504ed82ed97b627
 [feb64e9]: https://github.com/DaveHomeAssist/DaveLLM/commit/feb64e9cac09e2b78cb16f93b2f509c1272fbc05
 [81be6aa]: https://github.com/DaveHomeAssist/DaveLLM/commit/81be6aa85d859ff21fcc935a00d98574798f9f32
