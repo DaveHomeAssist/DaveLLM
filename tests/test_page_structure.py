@@ -141,6 +141,16 @@ def test_the_week_band_is_readable_and_differs_from_the_old_band():
         assert contrast(week, old) >= 1.5, theme
 
 
+def test_text_is_readable_on_every_surface_and_on_the_main_button():
+    for theme, tokens in theme_tokens().items():
+        for surface in ("--bg", "--panel", "--surface-200", "--surface-300"):
+            for text in ("--text", "--muted", "--dim", "--accent", "--success", "--warning", "--danger", "--readout",
+                         "--age-fresh", "--age-recent", "--age-week", "--age-old"):
+                assert contrast(tokens[text], tokens[surface]) >= 4.5, (theme, text, surface)
+        for fill in ("--signal", "--signal-strong"):
+            assert contrast(tokens["--on-signal"], tokens[fill]) >= 4.5, (theme, fill)
+
+
 # DLQ-37: four controls did nothing and were removed. The cost and quality inputs only wrote to browser
 # storage, Router Stats and the monitoring badge were hidden, and the download form saved a file where no
 # node reads it. The router's /models/download route is a separate decision.

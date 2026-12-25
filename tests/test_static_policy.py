@@ -60,6 +60,7 @@ BUNDLE_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
 }
 # A license and a notice, which no page loads: their type stays the host's.
 TYPE_LEFT_TO_THE_HOST = {"", ".md"}
