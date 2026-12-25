@@ -423,7 +423,7 @@ function inlineChatProjectHarness({ sessionId = "c1", fields = { name: "  Erosyn
     const open = sessionId ? { project_id: "A", system_prompt: "old" } : null;
     const list = [{ project_id: "A", name: "Alpha" }];
     const context = run([
-        "uiElement", "newProjectFields", "populateChatProjectPicker", "showInlineProjectForm",
+        "uiElement", "newProjectFields", "instructionBudgetStatus", "populateChatProjectPicker", "showInlineProjectForm",
         "handleChatProjectPickerChange", "openChatProjectPicker", "createInlineChatProject", "applyChatProject",
     ], {
         reached, open, projects: list, selectedProjectId: "A", convoProjectFilter: "A", notepadLoadedProjectId: "A",
@@ -498,6 +498,32 @@ test("creating a project inline with no chat open sets the next chat's project, 
     await blank.context.createInlineChatProject({ preventDefault() {} });
     assert.deepEqual(blank.reached.filter(([name]) => name === "fetch"), []);
     assert.equal(blank.elements.chatProjectStatus.textContent, "Enter a project name.");
+
+    const tooLong = inlineChatProjectHarness({ fields: { name: "DaveLLM", description: "", instructions: "x".repeat(16385) } });
+    await tooLong.context.createInlineChatProject({ preventDefault() {} });
+    assert.deepEqual(tooLong.reached.filter(([name]) => name === "fetch"), []);
+    assert.equal(tooLong.elements.chatProjectStatus.textContent, "Project instructions exceed the 4,096-token allocation.");
+});
+
+test("project instruction token budget counter shows live used / 4,096 tokens and disables submit over budget", () => {
+    const context = run(["instructionBudgetStatus", "renderInstructionBudget"]);
+    assert.deepEqual({ ...context.instructionBudgetStatus("   ") }, { tokens: 0, limit: 4096, over: false, text: "0 / 4,096 tokens" });
+    assert.deepEqual(
+        { ...context.instructionBudgetStatus("Dave LLM Development of Agent Harness, Computer Use Skills, and Associated Project Notes") },
+        { tokens: 22, limit: 4096, over: false, text: "22 / 4,096 tokens" },
+    );
+    assert.deepEqual({ ...context.instructionBudgetStatus("a".repeat(16384)) }, { tokens: 4096, limit: 4096, over: false, text: "4,096 / 4,096 tokens" });
+    const classes = new Set();
+    const count = { textContent: "", classList: { toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } } };
+    const submit = { disabled: false };
+    context.renderInstructionBudget("a".repeat(16385), count, submit);
+    assert.equal(count.textContent, "4,097 / 4,096 tokens");
+    assert.equal(classes.has("over-budget"), true);
+    assert.equal(submit.disabled, true);
+    context.renderInstructionBudget("Short prompt", count, submit);
+    assert.equal(count.textContent, "3 / 4,096 tokens");
+    assert.equal(classes.has("over-budget"), false);
+    assert.equal(submit.disabled, false);
 });
 
 test("nothing but the filter writes to the sidebar menu", () => {

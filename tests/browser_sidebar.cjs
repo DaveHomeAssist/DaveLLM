@@ -347,10 +347,12 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal(inlineFit, true, "inline project creation fits at 320px without sideways scroll");
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.waitForFunction(() => historyVisible === true);
+        assert.equal(await page.locator("#inlineProjectInstructionsCount").innerText(), "0 / 4,096 tokens");
         const gammaName = `Gamma ${stamp}`;
         await page.locator("#inlineProjectName").fill(`  ${gammaName}  `);
         await page.locator("#inlineProjectDescription").fill("  Created from chat modal  ");
         await page.locator("#inlineProjectInstructions").fill("  Gamma rules.  ");
+        assert.equal(await page.locator("#inlineProjectInstructionsCount").innerText(), "3 / 4,096 tokens");
         await page.locator("#createInlineProject").click();
         await page.locator("#projectPickerDialog").waitFor({ state: "hidden" });
         assert.equal(await page.evaluate(() => consoleView), "chat");
@@ -361,6 +363,27 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.match(attached.system_prompt, /Gamma rules\./);
         assert.deepEqual(await rowSays("Gamma"), ["true", `${gammaName}, 1 chat`]);
         assert.deepEqual(await chatsIn("Gamma"), [titles.n1]);
+
+        // New project dialog also shows live #### / 4,096 tokens, guards over-budget instructions, and resets on open.
+        await page.locator('[data-view="projects"]').click();
+        await page.locator("#newProjectButton").click();
+        await page.locator("#newProjectDialog[open]").waitFor();
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "0 / 4,096 tokens");
+        await page.locator("#newProjectInstructions").fill("Dave LLM Development of Agent Harness, Computer Use Skills, and Associated Project Notes");
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "22 / 4,096 tokens");
+        assert.equal(await page.locator("#createNewProjectBtn").isDisabled(), false);
+        await page.locator("#newProjectInstructions").fill("x".repeat(16385));
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "4,097 / 4,096 tokens");
+        assert.equal(await page.locator("#newProjectInstructionsCount").evaluate((el) => el.classList.contains("over-budget")), true);
+        assert.equal(await page.locator("#createNewProjectBtn").isDisabled(), true);
+        await page.locator('#newProjectDialog button[value="cancel"]').click();
+        await page.locator("#newProjectDialog").waitFor({ state: "hidden" });
+        await page.locator("#newProjectButton").click();
+        await page.locator("#newProjectDialog[open]").waitFor();
+        assert.equal(await page.locator("#newProjectInstructionsCount").innerText(), "0 / 4,096 tokens");
+        assert.equal(await page.locator("#createNewProjectBtn").isDisabled(), false);
+        await page.locator('#newProjectDialog button[value="cancel"]').click();
+        await page.locator("#newProjectDialog").waitFor({ state: "hidden" });
 
         assert.deepEqual(errors, []);
         await policy.check(page, "sidebar fixture");

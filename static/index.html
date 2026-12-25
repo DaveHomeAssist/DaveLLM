@@ -592,7 +592,7 @@
     <form id="inlineProjectForm" hidden>
         <label for="inlineProjectName">Name<input id="inlineProjectName" name="name" required maxlength="120"></label>
         <label for="inlineProjectDescription">Description<textarea id="inlineProjectDescription" name="description" rows="2"></textarea></label>
-        <label for="inlineProjectInstructions">Instructions<textarea id="inlineProjectInstructions" name="instructions" rows="4"></textarea></label>
+        <label for="inlineProjectInstructions">Instructions<textarea id="inlineProjectInstructions" name="instructions" rows="4" aria-describedby="inlineProjectInstructionsCount"></textarea></label>
     </form>
     <p>Changes the instructions and context for future messages only.</p>
     <div id="chatProjectStatus" class="dialog-status" role="status"></div>
@@ -601,6 +601,7 @@
         <button type="button" id="applyChatProject" class="primary">Apply project</button>
     </div>
     <div id="inlineProjectActions" class="dialog-actions" hidden>
+        <span id="inlineProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 / 4,096 tokens</span>
         <button type="button" id="cancelInlineProject">Cancel</button>
         <button type="submit" form="inlineProjectForm" id="createInlineProject" class="primary">Create &amp; apply</button>
     </div>
@@ -756,17 +757,18 @@
     </form>
     </dialog>
 <dialog id="newProjectDialog" class="sheet" aria-labelledby="newProjectDialogHeading">
-    <form method="dialog">
+    <form id="newProjectForm" method="dialog">
     <h2 id="newProjectDialogHeading">New project</h2>
     <label>Name<input name="name" required maxlength="120">
     </label>
     <label>Description<textarea name="description" rows="2"></textarea>
     </label>
-    <label>Instructions<textarea name="instructions" rows="4"></textarea>
+    <label>Instructions<textarea id="newProjectInstructions" name="instructions" rows="4" aria-describedby="newProjectInstructionsCount"></textarea>
     </label>
     <div class="dialog-actions">
+    <span id="newProjectInstructionsCount" class="instruction-budget-count" title="Project instructions allowance: 4,096 tokens (25% of the default 16,384-token project context budget; adjustable in Project Home).">0 / 4,096 tokens</span>
     <button value="cancel" formnovalidate>Cancel</button>
-    <button value="create" class="primary">Create project</button>
+    <button id="createNewProjectBtn" value="create" class="primary">Create project</button>
     </div>
     </form>
     </dialog>

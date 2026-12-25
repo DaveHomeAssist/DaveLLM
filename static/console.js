@@ -316,6 +316,26 @@ function renderProjectCards() {
     }
 }
 
+function instructionBudgetStatus(value, limit = 4096) {
+    const trimmed = String(value || "").trim();
+    const tokens = trimmed ? Math.ceil(Array.from(trimmed).length / 4) : 0;
+    const over = tokens > limit;
+    return {
+        tokens,
+        limit,
+        over,
+        text: `${tokens.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} tokens`,
+    };
+}
+
+function renderInstructionBudget(value, countElement, submitButton) {
+    if (!countElement) return;
+    const status = instructionBudgetStatus(value);
+    countElement.textContent = status.text;
+    countElement.classList.toggle("over-budget", status.over);
+    if (submitButton) submitButton.disabled = status.over;
+}
+
 function populateChatProjectPicker(selectedValue) {
     const picker = document.getElementById("chatProjectPicker");
     picker.replaceChildren();
@@ -376,6 +396,11 @@ async function createInlineChatProject(event) {
     if (!name) {
         status.textContent = "Enter a project name.";
         document.getElementById("inlineProjectName")?.focus({ preventScroll: true });
+        return;
+    }
+    if (instructionBudgetStatus(systemPrompt).over) {
+        status.textContent = "Project instructions exceed the 4,096-token allocation.";
+        document.getElementById("inlineProjectInstructions")?.focus({ preventScroll: true });
         return;
     }
     createBtn.disabled = true;
@@ -902,6 +927,25 @@ function initConsoleShell() {
     document.getElementById("inlineProjectForm").addEventListener("submit", createInlineChatProject);
     document.getElementById("applyChatProject").addEventListener("click", applyChatProject);
     document.getElementById("newProjectButton").addEventListener("click", async () => { await createProjectFlow(); renderProjectCards(); });
+    const wireInstructionBudget = (form, field, count, submit) => {
+        if (!form || !field || !count) return;
+        const update = () => renderInstructionBudget(field.value, count, submit);
+        field.addEventListener("input", update);
+        form.addEventListener("reset", () => renderInstructionBudget("", count, submit));
+        update();
+    };
+    wireInstructionBudget(
+        document.getElementById("newProjectForm"),
+        document.getElementById("newProjectInstructions"),
+        document.getElementById("newProjectInstructionsCount"),
+        document.getElementById("createNewProjectBtn"),
+    );
+    wireInstructionBudget(
+        document.getElementById("inlineProjectForm"),
+        document.getElementById("inlineProjectInstructions"),
+        document.getElementById("inlineProjectInstructionsCount"),
+        document.getElementById("createInlineProject"),
+    );
     document.getElementById("settingsTheme").addEventListener("click", () => themeToggle.click());
     document.getElementById("settingsCredential").addEventListener("click", () => credentialBtn.click());
     document.getElementById("settingsCredential").hidden = Boolean(window.__DAVE_DESKTOP__);
