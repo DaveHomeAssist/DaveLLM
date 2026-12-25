@@ -475,6 +475,12 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .project-part-fields { display: flex; flex-wrap: wrap; gap: 14px; }
 .project-part-fields label { flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--muted); }
 .project-part-fields input, .project-part-fields select { display: block; width: 100%; margin-top: 4px; color: var(--text); }
+.project-folder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-folder-picker { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; }
+.project-folder-picker p { overflow-wrap: anywhere; }
+.project-folder-list { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; }
+.project-folder-list button { flex: none; min-height: 32px; padding: 6px 10px; justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; font-weight: 400; overflow-wrap: anywhere; }
+.project-folder-list button:hover, .project-folder-list button:focus { background: var(--surface-300); }
 .project-part-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); font-size: 12px; }
 .project-part-foot > span { flex: 1 1 200px; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .project-part-foot > .over-budget { color: var(--danger); }
@@ -587,7 +593,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
   button, input, select, .image-upload-btn { min-height: 44px; }
   button.icon-btn, button.action-icon { width: 44px; min-height: 44px; }
   /* DLQ-36: these controls set a smaller height in a rule of their own, which outranks the first line, so each is named. */
-  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch, .context-menu button { min-height: 44px; }
+  .context-item, .segmented button, .message-action, .suggestion-item button, .selected-tool-chip, .project-record-actions button, #toolSearch, .context-menu button, .project-folder-list button { min-height: 44px; }
   .message-feedback .action-icon { width: 44px; min-height: 44px; }
   summary { min-height: 44px; align-content: center; }
   .scroll-bottom-btn { --jump-height: 44px; }
