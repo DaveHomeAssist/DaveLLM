@@ -1,5 +1,6 @@
 const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, session, shell } = require("electron");
 const { spawn } = require("child_process");
+const crypto = require("crypto");
 const http = require("http");
 const path = require("path");
 
@@ -33,18 +34,45 @@ function startBackend() {
   return backend;
 }
 
-function probeHealth() {
+// Another program can hold the port before the router does, and the API key must not go to it. So the
+// backend proves first that it has the same key: it answers a fresh random challenge with an HMAC over
+// that challenge and its own address (backend_proof in app.py). The key itself is not sent for this.
+const PROOF_CONTEXT = "davellm-backend-proof-v1";
+const PROOF_FRESH_MS = 5000;
+const NO_PROOF = `The program on port ${PORT} did not prove that it is this DaveLLM router, so the API key was not sent. `
+  + "If DaveLLM was just updated, restart the router. Otherwise check that the app and the router use the same key.";
+let provenAt = -Infinity;
+let proving = null;
+
+// Resolves to "proven", "unproven" (something healthy answered without the right proof) or "down".
+function probeHealth(timeout = 1000) {
   return new Promise((resolve) => {
-    const request = http.get(`${API_BASE}/health`, { timeout: 1000 }, (response) => {
+    const challenge = crypto.randomBytes(32).toString("hex");
+    const proof = crypto.createHmac("sha256", process.env.DAVE_API_KEY)
+      .update(`${PROOF_CONTEXT}:${HOST}:${PORT}:${challenge}`).digest("hex");
+    const options = { timeout, headers: { "X-Dave-Challenge": challenge } };
+    const request = http.get(`${API_BASE}/health`, options, (response) => {
       response.resume();
-      resolve(response.statusCode >= 200 && response.statusCode < 300);
+      const healthy = response.statusCode >= 200 && response.statusCode < 300;
+      resolve(!healthy ? "down" : response.headers["x-dave-proof"] === proof ? "proven" : "unproven");
     });
     request.on("timeout", () => {
       request.destroy();
-      resolve(false);
+      resolve("down");
     });
-    request.on("error", () => resolve(false));
+    request.on("error", () => resolve("down"));
   });
+}
+
+// Asked before each use of the key. One answer serves every request of the next few seconds.
+function backendIsProven() {
+  if (performance.now() - provenAt < PROOF_FRESH_MS) return Promise.resolve(true);
+  proving ||= probeHealth(10000).then((state) => {
+    proving = null;
+    if (state === "proven") provenAt = performance.now();
+    return state === "proven";
+  });
+  return proving;
 }
 
 function waitForBackend(child = null) {
@@ -72,13 +100,15 @@ function waitForBackend(child = null) {
     }
 
     const poll = async () => {
-      if (await probeHealth()) {
+      const state = await probeHealth();
+      if (state === "proven") {
+        provenAt = performance.now();
         backendReady = true;
         finish();
         return;
       }
       if (Date.now() >= deadline) {
-        finish(new Error(`Backend readiness timed out after ${STARTUP_TIMEOUT_MS} ms; /health remained unavailable`));
+        finish(new Error(state === "unproven" ? NO_PROOF : `Backend readiness timed out after ${STARTUP_TIMEOUT_MS} ms; /health remained unavailable`));
         return;
       }
       setTimeout(poll, 250);
@@ -94,14 +124,19 @@ function installApiKeyInjection() {
   }
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: [`${API_BASE}/*`] },
-    (details, callback) => {
+    async (details, callback) => {
+      if (!(await backendIsProven())) {
+        callback({ cancel: true });
+        return;
+      }
       details.requestHeaders["X-API-Key"] = apiKey;
       callback({ requestHeaders: details.requestHeaders });
     },
   );
 }
 
-function requestBackend(method, route) {
+async function requestBackend(method, route) {
+  if (!(await backendIsProven())) throw new Error("DaveLLM did not answer, or could not prove that it is this router");
   return new Promise((resolve, reject) => {
     const request = http.request(`${API_BASE}${route}`, {
       method, timeout: 2000, headers: { "X-API-Key": process.env.DAVE_API_KEY, "Content-Length": 0 },

@@ -32,6 +32,8 @@ import stat
 from pathlib import Path
 from typing import Sequence
 
+from davellm_files import PathNotAllowed, has_secret_component
+
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -158,7 +160,13 @@ def open_contained(path: Path, roots: Sequence[Path], flags: int) -> int:
 
 
 def contained_read_text(path: Path, roots: Sequence[Path], limit: int) -> str:
-    """Read an admitted UTF-8 text file of at most ``limit`` bytes, newlines as in text mode."""
+    """Read an admitted UTF-8 text file of at most ``limit`` bytes, newlines as in text mode.
+
+    A protected name (``davellm_files.SECRET_NAME_PATTERNS`` and ``SECRET_DIR_NAMES``) anywhere in the
+    resolved path is refused before anything is opened, with the message the extended file tools use.
+    """
+    if has_secret_component(path):
+        raise PathNotAllowed()
     descriptor = open_contained(path, roots, os.O_RDONLY)
     try:
         if os.fstat(descriptor).st_size > limit:

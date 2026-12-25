@@ -84,7 +84,8 @@ DECISION_FIELDS = ("call_id", "digest", "definition_fingerprint", "permission", 
 # Operator settings the private router keeps, because they decide how the node is asked.
 KEPT_SETTINGS = ("DAVE_NODES", "DAVE_CHAT_NUM_CTX", "DAVE_CHAT_KEEP_ALIVE", "DAVE_MODEL_CONTEXT_DEFAULT",
                  "DAVE_MODEL_CONTEXT_WINDOWS", "DAVE_NODE_TIMEOUT", "DAVE_NODE_TOTAL_TIMEOUT",
-                 "DAVE_NODE_CONNECT_TIMEOUT", "DAVE_NODE_FIRST_CHUNK_TIMEOUT", "DAVE_NODE_IDLE_TIMEOUT")
+                 "DAVE_NODE_CONNECT_TIMEOUT", "DAVE_NODE_FIRST_CHUNK_TIMEOUT", "DAVE_NODE_IDLE_TIMEOUT",
+                 "DAVE_NODE_STREAM_TIMEOUT")
 
 
 # The sample project ----------------------------------------------------------------------------

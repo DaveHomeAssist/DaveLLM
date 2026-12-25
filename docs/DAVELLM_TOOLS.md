@@ -250,7 +250,7 @@ A repository's own configuration can name programs that Git runs during ordinary
 - **No locks.** `--no-optional-locks` means status never takes a lock or writes the index.
 - **No network.** `GIT_ALLOW_PROTOCOL` refuses every protocol, overriding repository settings, and lazy fetching from promisor remotes is disabled.
 - **Forced configuration.** `GIT_CONFIG_*` overrides disable, whatever the repository says: `core.fsmonitor`, hooks (`core.hooksPath` is `/dev/null`), credential helpers and `core.askPass`, attribute and exclude files outside the repository, signature verification (`log.showSignature`), mail maps, submodule recursion and summaries, and implicit bare repositories.
-- **Filters.** Every clean, smudge, and process filter the repository configures is overridden with an empty command, so filters never run.
+- **Filters.** Once a repository is admitted, Git works on a private Git directory in the temporary folder: a copy of the refs and of the repository's settings without filter drivers and includes, next to the real objects and index. No filter runs, also when the repository's settings change while a tool runs. The private folder is removed after the call.
 - **Diff programs.** Every diff-producing command also passes `--no-ext-diff` and `--no-textconv`, so external diff programs, diff drivers, and text converters never run.
 
 ### Repository admission

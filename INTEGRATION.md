@@ -3,7 +3,7 @@
 ## Runtime flow
 
 1. Electron spawns uvicorn on loopback, or an operator starts uvicorn for browser mode.
-2. Electron waits for public `GET /health` before loading the UI.
+2. Electron waits until public `GET /health` answers with the right proof (below) before it sends the API key or loads the UI.
 3. Protected UI requests receive `X-API-Key` from the Electron main process or browser `sessionStorage`.
 4. The UI loads `GET /nodes`.
 5. The UI loads `GET /nodes/{node_id}/models`; the router queries that Ollama node at `GET /api/tags` and records the returned inventory.
@@ -42,6 +42,8 @@ Readiness intentionally exposes no node inventory, addresses, conversation count
 or runtime configuration, even if an API key is supplied. Use authenticated
 `GET /nodes` and `GET /nodes/status` for operational information. Existing
 Electron readiness checks require only a successful response and remain compatible.
+
+Proof for the desktop app: a caller on the same machine can send `X-Dave-Challenge` with 64 lowercase hex characters. The answer then carries `X-Dave-Proof`, the hex HMAC-SHA256 with the API key as the key over `davellm-backend-proof-v1:<address>:<port>:<challenge>`, where address and port are the ones the router was reached at. Electron compares it before it sends the key, and again when the last proof is more than five seconds old; without it no request of the page leaves the app. A router from before this check gives no proof, so after an update restart the router before you open the app. A request that came through a proxy or from another machine gets no proof.
 
 ### `GET /nodes`
 

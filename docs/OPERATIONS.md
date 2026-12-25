@@ -70,7 +70,7 @@ From the repository root:
 npm start
 ```
 
-Electron starts uvicorn on loopback, waits for public `GET /health`, injects `X-API-Key` only for its exact backend origin, and loads the runtime UI from `static/`.
+Electron starts uvicorn on loopback, waits until `GET /health` proves that the router holds the same API key, injects `X-API-Key` only for its exact backend origin, and loads the runtime UI from `static/`.
 
 ### What the desktop shell contacts at start
 
@@ -129,6 +129,8 @@ The backend service resolves its Tailscale peers each time it starts, so a resta
 
 1. Confirm Tailscale is connected to the tailnet that lists both required peers, `dominic` and `walter` (`tailscale status` lists them). A healthy `GET /health` does not show this, because a running backend keeps the node list it built when it started.
 2. Confirm no reply or tool run is in progress. A restart can cut a streaming reply short, and a tool run does not survive it, because run state is kept in memory only.
+
+If the app says that the program on the port did not prove that it is this DaveLLM router, the router is older than the app, or the two hold different keys. Restart the router after an update, before you open the app. If the message stays, look at what listens on the port.
 
 If the service does not answer `GET /health` after a restart, read `~/Library/Logs/DaveLLM/backend.error.log`. The service script writes its reason there, for example `DaveLLM launcher: Tailscale peer not found: dominic`. launchd runs the script again about every 10 seconds, so the backend starts without another restart once the cause is gone. Until then the app is unavailable, including the local node on the Mac named `Mickey`.
 

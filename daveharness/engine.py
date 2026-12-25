@@ -21,7 +21,7 @@ from .limits import PayloadLimitError, PayloadLimits, text_bytes, validate_paylo
 from .budgets import RunBudget
 from .contracts import ExecutorOutcome, ParsedToolCall, PendingCall, ToolExecution
 from .events import safe_identifier, safe_status
-from .parser import parse_tool_calls
+from .parser import parse_tool_calls, reply_message
 from .policy import PolicyDecision, RunPolicyContext, ToolPolicy
 from .registry import ToolDefinition, ToolRegistry
 from .runtime import CancellableToolRunner, CancellationToken, ExecutionContext, absolute_deadline
@@ -566,15 +566,7 @@ async def _invoke_model(
     validate_payload(result)
     if not isinstance(result, Mapping):
         raise ValueError("Model invoker must return an object")
-    choices = result.get("choices")
-    if isinstance(choices, Sequence) and choices:
-        choice = choices[0]
-        if isinstance(choice, Mapping) and isinstance(choice.get("message"), Mapping):
-            return cast(Mapping[str, Any], choice["message"])
-    message = result.get("message")
-    if isinstance(message, Mapping):
-        return message
-    return result
+    return reply_message(result)
 
 
 @dataclass(slots=True)

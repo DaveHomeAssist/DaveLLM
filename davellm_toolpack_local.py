@@ -287,7 +287,7 @@ def _execute_local(name, args, host):
         present = claim.exists()
         if name == "agent.claim.check":
             return {"claimed": present, "age_seconds": max(0, __import__("time").time() - claim.stat().st_mtime) if present else None}
-        raw = repo.output("worktree", "list", "--porcelain").stdout.decode("utf-8", "replace")
+        raw = repo.live("worktree", "list", "--porcelain").stdout.decode("utf-8", "replace")
         entries = []
         for record in raw.split("\n\n")[:50]:
             lines = record.splitlines()
