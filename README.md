@@ -218,6 +218,7 @@ The Cluster view also reads the hourly on-call snapshot from `on_call_status.jso
 - `dave_conversations.json`
 - `dave_projects.json`
 - `dave_settings.json`
+- `dave_router.lock` (empty; it keeps a second router off the same folder)
 - `dave_project_context.db`
 - `dave_vectors.db`
 - `feedback.db`
