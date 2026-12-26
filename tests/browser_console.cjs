@@ -757,6 +757,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         // chips and the message box below it. At a fixed distance from the panel edge it covered the Node chip.
         await phone.setViewportSize({ width: 390, height: 600 });
         await frames();
+        const panelHeight = await phone.locator('#chatView').evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(panelHeight >= 600 - 48 - 62, `Phone chat has only ${panelHeight}px between the rails`);
         await phone.evaluate(() => { const list = document.getElementById('responseBox'); list.scrollTop = 0; list.dispatchEvent(new Event('scroll')); });
         await phone.locator('#scrollBottomBtn.visible').waitFor();
         const jump = await phone.evaluate(() => {
