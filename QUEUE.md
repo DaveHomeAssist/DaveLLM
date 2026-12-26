@@ -342,44 +342,44 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` A PDF or Word file gets a clear message before sending, in chats and in projects.
 
 - [ ] **DLQ-93**: Make search find each exact match and chat titles
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-03
   - `depends_on:` none
   - `done_when:` A word in two chats returns both; a title returns its chat.
 
 - [ ] **DLQ-94**: Check the key when it is entered
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-04
   - `depends_on:` none
   - `done_when:` A wrong key keeps the dialog open and says so.
 
 - [ ] **DLQ-95**: Explain file tools in a project with no output folder
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-05
   - `depends_on:` none
   - `done_when:` The app says to set the output folder, before or instead of the failed call.
 
 - [ ] **DLQ-96**: Say when a plain request cannot change a file
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-06
   - `depends_on:` none
@@ -397,11 +397,11 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
 
 - [ ] **DLQ-98**: Paste, drag and attach several files
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-08
   - `depends_on:` none
@@ -430,11 +430,11 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
 
 - [ ] **DLQ-101**: Clear the small faults
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-11
   - `depends_on:` none
@@ -452,22 +452,22 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` Two people who did not build it try audit journeys 1, 3, 8, 11 and 17, with notes. It also needs from Dave: who and when.
 
 - [ ] **DLQ-103**: Add a journey map to the repository
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-01
   - `depends_on:` none
   - `done_when:` Each journey has its state, evidence and test, and the specification links to it.
 
 - [ ] **DLQ-104**: Correct the specification
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-02
   - `depends_on:` none
@@ -486,33 +486,33 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `notes:` Done 2026-12-24 with DLQ-90: the first section of that file records the start and the finished tasks of the window.
 
 - [ ] **DLQ-106**: Write a short user guide
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-04
   - `depends_on:` none
   - `done_when:` Someone who did not install DaveLLM can finish audit journeys 1, 3, 7, 11 and 15 from it.
 
 - [ ] **DLQ-107**: List known limits
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-05
   - `depends_on:` none
   - `done_when:` Limits still open after the fixes are in the guide and the specification.
 
 - [ ] **DLQ-108**: Update the landing page
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-06
   - `depends_on:` none
@@ -525,22 +525,22 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
 Dave started DLQ-109 and DLQ-110 on 2026-12-26. DLQ-111 follows the other work.
 
 - [ ] **DLQ-109**: Hold the dialogs to their width with long names
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` found with DLQ-85
   - `depends_on:` none
   - `done_when:` All 9 dialogs show no sideways scroll at 390 and 320 px with project, chat and model names of 80 characters, held by `tests/dialog_widths.cjs`.
 
 - [ ] **DLQ-110**: Shorten the slowest CI job
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
   - `branch_or_pr:` `none`
   - `source:` found with DLQ-81 to DLQ-89
   - `depends_on:` none
@@ -600,6 +600,63 @@ DLQ-112 and DLQ-113 are two defects a second look at DLQ-73 found, both seen on 
   - `notes:` Done 2026-12-26. A run may take 900 seconds, and up to the last 240 of them are kept for an answer from the results it has. Checks: all five jobs of [51913677587](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51913677587) at `766beb7` (Python 2954 passed, 8 skipped, Node 348 passed). The answer step was tested with a pretend model only: no real model has run it. On the router Mac since 2026-12-26 09:08 UTC. A run that uses all of its model steps on searches still ends without an answer. Not part of it: more model steps, keeping the results of an expired run, and a restart of the router Mac.
 
 ---
+
+## Phase H: Private access and file handling
+
+- [ ] **DLQ-115**: Use private transport for node setup
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` Dave requested a follow up on 2026-12-26
+  - `depends_on:` none
+  - `done_when:` New provisioning binds inference locally and documents authenticated access. Verify every shipped provisioning path.
+
+- [ ] **DLQ-116**: Pin file inputs for shell reads
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` Dave requested a follow up on 2026-12-26
+  - `depends_on:` none
+  - `done_when:` File operands stay bound to the admitted root through the read, including a directory change. Retain the supported read commands.
+
+- [ ] **DLQ-117**: Confirm the target control at input delivery
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` Dave requested a follow up on 2026-12-26
+  - `depends_on:` none
+  - `done_when:` The selected control must still match when input is delivered. Refuse changed controls and require fresh review.
+
+- [ ] **DLQ-118**: Read directory metadata from pinned folders
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` Dave requested a follow up on 2026-12-26
+  - `depends_on:` none
+  - `done_when:` Keep listing and metadata calls bound to opened directories. Include changes during a walk in the regression checks.
+
+- [ ] **DLQ-119**: Use isolated Git settings during discovery
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T10:01:34+00:00`
+  - `lease_until:` `2026-12-26T12:01:34+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` Dave requested a follow up on 2026-12-26
+  - `depends_on:` none
+  - `done_when:` Discover local repositories without following config includes. Keep read tools working and cover include handling with tests.
 
 ## Done in the window of 2026-12-24
 
