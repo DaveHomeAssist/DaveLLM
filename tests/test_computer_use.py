@@ -449,11 +449,11 @@ def test_a_lapsed_approval_ends_the_run_and_stop_and_approve_still_answer(live, 
 def test_a_pause_longer_than_the_time_limit_does_not_end_the_run(live):
     # Whatever was chosen before the pause is looked at again: you may have used the PC meanwhile.
     session = live([reply(call("computer.click", CLICK)), reply(call("computer.click", CLICK))], delay=0.1)
-    run_id = session.start(total_wall_seconds=2.5)
+    run_id = session.start(total_wall_seconds=5.0)  # room for a busy machine
     while not session.requests:  # a pause before this holds the question itself
         time.sleep(0.01)
     session.post(f"/computer/runs/{run_id}/pause")
-    time.sleep(2.9)
+    time.sleep(5.4)
     assert session.get(run_id)["status"] == "paused"
     assert session.actions == []
     session.post(f"/computer/runs/{run_id}/resume")
