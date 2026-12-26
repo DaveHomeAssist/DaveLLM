@@ -55,6 +55,8 @@ The application is standalone. It is not an Open WebUI fork, wrapper, or plugin.
 
 ## 3. Primary user journeys
 
+The [journey map](docs/JOURNEYS.md) links each workflow to its implementation and test. The [user guide](docs/USER_GUIDE.md) gives the operating steps. J01 through J03 cover connection and model choice, J04 through J08 conversation handling, J09 through J16 project context, J17 and J18 attachments, and J19 and J20 tools and approvals.
+
 ### 3.1 Launch and select a model
 
 1. The macOS launcher retrieves the local API key from Keychain.
@@ -92,8 +94,12 @@ The application is standalone. It is not an Open WebUI fork, wrapper, or plugin.
 2. The agent receives only schemas for the current runtime registry.
 3. FastAPI validates every tool name and argument set.
 4. File mutations and shell execution pause unless approved for that run.
-5. A pending exact call may be approved or denied for five minutes through the authenticated resume route; approval executes the stored canonical arguments once, while denial records an operator-denied tool result and continues the bounded loop.
+5. Each approval covers one stored call. The operator can choose Approve once or Reject in Tool activity. Rejection stops the app run without executing the pending call.
 6. The loop ends with an answer, approval request, model/tool failure, error budget, or step ceiling and always returns its partial transcript.
+
+### 3.6 Monitor and configure
+
+J21 through J24 cover Cluster status, image generation, supervised desktop actions in Live and notification preferences in Settings. These features depend on their own configured services and permissions.
 
 ## 4. Functional requirements
 
@@ -107,7 +113,6 @@ The application is standalone. It is not an Open WebUI fork, wrapper, or plugin.
 | FR-06 | Chat transport | The router supports complete and server-sent-event streaming chat through Ollama's native `POST /api/chat`: `max_tokens` and `temperature` travel as `options`, extra `options` and `keep_alive` are sent only when the `app.py` policy hooks set them, and image attachments become per-message base64 `images`. The bounded tool loop uses the same native endpoint with `tools`, `num_ctx`, `keep_alive`, and a response byte cap (DL-TRANSPORT-01b). |
 | FR-07 | Manual control | Normal chat uses the visible node and model selection. Local suggestions may propose actions but cannot silently send or change context. |
 | FR-08 | Conversation lifecycle | The app lists, loads, creates, renames, clears, deletes, searches, exports, and project-attaches conversations. |
-| FR-09 | On-call monitor | The authenticated Cluster view reads a bounded, structured hourly status history from `DAVE_DATA_DIR/on_call_status.json`, shows freshness and recovery evidence, and never presents missing, malformed, or stale data as healthy. |
 | FR-09 | Templates | New conversations may use `general`, `code_review`, or `brainstorm`; template CRUD is not provided. |
 | FR-10 | Layered instructions | Global, project, and session layers resolve into one exact primary system message in global-to-project-to-session order, with later layers taking precedence. |
 | FR-11 | Instruction inspection | The UI shows editable available layers, precedence, character/token estimates, and a scrollable exact-effective preview. |
@@ -125,7 +130,8 @@ The application is standalone. It is not an Open WebUI fork, wrapper, or plugin.
 | FR-23 | Tool catalog | Tools default off. When enabled, active schemas and permission metadata come from the runtime registry. |
 | FR-24 | Agent execution | Model-selected tools run through schema validation, per-tool deadlines, an error budget, an eight-step default ceiling, approval boundaries, and a complete partial transcript. Tool results add an honest `termination` classification without changing existing status values. |
 | FR-25 | Exact-call approval | An approval-required call is stored in process with canonical arguments, SHA-256 digest, transcript revision, single-use nonce, and a 300-second expiry. Resume accepts only the matching run, call, digest, and unmodified transcript; approval executes those exact arguments without replaying the paused model step, and denial appends an operator-denied tool result before continuing. |
-| FR-26 | Responsive access | Chat, History, and Runtime navigation remains usable at mobile widths; motion respects `prefers-reduced-motion`. |
+| FR-26 | Responsive access | Chat, Projects, Cluster, Live and Settings remain usable at mobile widths. Motion respects `prefers-reduced-motion`. |
+| FR-27 | On-call monitor | The authenticated Cluster view reads a bounded, structured hourly status history from `DAVE_DATA_DIR/on_call_status.json`, shows freshness and recovery evidence, and never presents missing, malformed, or stale data as healthy. |
 
 ## 5. Context and prompt contract
 
@@ -168,8 +174,12 @@ Compaction writes a recoverable immutable revision before promotion. Soft-delete
 | Surface | Responsibility |
 |---|---|
 | Chat | Composer, streaming transcript, attachments, dictation, instruction access, copy/notepad actions, and visible node/model/project state. |
-| History | Conversation discovery and lifecycle actions. |
-| Runtime | Node health, live model inventory, monitoring, and operational status. |
+| Projects | Create projects, browse project cards and open Project Home. |
+| Cluster | Node health, monitoring, on-call history, model scorecard and cost estimates. |
+| Live | Supervise Computer Use runs, review actions and stop input. |
+| Settings | Theme, browser session key and background notifications. |
+| Conversations sidebar | Search titles and messages, sort and filter chats. |
+| Send to dialog | Select a node and a model from its live inventory. |
 | Project Home | Project metadata and the four request-context components. |
 | Instructions dialog | Layer editing, reset actions, precedence explanation, counts, and exact-effective preview. |
 | Notepad panel | Project-scoped plain-text scratchpad and send action. |
@@ -483,6 +493,8 @@ Updated 2026-09-23; the 2026-09-02 observations below remain historical:
 - DaveHarness `0.6.0` adds opt-in cooperative cancellation, injected stoppable runners, and absolute run/model/tool deadlines. DaveHarness `0.7.0` adds metadata-only ordered lifecycle events. DaveHarness `0.8.0` adds a bounded run store and instance-owned facade. DaveHarness `0.9.0` adds DaveLLM lifecycle integration and a frozen BRAIN context snapshot. Legacy synchronous handlers retain response-deadline behavior.
 
 ## 15. Known limits and open decisions
+
+The [user guide](docs/USER_GUIDE.md#limits-to-know) covers current workarounds. PDF and Word extraction, project rename and deletion, and a complete in-app backup and restore workflow remain outstanding. One-time attachments use chat. The composer accepts up to three photos. Tool runs with a project need an assigned output folder for file access. Auto does not grant permission to edit.
 
 1. **Runtime proof:** repository tests cannot prove current node reachability, installed model inventory, inference quality, Whisper accuracy, or hardware performance.
 2. **Harness distribution:** `daveharness` is intentionally importable only inside this repository; no publishable distribution, separate service, repository, CLI, or remote protocol exists.
