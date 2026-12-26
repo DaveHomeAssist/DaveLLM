@@ -330,60 +330,65 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` The page marks where the model's memory ends, and the summary covers all older messages using the chat's own model.
   - `notes:` Done 2026-12-25 by a thread of another project of Dave's, all five jobs of [51852372294](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51852372294) green at the merge. On the router Mac since 2026-12-26. No long chat has been tried there by hand yet.
 
-- [ ] **DLQ-92**: Refuse files the app cannot read
-  - `status:` `claimed`
+- [x] **DLQ-92**: Refuse files the app cannot read
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T09:45:00+00:00`
-  - `lease_until:` `2026-12-26T11:45:00+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [7507a7b](https://github.com/DaveHomeAssist/DaveLLM/commit/7507a7b4f216f3d36e3b912f2cb31832ef0b6345)
   - `source:` user journey audit, UJ-02
   - `depends_on:` none
   - `done_when:` A PDF or Word file gets a clear message before sending, in chats and in projects.
+  - `notes:` Done 2026-12-26 by codex:air. Chromium checked the PDF and Word warnings in chat and project uploads before sending. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-93**: Make search find each exact match and chat titles
-  - `status:` `claimed`
+- [x] **DLQ-93**: Make search find each exact match and chat titles
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` user journey audit, UJ-03
   - `depends_on:` none
   - `done_when:` A word in two chats returns both; a title returns its chat.
+  - `notes:` Done 2026-12-26 by codex:air. API tests find literal title and message matches across owned chats even with a partial semantic index. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-94**: Check the key when it is entered
-  - `status:` `claimed`
+- [x] **DLQ-94**: Check the key when it is entered
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` user journey audit, UJ-04
   - `depends_on:` none
   - `done_when:` A wrong key keeps the dialog open and says so.
+  - `notes:` Done 2026-12-26 by codex:air. Chromium verified that a bad key stays in the dialog and a valid key connects. Cancel preserves the prior login. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-95**: Explain file tools in a project with no output folder
-  - `status:` `claimed`
+- [x] **DLQ-95**: Explain file tools in a project with no output folder
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` user journey audit, UJ-05
   - `depends_on:` none
   - `done_when:` The app says to set the output folder, before or instead of the failed call.
+  - `notes:` Done 2026-12-26 by codex:air. File tool previews name the missing project output folder and explain where to set it. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-96**: Say when a plain request cannot change a file
-  - `status:` `claimed`
+- [x] **DLQ-96**: Say when a plain request cannot change a file
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` user journey audit, UJ-06
   - `depends_on:` none
   - `done_when:` Auto mode points to file.edit; approval stays required.
+  - `notes:` Done 2026-12-26 by codex:air. Auto points to Custom and file.edit. The exact call still needs approval. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-97**: Read text from PDF and Word files
   - `status:` `blocked`
@@ -396,16 +401,17 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `depends_on:` Dave's word to start
   - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
 
-- [ ] **DLQ-98**: Paste, drag and attach several files
-  - `status:` `claimed`
+- [x] **DLQ-98**: Paste, drag and attach several files
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` user journey audit, UJ-08
   - `depends_on:` none
   - `done_when:` Up to three images and several text files in one message.
+  - `notes:` Done 2026-12-26 by codex:air. Chromium exercised three photos with three text files by picker, paste and drop. Tests checked request order and individual removal. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-99**: Rename and delete projects in the app
   - `status:` `blocked`
@@ -429,16 +435,17 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `depends_on:` Dave's word to start
   - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
 
-- [ ] **DLQ-101**: Clear the small faults
-  - `status:` `claimed`
+- [x] **DLQ-101**: Clear the small faults
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` user journey audit, UJ-11
   - `depends_on:` none
   - `done_when:` Feedback confirms or goes away, the $0.00 cost is hidden, photo size is checked before sending, the Whisper message is plain, a phone leaves more room to read.
+  - `notes:` Done 2026-12-26 by codex:air. Feedback follows persistence, empty cost estimates are hidden, encoded photo size is checked and the phone layout and transcription notices were updated. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-102**: Watch two real people use it
   - `status:` `blocked`
@@ -451,27 +458,29 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `depends_on:` Dave's word to start
   - `done_when:` Two people who did not build it try audit journeys 1, 3, 8, 11 and 17, with notes. It also needs from Dave: who and when.
 
-- [ ] **DLQ-103**: Add a journey map to the repository
-  - `status:` `claimed`
+- [x] **DLQ-103**: Add a journey map to the repository
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [a6843d5](https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922)
   - `source:` user journey audit, UD-01
   - `depends_on:` none
   - `done_when:` Each journey has its state, evidence and test, and the specification links to it.
+  - `notes:` Done 2026-12-26 by codex:air. The specification links 24 current workflows to their implementation, state and checks. IDs follow the current UI. Historical audit numbering is unconfirmed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-104**: Correct the specification
-  - `status:` `claimed`
+- [x] **DLQ-104**: Correct the specification
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [a6843d5](https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922)
   - `source:` user journey audit, UD-02
   - `depends_on:` none
   - `done_when:` FR-09 is unique, the screens match the app, section 3 matches the journey map.
+  - `notes:` Done 2026-12-26 by codex:air. The specification now lists the five views and sidebar, aligns section 3 to the map and assigns a unique ID to the monitor. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [x] **DLQ-105**: Bring the project queue file up to date
   - `status:` `done`
@@ -486,37 +495,40 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `notes:` Done 2026-12-24 with DLQ-90: the first section of that file records the start and the finished tasks of the window.
 
 - [ ] **DLQ-106**: Write a short user guide
-  - `status:` `claimed`
+  - `status:` `open`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [45a4138](https://github.com/DaveHomeAssist/DaveLLM/commit/45a41380067378e3a0943c3f4f5d6b267daa01a4)
   - `source:` user journey audit, UD-04
   - `depends_on:` none
   - `done_when:` Someone who did not install DaveLLM can finish audit journeys 1, 3, 7, 11 and 15 from it.
+  - `notes:` Partial 2026-12-26 by codex:air. The guide passed a new reader walkthrough in headless Chromium covering seven current tasks with real router storage, search and file uploads. Model availability and inference were simulated. Verify the guide against original audit journeys 1, 3, 7, 11 and 15 when the source is recovered. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-107**: List known limits
-  - `status:` `claimed`
+- [x] **DLQ-107**: List known limits
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [a6843d5](https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922)
   - `source:` user journey audit, UD-05
   - `depends_on:` none
   - `done_when:` Limits still open after the fixes are in the guide and the specification.
+  - `notes:` Done 2026-12-26 by codex:air. Guide and specification identify the remaining document, project management and backup limits. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-108**: Update the landing page
-  - `status:` `claimed`
+- [x] **DLQ-108**: Update the landing page
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [a6843d5](https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922)
   - `source:` user journey audit, UD-06
   - `depends_on:` none
   - `done_when:` It mentions projects, tools and approvals, not only chat.
+  - `notes:` Done 2026-12-26 by codex:air. The landing page covers projects, tools and approval and links to the guide. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 ---
 
@@ -524,27 +536,29 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
 
 Dave started DLQ-109 and DLQ-110 on 2026-12-26. DLQ-111 follows the other work.
 
-- [ ] **DLQ-109**: Hold the dialogs to their width with long names
-  - `status:` `claimed`
+- [x] **DLQ-109**: Hold the dialogs to their width with long names
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [fa58470](https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4)
   - `source:` found with DLQ-85
   - `depends_on:` none
   - `done_when:` All 9 dialogs show no sideways scroll at 390 and 320 px with project, chat and model names of 80 characters, held by `tests/dialog_widths.cjs`.
+  - `notes:` Done 2026-12-26 by codex:air. Chromium checked nine dialogs at 390 and 320 pixels with 80 character project, conversation and model names. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-110**: Shorten the slowest CI job
-  - `status:` `claimed`
+- [x] **DLQ-110**: Shorten the slowest CI job
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [ac89578](https://github.com/DaveHomeAssist/DaveLLM/commit/ac8957842cc7e85284d981b2a068e07ff02f9c02)
   - `source:` found with DLQ-81 to DLQ-89
   - `depends_on:` none
   - `done_when:` The slowest job of a green run ends in under 12 minutes (19 on 12-24), with the same tests and gates.
+  - `notes:` Done 2026-12-26 by codex:air. The slowest job on green main was Python 3.12 at 7m 13s. Each version verified all 3,112 collected cases before combining coverage. Both fonts and both native desktop gates passed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-111**: Review the window and define the next
   - `status:` `blocked`
@@ -603,60 +617,65 @@ DLQ-112 and DLQ-113 are two defects a second look at DLQ-73 found, both seen on 
 
 ## Phase H: Private access and file handling
 
-- [ ] **DLQ-115**: Use private transport for node setup
-  - `status:` `claimed`
+- [x] **DLQ-115**: Use private transport for node setup
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [03f90ff](https://github.com/DaveHomeAssist/DaveLLM/commit/03f90ff519e02b403e7fde0167f929c2c6f62b41)
   - `source:` Dave requested a follow up on 2026-12-26
   - `depends_on:` none
   - `done_when:` New provisioning binds inference locally and documents authenticated access. Verify every shipped provisioning path.
+  - `notes:` Done 2026-12-26 by codex:air. All eight Windows provisioning scripts use local inference and document authenticated remote access. No running node changed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-116**: Pin file inputs for shell reads
-  - `status:` `claimed`
+- [x] **DLQ-116**: Pin file inputs for shell reads
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [93965e1](https://github.com/DaveHomeAssist/DaveLLM/commit/93965e1e2504f744f83a11e94c7df9cfb4f3d0f5)
   - `source:` Dave requested a follow up on 2026-12-26
   - `depends_on:` none
   - `done_when:` File operands stay bound to the admitted root through the read, including a directory change. Retain the supported read commands.
+  - `notes:` Done 2026-12-26 by codex:air. File readers verify admitted file identity at open and read from that handle. Regression checks cover changes to parent directories. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-117**: Confirm the target control at input delivery
-  - `status:` `claimed`
+- [x] **DLQ-117**: Confirm the target control at input delivery
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [571d391](https://github.com/DaveHomeAssist/DaveLLM/commit/571d3912f83fbecc64a3f249dab43fcfb71b1ac5)
   - `source:` Dave requested a follow up on 2026-12-26
   - `depends_on:` none
   - `done_when:` The selected control must still match when input is delivered. Refuse changed controls and require fresh review.
+  - `notes:` Done 2026-12-26 by codex:air. Desktop input rechecks the control at delivery and stops for fresh review on a change. The Mac and Windows desktop and practice window jobs passed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-118**: Read directory metadata from pinned folders
-  - `status:` `claimed`
+- [x] **DLQ-118**: Read directory metadata from pinned folders
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [93965e1](https://github.com/DaveHomeAssist/DaveLLM/commit/93965e1e2504f744f83a11e94c7df9cfb4f3d0f5)
   - `source:` Dave requested a follow up on 2026-12-26
   - `depends_on:` none
   - `done_when:` Keep listing and metadata calls bound to opened directories. Include changes during a walk in the regression checks.
+  - `notes:` Done 2026-12-26 by codex:air. Directory scans and metadata share a descriptor on supported hosts. Queued directories are checked again. Windows uses identity checks before and after. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-119**: Use isolated Git settings during discovery
-  - `status:` `claimed`
+- [x] **DLQ-119**: Use isolated Git settings during discovery
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T10:01:34+00:00`
-  - `lease_until:` `2026-12-26T12:01:34+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [20bd003](https://github.com/DaveHomeAssist/DaveLLM/commit/20bd003ac2f58b7ef353e64380e6de6370e93e44)
   - `source:` Dave requested a follow up on 2026-12-26
   - `depends_on:` none
   - `done_when:` Discover local repositories without following config includes. Keep read tools working and cover include handling with tests.
+  - `notes:` Done 2026-12-26 by codex:air. Discovery admits worktrees before parsing isolated settings with includes disabled. Read and worktree tests passed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 ## Done in the window of 2026-12-24
 
