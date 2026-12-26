@@ -495,11 +495,11 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `notes:` Done 2026-12-24 with DLQ-90: the first section of that file records the start and the finished tasks of the window.
 
 - [ ] **DLQ-106**: Write a short user guide
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T17:39:00Z`
+  - `lease_until:` `2026-12-26T19:39:00Z`
   - `branch_or_pr:` [45a4138](https://github.com/DaveHomeAssist/DaveLLM/commit/45a41380067378e3a0943c3f4f5d6b267daa01a4)
   - `source:` user journey audit, UD-04
   - `depends_on:` none
