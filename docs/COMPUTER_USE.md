@@ -237,4 +237,15 @@ On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a
 | Type and press Enter to send | not measured | 7 of 7 |
 | Click Send | 6 of 6 | 7 of 7 |
 
+On December 26, 2026 the same model did small tasks on a made up form, with and without one more sentence in the instructions. The sentence says that typed text is added to what a field already holds, and to select all of the old text first. Model calls only, no real window. Three notes ran 5 times without the sentence and 13 times with it, the last 8 in a second trial:
+
+| | Before | With the sentence |
+|---|---|---|
+| Three notes: runs that saved two notes glued together | 5 of 5 | 3 of 13 |
+| Three notes: all three right | 0 of 5 | 1 of 13 |
+| Correct a note | 4 of 5 | 5 of 5 |
+| Add a note and tick a box | 5 of 5 | 5 of 5 |
+
+So the sentence helps, but this model still fails at three notes in a row. It loses track of which notes are saved. In 7 of the 13 runs it took Send for the button that saves a note, although it had used Add note just before. Each time it had to ask first, was told no, and nothing was sent.
+
 The practice squares do not prove the aim on every control. In that window the model hit Add note and the Ready check box every time, but its clicks on Send landed below the button in 16 of 19 tries. Such a click is not sent, and the model is told where the button is. In 10 trial runs against a made-up desktop with that picture, the first aim missed 9 times. Told where the button is, the model then asked about the real Send button in 6 of those 9 runs. In 2 it still pointed below it, so the question said that the desktop could not confirm what is there. In 1 the model stopped answering. No run clicked Send without asking.
