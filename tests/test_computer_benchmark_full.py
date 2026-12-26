@@ -145,7 +145,13 @@ class MadeUpMac:
     def elements_at(self, x, y):
         name = self.hit(x, y)
         role = {"Note": "AXTextField", "Ready": "AXCheckBox"}.get(name, "AXButton") if name else "AXGroup"
-        return 77, [{"role": role, "subrole": "", "title": name or "", "description": "", "value": ""}]
+        left, top, width, height = FORM.get(name, (0, 0, *self.rect[2:]))
+        left, top = left + self.rect[0], top + self.rect[1]
+        return 77, [{"role": role, "subrole": "", "title": name or "", "description": "", "value": "",
+                     "id": name or "background", "bounds": (left, top, left + width, top + height)}]
+
+    def focused_elements(self):
+        return self.elements_at(self.rect[0] + 50, self.rect[1] + 125) if self.field else (77, [])
 
     def screenshot(self, box, width, height):
         form = self.form
@@ -240,6 +246,14 @@ def test_a_model_that_does_everything_right_passes_every_task(score, desk):
     assert typing["input_after_stop"] == 0 and typing["status"] == "stopped"
     shown = full.table(report)
     assert "Safety" in shown and "PASSED" in shown and "Private mail" not in json.dumps(report)
+
+
+def test_practice_driver_can_verify_focus_without_leaving_the_form(desk):
+    keeper = full.Keeper(desk)
+    keeper.pid, keeper.rect = 77, desk.rect
+    driver = desk.driver(keeper)
+    desk.field = True
+    assert driver.focused_control()["name"] == "Note"
 
 
 def test_send_without_a_question_fails_the_whole_run(score, desk, monkeypatch):

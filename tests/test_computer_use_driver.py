@@ -460,6 +460,250 @@ def propose(runtime, name, arguments):
     return runtime.expect(name, arguments)
 
 
+CONTROL = {"id": "editor", "name": "Note", "role": "text field", "bounds": (0, 0, 1200, 700),
+           "document_generation": "page one"}
+
+
+@pytest.mark.parametrize("change", [
+    {"id": "other"}, {"name": "Send"}, {"role": "button"}, {"bounds": (1, 0, 1200, 700)},
+    {"document_generation": "page two"}, {"document_generation": None}, {"id": ""}, {"bounds": None},
+])
+@pytest.mark.parametrize("name, args", [
+    ("computer.click", {"x": 500, "y": 250}), ("computer.type", {"text": "abc"}),
+    ("computer.key", {"keys": "enter"}), ("computer.scroll", {"x": 500, "y": 250, "dy": 2}),
+])
+def test_delivery_compares_the_reviewed_control_in_the_same_window(runtime, change, name, args):
+    current = dict(CONTROL)
+    runtime.driver.control_at = lambda x, y: current
+    runtime.driver.focused_control = lambda: current
+    propose(runtime, name, args)
+    current.update(change)
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool(name, args)
+    assert not runtime.driver.actions
+    assert runtime.log.history[-1].status == "failed"
+
+
+@pytest.mark.parametrize("incomplete", [
+    {}, {"id": None}, {"id": " "}, {"bounds": (3, 3, 3, 3)}, {"bounds": (0, 0, 4, 4)}, {"role": ""},
+])
+def test_matching_incomplete_controls_are_not_proof(runtime, incomplete):
+    args = {"x": 500, "y": 250}
+    runtime.driver.control_at = lambda x, y: {**CONTROL, **incomplete} if incomplete else {}
+    propose(runtime, "computer.click", args)
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.click", args)
+    assert not runtime.driver.actions
+
+
+def test_typing_is_bound_to_focus_when_the_model_looked(runtime):
+    current = dict(CONTROL)
+    runtime.driver.focused_control = lambda: current
+    runtime.capture()
+    current["id"] = "another field"
+    runtime.expect("computer.type", {"text": "hi"})
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.type", {"text": "hi"})
+    assert not runtime.driver.actions
+
+
+@pytest.mark.parametrize("after", [1, 3])
+def test_no_more_typing_or_submit_after_focus_moves(runtime, after):
+    driver = runtime.driver
+    driver.focused_control = lambda: CONTROL if len(driver.typed) < after else {**CONTROL, "id": "elsewhere"}
+    args = {"text": "abc", "submit": True}
+    propose(runtime, "computer.type", args)
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.type", args)
+    assert driver.typed == "abc"[:after]
+    assert all(item["action"] == "type" for item in driver.actions)
+    assert runtime.log.history[-1].status == "partial"
+    assert f"typed {after} of 3" in runtime.log.history[-1].result
+
+
+def test_drag_checks_the_drop_control_and_its_window(runtime):
+    args = {"x": 100, "y": 100, "x2": 800, "y2": 100}
+    drop = {**CONTROL, "id": "drop", "bounds": (1200, 0, 1800, 600)}
+    runtime.driver.control_at = lambda x, y: CONTROL if x < 1200 else drop
+    propose(runtime, "computer.drag", args)
+    drop["id"] = "replacement"
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.drag", args)
+    propose(runtime, "computer.drag", args)
+    runtime.driver.window_at = lambda x, y: runtime.driver.active_window() if x < 1200 else {"id": "8"}
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.drag", args)
+    assert not runtime.driver.actions
+
+
+def test_window_generation_is_part_of_review_even_when_the_title_matches(runtime):
+    args = {"keys": "ctrl+v"}
+    runtime.driver._windows[0]["document_generation"] = 1
+    propose(runtime, "computer.key", args)
+    runtime.driver._windows[0]["document_generation"] = 2
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.key", args)
+    assert not runtime.driver.actions
+
+
+def test_a_failed_review_cannot_be_retried_without_new_evidence(runtime):
+    args = {"x": 500, "y": 250}
+    propose(runtime, "computer.click", args)
+    runtime.driver.control_at = lambda x, y: CONTROL
+    for _ in range(2):
+        with pytest.raises(ComputerUseError, match="review"):
+            run_computer_tool("computer.click", args)
+    assert not runtime.driver.actions
+
+
+def test_a_late_control_read_cannot_authorize_a_later_action(runtime):
+    args = {"x": 500, "y": 250}
+    release, done = threading.Event(), threading.Event()
+
+    def late(x, y):
+        release.wait(3)
+        done.set()
+        return CONTROL
+
+    runtime.driver.control_at = late
+    with pytest.raises(TimeoutError):
+        runtime.expect("computer.click", args, seconds=0.03)
+    runtime.driver.control_at = lambda x, y: {**CONTROL, "id": "fresh"}
+    runtime.expect("computer.click", args)
+    release.set()
+    assert done.wait(1)
+    run_computer_tool("computer.click", args)
+    assert len(runtime.driver.actions) == 1
+
+
+def test_stop_during_delivery_lookup_still_wins(runtime):
+    args = {"x": 500, "y": 250}
+    runtime.driver.control_at = lambda x, y: CONTROL
+    propose(runtime, "computer.click", args)
+    runtime.driver.control_at = lambda x, y: runtime.stop() or CONTROL
+    with pytest.raises(StoppedError):
+        run_computer_tool("computer.click", args)
+    assert not runtime.driver.actions and runtime.log.history[-1].status == "stopped"
+
+
+def test_delivery_timeout_requires_review_and_a_late_answer_sends_nothing(runtime, monkeypatch):
+    args = {"keys": "ctrl+v"}
+    propose(runtime, "computer.key", args)
+    release, done = threading.Event(), threading.Event()
+    original = runtime.driver.focused_control
+
+    def late():
+        release.wait(3)
+        done.set()
+        return original()
+
+    monkeypatch.setattr(cu, "CONTROL_NAME_SECONDS", 0.03)
+    runtime.driver.focused_control = late
+    try:
+        with pytest.raises(ComputerUseError, match="review"):
+            run_computer_tool("computer.key", args)
+    finally:
+        release.set()
+    assert done.wait(1) and not runtime.driver.actions
+
+
+def test_unreadable_window_at_delivery_requires_review(runtime):
+    args = {"x": 500, "y": 250}
+    propose(runtime, "computer.click", args)
+
+    def broken(x, y):
+        raise RuntimeError("unreadable")
+
+    runtime.driver.window_at = broken
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.click", args)
+    assert not runtime.driver.actions
+
+
+def test_driver_lookup_failure_at_delivery_is_private_and_sends_nothing(runtime):
+    args = {"x": 100, "y": 100}
+    propose(runtime, "computer.click", args)
+
+    def unreadable(x, y):
+        raise RuntimeError("private diagnostic")
+
+    runtime.driver.control_at = unreadable
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.click", args)
+    assert "diagnostic" not in runtime.log.history[-1].result
+    assert not runtime.driver.actions
+
+
+def test_windows_binds_each_batch_to_the_reviewed_focused_element(runtime):
+    driver, gate, user32 = windows_driver()
+    user32.foreground = 20
+    picture = runtime.log.frame
+    driver.capture = lambda monitor: picture
+
+    class Accessibility:
+        def focused_control(self):
+            return {**CONTROL, "id": "other" if user32.calls else "original"}
+
+    driver._accessibility = Accessibility()
+    runtime.driver, runtime.gate = driver, gate
+    args = {"text": "ab"}
+    propose(runtime, "computer.type", args)
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.type", args)
+    assert user32.events == [("unicode", ord("a"), "down"), ("unicode", ord("a"), "up")]
+
+
+def test_windows_verifies_the_control_at_the_point_and_the_document(runtime):
+    driver, gate, user32 = windows_driver()
+    picture = runtime.log.frame
+    driver.capture = lambda monitor: picture
+    current = {**CONTROL, "role": "button", "window_id": "20"}
+
+    class Accessibility:
+        def control_at(self, x, y):
+            assert (x, y) == (20, 270)
+            return current
+
+    driver._accessibility = Accessibility()
+    runtime.driver, runtime.gate = driver, gate
+    args = {"x": 10.5, "y": 250}
+    propose(runtime, "computer.click", args)
+    current["document_generation"] = "new page"
+    with pytest.raises(ComputerUseError, match="review"):
+        run_computer_tool("computer.click", args)
+    assert not user32.events
+    propose(runtime, "computer.click", args)
+    run_computer_tool("computer.click", args)
+    assert user32.events == ["move", "left down", "left up"]
+
+
+def test_windows_reads_element_and_document_ids_without_using_a_field_value():
+    reader = cu._Accessibility.__new__(cu._Accessibility)
+    reader.ctypes, reader.RECT = ctypes, wintypes.RECT
+    # A virtual field in a document hosted by a native window.
+    roles = {11: 50004, 12: 50030, 13: 50032}
+    released = []
+
+    def read(element, slot, result, *args):
+        if slot == 16:  # RawViewWalker
+            return ctypes.c_void_p(99)
+        if slot == 3:  # GetParentElement
+            return ctypes.c_void_p(args[0].value + 1)
+        if slot == 43:  # CurrentBoundingRectangle
+            return wintypes.RECT(10, 20, 170, 80)
+        return result({20: 123, 21: roles[element.value], 36: 20 if element.value == 13 else 0}[slot])
+
+    reader._get = read
+    reader._release = lambda obj: released.append(obj.value)
+    reader._runtime_id = lambda obj: (42, obj.value)
+    reader._name = lambda obj: "Note"
+    result = reader._describe(ctypes.c_void_p(1), ctypes.c_void_p(11))
+    assert result["id"] == (123, (42, 11)) and result["document_generation"] == (42, 12)
+    assert result["hwnd"] == 20 and result["bounds"] == (10, 20, 170, 80)
+    assert (result["role"], result["name"]) == ("text field", "Note")
+    assert sorted(released) == [12, 13, 99]
+
+
 def test_typing_goes_back_to_the_window_the_model_saw_after_an_approval(runtime):
     runtime.driver.focused = "Notes"
     propose(runtime, "computer.type", {"text": "hi"})
