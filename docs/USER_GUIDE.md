@@ -5,16 +5,16 @@ Use this guide on a machine where DaveLLM is already installed. Start with a sma
 ## Connect and send a question
 
 1. Open **DaveLLM Launcher** on the configured Mac. The desktop app uses Keychain. In a browser, use the address supplied by the operator. Enter your key in **Connect to DaveLLM**. A rejected key leaves the dialog open. Use **Settings** to change it later.
-2. In **Chat**, open **Node** or **Model**. Choose an online node and a model from its list. If there are no models, check **Cluster** for the node’s status. The operator may need to start the service or install a model.
-3. Select **New conversation** (the plus sign). Choose **Chat** in the tool menu if visible. Ask “What are three ways to prepare for a rehearsal?” Press **Send** or Enter. Shift+Enter adds a line. The answer appears in the conversation. **Stop** interrupts it.
+2. In **Chat**, open **Node** or **Model**. Choose an online node and a model from its list, then choose **Done** in **Send to**. If there are no models, check **Cluster** for the node’s status. The operator may need to start the service or install a model.
+3. On narrow screens, open **Toggle conversations** to find the chat list and search. Select **New conversation** (the plus sign). Choose **Chat** in the tool menu if visible. Ask “What are three ways to prepare for a rehearsal?” Press **Send** or Enter. Shift+Enter adds a line. The answer appears in the conversation. **Stop** interrupts it.
 4. In **Conversations**, enter “rehearsal” in **Search all conversations**, press Enter and select a result. Search checks titles and message text. To organize the list, choose a project or **All Projects**, then sort by title or recency. To start with a preset, choose **Starting mode** and **Start a chat in this mode**.
 
 ## Give the model project material
 
-1. Open **Projects**, choose **New project**, name it “Rehearsal”, and enter “Use the schedule for times. Flag missing information.” Save and open the project.
-2. In **Project Home**, choose **Files**, choose your text file, then **Upload**. Check that it is indexed and attached. Use **Start project chat**, or **Attach active chat** to apply the project to future messages in your current chat. Filtering the sidebar does not attach a project.
+1. Open **Projects**, choose **New project** and name it “Rehearsal”. In **Instructions**, enter “Use the schedule for times. Flag missing information.” Select **Create project**, then **Open project**.
+2. In **Project Home**, choose **Files**, choose your text file, then **Upload**. Check that it is indexed and attached. Select **Start project chat**. To use an earlier chat instead, close Project Home, return to **Chat**, reopen that conversation, then reopen the project and select **Attach active chat**. Filtering the sidebar does not attach a project.
 3. In **Chat**, check the project name above the message. Type “List the calls in time order and flag conflicts.” Before sending, open **Project Home** and use **Next request** and **Preview context** to check what fits. Go back to **Chat** and send.
-4. In **Project Home**, select **Artifacts** and **Open** on the reply. Check it against the schedule. Use **Pin** to keep a useful result handy. If nothing appears, check the chat’s attached project and wait for a complete reply. In Chat, choose **Add to notepad** on a reply, or write your own notes in **Notepad**. **Send to chat** uses the full note.
+4. In **Project Home**, select **Artifacts** and **Open** on the reply. Earlier replies can appear under the same title. Open each until you find the right reply and check it against the schedule. Use **Pin** to keep a useful result handy. If nothing appears, check the chat’s attached project and wait for a complete reply. In Chat, choose **Add to notepad** on a reply, or write your own notes in **Notepad**. **Send to chat** uses the full note.
 5. For lasting facts, select **BRAIN**, put a short item under **Pinned facts and decisions** and choose **Save BRAIN**. Check the new revision. To return to earlier content, choose a saved revision and **Restore revision**. Preview the next request to check which facts and files will reach the model.
 
 ## Attach material to just one question
