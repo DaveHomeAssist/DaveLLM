@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-76 added, 53 changed, 77 fixed, 7 removed.
+76 added, 54 changed, 77 fixed, 7 removed.
 
 ### Added
 
@@ -135,6 +135,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- A tool run may take 15 minutes, up from five, and answers before its time is up. When about four minutes are left, a run that has tool results stops using tools and the model answers from what it found. A slow model's run used to end with no answer. `total_wall_seconds` accepts up to 900. DLQ-114 2026-12-26
 - A Computer Use run keeps why a model's answer held no action: how the answer ended, its token counts and the length of its reasoning, never the words. The run's reason says so when the model ran into its output limit. After a single click on a text field that changes nothing on the screen, the model is told that the field may already be active and to type. Not tested with a real model yet. [`4069edd`][4069edd] [#129][pr129] 2026-12-24
 - In the Auto tool mode a draft that asks for the outline or a section of a Markdown file without naming its path also gets `file.search` and `file.list`, so the model can find the file first. Such a draft used to get the Markdown tool alone, which needs a path. A draft that names a path, or holds a web address, gets what it got before, and Auto still sends at most four tools. [`395d0d9`][395d0d9] DLQ-61 2026-12-23
 - An approval is answered while the approved work goes on. `POST /tools/agent/runs/{run_id}/decisions` used to stay open until the run ended or paused again. It now answers within about a second with the run as it is, which is `running` while the work goes on, and the run's events and state show how it ends. Work that ends or pauses again inside that second is in the answer as before, so the next edit of a step still shows at once. Approved work goes on when the page that approved it goes away. The run card follows the run after an approval, never goes back to an older state than the one it shows, and keeps one watch on a run. [`9170363`][9170363] DLQ-42 2026-12-23

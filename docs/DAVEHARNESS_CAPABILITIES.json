@@ -1415,9 +1415,9 @@
         "required": false
       },
       "total_wall_seconds": {
-        "default": 300.0,
+        "default": 900.0,
         "ge": 0.1,
-        "le": 300.0,
+        "le": 900.0,
         "required": false
       }
     },

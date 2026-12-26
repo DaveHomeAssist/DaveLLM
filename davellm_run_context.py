@@ -38,6 +38,14 @@ TEXT_CALL_NUDGE = (
     "Your last reply wrote a tool call as text, so it did not run. Make it as a structured tool call, "
     "or answer the user directly."
 )
+# DLQ-114: how long a slow node needs to read the results and write an answer. The one measured reply
+# of gpt-oss:20b on such a node took 142 s; a full 2,048 token answer takes it about 200 s.
+ANSWER_RESERVE_SECONDS = 240.0
+ANSWER_RESERVE_SHARE = 0.4  # the most of a shorter limit that is kept back
+ANSWER_NOW = (
+    "Time for this run is almost up, so no more tools can be used. Answer the user now from the tool "
+    "results above. Say plainly what you did not get to check or finish. Do not write a tool call."
+)
 # A tool call some models (qwen3-coder) leave at the end of the reply text instead of returning one.
 # Only a call-shaped ending counts: markup quoted in code or mentioned in prose is an answer.
 _CODE = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`", re.S)
@@ -158,6 +166,19 @@ def with_run_context(messages: Sequence[Mapping[str, Any]], context: str) -> lis
     items = [dict(message) for message in messages]
     index = next((i for i, message in enumerate(items) if message.get("role") != "system"), len(items))
     return [*items[:index], {"role": "system", "content": context}, *items[index:]]
+
+
+def answer_reserve(run_seconds: float, step_seconds: float) -> float:
+    """The last seconds of a run that are kept for its answer (DLQ-114)."""
+    return min(ANSWER_RESERVE_SECONDS, ANSWER_RESERVE_SHARE * run_seconds, ANSWER_RESERVE_SHARE * step_seconds)
+
+
+def has_tool_results(messages: Sequence[Mapping[str, Any]]) -> bool:
+    """True when a tool has answered since the user's last message."""
+    for message in reversed(messages):
+        if message.get("role") in ("tool", "user"):
+            return message["role"] == "tool"
+    return False
 
 
 def needs_continue_nudge(messages: Sequence[Mapping[str, Any]], reply: Mapping[str, Any]) -> bool:

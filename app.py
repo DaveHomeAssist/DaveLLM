@@ -4030,7 +4030,7 @@ class LifecycleRunRequest(BaseModel):
     error_budget: int = Field(default=LIFECYCLE_ERROR_BUDGET, ge=1, le=8)
     selected_tools: List[str] = Field(default_factory=list, max_length=124)
     max_input_tokens: Optional[int] = Field(default=None, ge=1, le=262_144, strict=True)
-    total_wall_seconds: float = Field(default=300.0, ge=0.1, le=300.0, allow_inf_nan=False, strict=True)
+    total_wall_seconds: float = Field(default=900.0, ge=0.1, le=900.0, allow_inf_nan=False, strict=True)
 
     @field_validator("messages")
     @classmethod
@@ -8050,6 +8050,62 @@ from davellm_run_journal import JOURNAL_NAME, RunJournal, recent_runs  # below t
 
 RUN_JOURNAL = RunJournal(BASE_DIR / JOURNAL_NAME)
 HARNESS.event_sink = RUN_JOURNAL  # replaces the NoopEventSink the harness was built with
+
+
+# DLQ-114: a run answers before its time is up ------------------------------------------------
+
+from davellm_run_context import ANSWER_NOW, answer_reserve, has_tool_results  # below the pinned handlers
+
+
+async def invoke_run_model(messages: List[Dict], schemas: List[Dict]) -> dict:
+    """One model step of a run, which leaves time for an answer once the run has tool results.
+
+    A step may use the time up to the reserve, then it is stopped and the model is asked for the
+    answer with no tools. A step that begins inside the reserve is asked for the answer at once. A
+    run with no results has nothing to answer from, so it keeps all of its time, as before.
+    """
+    binding = HOST_RUN_CONTEXT.get()
+    snapshot = (HARNESS.snapshot(binding.run_id).snapshot
+                if binding is not None and binding.run_id and binding.continue_nudge else None)
+    if snapshot is None or snapshot.deadline_at is None or not has_tool_results(messages):
+        return await invoke_harness_model(messages, schemas)
+    left = (datetime.fromisoformat(snapshot.deadline_at) - datetime.now(timezone.utc)).total_seconds()
+    step = HARNESS.model_timeout_seconds
+    spare = min(left, step) - answer_reserve(snapshot.budget.total_wall_seconds or left, step)
+    if spare > 0:
+        try:
+            async with asyncio.timeout(spare) as limit:
+                return await invoke_harness_model(messages, schemas)
+        except TimeoutError:
+            if not limit.expired():
+                raise
+    return await _answer_from_results(binding, messages)
+
+
+async def _answer_from_results(binding: HostRunBinding, messages: List[Dict]) -> dict:
+    """Ask for the answer with no tools, and once more when the reply is empty or calls a tool.
+
+    A call in the reply is dropped here, so the harness never sees it and nothing runs.
+    """
+    # No tool is offered, so there is no selection to hold a reply to. The usage list stays shared.
+    token = HOST_RUN_CONTEXT.set(replace(binding, selected_tools=()))
+    try:
+        for _attempt in range(2):
+            result = await _invoke_harness_model_once(
+                [*messages, {"role": "system", "content": ANSWER_NOW}], [])
+            message = dict(reply_message(result))
+            content = message.get("content")
+            called = message.pop("tool_calls", None)
+            if not called and (_tools_called(result) or looks_like_text_tool_call(content)):
+                message["content"] = content = ""
+            if isinstance(content, str) and content.strip():
+                break
+    finally:
+        HOST_RUN_CONTEXT.reset(token)
+    return {**result, "message": message}
+
+
+HARNESS.invoke_model = invoke_run_model  # wraps invoke_harness_model, which sits above the pinned handlers
 
 
 @app.get("/monitoring/runs")
