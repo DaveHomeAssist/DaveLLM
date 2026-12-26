@@ -1,6 +1,6 @@
 # DaveLLM user journeys
 
-Start with the [user guide](USER_GUIDE.md). These identifiers follow the current interface, reviewed December 26, 2026. They do not assume the numbering of the earlier external audit.
+Start with the [user guide](USER_GUIDE.md). J01 to J24 identify interface features. For the original numbered scenarios and their results, use the [December 24 audit](#december-24-audit) below.
 
 **Browser** marks an implemented path covered by a browser fixture. **API** marks an implemented router contract. **UI** marks a client unit test. **Configured** paths require the named service or device for real use. Fixtures do not establish model quality, a live install or human acceptance.
 
@@ -30,6 +30,37 @@ Start with the [user guide](USER_GUIDE.md). These identifiers follow the current
 | J22 | Use the image generator | Configured router | [static/image-dialog.js](../static/image-dialog.js) | [browser_image_dialog.cjs](../tests/browser_image_dialog.cjs) The dialog reports disabled features or shows a generated draft. |
 | J23 | Supervise Computer Use | Configured desktop | [static/computer-use.js](../static/computer-use.js) | [browser_computer_use.cjs](../tests/browser_computer_use.cjs) The Live view shows the proposed action and operator controls. |
 | J24 | Change settings and notifications | UI | [static/notifications.js](../static/notifications.js) | [test_notifications.mjs](../tests/test_notifications.mjs) The preference controls background notices. Physical delivery needs a device check. |
+
+## December 24 audit
+
+The audit at `cf4c100` combined a browser walkthrough using a stand-in model, earlier live checks and repository tests. The result column records what the audit found then. The last column points to the December 26 implementation and tests by interface ID or gives a manual check. Only the five linked guide exercises were replayed together for DLQ-106. They used the real router, browser, storage and approvals with a stand-in model and disposable files.
+
+| Audit | Journey | Original result | Current coverage and check |
+| --- | --- | --- | --- |
+| 1 | First open | Completed | J02, J03. [Connect](USER_GUIDE.md#connect-and-send-a-question) and check the capability labels beside the models. |
+| 2 | Wrong key | Failed | J02. Enter an invalid key and retry in the same dialog. |
+| 3 | Ask a question | Completed | J04. [Send](USER_GUIDE.md#connect-and-send-a-question) and watch for partial text followed by a titled chat. |
+| 4 | Recover a reply | Completed | J06. Stop preserves partial text. [Continue and Regenerate](../tests/test_reply_redo.py) extend or replace it. |
+| 5 | Edit a question | Completed | J04. [Edit and resend](../tests/test_edit_resend.py) opens a copy and keeps the original. |
+| 6 | Long conversation | Misleading | J04. Check the memory boundary and [summary failure notice](../tests/test_long_chat_memory.py). |
+| 7 | Text or CSV file | Completed | J17. [Attach a CSV](USER_GUIDE.md#attach-material-to-just-one-question) and check a value found only in the file. |
+| 8 | PDF or Word file | Misleading | J17. Expect a warning before send. Extraction remains open. |
+| 9 | Ask about a photo | Partial | J17. Check the size warning before sending. A real answer requires vision. |
+| 10 | Audio file | Setup missing | J18. With speech enabled, check the transcript in the message box. |
+| 11 | Project with documents | Completed | J09, J11, J12. [Upload a schedule](USER_GUIDE.md#give-the-model-project-material) and check the file name in the reply’s Sources. |
+| 12 | Project notes | Tests only | J16. Reopen the project and check that the note stayed with it. |
+| 13 | Ask about files in a folder | Completed | J19. Check the read tool selection and [saved result](../tests/test_tool_ux.py) in the chat. |
+| 14 | Same, inside a project | Failed | J10, J19. Check the missing folder guidance, then save an allowed output folder and retry. |
+| 15 | Change a file, tool picked by hand | Completed | J20. [Choose file.edit](USER_GUIDE.md#review-a-file-change). Check the copy before approval and after [the approved edit](../tests/test_tool_ux.py). |
+| 16 | Change a file in plain words | Misleading | J19, J20. Auto offers reads. Check the hint and select the edit explicitly in Custom. |
+| 17 | Find an old chat | Failed | J07. Check matches in titles and message bodies across conversations. |
+| 18 | Export or delete a chat | Completed | J08. Check [Markdown export](../tests/test_api_contracts.py). Manually open [Delete](../static/app.js) and cancel the confirmation. |
+| 19 | Check the machines | Completed | J21. Open Cluster and inspect status, models, scorecard and history. |
+| 20 | Node goes offline | Completed | J03, J04. Check the [offline reason](../tests/test_api_contracts.py) and verify that a refused send preserves the draft. |
+| 21 | Use a phone | Partial | J04, J08. Check reading space, sending and sidebar access at phone width. Confirm usability on a device. |
+| 22 | Make an image | Generator off | J22. Check the setup notice or save a draft with a configured generator. |
+| 23 | Let the model use the computer | Experimental | J23. Check the approval and Stop controls in a supervised session. |
+| 24 | Told when work finishes | Tests only | J24. Confirm a background notification on a device with permission. |
 
 ## Outstanding workflows
 

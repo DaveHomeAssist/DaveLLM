@@ -120,7 +120,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
-- Project chats explain how to select an output folder and request a reviewed file edit. The [first project guide](docs/USER_GUIDE.md) and [journey map](docs/JOURNEYS.md) cover the main screens and current limits. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
+- The [first project guide](docs/USER_GUIDE.md) walks through model choice, a streamed reply, a CSV question, project sources and a file edit that waits for approval. The [journey map](docs/JOURNEYS.md) connects all 24 audit cases to the current screens and checks. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
 
 - Chat and project file pickers now explain that PDF and Word files cannot be read and ask for a text file before sending or uploading. DLQ-92, 2026-12-26.
 - A new look. The dark theme is Midnight Signal, with cyan main buttons and gold budget bars, and the light theme is Arctic. The page has a font of its own, headings use sentence case, and the colors of chat ages fade from the accent color to gray. The message box is lit while it has the focus, and a line runs along its top edge while the model answers, unless the system asks for less motion. [`389a037`][389a037] 2026-12-25

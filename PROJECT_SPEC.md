@@ -57,6 +57,8 @@ The application is standalone. It is not an Open WebUI fork, wrapper, or plugin.
 
 The [journey map](docs/JOURNEYS.md) links each workflow to its implementation and test. The [user guide](docs/USER_GUIDE.md) gives the operating steps. J01 through J03 cover connection and model choice, J04 through J08 conversation handling, J09 through J16 project context, J17 and J18 attachments, and J19 and J20 tools and approvals.
 
+The [December 24 audit](docs/JOURNEYS.md#december-24-audit) uses its own numbers. The guide covers audit 1 (connection and capabilities), 3 (stream and title), 7 (inline text or CSV), 11 (project sources) and 15 (manually chosen file edit and approval).
+
 ### 3.1 Launch and select a model
 
 1. The macOS launcher retrieves the local API key from Keychain.
@@ -183,6 +185,8 @@ Compaction writes a recoverable immutable revision before promotion. Soft-delete
 | Project Home | Project metadata and the four request-context components. |
 | Instructions dialog | Layer editing, reset actions, precedence explanation, counts, and exact-effective preview. |
 | Notepad panel | Project-scoped plain-text scratchpad and send action. |
+| Image dialog | Show generator availability, describe a draft, inspect the gallery and export an image. |
+| Command palette | Open commands with Cmd K on macOS or Ctrl K elsewhere. |
 
 The visual system uses local assets, including vendored Lucide icons and GSAP. The runtime must not depend on a CDN. Controls must remain keyboard reachable, labelled, responsive, and compatible with reduced-motion preference.
 
