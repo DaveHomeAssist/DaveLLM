@@ -2484,6 +2484,11 @@ async function uploadProjectReference(event) {
         projectFilesStatus.textContent = "Choose a reference first.";
         return;
     }
+    const warning = documentWarning(file);
+    if (warning) {
+        projectFilesStatus.textContent = warning;
+        return;
+    }
     projectFilesStatus.textContent = `Uploading ${file.name}...`;
     const form = new FormData();
     form.append("file", file);
@@ -2717,17 +2722,12 @@ async function previewProjectRequestContext() {
     projectContextPreviewStatus.textContent = "Assembling exact request context...";
     projectContextPreviewOutput.hidden = true;
     try {
-        let attachedFileText = "";
-        const inlineFile = fileInput?.files?.[0];
-        if (inlineFile) {
-            if (inlineFile.size > 1024 * 1024) {
-                throw new Error("Inline composer file exceeds the 1MB send limit");
-            }
-            attachedFileText = `\n\n[Attached file: ${inlineFile.name}]\n${await inlineFile.text()}`;
-        }
+        const attached = await attachedFilePromptText();
+        if (attached.warning) throw new Error(attached.warning);
+        if (attached.tooLarge) throw new Error("Inline composer file exceeds the 1MB send limit");
         const displayedQuery = window.DavePrompt.buildDisplayedPrompt(
             promptInput.value.trim(),
-            attachedFileText,
+            attached.text,
             Boolean(supportFlag?.checked),
         );
         const query = displayedQuery || (state.pendingImages.length ? "[image]" : "");
@@ -3533,8 +3533,9 @@ if (projectFileForm) {
 
 if (projectFileInput) {
     projectFileInput.addEventListener("change", () => {
-        const name = projectFileInput.files?.[0]?.name;
-        chooseProjectFileBtn.querySelector("span").textContent = name || "Choose a file";
+        const file = projectFileInput.files?.[0];
+        projectFilesStatus.textContent = documentWarning(file);
+        chooseProjectFileBtn.querySelector("span").textContent = file?.name || "Choose a file";
     });
 }
 
@@ -3620,8 +3621,15 @@ if (fileInput) {
     fileInput.addEventListener("change", () => {
         if (fileInput.files && fileInput.files.length) {
             const file = fileInput.files[0];
-            if (fileStatus) fileStatus.textContent = `Attached: ${file.name}`;
-            maybePrefillForAttachment(detectAttachmentKind());
+            const warning = documentWarning(file);
+            if (fileStatus) fileStatus.textContent = warning || `Attached: ${file.name}`;
+            if (warning) {
+                fileInput.value = "";
+                previewTools();
+                notifyConsole(warning, { failure: true });
+            } else {
+                maybePrefillForAttachment(detectAttachmentKind());
+            }
         } else if (fileStatus) {
             fileStatus.textContent = "";
         }

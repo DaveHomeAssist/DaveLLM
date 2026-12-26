@@ -1597,6 +1597,27 @@
       "order": "Claim in priority order. Work on independent tasks can proceed while live checks wait. Review the window under DLQ-111 after its prerequisites.",
       "limits": "No approval to delete data or branches, spend, set a new cap, release, restart, load a remote model, or treat unfinished acceptance as complete. DLQ-97, 99, 100 and 102 stay separate. DLQ-112 and 113 reconciled with main and the task list."
     },
+    "routineChecks_20261226": {
+      "checkedOn": "2026-12-26",
+      "baseline": "b165a01ed4a08a319b433b1b3fb0e2a9abd90e70",
+      "sources": "DLQ-92 through DLQ-108 in this batch trace to the user journey audit recorded at 48a6955. DLQ-109 and DLQ-110 trace to the window review at 080b679. This is an initial review, with implementation counted separately in QUEUE.md.",
+      "tasks": {
+        "DLQ-92": "Chat and project input checks now reject PDF and Word selections before reading them. Text still attaches. Checked the draft, size check, context preview and upload paths with Node tests and both pickers with the Chromium project fixture.",
+        "DLQ-93": "app.py search_conversation_messages falls back to message text only when semantic search returns nothing. Exercise two exact hits alongside an unrelated semantic hit and a title-only hit. Preserve user scoping.",
+        "DLQ-94": "static/app.js saves a browser key to sessionStorage after closing the dialog. Check an authenticated read before saving. Test a wrong key, an unreachable router and a successful retry. Electron uses a separate path.",
+        "DLQ-95": "app.py already explains a missing output folder during tool execution and in model context. Check the visible Auto preview before a call and link the user to the existing Project Home folder picker.",
+        "DLQ-96": "static/tool-routing.js intentionally restricts Auto to tools without approval. Test a hint for file.edit in the preview without adding a write tool or bypassing approval.",
+        "DLQ-98": "static/composer.js handles multiple images but reads only the first text file. Cover mixed drops and paste, ordering, cancellation and agreement between size check, context preview and send.",
+        "DLQ-101": "Start with feedback in static/app.js and the image reader in static/composer.js. Check the response before confirming feedback and validate image size before reading. Also verify zero cost display, dictation wording and phone layout.",
+        "DLQ-103": "PROJECT_SPEC.md section 3 has five journey groups. Trace the original audit journeys individually to the screen, evidence and test. Keep simulated and live results separate.",
+        "DLQ-104": "PROJECT_SPEC.md uses FR-09 for both On-call monitor and Templates. Check references before assigning a unique identifier. Match section 3 and the screen inventory to the journey map.",
+        "DLQ-106": "Trace journeys 1, 3, 7, 11 and 15 from the original audit into the guide. Separate desktop launch from browser credentials. Verify the steps with a reader who did not install the app.",
+        "DLQ-107": "Reconcile the guide and FR-14 after the attachment work. PDF and Word extraction remains outside DLQ-92. Retest which limitations remain after DLQ-98.",
+        "DLQ-108": "docs/index.html leads with choosing a node and model. Trace the project picker, tool selector and approval preview to the landing page before updating the copy.",
+        "DLQ-109": "tests/dialog_widths.cjs has the nine openers and the 390 and 320 pixel widths. Add 80 character project, chat and model names to the fixture and rerun both font variants.",
+        "DLQ-110": "Main run 51926550275 took 15m51s on Python 3.14. The Tests step alone took 12m01s. Moving browser steps alone cannot meet the target. Profile Python first and preserve all coverage gates."
+      }
+    },
     "desktopLogin_20261226": {
       "checkedOn": "2026-12-26",
       "revision": "f8db3c8",

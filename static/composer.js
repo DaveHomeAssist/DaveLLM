@@ -5,10 +5,24 @@
 // ---------------------------------------------
 // MESSAGE FLOW
 // ---------------------------------------------
-// The text an attached file adds to the prompt; shared by sending and the pre-send size check.
+function documentWarning(file) {
+    if (!file) return "";
+    const type = (file.type || "").split(";")[0].trim().toLowerCase();
+    if (/\.(pdf|docx?|docm)$/i.test(file.name.trim()) || [
+        "application/pdf", "application/msword", "application/vnd.ms-word.document.macroenabled.12",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ].includes(type)) {
+        return "DaveLLM can’t read PDF or Word files yet. Choose a text file instead.";
+    }
+    return "";
+}
+
+// Sending, project preview and the size check must see the same attachment.
 async function attachedFilePromptText() {
     const file = fileInput?.files?.[0];
     if (!file) return { text: "" };
+    const warning = documentWarning(file);
+    if (warning) return { text: "", warning };
     if (file.size > 1024 * 1024) return { text: "", tooLarge: true };
     return { text: `\n\n[Attached file: ${file.name}]\n${await file.text()}` };
 }
@@ -32,6 +46,10 @@ async function sendPreparedMessage(resend = null) {
     const prompt = resend ? resend.text : promptInput.value.trim();
     // A question sent again already holds the text of its file and its support line.
     const attached = resend ? { text: "" } : await attachedFilePromptText();
+    if (attached.warning) {
+        notifyConsole(attached.warning, { failure: true });
+        return;
+    }
     if (attached.tooLarge) {
         notifyConsole("Attached file is too large (max 1MB for inline include).");
         return;
@@ -847,6 +865,10 @@ async function runPromptSizeCheck() {
     promptSizeAbort = abort;
     try {
         const attached = await attachedFilePromptText();
+        if (attached.warning) {
+            if (seq === promptSizeSeq) renderPromptSize(null);
+            return;
+        }
         const draft = window.DavePrompt.buildDisplayedPrompt(prompt, attached.text, Boolean(supportFlag?.checked));
         const response = await fetch(routerEndpoint("/chat/size-check"), {
             method: "POST",

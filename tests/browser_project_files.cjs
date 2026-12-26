@@ -24,12 +24,25 @@ const auth = { "X-API-Key": "project-files-fixture" };
         page.on("pageerror", (error) => errors.push(error.message));
         await page.route(`${base}/nodes**`, (route) => route.fulfill({ json: [] }));
         await page.goto(base);
+        const pdf = { name: "proposal.PDF", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
+        const warning = /PDF or Word files.*text file/;
+        await page.locator("#fileInput").setInputFiles(pdf);
+        await page.locator("#fileStatus").filter({ hasText: warning }).waitFor();
+        assert.equal(await page.locator("#fileInput").inputValue(), "");
         await page.locator("#projectSelect").selectOption(project.project_id);
         await page.locator("#editProject").click();
         await page.locator("#projectHomeDialog[open]").waitFor();
         // L23: the dialog is open before its fields are loaded, and the load writes the field filled below.
         // A load that landed between the fill and the press of Save stored an empty folder.
         await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
+        await page.locator('[data-open-part="files"]').click();
+        await page.locator("#projectFileInput").setInputFiles({ ...pdf, name: "draft.docx", mimeType: "application/octet-stream" });
+        await page.locator("#projectFilesStatus").filter({ hasText: warning }).waitFor();
+        await page.locator("#uploadProjectFile").click();
+        assert.match(await page.locator("#projectFilesStatus").textContent(), warning);
+        await page.locator("#projectFileInput").setInputFiles([]);
+        assert.equal(await page.locator("#projectFilesStatus").textContent(), "");
+        await page.locator('[data-open-part="instructions"]').click();
         await page.locator("#projectOutputDirectory").fill("/tmp/project-output");
         await page.locator("#saveProjectInstructions").click();
         await page.locator("#projectHomeStatus").filter({ hasText: "Project settings saved" }).waitFor();
