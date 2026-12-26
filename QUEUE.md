@@ -331,11 +331,11 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `notes:` Done 2026-12-25 by a thread of another project of Dave's, all five jobs of [51852372294](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51852372294) green at the merge. On the router Mac since 2026-12-26. No long chat has been tried there by hand yet.
 
 - [ ] **DLQ-92**: Refuse files the app cannot read
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-26T09:45:00+00:00`
+  - `lease_until:` `2026-12-26T11:45:00+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-02
   - `depends_on:` none
