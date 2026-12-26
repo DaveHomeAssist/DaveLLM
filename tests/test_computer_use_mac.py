@@ -33,6 +33,20 @@ def element(role, title="", subrole="", description="", value=""):
     return {"role": role, "subrole": subrole, "title": title, "description": description, "value": value}
 
 
+def test_mac_capture_requests_cursor_for_full_and_cropped_images(monkeypatch):
+    calls = []
+    api = object.__new__(mac.MacApi)
+    monkeypatch.setattr(mac.subprocess, "run", lambda args, **kwargs: calls.append(args))
+    monkeypatch.setattr(api, "_decode", lambda path, width, height: (width, height))
+
+    assert api.screenshot((0, 0, 1440, 900), 1440, 900) == (1440, 900)
+    assert api.screenshot((100, 200, 320, 160), 640, 320) == (640, 320)
+    assert all("-C" in args for args in calls)
+    assert [next(arg for arg in args if arg.startswith("-R")) for args in calls] == [
+        "-R0,0,1440,900", "-R100,200,320,160"
+    ]
+
+
 class FakeMac:
     def __init__(self):
         self.screen, self.trusted, self.is_locked, self.refuse_focus = True, True, False, False
