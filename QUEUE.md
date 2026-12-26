@@ -579,17 +579,17 @@ Two defects a second look at DLQ-73 found, both seen on the real page and router
   - `done_when:` When a chat is cleared, deleted or changed while an Ask again reply is written, the stream's error event carries `reason` `not_kept`, as it does for a first send. The page keeps the text, says that it was not kept without calling it incomplete, and offers neither Regenerate nor Continue on it. Regenerate and Continue keep their own ending, where the earlier reply stays.
   - `notes:` Done 2026-12-26. Ask again ends as a first send does: the error event carries `reason` `not_kept`, for a whole reply and for one that broke off, and the page keeps the text with a line under it and offers no button on it. Regenerate and Continue keep their own ending. The failing tests came first (six on the route, one on the page), and the route is held to the fixture the first send is held to. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. Not on the router Mac, which runs `f223c26`: that needs one more update and restart on Dave's word. No row in the Notion task list.
 
-- [ ] **DLQ-114**: Let a slow tool run finish with an answer
-  - `status:` `claimed`
+- [x] **DLQ-114**: Let a slow tool run finish with an answer
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:expired-run-thread`
   - `claimed_at:` `2026-12-26T06:38:06+00:00`
-  - `lease_until:` `2026-12-26T08:38:06+00:00`
-  - `branch_or_pr:` `claude/project-thread-okk1p5`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `766beb713b344629baf1a2a5e5d2776fc92be53d`
   - `source:` a run on the router Mac, 2026-12-25: six good web searches, then `run_expired` at 300 seconds during the seventh model step, with no answer. Started by Dave on 2026-12-26
   - `depends_on:` none
   - `done_when:` A tool run may take 15 minutes, which is the default and the most a request may ask for. A run that has tool results gets an answer from them before its time is up: when only the time an answer needs is left, the router stops a step that is still in progress and asks the model for the answer with no tools offered. A run with no results, and every other ending, is unchanged.
-  - `notes:` Not part of it: more model steps, keeping the results of an expired run, and a restart of the router Mac.
+  - `notes:` Done 2026-12-26. A run may take 900 seconds, and up to the last 240 of them are kept for an answer from the results it has. Checks: all five jobs of [51913677587](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51913677587) at `766beb7` (Python 2954 passed, 8 skipped, Node 348 passed). The answer step was tested with a pretend model only: no real model has run it, and it is not on the router Mac. A run that uses all of its model steps on searches still ends without an answer. Not part of it: more model steps, keeping the results of an expired run, and a restart of the router Mac.
 
 ---
 
