@@ -10,7 +10,7 @@ This records the independent security review of the PR-04 Git tools (`git.status
 | First verdict | **Failed**: one medium and one low finding, both on the same line |
 | Re-review verdict | **Failed**: the first fix held, and four findings from the original PR-04 code were new: two high and two low |
 | Final verdict | **Passed**: the final pass found no confirmed vulnerability in the fixed code |
-| Status | G-1, G-2, R-1, R-2, and R-3 are fixed (PR #30, merged as `af28043`). R-4 is accepted and documented below. |
+| Status | G-1, G-2, R-1, R-2, and R-3 were fixed in PR #30, merged as `af28043`. The original review accepted R-4. DLQ-119 addresses it below. |
 
 ## Properties tested
 
@@ -30,7 +30,7 @@ This records the independent security review of the PR-04 Git tools (`git.status
 | R-1 | 3, disclosure | High | the alternates line rule | Fixed |
 | R-2 | 3, disclosure | High | admission checked four locations but not what was inside them | Fixed |
 | R-3 | 3, disclosure | Low | the location check's message | Fixed |
-| R-4 | 3, disclosure | Low | `include.path` read during discovery | Accepted |
+| R-4 | 3, disclosure | Low | `include.path` read during discovery | Fixed for discovery and reads in DLQ-119 |
 
 ### G-1: unbounded read through a symlinked alternates file
 
@@ -86,11 +86,17 @@ A `.git` file or symlink aimed at an outside Git directory gave "Access denied: 
 
 **Fix:** every location that fails the containment or protected-folder check now gives "Not a Git working tree", the same answer as a folder that is not a repository.
 
-### R-4: `include.path` (accepted)
+### R-4 and DLQ-119 | Configuration includes during discovery
 
-A repository's configuration can include another file. Git reads it during discovery, before any DaveLLM check can run. An outside file that exists but is not valid configuration makes discovery fail ("Not a Git working tree"), while a missing file is ignored. That reveals whether a readable outside file exists, never what it holds.
+The original `rev-parse` probe let Git load repository configuration before admission. A missing include was ignored, while a readable file with invalid configuration could make discovery fail. The subsequent settings listing also expanded includes, so a valid included setting could change the result even after the include directive itself was removed.
 
-Refusing includes would not close this, because the include is read during discovery itself. Closing it would mean reimplementing Git's repository discovery before running Git. The finding is accepted as low severity and documented here. Included configuration cannot run programs or reach the network, because the forced settings and filter overrides apply to it as well.
+DLQ-119 changes the order in [davellm_git.py](../davellm_git.py).
+
+1. Python searches for `.git` up to the deepest tool root. It reads Git file and `commondir` pointers through the bounded, nonblocking reader and checks the original locations, metadata, links and alternates before starting Git.
+2. The only inputs to the settings parser are private snapshots of the common `config` and, when enabled, the selected `config.worktree`. Even validation uses `git config --no-includes --file` with a private working directory and Git directory. Neither snapshot occupies Git's default config path.
+3. DaveLLM checks the working tree and bare settings before discarding layout overrides. It keeps the remaining settings in order, excluding filter drivers, `include` and `includeIf`. Git validates the private repository and uses it for status, diff, log and show. Worktree listing copies just the registration data needed for the list and also uses the private configuration.
+
+[Git regressions](../tests/test_git_tools.py) compare all four reads from subdirectories of direct and linked worktrees with missing, valid and malformed include targets. They check the parser's isolation, per-worktree settings, relative Git files, layout refusals and a config change before worktree listing. The separate approved `update-ref` write still targets the original repository and falls outside this read review.
 
 ### Tests for the re-review
 
@@ -119,9 +125,9 @@ The same reviewer then checked the R-1, R-2, and R-3 fixes, and checked again th
 - **Ordinary repositories:** a packed repository, a worktree created with `git worktree add` and its host, and a repository with about 3,000 loose objects were all admitted.
 - **Reftable:** Git 2.43 has no reftable backend, so this was not exercised. Reftable files live inside the Git directory, so the same walk covers them.
 
-Two residuals remain by design:
+The original review recorded two residuals.
 
-- **R-4:** `include.path` can still reveal whether a readable file outside the roots exists (above).
+- **R-4** was accepted at the time and subsequently addressed by DLQ-119 above.
 - **Entry cap:** a Git directory with more than 100,000 entries is refused. That would be, for example, more than 100,000 loose objects with automatic packing turned off. This is uncommon because Git packs objects automatically, and the cap keeps the check fast.
 
 ## Attempts that did not succeed
@@ -138,4 +144,4 @@ The reviewer confirmed these defenses held:
 
 ## Caveat
 
-The review ran as root. Git's own ownership check does not refuse repositories owned by other users when it runs as root, so the "Repository is owned by another user" refusal was not exercised. No repository test covers it either, because creating a repository owned by another user needs root. The refusal relies on Git's check. The runner never sets `safe.directory`, and Git ignores that setting in repository configuration.
+The original review ran as root and did not exercise the ownership refusal. Since Git now sees a private directory, discovery checks the original working tree, Git file, Git directory and common directory against the effective user ID on POSIX. A regression simulates a different user ID. It does not establish ownership behavior on Windows. The runner never sets `safe.directory`.
