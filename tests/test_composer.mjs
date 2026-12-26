@@ -319,6 +319,46 @@ test("the size check renders only the latest draft's answer", async () => {
 });
 
 
+test("PDF and Word selections stop before reading, sending or uploading", async () => {
+    for (const [name, type] of [
+        ["notes.PDF", ""], ["draft.docx", "application/octet-stream"], ["old.Doc", ""],
+        ["no-extension", "application/pdf"], ["renamed.txt", "application/msword"],
+        ["notes", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+    ]) {
+        let reads = 0;
+        let requests = 0;
+        const file = { name, type, size: 123, text() { reads++; return "binary"; } };
+        const notices = [];
+        const context = load(["attachedFilePromptText", "uploadProjectReference", "sendPreparedMessage",
+            "runPromptSizeCheck", "previewProjectRequestContext", "documentWarning"], {
+            fileInput: { files: [file] }, projectFileInput: { files: [file] },
+            promptInput: { value: "Keep my question" }, projectHomeProjectId: "p1",
+            projectFilesStatus: {}, projectContextPreviewStatus: {}, projectContextPreviewOutput: {},
+            previewProjectContextBtn: {}, notifyConsole: text => notices.push(text),
+            promptSizeSeq: 0, modelSelect: { value: "test" }, state: { selectedNode: "n", modelMeta: { test: {} } },
+            AbortController, renderPromptSize() {}, fetch() { requests++; throw new Error("unexpected request"); }
+        });
+        const warning = context.documentWarning(file);
+        assert.match(warning, /PDF.*Word.*text/);
+        await context.sendPreparedMessage();
+        assert.deepEqual(notices, [warning]);
+        assert.equal(context.promptInput.value, "Keep my question");
+        await context.uploadProjectReference({ preventDefault() {} });
+        assert.equal(context.projectFilesStatus.textContent, warning);
+        await context.previewProjectRequestContext();
+        assert.ok(context.projectContextPreviewStatus.textContent.includes(warning));
+        await context.runPromptSizeCheck();
+        assert.equal(reads, 0);
+        assert.equal(requests, 0);
+    }
+});
+
+test("a text file mentioning a document extension still attaches normally", async () => {
+    const file = { name: "notes.pdf.md", type: "text/markdown", size: 2, text: async () => "OK" };
+    const context = load(["documentWarning", "attachedFilePromptText"], { fileInput: { files: [file] } });
+    assert.equal((await context.attachedFilePromptText()).text, "\n\n[Attached file: notes.pdf.md]\nOK");
+});
+
 test("a second Send cannot enter while the first reads its attachment", async () => {
     let release;
     let reads = 0;
