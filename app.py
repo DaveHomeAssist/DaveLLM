@@ -17,7 +17,7 @@ import threading
 import shutil
 import numpy as np
 from itertools import cycle
-from typing import Callable, Dict, List, Literal, Optional, Sequence
+from typing import Dict, List, Literal, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -60,7 +60,7 @@ from project_context import (
     estimate_tokens as estimate_project_tokens,
 )
 from davellm_shell import ShellProcessRunner, prepare_shell_command
-
+from davellm_storage import SAVING, hold_data_folder, read_store, write_store
 # ============================================================
 # CONSTANTS
 # ============================================================
@@ -69,7 +69,7 @@ PRODUCT_VERSION = (Path(__file__).resolve().parent / "VERSION").read_text(
     encoding="utf-8"
 ).strip()
 BASE_DIR = Path(os.getenv("DAVE_DATA_DIR", ".")).expanduser().resolve()
-BASE_DIR.mkdir(parents=True, exist_ok=True)
+hold_data_folder(BASE_DIR)  # before anything in it is read; a second router on this folder stops here
 DATA_FILE = BASE_DIR / "dave_conversations.json"
 DEFAULT_CONVO_TITLE = "New Conversation"
 VECTOR_DB = BASE_DIR / "dave_vectors.db"
@@ -353,16 +353,16 @@ def migrate_conversation(conversation_id: str, data):
     return data
 
 def load_conversations() -> Dict[str, dict]:
-    """Load & migrate conversation history from disk."""
-    if not DATA_FILE.exists():
-        return {}
+    """Load & migrate conversation history from disk.
 
-    try:
-        with open(DATA_FILE, "r") as f:
-            raw = json.load(f)
-    except Exception as e:
-        print(f"⚠️ Failed to load conversations: {e}")
-        return {}
+    A file that is there and cannot be read stops the start (davellm_storage).
+    It was once read as "no chats", and the next save replaced it with that.
+
+    The three loaders keep their line counts, because the tool handlers further
+    down are pinned to their lines (tests/test_tool_catalog_provenance.py).
+    """
+
+    raw = read_store(DATA_FILE)
 
     migrated = {}
     for conversation_id, convo in raw.items():
@@ -381,14 +381,14 @@ def save_conversations(conversations: Dict[str, dict]):
     _write_json_atomically(DATA_FILE, conversations, "conversations")
 
 def load_projects() -> Dict[str, dict]:
-    if not PROJECTS_FILE.exists():
-        return {}
-    try:
-        with open(PROJECTS_FILE, "r") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"⚠️ Failed to load projects: {e}")
-        return {}
+    """Load the projects store.
+
+    A missing file means that no project was made yet. A damaged one stops
+    the start and is left as it is (see load_conversations).
+    """
+
+    return read_store(PROJECTS_FILE)
+
 
 def save_projects(projects: Dict[str, dict]):
     """Atomic write of the projects store.
@@ -401,15 +401,15 @@ def save_projects(projects: Dict[str, dict]):
 
 
 def load_settings() -> Dict[str, str]:
-    if not SETTINGS_FILE.exists():
-        return {}
-    try:
-        with open(SETTINGS_FILE, "r") as f:
-            value = json.load(f)
-        return value if isinstance(value, dict) else {}
-    except Exception as e:
-        print(f"⚠️ Failed to load settings: {e}")
-        return {}
+    """Load the settings store.
+
+    It holds the global instructions. A missing file means that none were
+    set. A damaged one stops the start and is left as it is (see
+    load_conversations).
+    """
+
+    return read_store(SETTINGS_FILE)
+
 
 
 def save_settings(settings: Dict[str, str]):
@@ -2698,19 +2698,13 @@ def _write_json_atomically(path: Path, value: Any, label: str) -> None:
     """Atomic write for safety — prevents corruption on crash.
 
     A failure removes the partial temporary file and raises PersistenceError,
-    so callers never acknowledge a change that is not on disk.
+    so callers never acknowledge a change that is not on disk. Saves run one at
+    a time (davellm_storage.write_store).
     """
-    tmp = path.with_suffix(".tmp")
     try:
-        with open(tmp, "w") as f:
-            json.dump(value, f, indent=2)
-        tmp.replace(path)  # Atomic rename
+        write_store(path, value)
     except OSError as e:
         print(f"⚠️ Failed to save {label}: {e}")
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
         raise PersistenceError(f"Failed to save {label}") from e
 
 
@@ -2889,33 +2883,6 @@ def get_history(conversation_id: str, user_id: str = "default", project_id: Opti
         convo["project_id"] = project_id
     return convo["messages"]
 
-def prune_conversation_history(
-    messages: List[dict],
-    max_turns: int = 10,
-    summarize: Optional[Callable[[List[dict]], str]] = None,
-) -> List[dict]:
-    """Keep system messages + last N turns; summarize earlier content.
-
-    ``summarize`` defaults to the model summary; the size check passes
-    ``history_summary_placeholder`` so it never calls a model.
-    """
-    if len(messages) <= max_turns:
-        return messages
-
-    system_msgs = [m for m in messages if m.get("role") == "system"]
-    non_system = [m for m in messages if m.get("role") != "system"]
-
-    recent = non_system[-max_turns:]
-    older = non_system[:-max_turns]
-    summary = {}
-    if older:
-        summary_text = (summarize or generate_conversation_summary)(older)
-        summary = {"role": "system", "content": summary_text}
-        return system_msgs + ([summary] if summary else []) + recent
-
-    return system_msgs + recent
-
-
 def get_leading_system_messages(messages: List[dict]) -> List[dict]:
     """Return legacy instruction messages stored at the start of a conversation."""
     leading = []
@@ -3044,19 +3011,40 @@ def resolve_conversation_system_prompt(conversation: dict, project: dict) -> str
     return get_instruction_layers(conversation, project)["effective"]
 
 
-def prepare_history_for_prompt(
-    messages: List[dict],
-    summarize: Optional[Callable[[List[dict]], str]] = None,
-) -> List[dict]:
-    """Remove persisted legacy instructions, then prune and summarize chat history."""
+def chat_turns(messages: List[dict]) -> List[tuple[int, dict]]:
+    """The turns of a chat a model reads, each with its place in the saved chat.
+
+    Persisted legacy instructions at the start are left out (they are one of the instruction
+    layers), and so are image references and reader-only keys, which are for the reader (DLQ-10).
+    """
     legacy_count = len(get_leading_system_messages(messages))
-    # DLQ-10: image references are for the reader only and never reach the model.
-    chat_messages = [
-        {k: v for k, v in m.items() if k not in READER_ONLY_KEYS} if READER_ONLY_KEYS & m.keys() else m
-        for m in messages[legacy_count:]
+    return [
+        (place, {k: v for k, v in m.items() if k not in READER_ONLY_KEYS} if READER_ONLY_KEYS & m.keys() else m)
+        for place, m in enumerate(messages[legacy_count:], legacy_count)
         if m.get("type") != IMAGE_REF_TYPE
     ]
-    return prune_conversation_history(chat_messages, summarize=summarize)
+
+
+def plan_prompt_history(messages: List[dict], conversation: Optional[dict] = None) -> HistoryPlan:
+    """DLQ-91: which turns go word for word, and which the chat's summary has to stand for."""
+    turns = [turn for _, turn in chat_turns(messages) if turn.get("role") != "system"]
+    return plan_history(turns, (conversation or {}).get("memory"), estimate_tokens)
+
+
+def prepare_history_for_prompt(
+    messages: List[dict],
+    conversation: Optional[dict] = None,
+    plan: Optional[HistoryPlan] = None,
+) -> List[dict]:
+    """The history part of a prompt: later system messages, the summary, then the latest turns.
+
+    It never calls a model. When the plan says that a summary is due, a note stands in its place,
+    and a route that may ask the model puts the summary there with ``remember_history``.
+    """
+    plan = plan or plan_prompt_history(messages, conversation)
+    system = [turn for _, turn in chat_turns(messages) if turn.get("role") == "system"]
+    memory = plan.message(pending_note(len(plan.unread)) if plan.due else "")
+    return [*system, *([memory] if memory else []), *plan.turns[plan.start:]]
 
 
 def build_messages_for_node(
@@ -3122,6 +3110,9 @@ def build_project_messages_for_node(
         },
     )
 
+from davellm_memory import (  # DLQ-91, below the pinned tool handlers like the imports after it
+    HistoryPlan, missing_note, next_batch, pending_note, plan_history, summary_request, summary_text, turns_digest,
+)
 from hmac import compare_digest  # below the tool handlers to preserve their qualified fingerprints
 from davellm_ollama import (  # native /api/chat transport, kept below the handlers (see tests/test_tool_catalog_provenance.py)
     OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
@@ -3189,8 +3180,8 @@ def chat_prompt_key(
 ) -> Optional[str]:
     """What a plain chat leaves in the node's prompt cache, or ``None`` when the next turn cannot reuse it.
 
-    Project chats retrieve new context each turn, and past ``prune_conversation_history``'s
-    10 messages the history window slides, so either way the prompt's prefix changes.
+    Project chats retrieve new context each turn, and past 10 messages (``plan_history``) a
+    summary is written and the history window slides, so either way the prompt's prefix changes.
     """
     unpinned = raw_history[len(get_leading_system_messages(raw_history)):]
     if project_id or len(unpinned) > 10:
@@ -3282,7 +3273,8 @@ def chat_node_options(node: NodeConfig, model_id: str) -> dict | None:
 def chat_keep_alive(conversation: dict | None) -> str | int | float | None:
     """Ollama `keep_alive` for plain chat: DAVE_CHAT_KEEP_ALIVE while a conversation is active.
 
-    The summary call (no conversation) and an empty setting send nothing, so the server default applies.
+    A call with no conversation and an empty setting send nothing, so the server default applies.
+    The summary of a long chat runs on that chat's own model, so it counts as a call in one (DLQ-91).
     """
     return CHAT_KEEP_ALIVE if conversation is not None else None
 
@@ -3472,43 +3464,119 @@ def tool_call_only_notice(content: str, tool_calls: Sequence[dict]) -> dict | No
         "tools": tools,
     }
 
-def generate_conversation_summary(older_messages: List[dict]) -> str:
-    """Use a cheap local model to summarize older turns."""
-    if not older_messages:
-        return ""
+SUMMARY_TIMEOUT = 120.0  # wall clock for one send; the model may have to load first, as for a reply
+SUMMARY_NUM_PREDICT = 800  # well above the 200 words asked for: a summary that is cut off is not used
+SUMMARY_INPUT_TOKENS = 4096
 
-    available = [
-        (node, model_id)
-        for node in NODE_CONFIGS
-        for model_id in sorted(MODEL_INVENTORY.get(node.id, set()))
-    ]
-    if not available:
-        return history_summary_placeholder(older_messages)
-    node, summary_model = available[0]
 
-    condensed = "\n".join([f"{m.get('role','')}: {m.get('content','')[:200]}" for m in older_messages[-6:]])
-    summary_prompt = f"Summarize the earlier conversation in 2-3 sentences. Keep key facts and decisions.\n\n{condensed}"
+def summary_input_chars(model_id: str) -> int:
+    return 3 * min(SUMMARY_INPUT_TOKENS, chat_num_ctx(model_id) // 2)
 
+
+def summary_thinking(node: NodeConfig, model_id: str) -> bool | str | None:
+    """The least thinking the model lists, so that a summary's small output limit goes to its text."""
+    think = chat_thinking(node, model_id, images=True, requested=None)
+    if think is None:
+        listed = listed_thinking(node, model_id) or []
+        think = next((level for level in THINKING_LEVEL_ORDER if level in listed), None)
+    return think
+
+
+async def write_history_summary(
+    node: NodeConfig, model_id: str, previous: str, turns: List[dict], seconds: float = SUMMARY_TIMEOUT,
+) -> str:
+    """Ask the chat's own model for a summary of ``turns``. An empty string means there is none.
+
+    It runs on the event loop without holding it, and a Stop ends the request at the node too.
+    """
     try:
         with NODE_ACTIVITY.track(node.url):  # DL-ROUTE-04
-            result = ollama_chat(
-                node.url, summary_model,
-                [
-                    {"role": "system", "content": "You summarize prior chat turns concisely."},
-                    {"role": "user", "content": summary_prompt},
-                ],
-                stream=False, timeout=10, num_predict=150, temperature=0.3,
-                options=chat_node_options(node, summary_model), keep_alive=chat_keep_alive(None),
-            )
-        return result.content or ""
-    except Exception as e:
-        print(f"⚠️ Summary generation failed: {e}")
-        return history_summary_placeholder(older_messages)
+            async with asyncio.timeout(seconds):
+                async with ollama_chat(
+                    node.url, model_id, summary_request(previous, turns, summary_input_chars(model_id)),
+                    stream=True, timeout=node_stream_timeout(),
+                    first_chunk_timeout=NODE_FIRST_CHUNK_TIMEOUT, idle_timeout=NODE_IDLE_TIMEOUT,
+                    num_predict=SUMMARY_NUM_PREDICT, temperature=0.3,
+                    options=chat_node_options(node, model_id),
+                    keep_alive=chat_keep_alive({}),  # as for a chat: it is the same loaded model
+                    think=summary_thinking(node, model_id),
+                ) as stream:
+                    async for _ in stream:
+                        pass
+        # Text cut off by the output limit would stand for messages it never got to, so it is not used.
+        if stream.completed and stream.done_reason != "length" and stream.content.strip():
+            return stream.content.strip()
+        record_error("history_summary", "The model wrote no whole summary")
+    except Exception as exc:
+        record_error("history_summary", type(exc).__name__)
+    return ""
 
 
-def history_summary_placeholder(older_messages: List[dict]) -> str:
-    """The summary used when no model writes one (the model summary is capped at 150 tokens)."""
-    return f"[Earlier conversation summary over {len(older_messages)} messages]"
+async def remember_history(
+    conversation_id: str, conversation: Optional[dict], plan: HistoryPlan, node: NodeConfig, model_id: str,
+) -> dict:
+    """Write the summary a plan is due and return the system message that carries it (DLQ-91).
+
+    A chat with more older turns than one request holds is summarized in steps, each on top of the
+    one before. Every step is kept with the chat, so a step that fails or runs out of time costs
+    only itself: the model is told how many messages it does not have, and the next send goes on
+    from there. A step is kept only while the chat still holds the turns it was made from: a chat
+    that was cleared, deleted or changed while the model wrote keeps nothing of it. The caller
+    saves the chat.
+    """
+    clock = asyncio.get_running_loop().time
+    end = clock() + SUMMARY_TIMEOUT
+    text, covers = plan.summary, plan.covers
+
+    def kept() -> bool:
+        return conversation is not None and CONVERSATIONS.get(conversation_id) is conversation
+
+    while covers < plan.start and (left := end - clock()) > 0:
+        batch = next_batch(text, plan.turns[covers:plan.start], summary_input_chars(model_id))
+        written = await write_history_summary(node, model_id, text, batch, left)
+        if not written:
+            break
+        text, covers = written, covers + len(batch)
+        digest = turns_digest(plan.turns[:covers])
+        if kept():
+            now = [turn for _, turn in chat_turns(conversation.get("messages") or []) if turn.get("role") != "system"]
+            if turns_digest(now[:covers]) == digest:
+                conversation["memory"] = {
+                    "text": text, "covers": covers, "digest": digest,
+                    "model": model_id, "node_id": node.id, "at": datetime.now().isoformat(),
+                }
+                for key in ("summary", "last_summary_at"):  # of older routers
+                    conversation.pop(key, None)
+    missing = plan.start - covers
+    if kept():
+        conversation.pop("memory_failed", None)
+        if missing:
+            conversation["memory_failed"] = True
+    written_plan = HistoryPlan(plan.turns, plan.start, covers, text, False)
+    return written_plan.message(missing_note(missing) if missing else "")
+
+
+def put_memory(messages: List[dict], plan: HistoryPlan, memory: dict) -> None:
+    """Put a summary where ``prepare_history_for_prompt`` left its note."""
+    note = plan.message(pending_note(len(plan.unread)))
+    messages[messages.index(note)] = memory
+
+
+def conversation_memory(conversation: dict) -> Optional[dict]:
+    """Where the model's word for word memory of a chat starts, for the page's marker (DLQ-91).
+
+    ``from_index`` is the place, in the saved chat, of the first message the next send carries word
+    for word; everything before it reaches the model as a summary. ``failed`` says that the last try
+    to write that summary failed. None means that the next send carries the whole chat.
+    """
+    placed = [item for item in chat_turns(conversation.get("messages") or []) if item[1].get("role") != "system"]
+    plan = plan_history(
+        [*(turn for _, turn in placed), {"role": "user", "content": ""}], conversation.get("memory"), estimate_tokens,
+    )
+    if not plan.start:
+        return None
+    return {"from_index": placed[plan.start][0], "failed": bool(conversation.get("memory_failed"))}
+
 
 def clear_history(conversation_id: str):
     """Clear a specific conversation history."""
@@ -4524,7 +4592,7 @@ def preview_project_context(
             "messages": [],
         }
     history.append({"role": "user", "content": req.query or "[empty prompt]"})
-    prepared_history = prepare_history_for_prompt(history)
+    prepared_history = prepare_history_for_prompt(history, conversation)
     system_prompt = resolve_conversation_system_prompt(conversation, project)
     model_id = req.model or project.get("preferred_model") or ""
     try:
@@ -5283,6 +5351,20 @@ def _run_task_ended(task: asyncio.Task) -> None:
         task.exception()  # read here, so the event loop never logs the error's text for a dropped task
 
 
+def whole_chat_behind(sent: List[dict], stored: Optional[dict]) -> List[dict]:
+    """The saved chat plus the run's question, when what the client sent is the end of that chat.
+
+    The app sends only the latest messages of a long chat with a run. DLQ-91: the ones before them
+    count too, so the summary stands for all of them. Anything else a client sent is used as it is.
+    """
+    kept = [turn for _, turn in chat_turns((stored or {}).get("messages") or []) if turn.get("role") != "system"]
+    earlier = sent[:-1]
+    tail = kept[len(kept) - len(earlier):] if len(kept) > len(earlier) else []
+    if earlier and turns_digest(tail) == turns_digest(earlier):
+        return [*kept, sent[-1]]
+    return sent
+
+
 @app.post("/tools/agent/runs")
 async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_current_user)):
     if not TOOLS_ENABLED:
@@ -5320,9 +5402,16 @@ async def create_agent_run(req: LifecycleRunRequest, user_id: str = Depends(get_
             raise HTTPException(409, "Run project must match the attached conversation project")
         conversation = dict(stored)
     if project_id or req.conversation_id:
-        history = prepare_history_for_prompt([
-            dict(item) for item in messages if item.get("role") != "system"
-        ])
+        sent = [dict(item) for item in messages if item.get("role") != "system"]
+        stored = CONVERSATIONS[req.conversation_id] if req.conversation_id else None
+        sent = whole_chat_behind(sent, stored)
+        memory_plan = plan_prompt_history(sent, stored)
+        history = prepare_history_for_prompt(sent, plan=memory_plan)
+        if memory_plan.due:  # DLQ-91: the run's own model writes the summary
+            put_memory(history, memory_plan, await remember_history(
+                req.conversation_id or "", stored, memory_plan, node, req.model))
+            if len(HOST_RUN_TASKS) >= MAX_ACTIVE_HARNESS_RUNS:  # others may have started meanwhile
+                raise HTTPException(429, "Too many active tool runs")
         system_prompt = resolve_conversation_system_prompt(
             conversation or {"session_override": "", "instruction_mode": "layered"}, project,
         )
@@ -5624,8 +5713,9 @@ def _record_run(run_id: str, result, binding) -> dict:
     activity.update(_run_cause(result, binding) or {})
     updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
     title_from_first_message(updated)
-    save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
-    conversation.update(updated)
+    with SAVING:  # a chat saved between these lines would be missing from the copy, or this run from its file
+        save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
+        conversation.update(updated)
     RECORDED_TOOL_RUNS[run_id] = {
         "recorded": True, "conversation_id": binding.conversation_id, "messages": len(added),
     }
@@ -5858,6 +5948,7 @@ def get_conversation(conversation_id: str, user_id: str = Depends(get_current_us
         "title": convo.get("title", DEFAULT_CONVO_TITLE),
         "messages": convo.get("messages", []),
         "tool_activity": convo.get("tool_activity", {}),
+        "memory": conversation_memory(convo),
         "created_at": convo.get("created_at"),
         "updated_at": convo.get("updated_at"),
         "project_id": convo.get("project_id"),
@@ -6729,7 +6820,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     user_msg_idx = len(raw_history)
     user_turn = question_as_saved(user_text, req.images)
     raw_history.append(user_turn)
-    history = prepare_history_for_prompt(raw_history)
+    memory_plan = plan_prompt_history(raw_history, CONVERSATIONS[req.conversation_id])
+    history = prepare_history_for_prompt(raw_history, plan=memory_plan)
 
     conversation = CONVERSATIONS[req.conversation_id]
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
@@ -6763,6 +6855,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     budget = get_user_budget(user_id)
     if spent + est_cost > budget:
         raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
+
+    if memory_plan.due:  # DLQ-91: this route runs in a worker thread, so it can wait here
+        put_memory(messages_for_node, memory_plan, asyncio.run(
+            remember_history(req.conversation_id, conversation, memory_plan, node, preferred_model)))
 
     # Call the selected Ollama node through its native chat endpoint.
     think = chat_thinking(node, preferred_model, images=bool(req.images), requested=req.think)
@@ -6910,8 +7006,8 @@ async def chat_size_check(req: ChatSizeCheckRequest, user_id: str = Depends(get_
     It assembles the same messages (instructions, project context, history and the draft) and
     applies the stream's warm-cache rule, then compares the estimate with the node's limit.
     Read-only: no conversation is created or changed, no model is called, and nothing counts as
-    in flight. Earlier turns past the history window count as the summary placeholder, which can
-    be up to 150 tokens shorter than the model summary the stream writes. The limit stays advisory.
+    in flight. When the stream would write a new summary of the earlier turns, a short note counts in
+    its place, which can be some hundred tokens shorter. The limit stays advisory.
     """
     existing = CONVERSATIONS.get(req.conversation_id) if req.conversation_id else None
     if existing is not None:
@@ -6931,7 +7027,7 @@ async def chat_size_check(req: ChatSizeCheckRequest, user_id: str = Depends(get_
     await require_model_available(node, req.model)
 
     raw_history.append({"role": "user", "content": req.prompt or "[image]"})
-    history = prepare_history_for_prompt(raw_history, summarize=history_summary_placeholder)
+    history = prepare_history_for_prompt(raw_history, conversation)
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
     try:
         messages, _ = chat_messages_for_node(
@@ -7076,7 +7172,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     user_msg_idx = len(raw_history)
     user_turn = question_as_saved(user_text, req.images)
     raw_history.append(user_turn)
-    history = prepare_history_for_prompt(raw_history)
+    memory_plan = plan_prompt_history(raw_history, CONVERSATIONS[req.conversation_id])
+    history = prepare_history_for_prompt(raw_history, plan=memory_plan)
 
     conversation = CONVERSATIONS[req.conversation_id]
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
@@ -7146,6 +7243,10 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
             return
 
         try:
+            if memory_plan.due:  # DLQ-91: before this reply counts as in flight, so it never waits for itself
+                yield f"data: {json.dumps({'status': 'summarizing', 'done': False})}\n\n"
+                put_memory(messages_for_node, memory_plan, await remember_history(
+                    req.conversation_id, conversation, memory_plan, node, preferred_model))
             # DL-UX-01: additive status events; token, notice, error and terminal events are unchanged.
             # The node counts as busy from here until its reply ends, however it ends (DL-ROUTE-04).
             prefix_cached = prompt_key is not None and NODE_ACTIVITY.last_prompt(node.url) == prompt_key
@@ -7588,7 +7689,8 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         "",
     )
     prefix = str(target.get("content") or "") if req.mode == "continue" else ""
-    history = prepare_history_for_prompt(asked)
+    memory_plan = plan_prompt_history(asked, conversation)
+    history = prepare_history_for_prompt(asked, plan=memory_plan)
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
     try:
         messages_for_node, context_budget = chat_messages_for_node(
@@ -7626,6 +7728,10 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
         thought = False  # DLQ-58: whether reasoning arrived, which a reply that used its whole limit reports
         output_limit = None
         think = chat_thinking(node, preferred_model, images=False, requested=req.think)
+        if memory_plan.due:  # DLQ-91, as in chat_stream; a Stop here has nothing to save
+            yield f"data: {json.dumps({'status': 'summarizing', 'done': False})}\n\n"
+            put_memory(messages_for_node, memory_plan, await remember_history(
+                req.conversation_id, conversation, memory_plan, node, preferred_model))
         others_in_flight = NODE_ACTIVITY.start(node.url, None)
         try:
             yield f"data: {json.dumps(await waiting_status(node, preferred_model, messages_for_node, others_in_flight, False))}\n\n"
@@ -7754,7 +7860,9 @@ def clear_conversation(conversation_id: str, user_id: str = Depends(get_current_
     assert_convo_owner(conversation_id, user_id)
     
     CONVERSATIONS[conversation_id]["messages"] = []
-    CONVERSATIONS[conversation_id].pop("tool_activity", None)
+    # DLQ-91: a summary of the cleared messages is cleared with them.
+    for key in ("tool_activity", "memory", "memory_failed", "summary", "last_summary_at"):
+        CONVERSATIONS[conversation_id].pop(key, None)
     CONVERSATIONS[conversation_id]["updated_at"] = datetime.now().isoformat()
     save_conversations(CONVERSATIONS)
 
@@ -8063,7 +8171,7 @@ def fork_target(messages: List[dict], req: ConversationForkRequest) -> int:
     return index
 
 
-FORK_DROPPED_KEYS = ("summary", "last_summary_at", "last_context_budget", "tool_activity", "context_events")
+FORK_DROPPED_KEYS = ("memory", "memory_failed", "summary", "last_summary_at", "last_context_budget", "tool_activity", "context_events")
 
 
 @app.post("/conversations/{conversation_id}/fork")
@@ -8105,6 +8213,7 @@ def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_i
         raise HTTPException(500, PERSISTENCE_FAILED)
     return {
         "conversation_id": cid, "title": fork["title"], "messages": fork["messages"],
+        "memory": conversation_memory(fork),
         "project_id": fork.get("project_id"), "system_prompt": fork.get("system_prompt"),
         "draft": str(edited.get("content") or ""),
     }
@@ -8541,34 +8650,47 @@ async def _router_lifespan(_app):
 app.router.lifespan_context = _router_lifespan
 
 
-async def summarize_stale_conversations() -> None:
-    """One summary pass over long conversations (DLQ-04).
+def chat_origin(conversation: dict) -> Optional[tuple[NodeConfig, str]]:
+    """The node and model that wrote the chat's last reply, or None when the node is gone or unnamed."""
+    for message in reversed(conversation.get("messages") or []):
+        origin = message.get("origin")
+        if message.get("role") == "assistant" and isinstance(origin, dict):
+            node = next((item for item in NODE_CONFIGS if item.id == origin.get("node_id")), None)
+            return (node, origin["model"]) if node is not None and origin.get("model") else None
+    return None
 
-    The model call is synchronous (up to its 10 s budget per conversation), so it runs in a
-    worker thread to keep the event loop serving requests. The pass walks a snapshot of ids and
-    re-reads each conversation after the call, so chats created or cleared meanwhile are left
-    as the user left them. It saves only when a summary changed.
+
+async def summarize_stale_conversations() -> None:
+    """One pass over long chats that have no summary for their next message yet (DLQ-04, DLQ-91).
+
+    A summary is written only by the model that wrote the chat's last reply, and only while that
+    model is in memory on its node and the router has nothing else running there, so this pass
+    never loads a model and never makes a reply wait behind it. Any other chat is left for its next
+    message. The pass walks a snapshot of ids; `remember_history` leaves a chat that changed
+    meanwhile alone. It saves only when a summary was written.
     """
     changed = False
     for cid in list(CONVERSATIONS):
         convo = CONVERSATIONS.get(cid)
-        if convo is None:
+        if convo is None or len(convo.get("messages") or []) <= 20:
             continue
-        msgs = list(convo.get("messages", []))
-        if len(msgs) <= 20:
+        plan = plan_prompt_history(list(convo["messages"]), convo)
+        origin = chat_origin(convo) if plan.due else None
+        if origin is None:
             continue
-        summary = await asyncio.to_thread(generate_conversation_summary, msgs[:-10])
-        if CONVERSATIONS.get(cid) is not convo:
-            continue  # cleared or replaced while the summary was written
-        convo["summary"] = summary
-        convo["last_summary_at"] = datetime.now().isoformat()
-        changed = True
+        node, model_id = origin
+        loaded = await ollama_loaded_models(node.url, timeout=NODE_PS_TIMEOUT)
+        if not loaded or not model_is_loaded(model_id, loaded) or NODE_ACTIVITY.in_flight(node.url):
+            continue
+        before = convo.get("memory")
+        await remember_history(cid, convo, plan, node, model_id)
+        changed = changed or convo.get("memory") is not before
     if changed:
         save_conversations(CONVERSATIONS)
 
 
 async def background_summarizer():
-    """Periodically summarize older conversations to reduce on-demand latency."""
+    """Summarize long chats ahead of their next message, once an hour."""
     while True:
         await asyncio.sleep(3600)  # run hourly
         try:

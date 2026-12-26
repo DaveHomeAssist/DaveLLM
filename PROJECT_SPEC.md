@@ -234,6 +234,7 @@ All runtime paths resolve beneath `DAVE_DATA_DIR`; when unset, they resolve bene
 |---|---|
 | `dave_conversations.json` | Conversation messages and metadata. |
 | `dave_projects.json` | Core project metadata and plain-text notepads. |
+| `dave_router.lock` | Empty. The running router holds a lock on it, so a second one on the same folder stops at its start. |
 | `dave_settings.json` | Editable runtime settings, including the global instruction layer. |
 | `dave_project_context.db` | Project profiles, files/chunks, artifacts, and BRAIN state/revisions. |
 | `dave_vectors.db` | Conversation embedding index. |
@@ -459,7 +460,8 @@ Updated 2026-12-20 from `main` (agent task queue waves 1 and 2, DLQ-01 to DLQ-12
 
 - Streamed replies keep the user turn on disk before the node is asked, and every ending (timeout, dropped connection, unexpected error, Stop) keeps the partial text marked incomplete (DLQ-01).
 - Tool runs are recorded into their conversation by the router when it sees them end; `/record` is a retry and readback (DLQ-02). A run whose approval expired reads as `run_expired` (DLQ-03).
-- The hourly summarizer runs in a worker thread over a snapshot of conversation ids (DLQ-04).
+- The hourly summarizer works over a snapshot of conversation ids without holding the event loop (DLQ-04). Since DLQ-91 it writes only a summary that is missing, with the model of the chat's last reply, and only while that model is already in memory on an idle node.
+- A long chat sends its latest messages word for word and one summary of all earlier ones, written by the model that answers. The chat view marks where the word for word part starts, and says so when the summary could not be written (DLQ-91).
 - Refused sends show plain sentences instead of raw JSON (DLQ-05); `/chat` and `/eval/chat` rebuild a node inventory lost to a restart (DLQ-06).
 - The last reply offers Regenerate, and Continue when it is incomplete, through `POST /chat/redo`; the saved reply changes only when the new one completes (DLQ-07).
 - CI runs five browser fixtures on Python 3.14 (navigation, workspace, console, tool picker, project files) (DLQ-08).

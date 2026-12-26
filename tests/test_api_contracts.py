@@ -488,11 +488,10 @@ def test_legacy_instructions_are_canonicalized_and_summary_is_preserved(
         ],
         "user_id": "default",
     }
-    monkeypatch.setattr(
-        router,
-        "generate_conversation_summary",
-        lambda _messages: "Summary context",
-    )
+    async def summary(*_args):
+        return "Summary context"
+
+    monkeypatch.setattr(router, "write_history_summary", summary)
 
     with respx.mock(assert_all_called=True) as mock:
         mock_inventory(mock)
@@ -515,7 +514,9 @@ def test_legacy_instructions_are_canonicalized_and_summary_is_preserved(
     assert sum(
         message.get("content") == legacy_prompt for message in payload["messages"]
     ) == 1
-    assert {"role": "system", "content": "Summary context"} in payload["messages"]
+    assert {
+        "role": "system", "content": "Summary of the first 3 messages of this conversation:\nSummary context",
+    } in payload["messages"]
     assert router.CONVERSATIONS["legacy"]["messages"][0] == {
         "role": "system",
         "content": legacy_prompt,
@@ -593,16 +594,16 @@ def test_title_and_embeddings_use_raw_history_indexes(router_factory):
             json={"conversation_id": "long", "prompt": "new raw message", "node_id": "node-test", "model": MODEL_ID},
         )
         assert response.status_code == 200
-        # "long" crosses max_turns=10, so the real generate_conversation_summary shares this route
-        # and must carry its own fixed sampling rather than the chat request's.
+        # "long" passes 10 turns, so the real write_history_summary shares this route and must carry
+        # its own fixed sampling rather than the chat request's.
         summary_payloads = [
             payload
             for payload in (json.loads(call.request.content) for call in node_chat.calls)
             if payload["messages"][0]["content"] == "You summarize prior chat turns concisely."
         ]
         assert len(summary_payloads) == 1
-        assert summary_payloads[0]["options"] == {"top_p": 1.0, "num_predict": 150, "temperature": 0.3, "num_ctx": 16384}
-        assert summary_payloads[0]["stream"] is False
+        assert summary_payloads[0]["options"] == {"top_p": 1.0, "num_predict": 800, "temperature": 0.3, "num_ctx": 16384}
+        assert summary_payloads[0]["stream"] is True
 
     with sqlite3.connect(router.VECTOR_DB) as connection:
         first_indexes = connection.execute(
@@ -780,7 +781,6 @@ CHAT_KEEP_ALIVE_DEFAULT = "30m"  # DL-KEEP-01: sent for chats that belong to a c
 CHAT_NODE_TIMEOUT = httpx.Timeout(600, connect=10).as_dict()
 # Streaming chat: httpx bounds only the connect; first-chunk and idle are enforced per line.
 STREAM_NODE_TIMEOUT = httpx.Timeout(None, connect=10).as_dict()
-SUMMARY_NODE_TIMEOUT = httpx.Timeout(10).as_dict()
 
 
 def contract_events(text):
@@ -927,18 +927,18 @@ def test_policy_hooks_reach_the_node_payload_on_every_plain_chat_path(router_fac
         assert payload["keep_alive"] == "5m"
         assert payload["stream"] is True
 
-        route.mock(return_value=ollama_chat_json("sum"))
-        router.MODEL_INVENTORY["node-test"] = {MODEL_ID}
-        assert router.generate_conversation_summary([{"role": "user", "content": "a"}] * 3) == "sum"
+        route.mock(return_value=ollama_chat_ndjson({"message": {"role": "assistant", "content": "sum"}, "done": True}))
+        node = router.NODE_CONFIGS[0]
+        assert asyncio.run(router.write_history_summary(node, MODEL_ID, "", [{"role": "user", "content": "a"}] * 3)) == "sum"
         payload = json.loads(route.calls.last.request.content)
-        assert payload["options"] == {"top_p": 1.0, "num_predict": 150, "temperature": 0.3, "num_ctx": 4096}
+        assert payload["options"] == {"top_p": 1.0, "num_predict": 800, "temperature": 0.3, "num_ctx": 4096}
         assert payload["keep_alive"] == "5m"
-        assert payload["stream"] is False
+        assert payload["stream"] is True
 
     assert route.calls.call_count == 3
     assert [entry[0] for entry in seen] == ["options", "keep_alive"] * 3
     assert all(entry[1:] == ("node-test", MODEL_ID) for entry in seen if entry[0] == "options")
-    assert [entry[1] for entry in seen if entry[0] == "keep_alive"] == [False, False, True]  # summary: no conversation
+    assert [entry[1] for entry in seen if entry[0] == "keep_alive"] == [False, False, False]  # DLQ-91: the summary too
 
 
 def test_images_become_per_message_base64_on_chat_and_stream(router_factory):
@@ -1167,29 +1167,6 @@ def test_chat_rejects_openai_shaped_body(router_factory):
     assert [m["role"] for m in router.CONVERSATIONS["openai"]["messages"]] == ["user"]
     assert not router.COST_LOG.exists()
     assert router.MODEL_HEALTH == {}  # a malformed body is not a node failure
-
-
-@pytest.mark.asyncio
-async def test_summary_uses_native_chat_and_falls_back(router_factory):
-    # Match background_summarizer: this synchronous helper is called on an active event loop.
-    router, _, _ = router_factory()
-    router.MODEL_INVENTORY["node-test"] = {MODEL_ID}
-    older = [{"role": "user", "content": "a"}] * 3
-    with respx.mock(assert_all_called=True) as mock:
-        route = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=ollama_chat_json("sum"))
-        assert router.generate_conversation_summary(older) == "sum"
-        payload = json.loads(route.calls.last.request.content)
-        assert payload["model"] == MODEL_ID
-        assert payload["stream"] is False
-        assert payload["options"] == {"top_p": 1.0, "num_predict": 150, "temperature": 0.3, "num_ctx": 16384}
-        assert "keep_alive" not in payload
-        assert route.calls.last.request.extensions["timeout"] == SUMMARY_NODE_TIMEOUT
-        assert [m["role"] for m in payload["messages"]] == ["system", "user"]
-        assert payload["messages"][1]["content"].startswith("Summarize the earlier conversation")
-
-        route.mock(return_value=httpx.Response(503, text="node offline"))
-        assert router.generate_conversation_summary(older) == "[Earlier conversation summary over 3 messages]"
-    assert router.generate_conversation_summary([]) == ""
 
 
 # --- Tool-call-only replies: plain chat runs no tools, so it must not keep an empty assistant turn ---
@@ -1892,10 +1869,10 @@ def test_size_check_never_calls_a_model_for_a_long_conversation(router_factory, 
         before = [dict(message) for message in stored]
         calls = chat.call_count
 
-        def no_summary(_older):
+        async def no_summary(*_args):
             raise AssertionError("the size check must not summarize with a model")
 
-        monkeypatch.setattr(router, "generate_conversation_summary", no_summary)
+        monkeypatch.setattr(router, "write_history_summary", no_summary)
         response = _size_check(client, "long", "next question")
         assert response.status_code == 200 and response.json()["prompt_tokens"] > 0
         assert chat.call_count == calls and router.CONVERSATIONS["long"]["messages"] == before
