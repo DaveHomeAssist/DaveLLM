@@ -1154,6 +1154,13 @@ def test_the_model_is_told_that_typing_sends_nothing_by_itself(router_factory, m
     assert "includes typing into a field" in loop.system_prompt()
 
 
+def test_the_model_is_told_that_typing_adds_to_what_a_field_already_holds():
+    """On December 26, 2026 a model wrote "Doors at 7Show at 8" in 6 of 15 runs without this, and in none of 15 with it."""
+    told = loop.system_prompt()
+    assert "Typed text is added to what a field already holds." in told
+    assert "select all of it first" in told
+
+
 # Answers with nothing in them ----------------------------------------------------------------------------
 
 def blank(done_reason="stop", thinking="", **extra):
