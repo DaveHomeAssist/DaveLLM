@@ -46,6 +46,12 @@ let failReply = false;  // DLQ-55: the node fails before it writes a word, so th
 // a model that lists levels and was asked at High (tests/test_vision_thinking_budget.py holds the route to them).
 let limitReply = false;
 const limitEvents = require('./fixtures/davellm/output_limit.json').cases.levels.events;
+// DLQ-112, DLQ-113: a chat an older router saved a reply without a word in, a send the model ends without a
+// word, and an Ask again whose chat was cleared in another window. The events are the router's own
+// (tests/test_stream_persistence.py and tests/test_reply_redo.py hold the routes to these files).
+const wordless = [{ role: 'user', content: 'Is the desk patched?' }, { role: 'assistant', content: '' }];
+const wordlessEvents = require('./fixtures/davellm/reply_empty.json').events;
+const notKeptEvents = require('./fixtures/davellm/reply_not_kept.json').events;
 let forked = null;  // DLQ-55: what Edit asked the router to copy
 // DLQ-55: the router answers a question with the place it keeps it at (the header of tests/test_edit_resend.py),
 // so this router counts what it keeps for each chat: a question and, when the reply ends whole, the reply.
@@ -115,6 +121,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             if (path === '/conversations') return json(conversations);
             if (/^\/conversations\/design_\d$/.test(path)) return json(conversations.find((c) => path.endsWith(c.conversation_id)));
             if (path === '/conversations/long_chat') return json({ conversation_id: 'long_chat', title: 'Spring show', project_id: null, tool_activity: {}, ...longChat });
+            if (path === '/conversations/wordless') return json({ conversation_id: 'wordless', title: 'Desk check', project_id: null, tool_activity: {}, messages: wordless });
             if (path.endsWith('/memories')) return json({ memories: [] });
             if (titleStep && path === '/conversations/from_template') return json({ conversation_id: 'conv_title', template: 'general', project_id: null, system_prompt: '', session_override: '' });
             // The router's copy after the failed reply: the saved message and the title made from it.
@@ -125,8 +132,10 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 if (holdReply) return;  // never answered: the page waits until the reader presses Stop
                 const place = keptCount[sent.conversation_id] ?? 0;
                 const headers = { 'X-Dave-Message-Index': String(place), 'Access-Control-Expose-Headers': 'X-Dave-Message-Index' };
+                const stream = (events) => route.fulfill({ contentType: 'text/event-stream', headers, body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
                 keptCount[sent.conversation_id] = place + (titleStep || failReply || limitReply ? 1 : 2);
-                if (limitReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: limitEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
+                if (limitReply) return stream(limitEvents);
+                if (sent.conversation_id === 'wordless') return stream(wordlessEvents);
                 if (titleStep || failReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: `data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":${place + 1}}\n\n` });
                 return route.fulfill({ contentType: 'text/event-stream', headers, body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
             }
@@ -141,6 +150,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             }
             if (path === '/chat/redo') {
                 askedAgain = route.request().postDataJSON();
+                if (askedAgain.conversation_id === 'wordless') return route.fulfill({ contentType: 'text/event-stream', body: notKeptEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
                 // The router's copy afterwards: both exchanges, with the question asked once.
                 conversations[0].messages.push(
                     { role: 'user', content: 'Review the next edit.' }, { role: 'assistant', content: 'Fixture reply' },
@@ -790,6 +800,36 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         }
         await phone.setViewportSize({ width: 390, height: 844 });
         await frames();
+        // DLQ-112: a reply an older router saved without a word says so inside its bubble. A send the model
+        // ends without a word says it too, leaves no bubble, and its question offers Ask again.
+        await phone.evaluate(async () => { await loadConversationHistory('wordless'); await switchConversation('wordless'); });
+        const wordlessNote = phone.locator('.message-assistant .message-empty-note');
+        await wordlessNote.waitFor();
+        assert.equal((await wordlessNote.innerText()).trim(), 'The model returned no text.');
+        assert.equal(await wordlessNote.evaluate((element) => {
+            const [own, bubble] = [element, element.closest('.message')].map((item) => item.getBoundingClientRect());
+            return own.height > 0 && own.left >= bubble.left && own.right <= bubble.right && bubble.right <= window.innerWidth;
+        }), true, 'the note of a reply without a word stays inside its bubble at phone width');
+        await phone.locator('#promptInput').fill('And the racks?');
+        await phone.locator('#sendBtn').click();
+        const wordlessLine = phone.locator('.message-error').filter({ hasText: 'returned no text' });
+        await wordlessLine.waitFor();
+        assert.equal((await wordlessLine.innerText()).trim(), `❌ Error: ${wordlessEvents.find((event) => event.error).error}`);
+        assert.equal(await phone.locator('.message-assistant').count(), 1, 'a reply without a word leaves no bubble');
+        const actionsOf = async (message) => (await message.locator('.message-action').allInnerTexts()).map((text) => text.trim());
+        const racks = phone.locator('.message-user').filter({ hasText: 'And the racks?' });
+        assert.deepEqual(await actionsOf(racks), ['Copy', 'Add to notepad', 'Edit', 'Ask again']);
+        await phone.screenshot({ path: `${output}/reply-without-a-word-390.png` });
+        // DLQ-113: that chat is cleared in another window while Ask again writes. The text stays with the
+        // router's sentence that it was not kept, and nothing offers to continue it or to write it again.
+        await racks.locator('.message-action', { hasText: 'Ask again' }).click();
+        const unkept = phone.locator('.message-assistant').filter({ hasText: 'Late answer' });
+        await unkept.locator('.message-incomplete').waitFor();
+        assert.equal(askedAgain.mode, 'answer');
+        assert.equal((await unkept.locator('.message-incomplete').innerText()).trim(), notKeptEvents.find((event) => event.error).error);
+        assert.deepEqual(await actionsOf(unkept), ['Copy', 'Add to notepad']);
+        assert.equal(await phone.locator('.message-action', { hasText: /Regenerate|Continue|Ask again/ }).count(), 0, 'an action the router would refuse');
+        await phone.screenshot({ path: `${output}/reply-not-kept-390.png` });
         await phone.locator('[data-view="cluster"]').click();
         await phone.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
         assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
@@ -845,6 +885,6 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, a run that saved to its chat and the saved summary of it in a second tab, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on five pages.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, a run that saved to its chat and the saved summary of it in a second tab, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, a reply without a word and a reply that was not kept each named in words with no action that cannot work, credential cancellation with its notice, 0 content security policy violations on five pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

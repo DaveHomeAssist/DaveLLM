@@ -623,6 +623,8 @@ async function redoReply(mode) {
                 let data;
                 try { data = JSON.parse(block.slice(6)); } catch { continue; }
                 if (data.status) { draft.statusText = streamStatusText(data); renderLiveMessage(draft); continue; }
+                // DLQ-113: as after a first send, the chat changed meanwhile and the router kept none of it.
+                if (data.reason === "not_kept") draft.notKept = true;
                 if (data.error) { failure = streamErrorText(data, target.meta); continue; }
                 if (data.notice) { failure = String(data.notice); continue; }
                 if (data.token) { draft.content += data.token; renderLiveMessage(draft); }
@@ -963,6 +965,9 @@ function fillMessageContent(contentSpan, m) {
         });
     } else if (typeof m.content === "string" && m.content.startsWith("data:image")) {
         renderImage(m.content);
+    } else if (m.role === "assistant" && !m.isStreaming && !String(m.content || "").trim()) {
+        // DLQ-112: older routers saved a reply the model ended without a word. No model reads it any more.
+        contentSpan.appendChild(uiElement("span", "message-empty-note", "The model returned no text."));
     } else {
         // DLQ-77: the router keeps the number of a question's images and never the images. A question
         // that was only an image is kept as "[image]", and the note stands in its place.

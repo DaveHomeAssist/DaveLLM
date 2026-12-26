@@ -3011,17 +3011,28 @@ def resolve_conversation_system_prompt(conversation: dict, project: dict) -> str
     return get_instruction_layers(conversation, project)["effective"]
 
 
+def is_empty_reply(message: dict) -> bool:
+    """DLQ-112: a reply without a word. Older routers saved one when the model returned no text.
+
+    A model reads it back and repeats it. A message that carries a tool call is not empty.
+    """
+    content = message.get("content")
+    blank = not content or (isinstance(content, str) and not content.strip())
+    return message.get("role") == "assistant" and blank and not message.get("tool_calls")
+
+
 def chat_turns(messages: List[dict]) -> List[tuple[int, dict]]:
     """The turns of a chat a model reads, each with its place in the saved chat.
 
     Persisted legacy instructions at the start are left out (they are one of the instruction
-    layers), and so are image references and reader-only keys, which are for the reader (DLQ-10).
+    layers), and so are image references and reader-only keys, which are for the reader (DLQ-10),
+    and replies without a word (DLQ-112).
     """
     legacy_count = len(get_leading_system_messages(messages))
     return [
         (place, {k: v for k, v in m.items() if k not in READER_ONLY_KEYS} if READER_ONLY_KEYS & m.keys() else m)
         for place, m in enumerate(messages[legacy_count:], legacy_count)
-        if m.get("type") != IMAGE_REF_TYPE
+        if m.get("type") != IMAGE_REF_TYPE and not is_empty_reply(m)
     ]
 
 
@@ -3406,13 +3417,17 @@ def empty_output_limit_error(
     return None
 
 
-def error_event(error: str, output_limit: dict | None) -> str:
+def error_event(error: str, output_limit: dict | None = None) -> str:
     """The error event of a stream; token, notice and terminal events are unchanged.
 
     DLQ-58: the output limit's own fields go only with its own sentence, so an error that took
     its place after it was found (a save or a close that failed) is sent as it always was.
+    DLQ-73, DLQ-113: text the router did not keep is named by a reason, because there is nothing
+    a client could offer to continue or regenerate.
     """
     extra = output_limit if output_limit is not None and output_limit["error"] == error else {}
+    if error == REPLY_NOT_KEPT:
+        extra = {"reason": "not_kept"}
     return f"data: {json.dumps({**extra, 'error': error, 'done': True})}\n\n"
 
 V1_DEFAULT_TEMPERATURE = 1.0  # what Ollama's OpenAI layer substituted for an absent or null `temperature`
@@ -5358,7 +5373,7 @@ def whole_chat_behind(sent: List[dict], stored: Optional[dict]) -> List[dict]:
     count too, so the summary stands for all of them. Anything else a client sent is used as it is.
     """
     kept = [turn for _, turn in chat_turns((stored or {}).get("messages") or []) if turn.get("role") != "system"]
-    earlier = sent[:-1]
+    earlier = [turn for _, turn in chat_turns(sent[:-1])]
     tail = kept[len(kept) - len(earlier):] if len(kept) > len(earlier) else []
     if earlier and turns_digest(tail) == turns_digest(earlier):
         return [*kept, sent[-1]]
@@ -6901,17 +6916,16 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id,
                    outcome="ok" if output_error is None else "output_limit",
                    latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
-    if output_error is not None:
-        conversation["updated_at"] = datetime.now().isoformat()
-        title_from_first_message(conversation)
-        save_conversations(CONVERSATIONS)
-        raise HTTPException(422, output_error["error"])
-    notice = tool_call_only_notice(result.content, result.tool_calls)
-    if notice is not None:
+    if not result.content.strip():
         # Keep the user turn durable, with its title, without an assistant message, cost or embedding.
         conversation["updated_at"] = datetime.now().isoformat()
         title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
+        if output_error is not None:
+            raise HTTPException(422, output_error["error"])
+        notice = tool_call_only_notice(result.content, result.tool_calls)
+        if notice is None:  # DLQ-112: the model ended its reply without a word
+            raise HTTPException(422, ANSWER_EMPTY)
         return JSONResponse({
             "response": notice["notice"],
             "node": node.name,
@@ -7359,6 +7373,11 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 else:
                     yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
 
+            # DLQ-112: a whole reply without a word is none to keep. It ends like a failure before any text.
+            if not had_error and notice is None and not full_response.strip():
+                interrupted = ANSWER_EMPTY
+                had_error = True
+
             # Post-process and persist only if we actually got a response (and no fatal stream error)
             if not had_error and notice is None:
                 not_kept = not question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn)
@@ -7436,7 +7455,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 else:  # no text to keep, so the ending reads as it always did
                     yield error_event(interrupted, output_limit)
             if not_kept:
-                yield f"data: {json.dumps({'error': REPLY_NOT_KEPT, 'reason': 'not_kept', 'done': True})}\n\n"
+                yield error_event(REPLY_NOT_KEPT)
                 had_error = True
 
             if sources and not had_error and notice is None:
@@ -7466,7 +7485,6 @@ REDO_NOT_INCOMPLETE = "Only an incomplete reply can be continued"
 REDO_CHANGED = "The conversation changed during the reply; nothing was replaced"
 REDO_EMPTY = "The model returned no text; the earlier reply was kept"
 ANSWER_NOTHING = "There is no unanswered message to ask again"
-ANSWER_CHANGED = "The conversation changed during the reply; nothing was saved"
 ANSWER_EMPTY = "The model returned no text; no reply was saved"
 
 
@@ -7806,7 +7824,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             failure = ANSWER_EMPTY if answering else REDO_EMPTY
         if failure is None and notice is None:
             if not in_place():
-                failure = ANSWER_CHANGED if answering else REDO_CHANGED
+                failure = REPLY_NOT_KEPT if answering else REDO_CHANGED
             else:
                 content = prefix + re.sub(
                     r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+", "[image]", full_response,
@@ -7842,9 +7860,13 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                         yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
                     if stats:
                         yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
-        elif answering and failure is not None and in_place():
-            # As in chat_stream: text shown before the error is kept, marked incomplete.
-            failure = keep_incomplete_reply(conversation, full_response, failure, origin)
+        elif answering and failure is not None:
+            # As in chat_stream: text shown before the error is kept, marked incomplete, while the
+            # chat still has a place for it (DLQ-113).
+            if in_place():
+                failure = keep_incomplete_reply(conversation, full_response, failure, origin)
+            elif full_response.strip():
+                failure = REPLY_NOT_KEPT
         if notice is not None:
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:

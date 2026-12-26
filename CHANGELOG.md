@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-76 added, 54 changed, 77 fixed, 7 removed.
+76 added, 54 changed, 79 fixed, 7 removed.
 
 ### Added
 
@@ -188,6 +188,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A reply the model ends without any text is no longer saved as an empty bubble, counted, or sent back to the model with the next message, which could make it answer with nothing again. The app says that the model returned no text, and Ask again asks once more. An empty reply saved before this change says so in its bubble and reaches no model. For other clients, `/chat` answers 422 and the stream sends an error event. DLQ-112 2026-12-26
+- Ask again no longer offers Regenerate or Continue on a reply that was not kept because its chat was cleared, deleted or changed while the model wrote. The text stays on screen with a line that says so, as after a first send, and the stream's error event carries `reason` `not_kept`. DLQ-113 2026-12-26
 - A damaged chats, projects or settings file no longer costs what is in it. The router stops at its start, names the file and leaves it as it is. Before, it started with nothing and saved over the file. 2026-12-25
 - Two changes saved at the same moment no longer make one of them fail or leave a file that cannot be read. 2026-12-25
 - A second router on the same data folder stops at its start. Before, the two saved over each other's chats and projects. 2026-12-25
