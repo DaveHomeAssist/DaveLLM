@@ -12,14 +12,16 @@
 > 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A push that starts a CI run cancels the run in progress on `main`, because the workflow cancels in progress runs of the same branch: before you push code, wait until no run is in progress there. If a later push cancelled your run, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
 > 7. **Close.** Tick the box, set `status: done`, put the commit in `branch_or_pr` and the evidence in `notes`, and push `queue: complete <ID> (<agent>) [skip ci]`. Record the result in [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) and, for a change a user can see, in [CHANGELOG.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md). If you cannot finish, set `status: open` with what you learned, or `status: blocked` with the exact blocker, and clear the claim fields.
 >
-> **Never without Dave's word in the task itself:** act on an open decision (D4, D7 to D12, D15 to D20, L18, R7, DL-FP-01), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. One exception on Notion: claiming, updating and closing your own task in `DB | Agent Work Queue` is expected. Also never spend money, send anything outside the repository, or start subagents.
+> **Never without Dave's word in the task itself:** act on an unresolved decision (D4, D8 to D12, D17 to D20), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. One exception on Notion: claiming, updating and closing your own task in `DB | Agent Work Queue` is expected. Also never spend money, send anything outside the repository, or start subagents.
+>
+> **Routine work (Dave, 2026-12-26):** Within an approved scope, take reversible technical decisions and proceed through the normal claim, test and delivery process without asking Dave to start each item. Do not mark such work blocked for a generic go-ahead. Name any actual dependency. Keep explicit holds, user acceptance, release gates and the safeguards above.
 
 **Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. If they disagree on who is working on it, this file wins. The matching `DB | Agent Work Queue` row is then set to agree.
 
 - **Window:** Fri Dec 25, 2026 to Thu Jan 7, 2027
 - **Baseline:** `main` at `e440656`, read 2026-12-24T13:12:54+00:00
 - **Reviewed:** 2026-12-24T13:12:54+00:00 (DLQ-90). The window of 2026-12-24 is closed and the next one is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), and this file is in line with it
-- **Started:** of the new window's own tasks only DLQ-72, in part. On Dave's word of 2026-12-26 also DLQ-112, DLQ-113 and DLQ-114, found after it was defined; DLQ-91 came with pull request 134 on 2026-12-25. The eighteen tasks of the window before it were started by Dave on 2026-12-24T09:41:59+00:00 (`evidence.windowStart_20261224`)
+- **Started 2026-12-26:** DLQ-92, DLQ-93, DLQ-94, DLQ-95, DLQ-96, DLQ-98, DLQ-101, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108, DLQ-109, DLQ-110. Technical decisions accepted for DLQ-68, DLQ-69, DL-FP-01, R7, L18, DLQ-45. See `evidence.windowStart_20261226`. The counts below are historical. Use individual task states.
 - **Scope:** what is still open, and at the end of the file what the window of 2026-12-23 delivered, with its evidence. DLQ-01 to DLQ-29, DLQ-31 to DLQ-38, DLQ-40 to DLQ-44 and DLQ-49 to DLQ-52 are delivered (DLQ-13 without its live check, DLQ-26 without its Notion part) and are not listed again.
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
@@ -64,9 +66,9 @@ Not a task here: **Computer Use**. It is on `main` since 2026-12-24 and off by d
 
 ---
 
-## Phase C: Waiting on Dave
+## Phase C: Live checks and decisions
 
-No agent claims these. When Dave answers, record the answer in NEXT_STEPS.json first, then set the task to `open` here.
+Claim only entries marked open. The six decisions recorded on 2026-12-26 are approved for implementation. DLQ-53 remains a separate user test. The installed desktop launcher authenticated on 2026-12-26 without manual key entry (see `evidence.desktopLogin_20261226`).
 
 Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (raise the coverage minimum for the tool harness from 85 to 88), D18 (whether a router on Windows is a target for the tools) and D20 (whether the desktop app stops its spelling dictionary download on Windows and Linux).
 
@@ -90,7 +92,7 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `nextStep` and `evidence.liveSession2_20261222`; carried by the review of 2026-12-24 into the next window, phase 1
-  - `depends_on:` Dave enters the key in the app on the Mac (L19), and the Mac is free
+  - `depends_on:` DLQ-53 and the Mac being free for the live pass. Desktop authentication verified on 2026-12-26. Browser mode has its own credential.
   - `done_when:` In the signed in app: the capability marks match what each node reports, a tool run on a model without tool support is refused, the Thinking control is recorded off and on with the time to the first word, and the sidebar project rows and the interface changes are seen. Results are in NEXT_STEPS.json.
   - `notes:` The first half is done: Mickey runs `164365c` and the ten request probe has its baseline (9 passed, 0 failed, 1 skipped).
 
@@ -114,7 +116,7 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); review of 2026-12-23; carried by the review of 2026-12-24 into the next window, phase 1
-  - `depends_on:` The update and the one restart are done (2026-12-24, see the notes). Open: DLQ-53 and Dave entering the key in the app (L19) for the checks in the signed in app, and his answer on the model for Enhance prompt
+  - `depends_on:` Update and restart done. Live checks wait on DLQ-53 and a free Mac. Desktop authentication verified. Keep the Enhance model choice separate.
   - `done_when:` The installed router runs current main and answers its health check. Each static response carries the security policy and the app opens with 0 policy violations in its console. The eight runtime packages are compared with the pins and the result is written down. Enhance prompt says what it will do there. Results are in the roadmap file.
   - `notes:` Until 2026-12-24 the installed router ran the commit of the evening of 12-22 and nothing of plan phase 3 had run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. 2026-12-24: on Dave's go another session brought the installed router to `3fda229` with the pinned packages (L20) and restarted it once. Read back by `claude:plan-session`, without a key: the checkout is at `3fda229`, the health check answers, the page is sent with the security policy header, a route that needs the key answers 401 without one, and the eight runtime packages are at the pins. Still open: the app was not opened with a key, so its console, Enhance prompt, a chat, a model run and a tool run are unseen there. Record: NEXT_STEPS.json, `evidence.routerMacUpdate_20261224`. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
 
@@ -126,7 +128,7 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-24)
-  - `depends_on:` for the checks in the signed in app: DLQ-53 and Dave entering the key in the app (L19). A newer main there is one more update and restart, which needs a new word of Dave
+  - `depends_on:` The update is done. Eight live checks still need DLQ-53 and a free Mac. Desktop login passed. Any further update or restart needs separate authorization.
   - `done_when:` The installed router runs the main of that day and answers its health check. Each of these nine has a recorded result (seen, failed, or not shown with the reason): Edit after an error line cuts the chat at the edited message (DLQ-55); a chat row keeps the keyboard focus when the list is drawn again (DLQ-57); Regenerate and Continue say that they go without the image (DLQ-59); the Auto tool mode offers the search tools with a Markdown pick (DLQ-61); the page arrives with the four headers of the static files (DLQ-62); the image dialog says what is off before a press (DLQ-66); Continue joins its text with one space or none (SHOT-2); a question the router refused can be sent again (L17); a console notice closes by itself (L16).
   - `notes:` In part. On 2026-12-26, on Dave's "Approve all": one fast forward from `f223c26` to `f8db3c8` and one restart at 09:08 UTC, read back without a key ([NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.routerMacUpdate2_20261226`). Before it, `8917694` to `f223c26` earlier that day (`evidence.routerMacUpdate_20261226`) and `f67b546` to `8917694` on 2026-12-25 (`evidence.routerMacUpdate_20261225`). One of the nine checks is seen: the page arrives with the four headers (DLQ-62). Each word of Dave is used up. Please leave the installed checkout on the router Mac as it is: no commit, switch or pull in it. From `81be6aa` on, a newly opened desktop app refuses a router process of older code, so checkout and process have to move together. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
 
@@ -143,26 +145,28 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` The recommendation on record is to cut one after the plan phase 1 gate. That gate also needs DLQ-13.
 
 - [ ] **DLQ-68**: Slim the roadmap file
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding P8 of the plan phase 1 log; carried by the review of 2026-12-24 into the next window, phase 3
-  - `depends_on:` D15: move the evidence of work finished before this window into a dated archive file (recommended), raise the tool's limit, or leave it
+  - `depends_on:` none
+  - `decision:` 2026-12-26. A. Archive completed evidence unchanged in a linked dated file and verify nextsteps.read.
   - `done_when:` As Dave chooses. With A: evidence of work finished before this window moves unchanged into a dated archive file, the roadmap file links it, and `nextsteps.read` returns the roadmap file.
   - `notes:` `docs/NEXT_STEPS.json` is 341 KB since the review of 2026-12-23. The project's own `nextsteps.read` tool refuses it, and every agent that follows the claim file reads it first. Its evidence section alone is 152 KB. Files: `docs/NEXT_STEPS.json`, a new dated archive file beside it, the tests that read the roadmap. Verify: The documentation contract tests and one `nextsteps.read` call in a test.
 
 - [ ] **DLQ-69**: Check the dependencies for advisories each week
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R2 and Q7; carried by the review of 2026-12-24 into the next window, phase 3
-  - `depends_on:` D16: one scheduled workflow that fails on a high finding and changes nothing (recommended), or no schedule. DLQ-63 first (same folder)
+  - `depends_on:` none
+  - `decision:` 2026-12-26. A. Add a weekly advisory check that fails on high findings without modifying dependencies.
   - `done_when:` As Dave chooses. With A: one scheduled workflow runs `pip-audit` on the three requirement files and `npm audit`, fails on a high finding, and changes nothing by itself.
   - `notes:` Advisories are checked only when someone pushes. GitHub's own alerts cannot be read by an agent session, and one alert of 12-22 is still unread. Files: A new workflow file under `.github/workflows/`, `docs/OPERATIONS.md`. Verify: One manual run of the workflow, read back.
 
@@ -179,50 +183,54 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Thirteen interface points are recorded and not decided, and Dave's own test will add to them: titles cut at 30 characters on the router; the approval card leads with permission and call IDs; the avatar looks like a control; "Model is text-only" reads as no tools; Warm model and Auto node sit apart from the model picker; nothing outside the Cluster view shows that a model has failures; tool runs send no Thinking setting; the output limit has no control; an ultrawide window leaves about 3,500 px unused; the starting mode cards are cut at 320 px; and three in the image dialog, added by the review of 2026-12-24: the Clear mask button is stretched tall in its row, the button that opens the dialog is two presses away at every width, and at the first opening the notes on what is off push the form down once. Files: `static/`, `app.py` for the title length, the browser fixtures. Verify: The browser fixtures at 390, 1440 and 5120 px.
 
 - [ ] **DL-FP-01**: End the line rule for the pinned tool handlers
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision DL-FP-01, [brief](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/briefs/DL-FP-01-tool-handler-module.md); carried by the review of 2026-12-24 into the next window, phase 3
-  - `depends_on:` DL-FP-01: A move the handlers, B leave the position out of the fingerprint, C keep the rule. With B, also whether it stays within 1.0.0-rc.1
+  - `depends_on:` none
+  - `decision:` 2026-12-26. B. Omit source position and filename from the fingerprint within 1.0.0-rc.1. Preserve handler content checks.
   - `done_when:` The chosen option is on `main` with its tests, the records it touches are updated, and CI is green.
   - `notes:` Recommended on record: B, within 1.0.0-rc.1.
 
 - [ ] **R7**: Close FastAPI's own documentation routes
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision R7; carried by the review of 2026-12-24 into the next window, phase 3
-  - `depends_on:` R7: A turn `/docs`, `/redoc` and `/openapi.json` off, B require the key, C leave them
+  - `depends_on:` none
+  - `decision:` 2026-12-26. A. Turn off the three built-in API documentation routes and verify their absence.
   - `done_when:` The three routes behave as Dave chose, and a contract test holds it.
   - `notes:` Recommended on record: A.
 
 - [ ] **L18**: Decide what the router Mac does when required peers are missing at a start
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision L18; carried by the review of 2026-12-24 into the next window, phase 3
-  - `depends_on:` L18: A keep the retry and add a check mode, B start with the nodes that answer, C leave it
+  - `depends_on:` none
+  - `decision:` 2026-12-26. A. Keep startup retries and add a peer check before restart.
   - `done_when:` The chosen behavior is built with launcher tests, and docs/OPERATIONS.md matches it.
   - `notes:` Recommended on record: A.
 
 - [ ] **DLQ-45**: Retire the old run and download routes and the old node names
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D7; carried by the review of 2026-12-24 into the next window, phase 3
-  - `depends_on:` D7: retire `/tools/agent/run`, `/tools/agent/resume`, `/models/download` and the old node names in the cluster scripts, yes or no
+  - `depends_on:` none
+  - `decision:` 2026-12-26. Retire the legacy run and download routes and old node names with migration notes and compatibility tests.
   - `done_when:` The routes and names are gone with their tests and documents, the changelog says so, and CI is green.
   - `notes:` Recommended on record: retire them.
 
@@ -306,9 +314,9 @@ None.
 
 ---
 
-## Phase E: Proposed by the user journey audit, not started
+## Phase E: User journey audit
 
-The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eighteen. Dave has not started any of them: none may be claimed until Dave says so. The plan in NEXT_STEPS.json does not hold them yet. The window that DLQ-90 defines numbers its own tasks after them.
+The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Dave started twelve on 2026-12-26. DLQ-97, DLQ-99, DLQ-100 and DLQ-102 retain their separate dependencies.
 
 - [x] **DLQ-91**: Make long chats honest and better at remembering
   - `status:` `done`
@@ -323,58 +331,58 @@ The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eight
   - `notes:` Done 2026-12-25 by a thread of another project of Dave's, all five jobs of [51852372294](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51852372294) green at the merge. On the router Mac since 2026-12-26. No long chat has been tried there by hand yet.
 
 - [ ] **DLQ-92**: Refuse files the app cannot read
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P1`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-02
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` A PDF or Word file gets a clear message before sending, in chats and in projects.
 
 - [ ] **DLQ-93**: Make search find each exact match and chat titles
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P1`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-03
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` A word in two chats returns both; a title returns its chat.
 
 - [ ] **DLQ-94**: Check the key when it is entered
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P1`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-04
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` A wrong key keeps the dialog open and says so.
 
 - [ ] **DLQ-95**: Explain file tools in a project with no output folder
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-05
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` The app says to set the output folder, before or instead of the failed call.
 
 - [ ] **DLQ-96**: Say when a plain request cannot change a file
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-06
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` Auto mode points to file.edit; approval stays required.
 
 - [ ] **DLQ-97**: Read text from PDF and Word files
@@ -389,14 +397,14 @@ The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eight
   - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
 
 - [ ] **DLQ-98**: Paste, drag and attach several files
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-08
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` Up to three images and several text files in one message.
 
 - [ ] **DLQ-99**: Rename and delete projects in the app
@@ -422,14 +430,14 @@ The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eight
   - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
 
 - [ ] **DLQ-101**: Clear the small faults
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-11
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` Feedback confirms or goes away, the $0.00 cost is hidden, photo size is checked before sending, the Whisper message is plain, a phone leaves more room to read.
 
 - [ ] **DLQ-102**: Watch two real people use it
@@ -444,25 +452,25 @@ The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eight
   - `done_when:` Two people who did not build it try audit journeys 1, 3, 8, 11 and 17, with notes. It also needs from Dave: who and when.
 
 - [ ] **DLQ-103**: Add a journey map to the repository
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P1`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-01
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` Each journey has its state, evidence and test, and the specification links to it.
 
 - [ ] **DLQ-104**: Correct the specification
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-02
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` FR-09 is unique, the screens match the app, section 3 matches the journey map.
 
 - [x] **DLQ-105**: Bring the project queue file up to date
@@ -478,64 +486,64 @@ The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eight
   - `notes:` Done 2026-12-24 with DLQ-90: the first section of that file records the start and the finished tasks of the window.
 
 - [ ] **DLQ-106**: Write a short user guide
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-04
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` Someone who did not install DaveLLM can finish audit journeys 1, 3, 7, 11 and 15 from it.
 
 - [ ] **DLQ-107**: List known limits
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P2`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-05
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` Limits still open after the fixes are in the guide and the specification.
 
 - [ ] **DLQ-108**: Update the landing page
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UD-06
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` It mentions projects, tools and approvals, not only chat.
 
 ---
 
-## Phase F: Defined by the second review of 2026-12-24, not started
+## Phase F: Maintenance and review
 
-None may be claimed until Dave starts the window of 2026-12-25 to 2027-01-07.
+Dave started DLQ-109 and DLQ-110 on 2026-12-26. DLQ-111 follows the other work.
 
 - [ ] **DLQ-109**: Hold the dialogs to their width with long names
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` found with DLQ-85
-  - `depends_on:` Dave's start of the window
+  - `depends_on:` none
   - `done_when:` All 9 dialogs show no sideways scroll at 390 and 320 px with project, chat and model names of 80 characters, held by `tests/dialog_widths.cjs`.
 
 - [ ] **DLQ-110**: Shorten the slowest CI job
-  - `status:` `blocked`
+  - `status:` `open`
   - `priority:` `P3`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` found with DLQ-81 to DLQ-89
-  - `depends_on:` Dave's start of the window
+  - `depends_on:` none
   - `done_when:` The slowest job of a green run ends in under 12 minutes (19 on 12-24), with the same tests and gates.
 
 - [ ] **DLQ-111**: Review the window and define the next
@@ -565,7 +573,7 @@ DLQ-112 and DLQ-113 are two defects a second look at DLQ-73 found, both seen on 
   - `source:` second look at DLQ-73, 2026-12-25. Started by Dave on 2026-12-26
   - `depends_on:` none
   - `done_when:` On `/chat` and `/chat/stream` a reply that ends normally with no visible text and no tool call saves no assistant message and writes no cost row, performance row, embedding or artifact, as `/chat/redo` already does (`REDO_EMPTY`, `ANSWER_EMPTY`). The question stays, the page says in one fixed sentence that the model returned no text, and Ask again is offered. An empty reply that an older version saved no longer reaches a model.
-  - `notes:` Done 2026-12-26. `/chat` answers 422 and `/chat/stream` sends one error event with the sentence the redo route already used; only the question is kept, with its title. `chat_turns` leaves an empty reply of an older router out of every prompt, summary and tool run, and the page puts a sentence in its bubble. The failing tests came first (thirteen on the router, one on the page), and `tests/fixtures/davellm/reply_empty.json` is the exchange of the real route. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. On the router Mac since 2026-12-26 09:08 UTC, not tried there by hand yet. No row in the Notion task list.
+  - `notes:` Done 2026-12-26. `/chat` answers 422 and `/chat/stream` sends one error event with the sentence the redo route already used; only the question is kept, with its title. `chat_turns` leaves an empty reply of an older router out of every prompt, summary and tool run, and the page puts a sentence in its bubble. The failing tests came first (thirteen on the router, one on the page), and `tests/fixtures/davellm/reply_empty.json` is the exchange of the real route. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. On the router Mac since 2026-12-26 09:08 UTC, not tried there by hand yet. The task list was reconciled on 2026-12-26.
 
 - [x] **DLQ-113**: Say that an Ask again reply was not kept
   - `status:` `done`
@@ -577,7 +585,7 @@ DLQ-112 and DLQ-113 are two defects a second look at DLQ-73 found, both seen on 
   - `source:` second look at DLQ-73, 2026-12-25. Started by Dave on 2026-12-26
   - `depends_on:` none
   - `done_when:` When a chat is cleared, deleted or changed while an Ask again reply is written, the stream's error event carries `reason` `not_kept`, as it does for a first send. The page keeps the text, says that it was not kept without calling it incomplete, and offers neither Regenerate nor Continue on it. Regenerate and Continue keep their own ending, where the earlier reply stays.
-  - `notes:` Done 2026-12-26. Ask again ends as a first send does: the error event carries `reason` `not_kept`, for a whole reply and for one that broke off, and the page keeps the text with a line under it and offers no button on it. Regenerate and Continue keep their own ending. The failing tests came first (six on the route, one on the page), and the route is held to the fixture the first send is held to. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. On the router Mac since 2026-12-26 09:08 UTC, not tried there by hand yet. No row in the Notion task list.
+  - `notes:` Done 2026-12-26. Ask again ends as a first send does: the error event carries `reason` `not_kept`, for a whole reply and for one that broke off, and the page keeps the text with a line under it and offers no button on it. Regenerate and Continue keep their own ending. The failing tests came first (six on the route, one on the page), and the route is held to the fixture the first send is held to. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. On the router Mac since 2026-12-26 09:08 UTC, not tried there by hand yet. The task list was reconciled on 2026-12-26.
 
 - [x] **DLQ-114**: Let a slow tool run finish with an answer
   - `status:` `done`
