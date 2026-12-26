@@ -494,17 +494,17 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` It says the window started and lists the finished tasks.
   - `notes:` Done 2026-12-24 with DLQ-90: the first section of that file records the start and the finished tasks of the window.
 
-- [ ] **DLQ-106**: Write a short user guide
-  - `status:` `claimed`
+- [x] **DLQ-106**: Write a short user guide
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `codex:air`
-  - `claimed_at:` `2026-12-26T17:39:00Z`
-  - `lease_until:` `2026-12-26T19:39:00Z`
-  - `branch_or_pr:` [45a4138](https://github.com/DaveHomeAssist/DaveLLM/commit/45a41380067378e3a0943c3f4f5d6b267daa01a4)
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [1010590](https://github.com/DaveHomeAssist/DaveLLM/commit/1010590f1e09d5fa3acefd1438ebd098c4e24502)
   - `source:` user journey audit, UD-04
   - `depends_on:` none
   - `done_when:` Someone who did not install DaveLLM can finish audit journeys 1, 3, 7, 11 and 15 from it.
-  - `notes:` Partial 2026-12-26 by codex:air. The guide passed a new reader walkthrough in headless Chromium covering seven current tasks with real router storage, search and file uploads. Model availability and inference were simulated. Verify the guide against original audit journeys 1, 3, 7, 11 and 15 when the source is recovered. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
+  - `notes:` Done 2026-12-26 by codex:air. Replayed audit 1, 3, 7, 11 and 15 in a fresh Chromium session with the real router and a stand-in model. Verified capability labels, a streamed reply and title, CSV content at the model, the project file in Sources and an unchanged copy until Approve once. The approved edit matched the preview. [CI 51984940727](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51984940727). [Earlier walkthrough](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [x] **DLQ-107**: List known limits
   - `status:` `done`
