@@ -537,7 +537,7 @@ class MacApi:
         with tempfile.TemporaryDirectory(prefix="davellm-live-") as folder:
             path = os.path.join(folder, "screen.png")
             try:
-                subprocess.run(["/usr/sbin/screencapture", "-x", "-t", "png", "-R" + ",".join(map(str, box)), path],
+                subprocess.run(["/usr/sbin/screencapture", "-x", "-C", "-t", "png", "-R" + ",".join(map(str, box)), path],
                                timeout=CAPTURE_TIMEOUT_SECONDS, check=True, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return self._decode(path, width, height)
