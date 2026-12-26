@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-77 added, 54 changed, 79 fixed, 7 removed.
+77 added, 54 changed, 80 fixed, 7 removed.
 
 ### Added
 
@@ -233,8 +233,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- The Computer Use model is told that typed text is added to what a field already holds, and to select the old text first when it should not stay. On a made up form with a real model, notes joined together in 3 of 13 tries with this text and in 5 of 5 without it. All three notes came out right in 1 of 13, so several notes in a row still mostly fail. Not tested in a real window yet. [`d60b025`][d60b025] [#144][pr144] 2026-12-26
 - A tool that is not selected for a message no longer runs when the model writes the call as text. The run stops and says why, as it did for the usual form of a call. [`81be6aa`][81be6aa] 2026-12-25
-- Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. Not tested with a real model yet. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
+- Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. The second try was seen to work four times with a real model on a Mac on 2026-12-26. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
 - The activity of a tool run stays under its own question when an unsent message or an error line sits above it, and no longer shows under a later question with the same words. A run saved while another chat is open takes its Return to active tool run button away at once. [`bf5a167`][bf5a167] DLQ-76 2026-12-24
 - A tool run whose own task in the router fails now ends at once and says so, in the run, the chat and the saved summary, with one fixed message and the reason code `run_task_failed`. It used to stay `running` until the router dropped it an hour later, and the start of a run left no trace. The error's type name goes to the recent errors, never its text. [`a928f12`][a928f12] DLQ-56 2026-12-24
 - A run whose approval nobody answers ends when the 300 seconds are over. It used to end when something next read it. [`f5c866d`][f5c866d] L15 2026-12-23
@@ -472,7 +473,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 [b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
 [48928b2]: https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799
+[d60b025]: https://github.com/DaveHomeAssist/DaveLLM/commit/d60b0252ac1ac506927ded49de5e4514581b1693
 [4069edd]: https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f
+[pr144]: https://github.com/DaveHomeAssist/DaveLLM/pull/144
 [pr142]: https://github.com/DaveHomeAssist/DaveLLM/pull/142
 [pr133]: https://github.com/DaveHomeAssist/DaveLLM/pull/133
 [pr131]: https://github.com/DaveHomeAssist/DaveLLM/pull/131
