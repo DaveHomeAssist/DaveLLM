@@ -71,6 +71,27 @@ def test_a_rejected_call_is_saved_with_what_it_asked_for(router_factory, tmp_pat
     assert pending["nonce"] not in json.dumps(activity) and "output" not in step
 
 
+def test_a_run_stopped_for_its_answer_keeps_the_steps_it_answered_from(router_factory, monkeypatch):
+    """DLQ-114: a run short of time is asked for its answer with no tools. What it says is for the model only."""
+    router, client, _ = router_factory(tools=True)
+    monkeypatch.setattr(router, "answer_reserve", lambda run_seconds, step_seconds: 10_000.0)
+    cid = conversation(client)
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        route = mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+            reply(tool_calls=[call("call_info", "system.info", {})]),
+            reply("From what I found.", tool_calls=[call("call_late", "system.info", {})]),
+            reply("From what I found."),
+        ])
+        settled(client, new_run(client, conversation_id=cid, selected_tools=["system.info"]).json()["run_id"])
+    assert router.ANSWER_NOW in route.calls.last.request.content.decode()
+    shown = client.get(f"/conversations/{cid}", headers=AUTH).json()
+    assert shown["messages"][-1]["content"] == "From what I found."
+    steps = shown["tool_activity"]["0"]["calls"]
+    assert [step["name"] for step in steps] == ["system.info"] and steps[0]["output"]
+    assert router.ANSWER_NOW not in json.dumps(shown)
+
+
 def test_secrets_are_hidden_before_text_is_shortened():
     text = saved_text(json.dumps({
         "content": 'DAVE_API_KEY=abc123\nport: 80\n"client_secret": "two words"\nAuthorization: Bearer abc.def',
@@ -150,3 +171,22 @@ def test_no_part_of_a_private_key_is_saved():
     # A list in which one entry only names the first line of a key keeps its other entries.
     found = {"matches": [{"path": "a.md", "text": begin}, {"path": "b.md", "text": "cue 4"}]}
     assert "cue 4" in saved_text(json.dumps(found), STEP_OUTPUT_CHARS)
+
+
+def test_more_ways_a_file_writes_a_secret_are_hidden():
+    nested = json.dumps({"password": "hunter2 long"})  # a settings file kept as text inside another one
+    for line in (
+        'SECRET_KEY = "hunter2"', "DB_PASS=hunter2", "pwd: hunter2", "credential=hunter2",
+        r'password = "ab\"hunter2"', nested, json.dumps(nested), 'password="open hunter2',
+        "Authorization: token hunter2", 'Authorization: Digest user="a", response="hunter2"',
+    ):
+        text = saved_text(json.dumps({"text": f"port: 80\n{line}\nafter: 90"}), STEP_OUTPUT_CHARS)
+        assert "hunter2" not in text and "port: 80" in text and "after: 90" in text, text
+    assert "hunter2" not in saved_text(json.dumps({"password": ["hunter2"], "secret": {"x": "hunter2"}}), 400)
+    plain = "bypass: yes, compass=north, max_tokens: 9, passed: 12"
+    assert saved_text(json.dumps({"text": plain}), 400) == json.dumps({"text": plain})
+
+
+def test_half_a_character_in_a_result_leaves_the_chat_readable():
+    """A result can escape half of an emoji. The router could not send a chat that holds it."""
+    assert saved_text('{"a": "x\\ud83d", "b": 1}', 400).encode("utf-8") == b'{"a": "x?", "b": 1}'

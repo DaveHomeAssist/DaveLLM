@@ -23,11 +23,19 @@ CHAT_CHARS = 200_000
 HIDDEN = "[hidden]"
 DETAIL_KEYS = ("input", "output", "error")
 
-_SECRET_WORD = r"(?:password|passwd|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|token|secret|authorization)"
+_SECRET_WORD = (
+    r"(?:password|passwd|passphrase|(?<=[_-])pass|(?<![a-z])pwd|credentials?|authorization|token|secret|"
+    r"(?:api|access|private|secret)[_-]?key)"
+)
 _SECRET_KEY = re.compile(rf"{_SECRET_WORD}$", re.I)
 # A value after a secret's name, as settings files, JSON and code write it. The name stays readable.
+# The quotes can be escaped, when such a file is itself a text inside JSON. A quote that is never closed
+# hides the rest of its line.
 _NAMED_SECRET = re.compile(
-    rf"({_SECRET_WORD}[\"']?\s*[:=]\s*)(?:\"[^\"\n]*\"|'[^'\n]*'|(?:Bearer|Basic)\s+\S+|[^\s,;]+)", re.I)
+    rf"({_SECRET_WORD}(?:\\*[\"'])?\s*[:=]\s*)(?:"
+    r"(\\+[\"'])[^\n]*?(?:\2|(?=\n)|\Z)|"
+    r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|[\"'][^\n]*|"
+    r"(?:Bearer|Basic|Token)\s+\S+|Digest\s[^\n]*|[^\s,;]+)", re.I)
 _URL_PASSWORD = re.compile(r"(://[^\s/:@]*:)[^\s/@]+(?=@)")
 
 
@@ -50,7 +58,7 @@ def _hide(value: Any, key: list[bool] | None = None) -> Any:
     A tool that gives a file line by line spreads a key over the entries of a list, so entries share it.
     """
     if isinstance(value, dict):
-        return {name: HIDDEN if isinstance(item, str) and _SECRET_KEY.search(str(name)) else _hide(item, key)
+        return {name: HIDDEN if isinstance(item, (str, list, dict)) and _SECRET_KEY.search(str(name)) else _hide(item, key)
                 for name, item in value.items()}
     if isinstance(value, list):
         key = [False]
@@ -84,6 +92,11 @@ def _shorten(value: Any, limit: int) -> Any:
 
 
 def saved_text(value: Any, limit: int) -> str:
+    """The text to keep of `value`. Half a character, which no answer can carry, becomes a question mark."""
+    return _saved_text(value, limit).encode("utf-8", "replace").decode("utf-8")
+
+
+def _saved_text(value: Any, limit: int) -> str:
     """`value` as the text to keep: secrets hidden first, then long strings shortened to fit `limit`.
 
     Shortening the strings inside keeps the JSON whole, so the app can still say how many matches or lines
