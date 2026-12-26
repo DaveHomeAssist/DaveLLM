@@ -555,26 +555,26 @@ None may be claimed until Dave starts the window of 2026-12-25 to 2027-01-07.
 Two defects a second look at DLQ-73 found, both seen on the real page and router at `f67b546` with a stand in for the model. Dave has been asked. None may be claimed until Dave says so.
 
 - [ ] **DLQ-112**: Keep a reply with no text out of the chat
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
-  - `branch_or_pr:` `none`
-  - `source:` second look at DLQ-73, 2026-12-25
-  - `depends_on:` Dave's word to start
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-26T06:39:14+00:00`
+  - `lease_until:` `2026-12-26T10:39:14+00:00`
+  - `branch_or_pr:` `main`
+  - `source:` second look at DLQ-73, 2026-12-25. Started by Dave on 2026-12-26
+  - `depends_on:` none
   - `done_when:` On `/chat` and `/chat/stream` a reply that ends normally with no visible text and no tool call saves no assistant message and writes no cost row, performance row, embedding or artifact, as `/chat/redo` already does (`REDO_EMPTY`, `ANSWER_EMPTY`). The question stays, the page says in one fixed sentence that the model returned no text, and Ask again is offered. An empty reply that an older version saved no longer reaches a model.
   - `notes:` Today the empty reply is saved, shows as an empty bubble and goes back to the model with the next message, which CLAUDE.md says must not happen ("Never persist an empty assistant turn"). Files: `app.py` (`chat`, `chat_stream`, `prepare_history_for_prompt` or the code that saves a reply, all below the pinned handlers), `static/composer.js`, `tests/test_stream_persistence.py`, `tests/test_composer.mjs`, one fixture taken from the real route, CLAUDE.md. Verify: a failing test for each route first. No row in the Notion task list yet.
 
 - [ ] **DLQ-113**: Say that an Ask again reply was not kept
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
-  - `branch_or_pr:` `none`
-  - `source:` second look at DLQ-73, 2026-12-25
-  - `depends_on:` Dave's word to start
+  - `claimed_by:` `claude:plan-session`
+  - `claimed_at:` `2026-12-26T06:39:14+00:00`
+  - `lease_until:` `2026-12-26T10:39:14+00:00`
+  - `branch_or_pr:` `main`
+  - `source:` second look at DLQ-73, 2026-12-25. Started by Dave on 2026-12-26
+  - `depends_on:` none
   - `done_when:` When a chat is cleared, deleted or changed while an Ask again reply is written, the stream's error event carries `reason` `not_kept`, as it does for a first send. The page keeps the text, says that it was not kept without calling it incomplete, and offers neither Regenerate nor Continue on it. Regenerate and Continue keep their own ending, where the earlier reply stays.
   - `notes:` Today the page calls that text an incomplete reply and offers both, and pressing Continue answers "There is no reply to redo". Files: `app.py` (`chat_redo`), `static/composer.js` (`redoReply`), `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: a failing test on the route and one on the page first. No row in the Notion task list yet.
 
