@@ -15,10 +15,10 @@ only even for a hostile repository, so every Git process goes through
 - Fixed ``GIT_CONFIG_*`` overrides disable fsmonitor, hooks, the pager,
   credential helpers, attribute files, signature checks, submodule recursion,
   and implicit bare repositories.
-- After admission Git works on a private Git directory: a copy of the refs and
-  of the repository's settings without filter drivers and includes, next to
-  the real objects and index. A repository whose configuration changes while a
-  tool runs therefore cannot add a filter program.
+- Discovery walks up to the tool root without Git. Git parses snapshots of
+  the settings in isolation with includes disabled. The private Git directory
+  holds the copied refs and checked settings without filters or includes,
+  next to the real objects and index.
 - Diff-producing commands also pass ``--no-ext-diff`` and ``--no-textconv``.
 
 Repositories are admitted only when the requested folder passes the extended
@@ -309,11 +309,24 @@ class Repository:
     env: dict[str, str]  # names the private Git directory
     deadline: float
     git_dir: Path  # the repository's own
+    common_dir: Path
     live_env: dict[str, str]
 
     def live(self, *args: str) -> GitResult:
-        """Run on the repository's own Git directory. Only for commands that never read the content of
-        a working file, because its configuration can change at any time and name a filter."""
+        """Only the approved update-ref needs to run against the original Git directory."""
+        if args == ("worktree", "list", "--porcelain"):
+            common = Path(self.env["GIT_DIR"]).parent / "common"
+            _copy_worktrees(self.common_dir, common, self.deadline)
+            result = self.output(*args)
+            # Git derives the main worktree's path from the common directory.
+            main = self.common_dir.parent if self.common_dir.name == ".git" else self.common_dir
+            first, newline, rest = result.stdout.partition(b"\n")
+            if not first.startswith(b"worktree ") or not newline:
+                raise FileToolError(GIT_FAILED)
+            stdout = b"worktree " + os.fsencode(main.as_posix()) + newline + rest
+            return GitResult(result.returncode, stdout, result.stderr, result.truncated)
+        if args[:1] != ("update-ref",):
+            return self.output(*args)
         result = run_git(args, cwd=self.top, env=self.live_env, deadline=self.deadline)
         if result.returncode != 0 and not result.truncated:
             raise FileToolError(GIT_FAILED)
@@ -342,82 +355,39 @@ def open_repository(arguments: Mapping[str, Any], resolve: Callable[[str], Path]
     """Admit the repository named by ``path``; every refusal is a fixed message."""
     deadline = time.monotonic() + GIT_TIMEOUT_SECONDS
     target = resolve(_option(arguments, "path", "."))
-    if not target.is_dir():
+    if not _inside(target, roots) or has_secret_component(target) or not target.is_dir():
         raise FileToolError(NOT_A_WORK_TREE)
 
-    # Git can consult .git/objects/info/alternates even for the initial
-    # rev-parse discovery probe. Refuse a hostile/special alternates file in a
-    # normal in-tree .git directory before starting Git, otherwise a FIFO can
-    # block discovery until the tool timeout. Linked/.git-file layouts still
-    # go through the privacy-preserving Git discovery path below.
-    # The probe also opens HEAD, config and commondir, so a FIFO, link or other
-    # non-regular file at any of those names is refused here too, before Git
-    # can block on it (DLA-02).
-    direct_git = target / ".git"
-    if not direct_git.is_symlink() and direct_git.is_dir():
-        if _special_metadata(direct_git) or _names_alternates(direct_git / "objects"):
-            raise FileToolError(UNSUPPORTED_REPOSITORY)
-    elif not direct_git.is_symlink() and direct_git.is_file():
-        # A linked worktree's .git file: newer Git (2.5x) opens the common
-        # directory's objects/info/alternates during the rev-parse probe too, so
-        # check it first. Only locations inside the roots are inspected, so the
-        # answer never reveals anything about a .git file that points outside.
-        git_dir, common = _linked_dirs(target, direct_git, roots)
-        if git_dir is not None and _special_metadata(git_dir):
-            raise FileToolError(UNSUPPORTED_REPOSITORY)
-        if common is not None and (_special_metadata(common) or _names_alternates(common / "objects")):
-            raise FileToolError(UNSUPPORTED_REPOSITORY)
-
-    git = git_executable()
-    # Discovery may reach the tool root but never the folder above it.
-    ceiling = {"GIT_CEILING_DIRECTORIES": str(deepest_root(target, roots).parent)}
-    # Keep discovery to metadata paths that do not require Git to inspect the
-    # object database. Asking Git for `--git-path objects` can make it read
-    # objects/info/alternates before we have validated that file; a FIFO there
-    # would then block this very first probe until the tool timeout.
-    probe = run_git(
-        ("rev-parse", "--path-format=absolute", "--is-inside-work-tree", "--show-toplevel",
-         "--absolute-git-dir", "--git-common-dir"),
-        cwd=target, env=git_environment(git, ceiling), deadline=deadline,
-    )
-    if probe.returncode != 0:
-        if b"dubious ownership" in probe.stderr:
-            raise FileToolError(UNTRUSTED_REPOSITORY)
-        raise FileToolError(NOT_A_WORK_TREE)
-    fields = probe.stdout.decode("utf-8", "replace").split("\n")
-    if len(fields) < 4 or fields[0] != "true":
-        raise FileToolError(NOT_A_WORK_TREE)
-    top, git_dir, common_dir = (_real(item) for item in fields[1:4])
-    # With DaveLLM's from-scratch environment there is no inherited
-    # GIT_OBJECT_DIRECTORY. Git's own alternate-object mechanism is rejected
-    # below, so the primary object database is the common Git directory's
-    # objects folder. Resolve it ourselves instead of asking Git to inspect it.
-    objects = _real(str(common_dir / "objects"))
-    for location in (top, git_dir, common_dir, objects):
-        # The same answer as a folder that is not a repository, so a .git file or
-        # symlink never reveals whether something outside is a Git directory.
-        if not _inside(location, roots) or has_secret_component(location):
-            raise FileToolError(NOT_A_WORK_TREE)
+    try:
+        top, git_dir, common_dir = _discover(target, roots)
+    except (OSError, UnicodeError):
+        raise FileToolError(NOT_A_WORK_TREE) from None
+    objects = common_dir / "objects"
     if not _free_of_links(git_dir, common_dir, objects) or _names_alternates(objects):
         raise FileToolError(UNSUPPORTED_REPOSITORY)
-    # From here on Git uses exactly the admitted locations and never discovers others.
-    located = {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(top)}
-    listing = run_git(("config", "--list", "--show-scope", "-z"), cwd=top, env=git_environment(git, located),
-                      deadline=deadline)
-    if listing.returncode != 0 or listing.truncated:
-        raise FileToolError(GIT_FAILED)
-    private, private_git = _private_git_dir(git_dir, common_dir, _private_config(listing.stdout), deadline)
+    git = git_executable()
+    private, private_git = _private_git_dir(top, git_dir, common_dir, git, deadline)
     env = git_environment(git, {
         "GIT_DIR": str(private_git), "GIT_WORK_TREE": str(top), "GIT_OBJECT_DIRECTORY": str(objects),
         "GIT_INDEX_FILE": str(git_dir / "index"),
     })
     display = relative_display(top, deepest_root(top, roots))
-    repository = Repository(top, display, env, deadline, git_dir, git_environment(git, located))
+    located = {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(top)}
+    repository = Repository(top, display, env, deadline, git_dir, common_dir, git_environment(git, located))
     weakref.finalize(repository, shutil.rmtree, private, ignore_errors=True)
+    # Git can now validate the format and HEAD without opening the source config.
+    probe = repository.git("rev-parse", "--path-format=absolute", "--is-inside-work-tree",
+                           "--show-toplevel", "--absolute-git-dir", "--git-common-dir")
+    if probe.returncode != 0 and b"dubious ownership" in probe.stderr:
+        raise FileToolError(UNTRUSTED_REPOSITORY)
+    fields = os.fsdecode(probe.stdout).rstrip("\n").split("\n")
+    if (probe.returncode != 0 or probe.truncated or len(fields) != 4 or fields[0] != "true"
+            or tuple(map(_real, fields[1:])) != (top, private_git, private / "common")):
+        raise FileToolError(NOT_A_WORK_TREE)
     return repository
 
 
-# Files Git opens while discovering a repository, before anything we validate later.
+# Files checked before resolving a common directory or copying metadata.
 DISCOVERY_METADATA = ("HEAD", "config", "commondir", "gitdir")
 
 
@@ -425,7 +395,6 @@ def _special_metadata(git_dir: Path) -> bool:
     """Whether a discovery file in ``git_dir`` is a link or special file Git could block on.
 
     Checked with lstat only, so nothing is opened and nothing outside is followed.
-    A symlink here would be refused by ``_free_of_links`` after the probe anyway.
     """
     for name in DISCOVERY_METADATA:
         try:
@@ -439,36 +408,75 @@ def _special_metadata(git_dir: Path) -> bool:
     return False
 
 
-def _linked_dirs(target: Path, dotgit: Path, roots: Sequence[Path]) -> tuple[Path | None, Path | None]:
-    """The worktree Git directory a ``.git`` file names and its common directory,
-    each only when it lies inside the roots.
-
-    Both ``.git`` and ``commondir`` are read like any extended-tool file (no link
-    following, non-blocking, bounded). Anything unexpected gives None and the
-    regular discovery below decides, with its usual fixed messages.
-    """
-    def admitted(path: Path) -> Path | None:
-        real = _real(str(path))
-        return real if _inside(real, roots) and not has_secret_component(real) else None
-
+def _optional_metadata(path: Path, limit: int = METADATA_MAX_BYTES) -> bytes | None:
+    """Only a missing file is optional. Never skip unreadable or unsafe settings."""
     try:
-        text = read_admitted_bytes(dotgit, GITFILE_MAX_BYTES).decode("utf-8")
-    except (FileToolError, OSError, UnicodeDecodeError):
-        return None, None
-    line = text.split("\n", 1)[0].rstrip("\r")
-    if not line.startswith("gitdir: "):
-        return None, None
-    git_dir = admitted(target / line[len("gitdir: "):])
-    if git_dir is None:
-        return None, None
-    try:
-        named = read_admitted_bytes(git_dir / "commondir", GITFILE_MAX_BYTES).decode("utf-8")
+        return read_admitted_bytes(path, limit)
     except FileToolError as exc:
-        return git_dir, (git_dir if str(exc) == FILE_NOT_FOUND else None)
-    except (OSError, UnicodeDecodeError):
-        return git_dir, None
-    named = named.split("\n", 1)[0].rstrip("\r")
-    return git_dir, (admitted(git_dir / named) if named else None)
+        if str(exc) == FILE_NOT_FOUND:
+            return None
+        raise
+
+
+def _pointer(path: Path, prefix: str = "") -> Path:
+    """A Git file requires a gitdir line. An absent commondir means the Git directory itself."""
+    try:
+        raw = _optional_metadata(path, GITFILE_MAX_BYTES)
+    except FileToolError:
+        raise FileToolError(NOT_A_WORK_TREE) from None
+    if raw is None:
+        if not prefix:
+            return path.parent
+        raise FileToolError(NOT_A_WORK_TREE)
+    line = os.fsdecode(raw).rstrip("\r\n")
+    if not line.startswith(prefix) or line == prefix or any(c in line for c in "\0\r\n"):
+        raise FileToolError(NOT_A_WORK_TREE)
+    return path.parent / line[len(prefix):]
+
+
+def _discover(target: Path, roots: Sequence[Path]) -> tuple[Path, Path, Path]:
+    """Find the nearest working tree without letting Git discover a config file."""
+    def admitted(path: Path) -> Path:
+        real = _real(str(path))
+        if not _inside(real, roots) or has_secret_component(real):
+            raise FileToolError(NOT_A_WORK_TREE)
+        return real
+
+    root = deepest_root(target, roots)
+    top = target
+    while True:
+        dotgit = top / ".git"
+        try:
+            dotgit.lstat()
+            break
+        except FileNotFoundError:
+            # Stop inside Git metadata and at bare repositories, even inside another checkout.
+            if top == root or ((top / "HEAD").is_file() and (top / "objects").is_dir()
+                               and (top / "refs").is_dir()):
+                raise FileToolError(NOT_A_WORK_TREE) from None
+            top = top.parent
+
+    git_dir = admitted(dotgit)
+    if git_dir.is_file():
+        git_dir = admitted(_pointer(git_dir, "gitdir: "))
+    if not git_dir.is_dir() or target.is_relative_to(git_dir):
+        raise FileToolError(NOT_A_WORK_TREE)
+    if _special_metadata(git_dir):
+        raise FileToolError(UNSUPPORTED_REPOSITORY)
+    common = admitted(_pointer(git_dir / "commondir"))
+    if not common.is_dir() or target.is_relative_to(common):
+        raise FileToolError(NOT_A_WORK_TREE)
+    if common != git_dir and _special_metadata(common):
+        raise FileToolError(UNSUPPORTED_REPOSITORY)
+    objects = admitted(common / "objects")
+    if not (git_dir / "HEAD").is_file() or not objects.is_dir() or not (common / "refs").is_dir():
+        raise FileToolError(NOT_A_WORK_TREE)
+    # An explicit private GIT_DIR cannot check ownership of the original paths.
+    if hasattr(os, "geteuid"):
+        owner = os.geteuid()
+        if any(path.lstat().st_uid != owner for path in (top, dotgit, git_dir, common)):
+            raise FileToolError(UNTRUSTED_REPOSITORY)
+    return top, git_dir, common
 
 
 def _names_alternates(objects: Path) -> bool:
@@ -524,18 +532,57 @@ def _free_of_links(*directories: Path) -> bool:
     return True
 
 
-def _private_config(listing: bytes) -> bytes:
-    """The repository's own settings as one plain file, without the ones that name filters or other files.
+def _config_entries(source: Path, private: Path, git: str, deadline: float) -> list[tuple[bytes, bytes | None]]:
+    """Parse only the bytes admitted here. The raw file is never a repository config."""
+    data = _optional_metadata(source)
+    if data is None:
+        return []
+    snapshot = private / "settings"
+    snapshot.write_bytes(data)
+    env = git_environment(git, {"GIT_DIR": str(private / "common"), "GIT_WORK_TREE": str(private)})
+    result = run_git(("config", "--no-includes", "--file", str(snapshot), "--list", "-z"),
+                     cwd=private, env=env, deadline=deadline)
+    snapshot.unlink()
+    if result.returncode != 0 or result.truncated:
+        raise FileToolError(NOT_A_WORK_TREE)
+    entries = []
+    for entry in result.stdout.split(b"\0"):
+        if entry:
+            key, separator, value = entry.partition(b"\n")
+            entries.append((key, value if separator else None))
+    return entries
 
-    ``listing`` is ``git config --list --show-scope -z``: scope and entry in turn, with includes already
-    expanded. The settings DaveLLM forces are in the ``command`` scope and stay in the environment.
-    """
-    fields = listing.split(b"\0")
+
+def _config_bool(value: bytes | None) -> bool:
+    if value is None or value.lower() in (b"true", b"on", b"yes"):
+        return True
+    if value.lower() in (b"", b"false", b"off", b"no"):
+        return False
+    if re.fullmatch(rb"[+-]?[0-9]+[kKmMgG]?", value):
+        return re.search(rb"[1-9]", value) is not None
+    raise FileToolError(NOT_A_WORK_TREE)
+
+
+def _private_config(top: Path, git_dir: Path, common_dir: Path, private: Path, git: str, deadline: float) -> bytes:
+    """Flatten the checked settings in Git's order, omitting filters, includes and layout overrides."""
+    entries = _config_entries(common_dir / "config", private, git, deadline)
+    layout = dict(entries)
+    if _config_bool(layout.get(b"extensions.worktreeconfig", b"false")):
+        local = _config_entries(git_dir / "config.worktree", private, git, deadline)
+        entries.extend(local)
+        layout.update(local)
+    elif git_dir != common_dir:
+        # Without worktreeConfig, core.bare and core.worktree apply only to the main checkout.
+        layout = {}
+    if _config_bool(layout.get(b"core.bare", b"false")):
+        raise FileToolError(NOT_A_WORK_TREE)
+    if b"core.worktree" in layout:
+        worktree = layout[b"core.worktree"]
+        if not worktree or _real(str(git_dir / os.fsdecode(worktree))) != top:
+            raise FileToolError(NOT_A_WORK_TREE)
+
     lines = []
-    for scope, entry in zip(fields[::2], fields[1::2]):
-        if scope not in (b"local", b"worktree"):
-            continue
-        key, has_value, value = entry.partition(b"\n")
+    for key, value in entries:
         section, _, rest = key.partition(b".")
         subsection, dotted, variable = rest.rpartition(b".")
         if section.lower() in DROPPED_SECTIONS or key.lower() in DROPPED_SETTINGS:
@@ -544,7 +591,7 @@ def _private_config(listing: bytes) -> bytes:
             continue
         quoted = subsection.replace(b"\\", b"\\\\").replace(b'"', b'\\"')
         lines.append(b"[" + section + (b' "' + quoted + b'"' if dotted else b"") + b"]")
-        if has_value:
+        if value is not None:
             escaped = value.replace(b"\\", b"\\\\").replace(b'"', b'\\"').replace(b"\n", b"\\n")
             lines.append(b"\t" + variable + b' = "' + escaped + b'"')
         else:
@@ -552,11 +599,43 @@ def _private_config(listing: bytes) -> bytes:
     return b"\n".join(lines) + b"\n"
 
 
-def _copy_metadata(source: Path, target: Path, deadline: float) -> None:
+def _copy_worktrees(source: Path, target: Path, deadline: float) -> None:
+    """Copy only listing metadata, keeping relative gitdir pointers anchored at their source."""
+    folder = source / "worktrees"
+    try:
+        if folder.is_symlink():
+            raise FileToolError(UNSUPPORTED_REPOSITORY)
+        if not folder.exists():
+            return
+        for entry in folder.iterdir():
+            if time.monotonic() >= deadline:
+                raise FileToolError(GIT_TIMED_OUT)
+            if not stat.S_ISDIR(entry.lstat().st_mode):
+                continue
+            pointer = _optional_metadata(entry / "gitdir", GITFILE_MAX_BYTES)
+            if not pointer:
+                continue
+            dest = target / "worktrees" / entry.name
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "commondir").write_bytes(b"../..\n")
+            path = entry / os.fsdecode(pointer.rstrip(b"\r\n"))
+            (dest / "gitdir").write_bytes(os.fsencode(os.path.normpath(path)) + b"\n")
+            _copy_metadata(entry, dest, deadline, listing=True)
+    except OSError:
+        raise FileToolError(GIT_FAILED) from None
+
+
+def _copy_metadata(source: Path, target: Path, deadline: float, *, listing: bool = False) -> None:
     """Copy the small files Git reads for refs and status; objects and the index stay where they are."""
-    names = [name for name in COPIED_FILES if (source / name).is_file()]
-    names += [entry.name for entry in os.scandir(source) if entry.name.startswith("sharedindex.")]
-    for folder in COPIED_FOLDERS:
+    if listing:
+        # A reftable worktree stores its HEAD in its own tables.
+        names = ["HEAD", "locked"]
+        folders = ("refs", "reftable")
+    else:
+        names = [name for name in COPIED_FILES if (source / name).is_file()]
+        names += [entry.name for entry in os.scandir(source) if entry.name.startswith("sharedindex.")]
+        folders = COPIED_FOLDERS
+    for folder in folders:
         for directory, _, files in os.walk(source / folder):
             relative = Path(directory).relative_to(source)
             (target / relative).mkdir(parents=True, exist_ok=True)
@@ -564,25 +643,22 @@ def _copy_metadata(source: Path, target: Path, deadline: float) -> None:
     for name in names:
         if time.monotonic() >= deadline:
             raise FileToolError(GIT_TIMED_OUT)
-        try:
-            data = read_admitted_bytes(source / name, METADATA_MAX_BYTES)
-        except FileToolError as exc:
-            if str(exc) == FILE_NOT_FOUND:  # a ref deleted or packed meanwhile
-                continue
-            raise
-        (target / name).write_bytes(data)
+        data = _optional_metadata(source / name)
+        if data is not None:  # a ref can be deleted or packed meanwhile
+            (target / name).write_bytes(data)
 
 
-def _private_git_dir(git_dir: Path, common_dir: Path, config: bytes, deadline: float) -> tuple[Path, Path]:
+def _private_git_dir(top: Path, git_dir: Path, common_dir: Path, git: str, deadline: float) -> tuple[Path, Path]:
     """A private folder and the Git directory in it, whose configuration nobody else can change.
 
     Git reads its configuration again in every process, so a filter written into the repository's own
     file after the check would run. These processes read the checked copy instead.
     """
-    private = Path(tempfile.mkdtemp(prefix="davellm-git-"))
+    private = Path(tempfile.mkdtemp(prefix="davellm-git-")).resolve()
     try:
         common = private / "common"
         common.mkdir()
+        config = _private_config(top, git_dir, common_dir, private, git, deadline)
         _copy_metadata(common_dir, common, deadline)
         (common / "refs").mkdir(exist_ok=True)
         (common / "config").write_bytes(config)
@@ -595,7 +671,7 @@ def _private_git_dir(git_dir: Path, common_dir: Path, config: bytes, deadline: f
         return private, linked
     except (OSError, FileToolError) as exc:
         shutil.rmtree(private, ignore_errors=True)
-        if isinstance(exc, FileToolError) and str(exc) == GIT_TIMED_OUT:
+        if isinstance(exc, FileToolError) and str(exc) in (GIT_TIMED_OUT, GIT_UNAVAILABLE, NOT_A_WORK_TREE):
             raise
         raise FileToolError(UNSUPPORTED_REPOSITORY) from None
 

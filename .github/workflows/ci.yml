@@ -15,16 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     # The slowest of the last 20 green runs on main took 18 minutes (DLQ-86).
     timeout-minutes: 35
-    env:
-      # GitHub's runners set this to the Google Chrome they carry, which asks Google's hosts for things on
-      # its own. The fixtures run on Playwright's Chromium (DLQ-81).
-      CHROME_BIN: ""
     strategy:
       fail-fast: false
       matrix:
         python: ["3.12", "3.13", "3.14"]
     steps:
-      # tests/test_ci_workflow.py holds the version of each action, here and in the two desktop jobs.
+      # tests/test_ci_workflow.py holds the version of each action across all jobs.
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
@@ -52,7 +48,10 @@ jobs:
 
       - name: Tests
         run: |
-          python -m coverage run -m pytest -q
+          # Each Python version runs and verifies its own partition before the package gate.
+          python -m scripts.ci_shards 4 "$RUNNER_TEMP/shards" \
+            python -m coverage run -m pytest -q
+          python -m coverage combine "$RUNNER_TEMP/shards"
           python -m coverage report
           python -m coverage xml
 
@@ -103,15 +102,42 @@ jobs:
       - name: Dependency audit
         run: npm audit --audit-level=high
 
+      - name: Whitespace check
+        run: git diff --check
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      # GitHub's runners set this to the Google Chrome they carry, which asks Google's hosts for things on
+      # its own. The fixtures run on Playwright's Chromium (DLQ-81).
+      CHROME_BIN: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt -r requirements-toolrunner.txt
+
+      - name: npm install
+        run: npm ci
+
       # The download and the system packages come from other hosts and take about half a minute. They have a
       # limit of their own, so a slow one fails here by name and takes no time from the fixtures.
       - name: Install the browser for the fixtures
-        if: matrix.python == '3.14'
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium || npx playwright install --with-deps chromium
 
       - name: Compact workspace browser fixture
-        if: matrix.python == '3.14'
         timeout-minutes: 10
         # DLQ-85: every layout fixture runs with a wide and with a narrow default font.
         run: |
@@ -126,7 +152,6 @@ jobs:
           done
 
       - name: Console, tool picker, project files and sidebar fixtures
-        if: matrix.python == '3.14'
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -155,7 +180,6 @@ jobs:
       # This fixture starts a router of its own, because it needs one whose image generator is off and whose
       # Enhance prompt has no model.
       - name: Image dialog fixture
-        if: matrix.python == '3.14'
         timeout-minutes: 6
         run: |
           set -euo pipefail
@@ -166,7 +190,6 @@ jobs:
           done
 
       - name: Console keyboard and landmark fixtures
-        if: matrix.python == '3.14'
         timeout-minutes: 4
         run: |
           set -euo pipefail
@@ -177,9 +200,6 @@ jobs:
             echo "default font: $(fc-match -f '%{family}' sans-serif)"
             xvfb-run -a node_modules/.bin/electron --no-sandbox tests/browser_navigation.cjs
           done
-
-      - name: Whitespace check
-        run: git diff --check
 
   # The Windows driver moves the mouse and types through Win32, which only a Windows desktop can prove.
   windows-desktop:
@@ -195,6 +215,9 @@ jobs:
 
       - name: Install Python dependencies
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Check node provisioning with the Windows PowerShell parser
+        run: python -m pytest -q tests/test_node_provisioning.py
 
       - name: Computer Use on a real desktop
         run: python -m pytest -q -rs tests/test_computer_use_windows.py tests/test_computer_use_driver.py tests/test_computer_use.py

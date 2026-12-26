@@ -12,11 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-77 added, 54 changed, 80 fixed, 7 removed.
+78 added, 56 changed, 84 fixed, 7 removed.
 
 ### Added
 
 #### Chat
+
+- Attach several text files and up to three images together by picker, paste or drop. Remove individual files before sending. DLQ-98 2026-12-26
 
 - The steps of a finished tool run are saved with its chat, with what each call was asked and what it gave, so they are still there after DaveLLM restarts. Long text is shortened, and secrets the router recognizes are hidden. Runs saved before this change keep showing their short summary. [#142][pr142] 2026-12-26
 - A line in a long chat that shows where the model's word for word memory starts. The model gets the messages above it as a short summary. The line says so when that summary could not be written. DLQ-91 2026-12-25
@@ -118,6 +120,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- Project chats explain how to select an output folder and request a reviewed file edit. The [first project guide](docs/USER_GUIDE.md) and [journey map](docs/JOURNEYS.md) cover the main screens and current limits. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
+
+- Chat and project file pickers now explain that PDF and Word files cannot be read and ask for a text file before sending or uploading. DLQ-92, 2026-12-26.
 - A new look. The dark theme is Midnight Signal, with cyan main buttons and gold budget bars, and the light theme is Arctic. The page has a font of its own, headings use sentence case, and the colors of chat ages fade from the accent color to gray. The message box is lit while it has the focus, and a line runs along its top edge while the model answers, unless the system asks for less motion. [`389a037`][389a037] 2026-12-25
 - Project Home shows one part at a time beside a menu that is the budget: Instructions, BRAIN, Files and Artifacts with what each holds and its share, and Next request with the preview. Each part's Save button stays in view, on a phone too. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
 - Keyboard shortcuts use Cmd on a Mac and Ctrl elsewhere, and do nothing behind an open dialog. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
@@ -189,6 +194,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Search checks literal matches in titles and messages across chats. Invalid browser keys keep the connection dialog open. PDF and Word files get an explanation in chats and projects. DLQ-92, DLQ-93, DLQ-94 2026-12-26
+- The app confirms saved feedback, checks photo size, explains transcription failures, hides empty cost figures and gives messages more room on phones. Dialogs wrap long names. DLQ-101, DLQ-109 2026-12-26
+
 - A reply the model ends without any text is no longer saved as an empty bubble, counted, or sent back to the model with the next message, which could make it answer with nothing again. The app says that the model returned no text, and Ask again asks once more. An empty reply saved before this change says so in its bubble and reaches no model. For other clients, `/chat` answers 422 and the stream sends an error event. DLQ-112 2026-12-26
 - Ask again no longer offers Regenerate or Continue on a reply that was not kept because its chat was cleared, deleted or changed while the model wrote. The text stays on screen with a line that says so, as after a first send, and the stream's error event carries `reason` `not_kept`. DLQ-113 2026-12-26
 - A damaged chats, projects or settings file no longer costs what is in it. The router stops at its start, names the file and leaves it as it is. Before, it started with nothing and saved over the file. 2026-12-25
@@ -233,6 +241,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- File readers and directory listings verify the items they open. Repository discovery avoids configuration includes. Computer Use rechecks the target of reviewed input. DLQ-116 through DLQ-119 2026-12-26
 - The Computer Use model is told that typed text is added to what a field already holds, and to select the old text first when it should not stay. On a made up form with a real model, notes joined together in 3 of 13 tries with this text and in 5 of 5 without it. All three notes came out right in 1 of 13, so several notes in a row still mostly fail. Not tested in a real window yet. [`d60b025`][d60b025] [#144][pr144] 2026-12-26
 - A tool that is not selected for a message no longer runs when the model writes the call as text. The run stops and says why, as it did for the usual form of a call. [`81be6aa`][81be6aa] 2026-12-25
 - Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. The second try was seen to work four times with a real model on a Mac on 2026-12-26. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
@@ -276,6 +285,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Reading the image library no longer deletes files. Retention runs only through `POST /image/prune`. [`c7ebb51`][c7ebb51] DLQ-09 2026-12-20
 
 #### Launcher and operations
+
+- Windows node setup binds Ollama to the local machine. The [node guide](deploy/README.md) explains how to reach it through authenticated SSH. DLQ-115 2026-12-26
 
 - Stored pictures, exports and Computer Use frames are sent with nosniff and a fixed type, and the wallboard's own server sends the referrer and permissions headers. [`ecf14ce`][ecf14ce] DLQ-80 2026-12-24
 - The Node lockfile moves the transitive package `semver` to 7.8.6, which clears the one finding `npm audit` reported (moderate, a slow regular expression in range parsing). [`89ae3fb`][89ae3fb] 2026-12-23

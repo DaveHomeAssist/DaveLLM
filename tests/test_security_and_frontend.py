@@ -378,8 +378,8 @@ def test_frontend_scroll_contract_constrains_shell_and_preserves_compact_control
     assert "overflow-y: auto;" in rule(desktop_source, ".response")
     assert "overflow-y: auto;" in rule(desktop_source, ".instruction-layer textarea")
 
-    # The new bottom rail is a grid row; the active panel consumes the remainder.
-    assert "54px minmax(0, 1fr) 70px" in portrait_mobile_source
+    # Keep the active panel flexible and give it the 14 px reclaimed from the phone rails.
+    assert "48px minmax(0, 1fr) 62px" in portrait_mobile_source
     assert ".response { min-height: 0; }" in portrait_mobile_source
     assert "grid-row: 3; grid-column: 1" in portrait_mobile_source
     assert "height: var(--visual-height)" in portrait_mobile_source

@@ -323,7 +323,7 @@ A pin change is a commit of its own and never part of another change, so a red r
 
 ### Actions in the CI workflow
 
-`.github/workflows/ci.yml` uses four GitHub actions: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one in all three jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
+`.github/workflows/ci.yml` uses four GitHub actions: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one across all jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
 
 Each version of an action names the Node release it runs on. When GitHub retires that release, the runner forces the action onto a newer one and every job log gains deprecation notices. That is the sign to raise it:
 
@@ -334,7 +334,7 @@ Each version of an action names the Node release it runs on. When GitHub retires
 
 The same test file holds the browser install to a step and a time limit of its own. The install fetches system packages and the browser from other hosts, about half a minute on a usual day. A fixture step that also installed the browser once failed on a slow download before any fixture had started, so keep new fixture steps behind the install step and under its condition. A failed install is tried once more in the same step, inside the same limit.
 
-Each of the three jobs has a time limit of its own, so a hang ends the job by name instead of running to GitHub's limit of six hours: 35 minutes for `checks` (the slowest of the last 20 green runs on `main` took 18, measured on 2026-12-24) and 15 for each desktop job. Raise a limit when green runs come near it.
+Each Python matrix job and the separate browser job have 35 minutes each. Each desktop job has 15 minutes. The Python jobs split the same collection across four local workers per version, verify case counts by node ID and combine all four coverage files before the package gate. If a worker fails, inspect its group in the Tests step. The browser job runs independently on Python 3.14 with both fonts.
 
 ## Completion evidence
 

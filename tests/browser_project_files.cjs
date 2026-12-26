@@ -27,6 +27,35 @@ const auth = { "X-API-Key": "project-files-fixture" };
         // The page puts the focus on the instructions one frame after the load. A fill that starts before
         // that frame types into the instructions, so the folder stays as it was.
         const focusSettled = () => page.waitForFunction(() => document.activeElement?.id === "projectHomeInstructions");
+        const pdf = { name: "proposal.PDF", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
+        const warning = /PDF or Word files.*text file/;
+        await page.locator("#fileInput").setInputFiles(pdf);
+        await page.locator("#fileStatus").filter({ hasText: warning }).waitFor();
+        assert.equal(await page.locator("#fileInput").inputValue(), "");
+        const draft = page.locator("#promptInput");
+        await draft.fill("Compare the schedule and the photos.");
+        await page.locator("#fileInput").setInputFiles(["one", "two"].map(name => ({
+            name: name + ".txt", mimeType: "text/plain", buffer: Buffer.from(name)
+        })));
+        await draft.evaluate(input => {
+            const paste = new DataTransfer();
+            paste.items.add(new File(["three"], "three.md", { type: "text/markdown" }));
+            input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: paste }));
+            const drop = new DataTransfer();
+            for (const name of ["a", "b", "c"]) {
+                drop.items.add(new File([name], name + ".png", { type: "image/png" }));
+            }
+            input.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: drop }));
+        });
+        await page.locator("#imageStatus").filter({ hasText: "3 images attached" }).waitFor();
+        const text = await page.evaluate(async () => (await attachedFilePromptText()).text);
+        assert.match(text, /one\.txt[\s\S]+two\.txt[\s\S]+three\.md/);
+        assert.equal(await draft.inputValue(), "Compare the schedule and the photos.");
+        const remove = page.locator("#fileStatus button");
+        assert.equal(await remove.count(), 6);
+        for (let i = 0; i < 6; i++) await remove.first().click();
+        assert.equal(await page.locator("#fileInput").inputValue(), "");
+        await draft.fill("");
         await page.locator("#projectSelect").selectOption(project.project_id);
         await page.locator("#editProject").click();
         await page.locator("#projectHomeDialog[open]").waitFor();
@@ -34,6 +63,14 @@ const auth = { "X-API-Key": "project-files-fixture" };
         // A load that landed between the fill and the press of Save stored an empty folder.
         await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
         await focusSettled();
+        await page.locator('[data-open-part="files"]').click();
+        await page.locator("#projectFileInput").setInputFiles({ ...pdf, name: "draft.docx", mimeType: "application/octet-stream" });
+        await page.locator("#projectFilesStatus").filter({ hasText: warning }).waitFor();
+        await page.locator("#uploadProjectFile").click();
+        assert.match(await page.locator("#projectFilesStatus").textContent(), warning);
+        await page.locator("#projectFileInput").setInputFiles([]);
+        assert.equal(await page.locator("#projectFilesStatus").textContent(), "");
+        await page.locator('[data-open-part="instructions"]').click();
         await page.locator("#projectOutputDirectory").fill("/tmp/project-output");
         await page.locator("#saveProjectInstructions").click();
         await page.locator("#projectHomeStatus").filter({ hasText: "Project settings saved" }).waitFor();

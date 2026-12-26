@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import promptContract from "../static/prompt-contract.js";
 import "../static/tool-routing.js";
 import { appSource } from "./app_source.mjs";
 
@@ -281,7 +282,7 @@ test("a start that fails shows a closable notice but never hides a live run", ()
 test("the size check renders only the latest draft's answer", async () => {
     const rendered = [];
     const pending = [];
-    const context = load(["schedulePromptSizeCheck", "runPromptSizeCheck"], {
+    const context = load(["schedulePromptSizeCheck", "runPromptSizeCheck", "composerPromptWarning"], {
         PROMPT_SIZE_DEBOUNCE_MS: 600,
         promptSizeTimer: null, promptSizeAbort: null, promptSizeSeq: 0,
         promptInput: { value: "draft" },
@@ -319,13 +320,57 @@ test("the size check renders only the latest draft's answer", async () => {
 });
 
 
+test("PDF and Word selections stop before reading, sending or uploading", async () => {
+    for (const [name, type] of [
+        ["notes.PDF", ""], ["draft.docx", "application/octet-stream"], ["old.Doc", ""],
+        ["no-extension", "application/pdf"], ["renamed.txt", "application/msword"],
+        ["notes", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+    ]) {
+        let reads = 0;
+        let requests = 0;
+        const file = { name, type, size: 123, arrayBuffer() { reads++; return new ArrayBuffer(0); } };
+        const notices = [];
+        const context = load(["attachedFilePromptText", "uploadProjectReference", "sendPreparedMessage",
+            "runPromptSizeCheck", "previewProjectRequestContext", "documentWarning"], {
+            fileInput: { files: [file] }, projectFileInput: { files: [file] },
+            promptInput: { value: "Keep my question" }, projectHomeProjectId: "p1", supportFlag: null,
+            templateSelect: null, selectedProjectId: null,
+            projectFilesStatus: {}, projectContextPreviewStatus: {}, projectContextPreviewOutput: {},
+            previewProjectContextBtn: {}, notifyConsole: text => notices.push(text),
+            promptSizeSeq: 0, modelSelect: { value: "test" }, state: { selectedNode: "n", modelMeta: { test: {} }, pendingImages: [] },
+            AbortController, renderPromptSize() {}, fetch() { requests++; throw new Error("unexpected request"); }
+        });
+        const warning = context.documentWarning(file);
+        assert.match(warning, /PDF.*Word.*text/);
+        await context.sendPreparedMessage();
+        assert.deepEqual(notices, [warning]);
+        assert.equal(context.promptInput.value, "Keep my question");
+        await context.uploadProjectReference({ preventDefault() {} });
+        assert.equal(context.projectFilesStatus.textContent, warning);
+        await context.previewProjectRequestContext();
+        assert.ok(context.projectContextPreviewStatus.textContent.includes(warning));
+        await context.runPromptSizeCheck();
+        assert.equal(reads, 0);
+        assert.equal(requests, 0);
+    }
+});
+
+test("a text file mentioning a document extension still attaches normally", async () => {
+    const file = new File(["OK"], "notes.pdf.md", { type: "text/markdown" });
+    const context = load(["documentWarning", "composerImageWarning", "composerPromptWarning", "attachedFilePromptText"], {
+        fileInput: { files: [file] }, state: { pendingImages: [] }, TextDecoder,
+    });
+    assert.equal((await context.attachedFilePromptText()).text, "\n\n[Attached file: notes.pdf.md]\nOK");
+});
+
 test("a second Send cannot enter while the first reads its attachment", async () => {
     let release;
     let reads = 0;
     const reading = new Promise(resolve => { release = resolve; });
     const promptInput = { value: "Keep this draft" };
     const context = load(["sendMessage", "sendPreparedMessage", "endReplyWithError"], {
-        approvalBusy: false, state: { streaming: false }, promptInput,
+        approvalBusy: false, state: { streaming: false }, promptInput, modelSelect: {}, supportFlag: null,
+        templateSelect: null, selectedProjectId: null,
         attachedFilePromptText: () => { reads += 1; return reading; },
         notifyConsole: () => {},
     });
@@ -345,7 +390,8 @@ test("an attachment read error releases preparation without losing the draft", a
     let reads = 0;
     const promptInput = { value: "Retry this draft" };
     const context = load(["sendMessage", "sendPreparedMessage", "endReplyWithError"], {
-        approvalBusy: false, state: { streaming: false }, promptInput,
+        approvalBusy: false, state: { streaming: false }, promptInput, modelSelect: {}, supportFlag: null,
+        templateSelect: null, selectedProjectId: null,
         attachedFilePromptText: async () => {
             reads += 1;
             if (reads === 1) throw new Error("Attachment read failed");
@@ -434,7 +480,8 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         console: { log: () => {}, warn: (...args) => warnings.push(args.map(String).join(" ")), error: () => {} },
         STREAM_STOPPED: "Stopped before the reply finished",
     };
-    load(["sendMessage", "sendPreparedMessage", "clearComposerAttachments", "endReplyWithError", "endReplyStopped", "refreshConversationTitle", "refreshModelMemory",
+    load(["sendMessage", "sendPreparedMessage", "composerImageWarning", "composerPromptWarning", "clearComposerAttachments",
+        "endReplyWithError", "endReplyStopped", "refreshConversationTitle", "refreshModelMemory",
         "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"], context);
     vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
@@ -447,6 +494,337 @@ function doneStream() {
         body: { getReader: () => ({ read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }) }) },
     };
 }
+
+// Use the real picker, paste and drop listeners with controllable FileReader completions.
+function attachmentContext(streamFetch = doneStream) {
+    const made = sendContext({ streamFetch, modelMeta: { vision: true } });
+    const { context, state, promptInput } = made;
+    state.sessionId = "c1";
+    state.conversations.c1 = { title: "Chat", messages: [], project_id: "p1" };
+    const readers = [];
+    const requests = [];
+    const fetch = context.fetch;
+    const control = () => ({
+        ...element(), children: [], files: [], listeners: {},
+        addEventListener(type, handler) { this.listeners[type] = handler; },
+        append(...nodes) { this.children.push(...nodes); },
+        replaceChildren(...nodes) { this.children = nodes; },
+        set value(value) { if (!value) this.files = []; },
+    });
+    const area = control();
+    const input = control();
+    Object.assign(promptInput, { addEventListener: input.addEventListener.bind(input), closest: () => area, focus() {} });
+    context.window.DavePrompt = promptContract;
+    Object.assign(context, {
+        document: { createElement: control },
+        fileInput: control(), imageInput: control(), fileStatus: control(), imageStatus: control(), audioInput: null,
+        supportFlag: { checked: false }, projectHomeProjectId: "p1", projectHomeOpening: 1,
+        previewProjectContextBtn: {}, projectContextPreviewStatus: {}, projectContextPreviewOutput: {},
+        renderInspectorBudget() {}, animateProjectContextPreview() {}, previewTools() {}, maybePrefillForAttachment() {},
+        resizeComposer() {}, persistSessionDraft() {},
+        modelSupportsVision: () => true, updateImageSupportNotice() {}, renderPromptSize() {},
+        promptSizeSeq: 0, promptSizeAbort: null, promptSizeTimer: null, PROMPT_SIZE_DEBOUNCE_MS: 600,
+        clearTimeout, setTimeout: () => 1,
+        DataTransfer: class {
+            files = [];
+            items = { add: file => this.files.push(file) };
+        },
+        FileReader: class {
+            readAsDataURL(file) {
+                readers.push({ file, finish: (data) => { this.result = data; this.onload(); }, fail: () => this.onerror() });
+            }
+        },
+        async fetch(url, init) {
+            if (url.endsWith("/context-preview") || url.endsWith("/chat/size-check")) {
+                requests.push(JSON.parse(init.body));
+                return { ok: true, json: async () => ({ messages: [] }) };
+            }
+            return fetch(url, init);
+        },
+    });
+    load(["documentWarning", "attachedFilePromptText", "draftHasAttachments", "detectAttachmentKind",
+        "unsentTurn", "editUnsentQuestion", "httpErrorMessage", "readComposerImage", "renderComposerImageStatus",
+        "renderComposerAttachments", "syncComposerFiles", "composerAttachmentsChanged", "addComposerAttachments",
+        "receiveComposerFiles", "bindComposerAttachments", "schedulePromptSizeCheck", "runPromptSizeCheck",
+        "previewProjectRequestContext"], context);
+    context.bindComposerAttachments();
+    function pick(target, ...files) {
+        target.files = files;
+        target.listeners.change({ target });
+    }
+    function transfer(type, data) {
+        let prevented = false;
+        const target = type === "paste" ? input : area;
+        const property = type === "paste" ? "clipboardData" : "dataTransfer";
+        target.listeners[type]({ [property]: data, preventDefault() { prevented = true; } });
+        return prevented;
+    }
+    return { ...made, readers, requests, pick, transfer };
+}
+
+const note = (name, text) => new File([text], name, { type: "text/plain" });
+const photo = (name, size = 3) => ({ name, size, type: "image/png" });
+const imageUrl = (data) => "data:image/png;base64," + data;
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test("DLQ-98: file-only drafts use every file in the size check, project preview and send", async () => {
+    const { context, promptInput, pick, requests, chatRequests } = attachmentContext();
+    promptInput.value = "";
+    pick(context.fileInput, note("a.txt", "one"), note("b.txt", "two"));
+    assert.equal(context.draftHasAttachments(), true);
+    context.schedulePromptSizeCheck();
+    assert.ok(context.promptSizeTimer);
+    await context.runPromptSizeCheck();
+    await context.previewProjectRequestContext();
+    await context.sendMessage();
+    const expected = "\n\n[Attached file: a.txt]\none\n\n[Attached file: b.txt]\ntwo";
+    assert.deepEqual([requests[0]?.prompt, requests[1]?.query, chatRequests[0]?.prompt], Array(3).fill(expected));
+    assert.equal(context.draftHasAttachments(), false);
+});
+
+test("DLQ-98: mixed picker, drop and paste batches stay in order even when images finish backwards", async () => {
+    const { context, readers, requests, chatRequests, pick, transfer } = attachmentContext();
+    context.supportFlag.checked = true;
+    assert.equal(transfer("paste", { files: [], items: [{ kind: "string" }] }), false);
+    assert.equal(transfer("drop", { types: ["text/plain"] }), false);
+    assert.equal(transfer("dragover", { types: ["Files"] }), true);
+    assert.equal(transfer("drop", { files: [note("one.md", "A"), photo("first.png")] }), true);
+    assert.equal(context.draftHasAttachments(), true);
+    pick(context.imageInput, photo("second.png"));
+    assert.equal(transfer("paste", { items: [note("two.txt", "B"), photo("last.png")].map(file =>
+        ({ kind: "file", getAsFile: () => file })) }), true);
+    pick(context.fileInput, note("three.txt", "C"));
+    assert.deepEqual(readers.map(r => r.file.name), ["first.png", "second.png", "last.png"]);
+    readers[2].finish(imageUrl("CCCC"));
+    readers[1].finish(imageUrl("BBBB"));
+    const preview = context.previewProjectRequestContext();
+    const size = context.runPromptSizeCheck();
+    const sending = context.sendMessage();
+    await settled();
+    assert.equal(requests.length + chatRequests.length, 0);
+    readers[0].finish(imageUrl("AAAA"));
+    await Promise.all([preview, size, sending]);
+    const prompt = "[SUPPORT] Hello there\n\n[Attached file: one.md]\nA\n\n[Attached file: two.txt]\nB\n\n[Attached file: three.txt]\nC";
+    assert.deepEqual(requests.map(r => r.query ?? r.prompt), [prompt, prompt]);
+    // Inspect the whole serialized request. File objects and reader promises stay local.
+    assert.deepEqual(chatRequests, [{
+        conversation_id: "c1", prompt, max_tokens: 2048, temperature: 0.7, node_id: "node-a",
+        model: "model-a", project_id: "p1", images: ["AAAA", "BBBB", "CCCC"].map(imageUrl),
+    }]);
+    context.supportFlag.checked = false;  // Support by itself also keeps the draft in Chat.
+    assert.equal(context.draftHasAttachments(), false);
+});
+
+test("DLQ-98: UTF-8 text needs neither a known extension nor a registered text MIME type", async () => {
+    const { context, pick, transfer, chatRequests, notices } = attachmentContext();
+    pick(context.fileInput, new File(["all:\n\techo ok"], "Makefile"),
+        new File(["MODE=demo"], ".env.example", { type: "application/octet-stream" }));
+    transfer("paste", { files: [new File(["Café"], "notes.unusual", { type: "application/x-custom" })] });
+    await context.sendMessage();
+    assert.deepEqual(notices, []);
+    assert.equal(chatRequests[0].prompt, "Hello there\n\n[Attached file: Makefile]\nall:\n\techo ok"
+        + "\n\n[Attached file: .env.example]\nMODE=demo\n\n[Attached file: notes.unusual]\nCafé");
+});
+
+test("DLQ-92 and DLQ-98: reject a bad batch before any read and keep earlier files", async () => {
+    const { context, notices, transfer, pick, readers, promptInput } = attachmentContext();
+    const first = note("keep.txt", "OK");
+    pick(context.fileInput, first);
+    for (const [bad, warning] of [
+        [{ name: "a.docx", type: "image/png" }, /PDF.*Word/],
+        [{ name: "a.txt", type: "application/pdf" }, /PDF.*Word/],
+        [{ name: "sound.mp3", type: "audio/mpeg" }, /text.*image/i],
+        [{ name: "archive.zip", type: "application/zip" }, /text.*image/i],
+        [{ name: "big.txt", type: "text/plain", size: 1024 * 1024 + 1 }, /1\s*M/i],
+    ]) {
+        assert.equal(transfer("drop", { files: [photo("ignored.png"), bad] }), true);
+        assert.match(notices.at(-1), warning);
+    }
+    pick(context.fileInput, note("discard.txt", "no"), { name: "a.pdf", type: "" });
+    assert.match(notices.at(-1), /PDF.*Word/);
+    assert.equal(readers.length, 0);
+    assert.equal((await context.attachedFilePromptText()).text, "\n\n[Attached file: keep.txt]\nOK");
+    assert.equal(promptInput.value, "Hello there");
+});
+
+test("DLQ-101: count the prefix and padded base64 before reading, and verify the actual data URL", async () => {
+    const { context, readers, notices, pick, chatRequests, promptInput } = attachmentContext();
+    const max = 5 * 1024 * 1024;
+    const bytes = Math.floor((max - imageUrl("").length) / 4) * 3;
+    pick(context.imageInput, photo("large.png", bytes + 1));
+    assert.equal(readers.length, 0);
+    assert.match(notices.at(-1), /5\s*Mi?B/i);
+    pick(context.imageInput, photo("ok.png", bytes));
+    assert.equal(readers.length, 1);
+    readers[0].finish(imageUrl("A".repeat(max)));
+    await context.sendMessage();
+    assert.match(notices.at(-1), /5\s*Mi?B/i);
+    assert.equal(chatRequests.length, 0);
+    assert.equal(promptInput.value, "Hello there");
+});
+
+test("DLQ-98: three images fit, a fourth is refused explicitly, cancellation preserves the selection", async () => {
+    const { context, readers, pick, transfer, notices, chatRequests, requests, promptInput } = attachmentContext();
+    promptInput.value = "";
+    pick(context.imageInput, photo("1.png"), photo("2.png"), photo("3.png"));
+    transfer("paste", { files: [photo("4.png")] });
+    assert.match(notices.at(-1), /3 images/i);
+    pick(context.imageInput);
+    assert.equal(readers.length, 3);
+    readers.forEach(r => r.finish(imageUrl("AAAA")));
+    await context.previewProjectRequestContext();
+    await context.runPromptSizeCheck();
+    await context.sendMessage();
+    assert.equal(requests[0].query, "[image]");
+    assert.equal(requests[1].prompt, "");  // The router supplies the placeholder itself.
+    assert.equal(chatRequests[0].prompt, "");
+    assert.equal(chatRequests[0].images.length, 3);
+});
+
+test("DLQ-98: clear during an image read cancels a waiting send and cannot repopulate a newer draft", async () => {
+    const { context, readers, pick, state, promptInput, chatRequests } = attachmentContext();
+    pick(context.imageInput, photo("old.png"));
+    const sending = context.sendMessage();
+    context.clearComposerAttachments();
+    promptInput.value = "new draft";
+    pick(context.imageInput, photo("new.png"));
+    readers[1].finish(imageUrl("BBBB"));
+    readers[0].finish(imageUrl("AAAA"));
+    await sending;
+    await settled();
+    assert.equal(chatRequests.length, 0);
+    assert.equal(promptInput.value, "new draft");
+    assert.deepEqual(Array.from(state.pendingImages, i => i.image_url), [imageUrl("BBBB")]);
+});
+
+test("DLQ-98: an unreadable image never sends just the text, and a failed read can be removed", async () => {
+    const { context, readers, pick, chatRequests, promptInput, notices } = attachmentContext();
+    pick(context.fileInput, note("keep.md", "OK"), photo("broken.png"));
+    readers[0].fail();
+    await context.sendMessage();
+    assert.match(notices.at(-1), /broken.png/);
+    assert.equal(chatRequests.length, 0);
+    assert.equal(promptInput.value, "Hello there");
+    const remove = context.fileStatus.children.find(b => b.className === "composer-attachment" && b.textContent.includes("broken.png"));
+    remove.listeners.click();
+    await context.sendMessage();
+    assert.equal(chatRequests[0].prompt, "Hello there\n\n[Attached file: keep.md]\nOK");
+});
+
+test("DLQ-98: a draft changed during the budget check stays put and no old request is posted", async () => {
+    const { context, promptInput, chatRequests, pick } = attachmentContext();
+    const fetch = context.fetch;
+    context.fetch = async (url, init) => {
+        if (url.endsWith("/analytics/costs")) pick(context.fileInput, note("new.txt", "new"));
+        return fetch(url, init);
+    };
+    await context.sendMessage();
+    assert.equal(chatRequests.length, 0);
+    assert.equal(promptInput.value, "Hello there");
+    assert.equal(context.draftHasAttachments(), true);
+});
+
+test("DLQ-98: a project changed during preparation never receives attachments for the old project", async () => {
+    const { context, pick, chatRequests, notices, state } = attachmentContext();
+    pick(context.fileInput, note("here.txt", "one"));
+    const fetch = context.fetch;
+    context.fetch = async (url, init) => {
+        if (url.endsWith("/analytics/costs")) state.conversations.c1.project_id = "p2";
+        return fetch(url, init);
+    };
+    await context.sendMessage();
+    assert.equal(chatRequests.length, 0);
+    assert.match(notices.at(-1), /destination changed/);
+    assert.equal(context.draftHasAttachments(), true);
+});
+
+test("DLQ-98: a draft edit or chat switch during a text read cancels the send", async () => {
+    for (const change of ["prompt", "chat"]) {
+        const { context, pick, state, chatRequests, promptInput } = attachmentContext();
+        let finish;
+        const reading = new Promise(resolve => { finish = resolve; });
+        pick(context.fileInput, { name: "slow.md", type: "text/markdown", size: 1, arrayBuffer: () => reading });
+        const sending = context.sendMessage();
+        await settled();
+        if (change === "prompt") promptInput.value += "\n";
+        else {
+            state.sessionId = "c2";
+            state.conversations.c2 = { title: "Another chat", messages: [] };
+        }
+        finish(new Uint8Array([65]));
+        await sending;
+        assert.equal(chatRequests.length, 0);
+        assert.ok(promptInput.value);
+        assert.equal(context.draftHasAttachments(), true);
+    }
+});
+
+test("DLQ-98: invalid UTF-8 and binary data block preview, sizing and send without losing the draft", async () => {
+    for (const bytes of [[255], [0, 1], [65, 1, 2, 3]]) {
+        const { context, requests, notices, pick, chatRequests, promptInput } = attachmentContext();
+        pick(context.fileInput, note("first.txt", "one"), new File([new Uint8Array(bytes)], "bad.txt"));
+        await context.previewProjectRequestContext();
+        await context.runPromptSizeCheck();
+        await context.sendMessage();
+        assert.match(notices.at(-1), /bad.txt/);
+        assert.match(context.projectContextPreviewStatus.textContent, /bad.txt/);
+        assert.equal(requests.length + chatRequests.length, 0);
+        assert.equal(promptInput.value, "Hello there");
+        assert.equal(context.fileInput.files.length, 2);
+    }
+});
+
+test("DLQ-98: count the Support prefix, file headings and Unicode characters like ChatRequest", async () => {
+    const { context, pick, chatRequests, notices, requests, promptInput } = attachmentContext();
+    const heading = "[SUPPORT] Hello there\n\n[Attached file: f.txt]\n";
+    pick(context.fileInput, note("f.txt", "🙂".repeat(100_000 - heading.length)));
+    context.supportFlag.checked = true;
+    promptInput.value += "!";
+    await context.runPromptSizeCheck();
+    await context.sendMessage();
+    assert.match(notices.at(-1), /100,000/);
+    assert.equal(requests.length + chatRequests.length, 0);
+    promptInput.value = "Hello there";
+    await context.sendMessage();
+    assert.equal(Array.from(chatRequests[0].prompt).length, 100_000);
+});
+
+test("DLQ-101: a photo at the encoded boundary survives a cancelled send to a text model", async () => {
+    const { context, pick, chatRequests, readers, promptInput } = attachmentContext();
+    const header = "data:image/x-png;base64,";
+    const length = 5 * 1024 * 1024 - header.length;
+    pick(context.imageInput, { name: "fits.png", type: "image/x-png", size: length * 3 / 4 });
+    readers[0].finish(header + "A".repeat(length));
+    context.getSelectedModelMeta = () => ({ vision: false });
+    context.confirm = () => false;
+    await context.sendMessage();
+    assert.equal(chatRequests.length, 0);
+    assert.equal(promptInput.value, "Hello there");
+    assert.equal(context.draftHasAttachments(), true);
+    context.confirm = () => true;
+    await context.sendMessage();
+    assert.equal(chatRequests[0].images[0].length, header.length + length);
+});
+
+test("DLQ-98: Edit on a failed send protects a file-only draft and restores removable images", async () => {
+    const { context, pick, readers, promptInput, state, notices } = attachmentContext(async () => { throw new Error("offline"); });
+    pick(context.fileInput, photo("photo.png"), note("old.txt", "one"));
+    readers[0].finish(imageUrl("AAAA"));
+    await context.sendMessage();
+    pick(context.fileInput, note("new.txt", "two"));
+    context.editUnsentQuestion(1);
+    assert.match(notices.at(-1), /draft/);
+    assert.equal(promptInput.value, "");
+    assert.equal(context.fileInput.files[0].name, "new.txt");
+    context.clearComposerAttachments();
+    context.editUnsentQuestion(1);
+    assert.equal(promptInput.value, "Hello there\n\n[Attached file: old.txt]\none");
+    assert.equal(state.pendingImages[0].image_url, imageUrl("AAAA"));
+    const remove = context.fileStatus.children.find(button => button.attributes["aria-label"] === "Remove Image 1");
+    assert.ok(remove);
+    remove.listeners.click();
+    assert.equal(context.draftHasAttachments(), false);
+});
 
 test("a second Send during a successful send's preparation posts exactly one chat request", async () => {
     let releaseCreate;
@@ -701,12 +1079,9 @@ test("L17: a question refused again can be sent again, and one that cannot start
 });
 
 test("L17: Edit on a refused question moves it back into an empty composer, and never over a draft", async () => {
-    const { context, state, chatRequests, notices } = resendContext({
-        streamFetch: async () => ({ ok: false, status: 413, text: async () => "" }),
-    });
-    Object.assign(context, { resizeComposer: () => {}, persistSessionDraft: () => {} });
-    context.promptInput.focus = () => {};
-    load(["editUnsentQuestion"], context);
+    const { context, state, chatRequests, notices } = attachmentContext(
+        async () => ({ ok: false, status: 413, text: async () => "" }),
+    );
     state.pendingImages = [{ image_url: "data:image/png;base64,AAAA" }];
     await context.sendMessage();
 

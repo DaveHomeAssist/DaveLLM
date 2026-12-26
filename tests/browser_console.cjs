@@ -757,6 +757,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         // chips and the message box below it. At a fixed distance from the panel edge it covered the Node chip.
         await phone.setViewportSize({ width: 390, height: 600 });
         await frames();
+        const panelHeight = await phone.locator('#chatView').evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(panelHeight >= 600 - 48 - 62, `Phone chat has only ${panelHeight}px between the rails`);
         await phone.evaluate(() => { const list = document.getElementById('responseBox'); list.scrollTop = 0; list.dispatchEvent(new Event('scroll')); });
         await phone.locator('#scrollBottomBtn.visible').waitFor();
         const jump = await phone.evaluate(() => {
@@ -881,11 +883,23 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await auth.goto(base, { waitUntil: 'domcontentloaded' });
         await auth.locator('#credentialDialog').waitFor({ state: 'visible' });
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
+        await auth.locator('#credentialInput').fill('invalid-fixture-key');
+        await auth.locator('#credentialDialog button[value="save"]').click();
+        await auth.locator('#credentialStatus').filter({ hasText: /key was rejected/i }).waitFor({ timeout: 5000 });
+        assert.ok(await auth.locator('#credentialDialog').isVisible());
+        assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
         // DLQ-37: the reason the page stays empty is shown as a notice. It used to go to a line nobody could see.
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
+        await auth.locator('#credentialBtn').click();
+        await auth.locator('#credentialInput').fill('console-fixture-key');
+        await Promise.all([
+            auth.waitForEvent('load'),
+            auth.locator('#credentialDialog button[value="save"]').click(),
+        ]);
+        await auth.waitForFunction(() => sessionStorage.getItem('dave_api_key_session') === 'console-fixture-key');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
         console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, a run that saved to its chat and the saved summary of it in a second tab, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, a reply without a word and a reply that was not kept each named in words with no action that cannot work, credential cancellation with its notice, 0 content security policy violations on five pages.');
     } finally { await browser.close(); }

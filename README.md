@@ -4,6 +4,8 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 
 ## Documentation
 
+Already installed? Open the [user guide](docs/USER_GUIDE.md) or follow the [journey map](docs/JOURNEYS.md).
+
 | Document | Authority |
 |---|---|
 | [README.md](README.md) | Primary setup, configuration, feature, and validation guide. |
@@ -206,7 +208,7 @@ Computer Use is off by default. On a Windows PC or a Mac, set `DAVE_ENABLE_TOOLS
 
 - `error: null` with an empty `models` list means the node answered `/api/tags` and has nothing pulled. Run `ollama pull <model>` on that node.
 - `error` set means the node was not reached. The message names the cause: connection refused, an HTTP status, or a timeout.
-- A node that answers `curl http://127.0.0.1:11434/api/tags` locally but refuses the router is bound to loopback only. Start it with `OLLAMA_HOST=0.0.0.0:11434`.
+- If a node answers locally but refuses the router, keep Ollama on loopback. Check the authenticated SSH forward and match the local port to `DAVE_NODES` using [private node setup](deploy/README.md).
 - A malformed `DAVE_NODES` value registers zero nodes. The router now prints the parse error and the expected JSON shape at startup instead of failing silently.
 
 `DAVE_NODE_TIMEOUT` sets the per-node `/api/tags` timeout in seconds and defaults to `10`. Raise it for nodes that are slow to answer while loading a large model.

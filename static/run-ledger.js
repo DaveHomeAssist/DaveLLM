@@ -48,6 +48,22 @@ function previewTools() {
     else if (toolMode.value === "auto" && tools.length) label = "Auto · " + tools.join(" · ");
     else if (toolMode.value === "pack") label = tools.length ? `Tools on · read-only pack · ${tools.length} tools` : "Read-only pack: none of its tools are installed";
     else if (toolMode.value === "custom" && !selectedToolNames.size) label = "Choose tools or send as chat";
+    if (toolMode.value !== "chat" && !draftHasAttachments() && !selectedModelLacksTools()) {
+        const prompt = promptInput.value;
+        const editing = toolMode.value === "auto"
+            && /\b(edit|update|write|replace|append|save|change|modify|rewrite)\b/i.test(prompt)
+            && /\b(file|document|folder|readme)\b|\.[a-z0-9]{1,10}\b/i.test(prompt);
+        if (editing || tools.some(name => name.startsWith("file."))) {
+            const chat = currentConversation();
+            const project = projects.find(p => p.project_id === (chat ? chat.project_id : selectedProjectId));
+            const hints = [label];
+            if (project && !project.output_directory) hints.push("Set an output folder in Project Home before using file tools.");
+            if (editing) hints.push(Object.hasOwn(availableTools, "file.edit")
+                ? "Auto cannot change files. Choose Custom and select file.edit. Each edit needs your approval."
+                : "Auto cannot change files. This router does not offer file.edit.");
+            label = hints.filter(Boolean).join(" ");
+        }
+    }
     toolPreview.hidden = !label || toolMode.classList.contains("hidden");
     if (toolPreview.textContent !== label) toolPreview.textContent = label;
     return tools;

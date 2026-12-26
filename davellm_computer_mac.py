@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -258,20 +259,41 @@ class MacDriver(ComputerDriver):
             return top["box"][3] - top["box"][1] <= MENU_BAR_TALLEST
         return bool(OWN_WINDOW.match(top["name"]))
 
-    def control_at(self, x: int, y: int) -> dict[str, str]:
-        """The nearest real control at a point, looking through the text and groups inside it."""
-        text = {"name": "", "role": ""}
-        for item in self.api.elements_at(x, y)[1]:
+    def control_at(self, x: int, y: int) -> dict[str, Any]:
+        return self._control(*self.api.elements_at(x, y))
+
+    def focused_control(self) -> dict[str, Any]:
+        pid, elements = self.api.focused_elements()
+        return self._control(pid, elements[:1])
+
+    @staticmethod
+    def _control(pid: int, elements: list[dict[str, Any]]) -> dict[str, Any]:
+        """Bind the role and name to the same element, including a button around a label."""
+        text: dict[str, Any] = {"name": "", "role": ""}
+        fallback = text
+        for item in elements:
             role = SUBROLES.get(item["subrole"]) or ROLES.get(item["role"], "")
             name = (item["title"] or item["description"] or SUBROLE_NAMES.get(item["subrole"], "")
                     or (item["value"] if item["role"] == "AXStaticText" else "")).strip()
+            evidence = {
+                "id": (pid, item["id"], item.get("identifier")) if pid and item.get("id") else None,
+                "window_pid": pid,
+                "native_role": (item["role"], item["subrole"], name) if item["role"] not in {"", "AXUnknown"} else None,
+                "bounds": item.get("bounds"), "document_generation": item.get("document_generation"),
+            }
+            if item.get("window_id"):
+                evidence["window_id"] = item["window_id"]
+            if item is elements[0]:
+                fallback = {**evidence, "name": "", "role": ""}
             if item["role"] not in PASS_THROUGH_ROLES:
                 if role in CLICKABLE_ROLES:
-                    return {"name": name or text["name"], "role": role}
-                return {"name": name, "role": role} if role and not text["name"] else text
+                    return {**evidence, "name": name or text["name"], "role": role}
+                if text["name"]:
+                    return text
+                return {**evidence, "name": name, "role": role} if role else fallback
             if name and not text["name"]:
-                text = {"name": name, "role": role or "text"}
-        return text
+                text = {**evidence, "name": name, "role": role or "text"}
+        return text if text["name"] else fallback
 
     def focus(self, title: str | None, window_id: str | None, gate: ActionGate, token: int) -> dict[str, Any]:
         self._require_input()
@@ -316,22 +338,29 @@ class MacDriver(ComputerDriver):
         self.move(x, y, gate, token)
         down, up, number = (RIGHT_DOWN, RIGHT_UP, 1) if button == "right" else (LEFT_DOWN, LEFT_UP, 0)
 
-        def presses() -> None:
-            for press in range(1, max(1, count) + 1):
-                try:
-                    self.api.mouse(down, x, y, number, press)
-                    time.sleep(0.03)  # some apps ignore a press with no length
-                finally:
-                    self.api.mouse(up, x, y, number, press)
+        def click(press: int) -> None:
+            try:
+                self.api.mouse(down, x, y, number, press)
+                time.sleep(0.03)  # some apps ignore a press with no length
+            finally:
+                self.api.mouse(up, x, y, number, press)
 
         gate.wait(0.05, token)
-        self._send(presses, gate, token)
+        for press in range(1, max(1, count) + 1):
+            self._send(lambda: click(press), gate, token)
 
     def drag(self, x: int, y: int, x2: int, y2: int, gate: ActionGate, token: int) -> None:
         self.move(x, y, gate, token)
         gate.wait(0.05, token)
+        pressed = False
+
+        def press() -> None:
+            nonlocal pressed
+            pressed = True
+            self.api.mouse(LEFT_DOWN, x, y, 0, 1)
+
         try:
-            self._send(lambda: self.api.mouse(LEFT_DOWN, x, y, 0, 1), gate, token)
+            self._send(press, gate, token)
             steps = 12
             for index in range(1, steps + 1):
                 gate.wait(0.02, token)  # apps start a drag only after they have seen the pointer move
@@ -341,8 +370,11 @@ class MacDriver(ComputerDriver):
             self._send(lambda: self.api.mouse(LEFT_UP, x2, y2, 0, 1), gate, token)
         except BaseException:
             # Let go where the drag began, so what was being dragged is not dropped somewhere new.
-            self.api.mouse(LEFT_DRAGGED, x, y, 0, 1)
-            self.api.mouse(LEFT_UP, x, y, 0, 1)
+            if pressed:
+                try:
+                    self.api.mouse(LEFT_DRAGGED, x, y, 0, 1)
+                finally:
+                    self.api.mouse(LEFT_UP, x, y, 0, 1)
             raise
 
     def scroll(self, x: int, y: int, dx: int, dy: int, gate: ActionGate, token: int) -> None:
@@ -380,6 +412,17 @@ class MacDriver(ComputerDriver):
         self._send(lambda: self._press(modifiers, code), gate, token)
 
 
+class _AXReference:
+    """Two queries can return different CF pointers to the same accessible element."""
+
+    def __init__(self, cf: Any, element: int) -> None:
+        self.cf, self.element = cf, cf.CFRetain(element)
+        weakref.finalize(self, cf.CFRelease, self.element)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _AXReference) and bool(self.cf.CFEqual(self.element, other.element))
+
+
 class MacApi:
     """The macOS calls, and nothing that decides. Only this class needs a Mac."""
 
@@ -400,6 +443,7 @@ class MacApi:
         for library, name, result, arguments in (
             (self.cf, "CFRelease", None, [ref]),
             (self.cf, "CFRetain", ref, [ref]),
+            (self.cf, "CFEqual", c.c_bool, [ref, ref]),
             (self.cf, "CFStringCreateWithCString", ref, [ref, c.c_char_p, c.c_uint32]),
             (self.cf, "CFStringGetCString", c.c_bool, [ref, c.c_char_p, c.c_long, c.c_uint32]),
             (self.cf, "CFStringGetLength", c.c_long, [ref]),
@@ -448,6 +492,8 @@ class MacApi:
             (self.ax, "AXUIElementSetAttributeValue", c.c_int32, [ref, ref, ref]),
             (self.ax, "AXUIElementPerformAction", c.c_int32, [ref, ref]),
             (self.ax, "AXUIElementGetPid", c.c_int32, [ref, ref]),
+            (self.ax, "AXValueGetTypeID", c.c_ulong, []),
+            (self.ax, "AXValueGetValue", c.c_bool, [ref, c.c_int32, ref]),
         ):
             function = getattr(library, name)
             function.restype, function.argtypes = result, arguments
@@ -655,17 +701,48 @@ class MacApi:
         finally:
             self.cf.CFRelease(value)
 
-    def elements_at(self, x: int, y: int) -> tuple[int, list[dict[str, str]]]:
+    def _bounds(self, element: int) -> tuple[float, ...] | None:
+        position, size = CGPoint(), CGPoint()
+        for attribute, kind, pair in (("AXPosition", 1, position), ("AXSize", 2, size)):
+            value = self._attribute(element, attribute)
+            if not value:
+                return None
+            try:
+                if (self.cf.CFGetTypeID(value) != self.ax.AXValueGetTypeID()
+                        or not self.ax.AXValueGetValue(value, kind, ctypes.byref(pair))):
+                    return None
+            finally:
+                self.cf.CFRelease(value)
+        return position.x, position.y, position.x + size.x, position.y + size.y
+
+    def focused_elements(self) -> tuple[int, list[dict[str, Any]]]:
+        element = self._attribute(self._system, "AXFocusedUIElement")
+        return self._elements(element) if element else (0, [])
+
+    def elements_at(self, x: int, y: int) -> tuple[int, list[dict[str, Any]]]:
         """The app that answers for a point, and the elements there from the innermost out."""
-        out, pid = ctypes.c_void_p(), ctypes.c_int32()
+        out = ctypes.c_void_p()
         if self.ax.AXUIElementCopyElementAtPosition(self._system, x, y, ctypes.byref(out)) or not out.value:
             return 0, []
-        current, found = out.value, []
+        return self._elements(out.value)
+
+    def _elements(self, current: int) -> tuple[int, list[dict[str, Any]]]:
+        pid, found = ctypes.c_int32(), []
+        window = None
         try:
             self.ax.AXUIElementGetPid(current, ctypes.byref(pid))
+            window = self._attribute(current, "AXWindow")
+            number = ctypes.c_uint32()
+            window_id = None
+            if window and self._window_of and not self._window_of(window, ctypes.byref(number)) and number.value:
+                window_id = f"{pid.value}:{number.value}"
+            document = self._attribute_text(window, "AXDocument") if window else ""
             for _ in range(5):
                 role = self._attribute_text(current, "AXRole")
                 found.append({
+                    "id": _AXReference(self.cf, current), "identifier": self._attribute_text(current, "AXIdentifier"),
+                    "window_id": window_id, "bounds": self._bounds(current),
+                    "document_generation": (document, self._attribute_text(current, "AXDocument")),
                     "role": role, "subrole": self._attribute_text(current, "AXSubrole"),
                     "title": self._attribute_text(current, "AXTitle"),
                     "description": self._attribute_text(current, "AXDescription"),
@@ -677,6 +754,8 @@ class MacApi:
                 self.cf.CFRelease(current)
                 current = parent
         finally:
+            if window:
+                self.cf.CFRelease(window)
             self.cf.CFRelease(current)
         return pid.value, found
 

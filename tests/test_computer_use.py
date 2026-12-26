@@ -376,6 +376,93 @@ def test_typed_text_goes_to_the_app_and_not_to_davellm_after_approve(live):
     assert (driver.focused, driver.typed) == ("Notes", "milk")
 
 
+@pytest.mark.parametrize("name, args", [("computer.click", CLICK), ("computer.key", ENTER)])
+def test_approval_cannot_follow_a_replacement_control_after_refocus(live, name, args):
+    session = live([reply(call(name, args)), reply(call("computer.click", CLICK))])
+    driver = computer_use.RUNTIME.driver
+    driver.focused = "Notes"
+    control = {"name": "Notes", "role": "button", "id": "private identity", "bounds": (0, 0, 1200, 600)}
+    driver.focused_control = lambda: control
+    driver.control_at = lambda x, y: control
+    run_id = session.start("step")
+    first = session.wait(run_id, "waiting_approval")
+    driver.focused = "Live · DaveLLM"
+    control["id"] = "replacement"
+    session.decide(run_id)
+    ended = session.wait(run_id, "error", "completed", "waiting_approval")
+    assert [action["action"] for action in driver.actions] == ["focus"]
+    assert ended["status"] == "error" and ended["can_continue"] and "review" in ended["reason"]
+    assert ended["history"][0]["status"] == "failed" and len(session.requests) == 1
+    assert "private identity" not in json.dumps([first, ended, session.events(run_id)])
+
+
+def test_auto_checks_at_the_last_batch_and_continue_needs_fresh_approval(live):
+    session = live([reply(call("computer.click", CLICK)) for _ in range(2)])
+    driver = computer_use.RUNTIME.driver
+    original = driver._commit
+
+    def replace_before_delivery(*args):
+        driver.controls[0]["id"] = "new"
+        original(*args)
+
+    driver._commit = replace_before_delivery
+    run_id = session.start()
+    ended = session.wait(run_id, "error", "completed")
+    assert ended["status"] == "error" and not driver.actions
+    session.post(f"/computer/runs/{run_id}/continue")
+    pending = session.wait(run_id, "waiting_approval", "completed")
+    assert pending["pending"] and "review" in pending["pending"]["preview"]
+    assert not driver.actions and len(session.requests) == 2
+    session.decide(run_id)
+    assert session.wait(run_id, "completed")["history"][-1]["status"] == "done"
+    assert len(driver.actions) == 1
+
+
+def test_no_focus_read_in_observe_only_mode(live):
+    session = live()
+    reads = []
+    computer_use.RUNTIME.driver.focused_control = lambda: reads.append(1)
+    session.wait(session.start("observe"), "completed")
+    assert not reads
+
+
+def test_unavailable_focus_stops_the_run_even_after_approval(live):
+    session = live([reply(call("computer.key", ENTER)), reply(call("computer.click", CLICK))])
+    computer_use.RUNTIME.driver.focused_control = lambda: {}
+    run_id = session.start()
+    session.wait(run_id, "waiting_approval")
+    session.decide(run_id)
+    ended = session.wait(run_id, "error", "completed")
+    assert ended["status"] == "error" and "review" in ended["reason"]
+    assert not session.actions and len(session.requests) == 1
+
+
+def test_an_approval_with_missing_target_evidence_cannot_send_input(live):
+    session = live([reply(call("computer.click", CLICK))])
+    run_id = session.start("step")
+    session.wait(run_id, "waiting_approval")
+    computer_use.RUNTIME.log.expected = None
+    session.decide(run_id)
+    ended = session.wait(run_id, "error", "completed")
+    assert ended["status"] == "error" and "review" in ended["reason"]
+    assert not session.actions
+
+
+def test_a_timed_out_control_lookup_cannot_be_approved_later(live, monkeypatch):
+    session = live([reply(call("computer.click", CLICK))])
+    monkeypatch.setattr(loop, "CONTROL_LOOKUP_SECONDS", 0.05)
+    driver = computer_use.RUNTIME.driver
+    read = driver.control_at
+    driver.control_at = lambda x, y: time.sleep(0.2) or read(x, y)
+    run_id = session.start("step")
+    session.wait(run_id, "waiting_approval")
+    time.sleep(0.25)
+    session.decide(run_id)
+    ended = session.wait(run_id, "error", "completed")
+    assert ended["status"] == "error" and "review" in ended["reason"]
+    assert not session.actions and len(session.requests) == 1
+
+
 # One action for each screenshot -----------------------------------------------------------------
 
 def test_later_actions_in_one_reply_are_dropped_and_the_model_is_told(live):

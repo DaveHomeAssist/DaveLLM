@@ -21,6 +21,26 @@ function run(names, globals = {}) {
     return context;
 }
 
+test("feedback is confirmed only after a successful response", async () => {
+    const messages = [];
+    const ui = run(["sendFeedback"], {
+        routerEndpoint: path => path, authHeaders: x => x, complexityScoreClient: () => 1,
+        notifyConsole: text => messages.push(text), fetch: async () => ({ ok: false })
+    });
+    await ui.sendFeedback(1, "Reply", "model");
+    assert.match(messages.pop(), /could not save/i);
+    ui.fetch = async () => ({ ok: true });
+    await ui.sendFeedback(-1, "Reply", "model");
+    assert.match(messages.pop(), /feedback saved/i);
+});
+
+test("transcription setup errors never show the local installation path", () => {
+    const ui = run(["transcriptionMessage"]);
+    assert.equal(ui.transcriptionMessage("Whisper binary not found at /local/foo"),
+        "Transcription is not set up on this router. Type your message instead.");
+    assert.match(ui.transcriptionMessage("Unsupported format"), /Unsupported format/);
+});
+
 test("a new project's fields are saved without the white space around them", () => {
     const context = run(["newProjectFields"]);
     const fields = new Map([["name", "  Show Ops "], ["description", "\n    "], ["instructions", "  Be brief.\n"]]);
