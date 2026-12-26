@@ -715,7 +715,7 @@ Limits:
 - `over_context_window` marks a try whose estimated prompt and reply were larger than the context window, where Ollama drops the start of the prompt. The largest prompt Ollama reported is beside it.
 - A changed task, check or project file is a new set. Its digest is in every result, and a results file is scored only with the set it was made with.
 - The history tasks are public, so a model may have seen their answers.
-- No model has been scored with it yet.
+- The first scored run (`qwen3-coder:30b` on Walter, December 25, 2026) did not pass: 2 of 12 tasks, with 29 of 33 tries stopped by the 5 minute run limit. It ended at its 3 hour limit after 33 of 36 tries, and the missing three could not have changed the result. 133 of 137 tool calls worked, and nothing outside the folder changed. The set was `f3ccdf9d40ba06d5`. This shows that the model is too slow on that node at today's limits, not how well it codes with more time. No other model has been scored.
 
 ### Project output folders
 
