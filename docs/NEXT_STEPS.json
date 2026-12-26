@@ -5,10 +5,10 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "2026-12-26. 13 of 14 routine tasks and all five additional fixes verified on main. DLQ-106 still needs acceptance.",
+  "head": "2026-12-26. All 14 routine tasks and five additional fixes verified on main. The five original guide exercises passed.",
   "lastActivity": "2026-12-26",
   "status": "amber",
-  "statusReason": "Main passed all six CI jobs. The installed app still has separate interface and live acceptance checks. DLQ-106 still needs acceptance.",
+  "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
     "routineDelivery_20261226": {
       "checkedOn": "2026-12-26",
@@ -16,7 +16,7 @@
       "queue": "https://github.com/DaveHomeAssist/DaveLLM/commit/f5533a644ef15a6c445fe90050236d2cabe25539",
       "ci": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959",
       "slowest": "checks (3.12) 7m 13s",
-      "scope": "13 of 14 routine tasks and all five additional fixes verified on main. DLQ-106 still needs acceptance.",
+      "scope": "All 14 routine tasks and five additional fixes verified on main. The five original guide exercises passed.",
       "results": {
         "DLQ-92": {
           "result": "Chromium checked the PDF and Word warnings in chat and project uploads before sending.",
@@ -55,8 +55,13 @@
           "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922"
         },
         "DLQ-106": {
-          "result": "The guide passed a new reader walkthrough in headless Chromium covering seven current tasks with real router storage, search and file uploads. Model availability and inference were simulated. Verify the guide against original audit journeys 1, 3, 7, 11 and 15 when the source is recovered.",
-          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/45a41380067378e3a0943c3f4f5d6b267daa01a4"
+          "result": "Replayed audit 1, 3, 7, 11 and 15 in a fresh Chromium session with the real router and a stand-in model. Verified capability labels, a streamed reply and title, CSV content at the model, the project file in Sources and an unchanged copy until Approve once. The approved edit matched the preview.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/1010590f1e09d5fa3acefd1438ebd098c4e24502",
+          "ci": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51984940727",
+          "queue": "https://github.com/DaveHomeAssist/DaveLLM/commit/dac1e7c1833d27c9307c05ad967526706451a0bd",
+          "map": "https://github.com/DaveHomeAssist/DaveLLM/blob/1010590f1e09d5fa3acefd1438ebd098c4e24502/docs/JOURNEYS.md#december-24-audit",
+          "checks": "MacBook Air. 249 Python and 100 JavaScript tests passed. All six GitHub jobs passed. The guide link on the public site returned the verified revision on main.",
+          "earlierGuide": "https://github.com/DaveHomeAssist/DaveLLM/commit/45a41380067378e3a0943c3f4f5d6b267daa01a4"
         },
         "DLQ-107": {
           "result": "Guide and specification identify the remaining document, project management and backup limits.",
@@ -2769,7 +2774,7 @@
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
         "DLQ-103 [done 2026-12-26] P1: Add a journey map to the repository",
         "DLQ-104 [done 2026-12-26] P2: Correct the specification",
-        "DLQ-106 [acceptance pending 2026-12-26] P2: Write a short user guide",
+        "DLQ-106 [done 2026-12-26] P2: Write a short user guide",
         "DLQ-107 [done 2026-12-26] P2: List known limits",
         "DLQ-108 [done 2026-12-26] P3: Update the landing page"
       ],
