@@ -5,11 +5,98 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "2026-12-26: Dave started fourteen routine tasks. The six technical recommendations tied to the reviewed queue are accepted. Desktop Keychain login passed on the installed Mac. See evidence.windowStart_20261226 and evidence.desktopLogin_20261226.",
+  "head": "2026-12-26. 13 of 14 routine tasks and all five additional fixes verified on main. DLQ-106 still needs acceptance.",
   "lastActivity": "2026-12-26",
   "status": "amber",
-  "statusReason": "Routine work is authorized. Live acceptance, the interface test and release conditions remain separate. See the current task records in QUEUE.md.",
+  "statusReason": "Main passed all six CI jobs. The installed app still has separate interface and live acceptance checks. DLQ-106 still needs acceptance.",
   "evidence": {
+    "routineDelivery_20261226": {
+      "checkedOn": "2026-12-26",
+      "main": "de5a0729e85692cf6a677c77fb71b2fd1ca3644e",
+      "queue": "https://github.com/DaveHomeAssist/DaveLLM/commit/f5533a644ef15a6c445fe90050236d2cabe25539",
+      "ci": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959",
+      "slowest": "checks (3.12) 7m 13s",
+      "scope": "13 of 14 routine tasks and all five additional fixes verified on main. DLQ-106 still needs acceptance.",
+      "results": {
+        "DLQ-92": {
+          "result": "Chromium checked the PDF and Word warnings in chat and project uploads before sending.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/7507a7b4f216f3d36e3b912f2cb31832ef0b6345"
+        },
+        "DLQ-93": {
+          "result": "API tests find literal title and message matches across owned chats even with a partial semantic index.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-94": {
+          "result": "Chromium verified that a bad key stays in the dialog and a valid key connects. Cancel preserves the prior login.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-95": {
+          "result": "File tool previews name the missing project output folder and explain where to set it.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-96": {
+          "result": "Auto points to Custom and file.edit. The exact call still needs approval.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-98": {
+          "result": "Chromium exercised three photos with three text files by picker, paste and drop. Tests checked request order and individual removal.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-101": {
+          "result": "Feedback follows persistence, empty cost estimates are hidden, encoded photo size is checked and the phone layout and transcription notices were updated.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-103": {
+          "result": "The specification links 24 current workflows to their implementation, state and checks. IDs follow the current UI. Historical audit numbering is unconfirmed.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922"
+        },
+        "DLQ-104": {
+          "result": "The specification now lists the five views and sidebar, aligns section 3 to the map and assigns a unique ID to the monitor.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922"
+        },
+        "DLQ-106": {
+          "result": "The guide passed a new reader walkthrough in headless Chromium covering seven current tasks with real router storage, search and file uploads. Model availability and inference were simulated. Verify the guide against original audit journeys 1, 3, 7, 11 and 15 when the source is recovered.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/45a41380067378e3a0943c3f4f5d6b267daa01a4"
+        },
+        "DLQ-107": {
+          "result": "Guide and specification identify the remaining document, project management and backup limits.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922"
+        },
+        "DLQ-108": {
+          "result": "The landing page covers projects, tools and approval and links to the guide.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/a6843d57da4747e108e0281ad2e90ce47251f922"
+        },
+        "DLQ-109": {
+          "result": "Chromium checked nine dialogs at 390 and 320 pixels with 80 character project, conversation and model names.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/fa58470e9c727fd7bbb715ebeb9df5542d2158c4"
+        },
+        "DLQ-110": {
+          "result": "The slowest job on green main was Python 3.12 at 7m 13s. Each version verified all 3,112 collected cases before combining coverage. Both fonts and both native desktop gates passed.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/ac8957842cc7e85284d981b2a068e07ff02f9c02"
+        },
+        "DLQ-115": {
+          "result": "All eight Windows provisioning scripts use local inference and document authenticated remote access. No running node changed.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/03f90ff519e02b403e7fde0167f929c2c6f62b41"
+        },
+        "DLQ-116": {
+          "result": "File readers verify admitted file identity at open and read from that handle. Regression checks cover changes to parent directories.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/93965e1e2504f744f83a11e94c7df9cfb4f3d0f5"
+        },
+        "DLQ-117": {
+          "result": "Desktop input rechecks the control at delivery and stops for fresh review on a change. The Mac and Windows desktop and practice window jobs passed.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/571d3912f83fbecc64a3f249dab43fcfb71b1ac5"
+        },
+        "DLQ-118": {
+          "result": "Directory scans and metadata share a descriptor on supported hosts. Queued directories are checked again. Windows uses identity checks before and after.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/93965e1e2504f744f83a11e94c7df9cfb4f3d0f5"
+        },
+        "DLQ-119": {
+          "result": "Discovery admits worktrees before parsing isolated settings with includes disabled. Read and worktree tests passed.",
+          "commit": "https://github.com/DaveHomeAssist/DaveLLM/commit/20bd003ac2f58b7ef353e64380e6de6370e93e44"
+        }
+      },
+      "limits": "Desktop login passed on the installed Mac at f8db3c8. The new source changes were not installed there. No node configuration applied, live model loaded or release cut. Live acceptance remains separate."
+    },
     "computerUsePr123Fixes20261222": {
       "checkedOn": "2026-12-22",
       "sourceRevision": "792d531",
@@ -1665,12 +1752,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Complete the fourteen routine tasks and verify each against its queue criteria",
-    "why": "Dave started this work on 2026-12-26. No dependency on the live interface test for these tasks.",
-    "doneWhen": "Each authorized item has a verified result and CI evidence. Record live acceptance separately.",
-    "effort": "M",
+    "title": "Disable the default FastAPI documentation routes (R7)",
+    "why": "The decision is recorded. This independent P2 can proceed while live checks wait.",
+    "doneWhen": "Tests show that the three default documentation routes are unavailable and supported app routes still work.",
+    "effort": "S",
     "owner": "Agents",
-    "blockedBy": "No routine start approval required. DLQ-53 still precedes the separate live passes. Desktop login verified, browser sign-in is separate."
+    "blockedBy": "Claim R7 through the queue before editing. No further decision required."
   },
   "findings": [
     {
@@ -2669,22 +2756,22 @@
       "goal": "Deliver the approved journey work. Keep the other proposals separate.",
       "items": [
         "DLQ-91 [done: 9606186, pull request #134] P1: Make long chats honest and better at remembering",
-        "DLQ-92 [started 2026-12-26] P1: Refuse files the app cannot read",
-        "DLQ-93 [started 2026-12-26] P1: Make search find each exact match and chat titles",
-        "DLQ-94 [started 2026-12-26] P1: Check the key when it is entered",
-        "DLQ-95 [started 2026-12-26] P2: Explain file tools in a project with no output folder",
-        "DLQ-96 [started 2026-12-26] P2: Say when a plain request cannot change a file",
+        "DLQ-92 [done 2026-12-26] P1: Refuse files the app cannot read",
+        "DLQ-93 [done 2026-12-26] P1: Make search find each exact match and chat titles",
+        "DLQ-94 [done 2026-12-26] P1: Check the key when it is entered",
+        "DLQ-95 [done 2026-12-26] P2: Explain file tools in a project with no output folder",
+        "DLQ-96 [done 2026-12-26] P2: Say when a plain request cannot change a file",
         "DLQ-97 [waits on Dave's word] P2: Read text from PDF and Word files",
-        "DLQ-98 [started 2026-12-26] P2: Paste, drag and attach several files",
+        "DLQ-98 [done 2026-12-26] P2: Paste, drag and attach several files",
         "DLQ-99 [waits on Dave's word] P2: Rename and delete projects in the app",
         "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
-        "DLQ-101 [started 2026-12-26] P3: Clear the small faults",
+        "DLQ-101 [done 2026-12-26] P3: Clear the small faults",
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
-        "DLQ-103 [started 2026-12-26] P1: Add a journey map to the repository",
-        "DLQ-104 [started 2026-12-26] P2: Correct the specification",
-        "DLQ-106 [started 2026-12-26] P2: Write a short user guide",
-        "DLQ-107 [started 2026-12-26] P2: List known limits",
-        "DLQ-108 [started 2026-12-26] P3: Update the landing page"
+        "DLQ-103 [done 2026-12-26] P1: Add a journey map to the repository",
+        "DLQ-104 [done 2026-12-26] P2: Correct the specification",
+        "DLQ-106 [acceptance pending 2026-12-26] P2: Write a short user guide",
+        "DLQ-107 [done 2026-12-26] P2: List known limits",
+        "DLQ-108 [done 2026-12-26] P3: Update the landing page"
       ],
       "gate": "Each task has its done condition from QUEUE.md met, with a test that failed first where behavior changes. CI green"
     },
@@ -2693,8 +2780,8 @@
       "goal": "Two small upkeep tasks, what waits on decisions, and the review",
       "items": [
         "DL-14 [done: dcb9b91] P3: Name every script in the node --check line of CLAUDE.md",
-        "DLQ-109 [started 2026-12-26] P3: Hold the dialogs to their width with long names",
-        "DLQ-110 [started 2026-12-26] P3: Shorten the slowest CI job",
+        "DLQ-109 [done 2026-12-26] P3: Hold the dialogs to their width with long names",
+        "DLQ-110 [done 2026-12-26] P3: Shorten the slowest CI job",
         "DLQ-68 [decision accepted 2026-12-26] Slim the roadmap file",
         "DLQ-69 [decision accepted 2026-12-26] Check the dependencies for advisories each week",
         "DLQ-70 [waits on Dave] Second round of interface fixes",
@@ -3553,7 +3640,7 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM/commit/bdbf91eb2dd405d28cdbd68ef7635bfdcc336642"
     }
   ],
-  "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. Use evidence.windowStart_20261226 for the approved batch and technical decisions. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Never push while a CI run is in progress on main: a push cancels it. New app.py code goes below the pinned tool handlers until DL-FP-01 is implemented. A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). Do not act on decisions D4, D8 to D12 or D17 to D20, change the packages of an installed router, update or restart one, set the Computer Use switch on one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release without Dave's word. One exception on Notion: claiming, updating and closing your own task in DB | Agent Work Queue is expected. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
+  "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. Read evidence.routineDelivery_20261226 for results and evidence.windowStart_20261226 for the six accepted decisions. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Never push while a CI run is in progress on main: a push cancels it. New app.py code goes below the pinned tool handlers until DL-FP-01 is implemented. A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). Do not act on decisions D4, D8 to D12 or D17 to D20, change the packages of an installed router, update or restart one, set the Computer Use switch on one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release without Dave's word. One exception on Notion: claiming, updating and closing your own task in DB | Agent Work Queue is expected. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
   "confidence": "High for what repository tests, browser fixtures and main CI cover at 5ffea56 (run 51541698841, all five jobs: Python 3.12, 3.13 and 3.14, the real Windows desktop and the real Mac desktop; product source as of 9b707e9, DLQ-67, on the package versions DLQ-40 pinned). The coverage minimum is active again since 6c304cf. From 2026-11-01 until DLQ-52 (8abe2c7) the CI report step set no minimum for the line coverage of the DaveHarness package; the package measured 89.55 to 89.66 percent in the five main runs sampled from that time, and the runs between them were not measured. DLQ-44 (ee9db80) is a brief: its numbers were measured on throwaway copies in a cloud container, its trial of the recommended change was not committed, and the tests that change would need do not exist yet. The image routes of DLQ-43 ran against the repository's stub generator and, in one-off runs, on three real loopback server starts and the real page in Chromium; no ComfyUI and no installed router has run it, and the image dialog has no browser fixture of its own. The router side of DLQ-42 ran against mocked nodes and, in one-off runs, against a real loopback server with a made-up node; no real model has paused, been approved and finished on it. The policy of DLQ-41 was enforced by one browser engine only, Chromium, in the fixtures and in Electron; the fixtures open the views and controls they open, so a path none of them takes could still meet the policy for the first time in use, where the browser would refuse that one thing and name it in its console. The DLQ-38 order has one test for each of its steps, each seen failing either at first or when the code was changed, and has run against mocked nodes only. DLQ-50 (76adf7f) has 26 unit tests seen failing before the code existed, two browser fixtures on loopback routers and 23 faults put into the code on purpose, each noticed by a test; its rows have been drawn from synthetic projects only. DLQ-51 (210baac) was checked on Linux with the flag taken away, which is how Windows Python presents it; main CI passed with it at 164365c, and nothing about Windows itself (its file ids, its text mode, its symlinks) has been observed. The sizes of DLQ-36 were measured in an emulated browser, not on a physical phone or on an ultrawide display. The probe has scored two real models on one node, 9 of 10 with 1 skipped on each, and its pass rules are mechanical: a pass means the right lookup happened and the answer names the right thing. Medium for live behavior: 17 of the 23 queue items and the DLQ-24, DLQ-25 and DLQ-49 fixes were seen working, each once, on one installed router with real nodes (12 items at ccd3ebd, 4 at 6fe0d26 and the queued edit list at 055e775). That item, DLQ-23, first passed its fixture test and failed live because the fixture built the router's answer by hand; an item whose only evidence is such a fixture deserves less trust than its green test suggests. Earlier statements keep their scope (2026-10-17): high for exact catalog, isolated contracts and protected source delivery; October 17 adds bounded Mac launcher, five direct tool checks and three-node inventory evidence. Native menu passed before an unattributed shutdown; backend checks passed after one relaunch, but fresh native readback was unavailable. All-tool, model-answer, provider and physical acceptance remain separate. The review of 2026-12-23 (DLQ-48) built nothing and read no host: its gate numbers come from CI logs and tests, and the live lines rest on the sessions of 2026-12-22. The review of 2026-12-24 (DLQ-71) built nothing. Its gate numbers come from CI logs, from the tests the gate lines name and from one new run, the tests of the 12 defect fixes against the code before each fix, all failing there; and it read the router Mac without a key. Nothing of the window of 2026-12-23 has run on an installed router or against a model, and the limits of each of its tasks are in evidence.windowTasks_20261223.",
   "unknowns": [
     "2026-12-26: eight of the nine checks of DLQ-72, and everything else behind the key, on the installed router since its update to f8db3c8. It was read without a key only, so DLQ-112, DLQ-113 and DLQ-114 have not been tried there by hand or with a real model.",
