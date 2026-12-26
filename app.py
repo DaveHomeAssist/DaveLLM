@@ -5634,22 +5634,36 @@ RECORDED_TOOL_RUNS: dict[str, dict] = {}
 HARNESS_STORE.add_remove_listener(lambda run_id: RECORDED_TOOL_RUNS.pop(run_id, None))
 
 
+from davellm_saved_steps import step_details, within_limits  # noqa: E402  below the pinned handlers
+
+
+SUMMARIZED_TOOLS = {
+    "calc.eval", "git.log", "git.diff", "git.show", "file.read_lines", "file.list", "file.search",
+}
+
+
 def saved_tool_activity(snapshot: dict, status: str) -> dict:
-    """Persist a display summary, never tool arguments, credentials or raw transcripts."""
+    """What the chat keeps of a finished run: each call's name, how it ended, and what it was asked and gave.
+
+    The inputs and outputs go through davellm_saved_steps, which hides recognized secrets and shortens
+    long text. The raw transcript, call IDs and approval nonces are not kept.
+    """
     transcript = snapshot.get("transcript") or []
     # Supplied conversation history is not evidence of work done in this turn.
     start = max((i + 1 for i, m in enumerate(transcript) if m.get("role") == "user"), default=0)
     transcript = transcript[start:]
     executed = set(snapshot.get("executed_call_ids") or [])
-    results = {}
+    results, answers = {}, {}  # a call that was refused has an answer, and only one that ran a result
     for message in transcript:
-        if message.get("role") == "tool" and message.get("tool_call_id") in executed:
+        if message.get("role") == "tool":
             try:
                 outcome = json.loads(message.get("content") or "{}")
             except (ValueError, TypeError, RecursionError):
                 continue
             if isinstance(outcome, dict):
-                results[message.get("tool_call_id")] = outcome
+                answers[message.get("tool_call_id")] = outcome
+                if message.get("tool_call_id") in executed:
+                    results[message.get("tool_call_id")] = outcome
     calls = []
     for message in transcript:
         if message.get("role") != "assistant":
@@ -5663,7 +5677,7 @@ def saved_tool_activity(snapshot: dict, status: str) -> dict:
                 elapsed = outcome.get("duration_ms")
                 if isinstance(elapsed, (int, float)) and 0 <= elapsed <= 86400000:
                     step["duration_ms"] = round(elapsed, 1)
-                if step["status"] == "success" and name in {"calc.eval", "git.log", "git.diff", "git.show"}:
+                if step["status"] == "success" and name in SUMMARIZED_TOOLS:
                     try:
                         data = json.loads(outcome.get("result") or "{}")
                     except (ValueError, TypeError, RecursionError):
@@ -5673,8 +5687,17 @@ def saved_tool_activity(snapshot: dict, status: str) -> dict:
                             step["summary"] = str(data["value"])[:64]
                         if name == "git.log" and isinstance(data.get("commits"), list):
                             step["summary"] = f"Commits returned: {len(data['commits'])}"
+                        # A long output is kept shortened, and then these counts can no longer be read from it.
+                        first, count, total = (data.get(key) for key in ("start_line", "line_count", "total_lines"))
+                        if name == "file.read_lines" and all(type(n) is int for n in (first, count, total)) and count:
+                            step["summary"] = f"lines {first}–{first + count - 1} of {total}"
+                        if name == "file.list" and isinstance(data.get("entries"), list):
+                            step["summary"] = f"Entries: {len(data['entries'])}"
+                        if name == "file.search" and isinstance(data.get("matches"), list):
+                            step["summary"] = f"Matches: {len(data['matches'])}"
                         if data.get("truncated") is True:
-                            step["summary"] = "Partial output"
+                            step["summary"] = " · ".join(filter(None, [step.get("summary"), "Partial output"]))
+            step.update(step_details(call.get("function", {}).get("arguments"), answers.get(call.get("id"), {})))
             calls.append(step)
     return {"status": status, "calls": calls}
 
@@ -5726,7 +5749,8 @@ def _record_run(run_id: str, result, binding) -> dict:
     activity = saved_tool_activity(snapshot, result.status)
     # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
     activity.update(_run_cause(result, binding) or {})
-    updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
+    updated["tool_activity"] = within_limits(
+        {**conversation.get("tool_activity", {}), str(len(messages)): activity})
     title_from_first_message(updated)
     with SAVING:  # a chat saved between these lines would be missing from the copy, or this run from its file
         save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
