@@ -1,0 +1,24 @@
+{
+  "about": "A reply the model ended without a word (DLQ-112): the events POST /chat/stream sent, and the messages GET /conversations/{id} returned afterwards. tests/test_stream_persistence.py holds the routes to this file.",
+  "events": [
+    {
+      "status": "waiting",
+      "done": false
+    },
+    {
+      "error": "The model returned no text; no reply was saved",
+      "done": true
+    },
+    {
+      "token": "",
+      "done": true,
+      "message_count": 1
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "hello"
+    }
+  ]
+}

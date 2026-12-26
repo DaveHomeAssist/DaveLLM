@@ -144,6 +144,8 @@ A model that lists thinking settings gets a Thinking control under the model pic
 
 A reply that a node cuts off part way is kept and marked incomplete with the reason, whether the node timed out, the connection dropped, the model stopped with an error, or the node closed the reply without finishing it. Continue then asks the model to finish it, and Regenerate asks again. When the question came with an image, both read "without image": attached images are not kept, so the model then gets only the text of the message.
 
+A reply that ends without any text is not saved. The app says so, and Ask again asks the same question once more. When a chat is cleared or deleted in another window while a reply is being written, the text stays on screen with a line that says it was not kept.
+
 The repository intentionally contains no real node addresses or verified model inventory. Cluster reachability and installed models remain runtime-dependent.
 
 ## Local image generation

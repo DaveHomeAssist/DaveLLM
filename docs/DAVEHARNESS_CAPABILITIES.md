@@ -1503,7 +1503,7 @@ Body of `POST /tools/agent/runs`. Validators in `app.py` add checks not listed h
 | `error_budget` | no | `4` | ge `1`, le `8` |
 | `selected_tools` | no | — | max_length `124` |
 | `max_input_tokens` | no | `null` | ge `1`, le `262144` |
-| `total_wall_seconds` | no | `300.0` | ge `0.1`, le `300.0` |
+| `total_wall_seconds` | no | `900.0` | ge `0.1`, le `900.0` |
 
 ### Decision request
 

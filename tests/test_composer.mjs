@@ -1035,6 +1035,25 @@ test("DLQ-73: a reply the router did not keep says so, and offers no redo", asyn
     assert.match(extract("renderMessages"), /if \(!m\.isStreaming && m\.notKept\) \{[\s\S]*?notKeptNotice\(m\)/);
 });
 
+// DLQ-112: the model ended its reply without a word, so the router kept the question alone.
+const EMPTY_REPLY = JSON.parse(readFileSync(new URL("./fixtures/davellm/reply_empty.json", import.meta.url), "utf8"));
+test("DLQ-112: a reply without a word leaves one sentence and Ask again, not an empty bubble", async () => {
+    const { context, state } = sendContext({
+        createConversation: async (s) => { s.sessionId = "c1"; s.conversations.c1 = { title: "Lights", messages: [] }; },
+        streamFetch: async () => eventStream(...EMPTY_REPLY.events),
+        titleReply: routerTitle("Lights"),
+    });
+    await context.sendMessage();
+    await settle();
+    const messages = state.conversations.c1.messages;
+    assert.deepEqual(messages.map((m) => m.role), ["user", "error"]);
+    assert.equal(messages[1].content, `❌ Error: ${EMPTY_REPLY.events.find((event) => event.error).error}`);
+    assert.equal(messages[0].unsent, undefined);
+    load(["redoActions"], context);
+    assert.deepEqual([...context.redoActions(messages, 0, state.streaming)], ["answer"]);
+    assert.deepEqual(EMPTY_REPLY.messages.map((m) => m.role), ["user"], "and the router keeps the same");
+});
+
 // DLQ-76: the screen can hold bubbles the router does not keep (an unsent question, an error line), so
 // the position a run's question had on screen is not the router's place for it. The save loads the
 // router's copy, and the run's activity has to move with its question.
