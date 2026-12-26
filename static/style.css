@@ -277,6 +277,10 @@ button.message-action:hover { color: var(--text); background: var(--surface-300)
 .tool-status { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 11px; }
 .tool-status:has(#dictateStatus:not(:empty)) { margin-bottom: 6px; }
 .tool-status:empty { display: none; }
+#fileStatus:not(:empty) { display: flex; flex-wrap: wrap; min-width: 0; gap: 4px; max-height: 15dvh; overflow-y: auto; padding: 3px; }
+.composer-attachment { max-width: 100%; padding: 4px 8px; font-size: 12px; overflow-wrap: anywhere; white-space: normal; }
+.attachment-warning { color: var(--warning); font-size: 13px; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .composer-attachment { min-height: 44px; min-width: 44px; } }
 .context-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; align-items: center; }
 .context-item { min-height: 28px; padding: 3px 7px; font-size: 11px; min-width: 0; max-width: 100%; }
 .context-item > span { color: var(--muted); }
@@ -557,7 +561,7 @@ dialog::backdrop { background: rgb(2 8 16 / .62); }
   .brain-tier-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  body { grid-template: 54px minmax(0, 1fr) 70px / minmax(0, 1fr); }
+  body { grid-template: 48px minmax(0, 1fr) 62px / minmax(0, 1fr); }
   .app-nav { grid-row: 3; grid-column: 1; flex-direction: row; justify-content: space-around; border: 0; border-top: 1px solid var(--border); padding: 4px 8px max(4px, env(safe-area-inset-bottom)); }
   .app-nav button { width: auto; flex: 1 1 0; min-width: 0; min-height: 54px; }
   .app-nav button span { font-size: 11px; }
@@ -572,15 +576,17 @@ dialog::backdrop { background: rgb(2 8 16 / .62); }
   .response { padding: 14px 16px; }
   .message { font-size: 15px; }
   .message-user { max-width: 90%; }
-  .chat-footer { padding: 8px 12px; }
+  .chat-footer { padding: 4px 10px; }
   /* DLQ-36: the message box keeps its buttons on one row at phone width; the tool mode menu gives way first. */
   .composer-left-actions { flex-wrap: nowrap; }
   #toolMode { flex: 0 1 auto; min-width: 56px; }
-  .context-strip { display: grid; grid-template-columns: auto auto; }
+  .context-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; margin-bottom: 3px; }
   #contextStatus { grid-column: 1 / -1; }
-  #contextModelBtn { grid-column: 1 / -1; justify-content: flex-start; }
+  #contextModelBtn { justify-content: flex-start; }
   .context-item { font-size: 11px; padding: 4px 6px; justify-content: flex-start; }
-  .context-item strong { white-space: normal; }
+  .context-item strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .context-item { overflow: hidden; }
+  .context-marker, .context-state { min-width: 0; overflow-wrap: anywhere; }
   .suggested-next-header { display: none; }
   .suggestion-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   .suggestion-item { flex: none; }

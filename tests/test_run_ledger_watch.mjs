@@ -118,6 +118,7 @@ function toolModeHarness({ mode = "auto", prompt = "Calculate 7 * 6", meta = PLA
         toolMode: { value: mode, classList: classes(false) },
         promptInput: { value: prompt },
         availableTools: catalog, selectedToolNames: new Set(["calc.eval"]),
+        projects: [], selectedProjectId: "", currentConversation: () => null,
         fileInput: null, imageInput: null, supportFlag: null, state: { pendingImages: [] },
         toolPreview: { hidden: true, textContent: "" },
         selectedToolsBox: { replaceChildren() {} },
@@ -136,6 +137,23 @@ function toolModeHarness({ mode = "auto", prompt = "Calculate 7 * 6", meta = PLA
     ].join("\n"), context);
     return context;
 }
+
+test("file hints explain the missing folder and preserve approval in Auto", () => {
+    const ui = toolModeHarness({ meta: ABLE, prompt: "Edit notes.md and replace the heading" });
+    ui.availableTools["file.edit"] = { approval_required: true, permission: "write" };
+    ui.projects = [{ project_id: "p", output_directory: "" }];
+    ui.currentConversation = () => ({ project_id: "p" });
+    assert.ok(!ui.previewTools().includes("file.edit"));
+    assert.match(ui.toolPreview.textContent, /output folder/i);
+    ui.projects[0].output_directory = "/docs";
+    assert.ok(!ui.previewTools().includes("file.edit"));
+    assert.match(ui.toolPreview.textContent, /file\.edit.*approval/i);
+    ui.toolMode.value = "custom";
+    ui.projects[0].output_directory = "";
+    ui.selectedToolNames.add("file.edit");
+    ui.previewTools();
+    assert.match(ui.toolPreview.textContent, /Project Home/);
+});
 
 test("DLQ-32: every tool mode is off for a model that cannot call tools, with a plain reason", () => {
     const note = "This model cannot use tools. Your message goes as plain chat.";

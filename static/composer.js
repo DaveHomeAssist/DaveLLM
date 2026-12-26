@@ -17,14 +17,68 @@ function documentWarning(file) {
     return "";
 }
 
-// Sending, project preview and the size check must see the same attachment.
+// check_chat_images counts the entire data URL. Three such URLs also fit the
+// router's 20 MiB combined image allowance and 32 MiB request body.
+function composerImageWarning(images) {
+    if (images.length > 3) return "Attach up to 3 images per message. Remove an image and try again.";
+    for (const image of images) {
+        const { file, image_url: url } = image;
+        if (image.warning) return image.warning;
+        const length = url ? url.length : `data:${file.type};base64,`.length + 4 * Math.ceil(file.size / 3);
+        if (length > 5 * 1024 * 1024) {
+            return `${file?.name || "Image"} is too large. Choose a smaller image (5 MiB including base64 encoding).`;
+        }
+    }
+    return "";
+}
+
+// ChatRequest and ChatSizeCheckRequest count Unicode code points, including
+// the file headings and Support. Stop counting as soon as the draft is over.
+function composerPromptWarning(prompt) {
+    if (prompt.length <= 100_000) return "";
+    let count = 0;
+    for (const character of prompt) {
+        if (++count > 100_000) return "The message and attached text exceed 100,000 characters. Shorten the draft or remove a file.";
+    }
+    return "";
+}
+
+// Sending, project preview and the size check must see the same attachments.
 async function attachedFilePromptText() {
-    const file = fileInput?.files?.[0];
-    if (!file) return { text: "" };
-    const warning = documentWarning(file);
+    const revision = state.attachmentRevision;
+    const images = state.pendingImages;
+    const files = Array.from(fileInput?.files || []);
+    for (const file of files) {
+        const warning = documentWarning(file);
+        if (warning) return { text: "", warning };
+        if (file.size > 1024 * 1024) return { text: "", tooLarge: true };
+    }
+    const stale = { text: "", warning: "Attachments changed. Check the draft and try again." };
+    await Promise.all(images.map(image => image.reading));
+    if (revision !== state.attachmentRevision) return stale;
+    const warning = composerImageWarning(images);
     if (warning) return { text: "", warning };
-    if (file.size > 1024 * 1024) return { text: "", tooLarge: true };
-    return { text: `\n\n[Attached file: ${file.name}]\n${await file.text()}` };
+    let text = "";
+    for (const file of files) {
+        try {
+            const bytes = await file.arrayBuffer();
+            if (revision !== state.attachmentRevision) return stale;
+            const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            if (/[\x00-\x08\x0e-\x1f\x7f]/.test(content)) {
+                return { text: "", warning: `${file.name} contains binary data. Remove it or choose a UTF-8 text file.` };
+            }
+            text += `\n\n[Attached file: ${file.name}]\n${content}`;
+            // Support strips trailing whitespace. Stop reading once even that
+            // shorter form of the attachments alone cannot fit.
+            if (text.length > 100_000) {
+                const over = composerPromptWarning(text.trimEnd());
+                if (over) return { text: "", warning: over };
+            }
+        } catch {
+            return { text: "", warning: `Could not read ${file.name}. Remove it or choose a UTF-8 text file.` };
+        }
+    }
+    return { text };
 }
 
 // L17: `resend` is a question the router refused (`unsentTurn`), sent again in place of the composer's draft.
@@ -43,9 +97,35 @@ async function sendMessage(resend = null) {
 }
 
 async function sendPreparedMessage(resend = null) {
-    const prompt = resend ? resend.text : promptInput.value.trim();
+    const draft = promptInput.value;
+    const prompt = resend ? resend.text : draft.trim();
+    const revision = state.attachmentRevision;
+    const support = Boolean(supportFlag?.checked);
+    const model = modelSelect.value;
+    const node = state.selectedNode;
+    const selectedTemplate = templateSelect?.value || "general";
+    const project = selectedProjectId;
+    function destination() {
+        const cid = state.sessionId;
+        const conversation = state.conversations?.[cid];
+        return { cid, conversation, projectId: conversation?.project_id };
+    }
+    function changed(target) {
+        const sameDraft = draft === promptInput.value && revision === state.attachmentRevision
+            && Boolean(supportFlag?.checked) === support;
+        const current = destination();
+        const sameTarget = current.cid === target.cid && current.conversation === target.conversation
+            && current.projectId === target.projectId && selectedProjectId === project
+            && (templateSelect?.value || "general") === selectedTemplate
+            && modelSelect.value === model && state.selectedNode === node;
+        if ((resend || sameDraft) && sameTarget) return false;
+        notifyConsole("The draft or destination changed. Review it before sending.");
+        return true;
+    }
     // A question sent again already holds the text of its file and its support line.
+    const original = destination();
     const attached = resend ? { text: "" } : await attachedFilePromptText();
+    if (changed(original)) return;
     if (attached.warning) {
         notifyConsole(attached.warning, { failure: true });
         return;
@@ -58,14 +138,14 @@ async function sendPreparedMessage(resend = null) {
     const basePrompt = `${prompt}${attachedFileText}`;
     const images = resend ? resend.images : state.pendingImages;
     if (!basePrompt.trim() && images.length === 0) return;
-    const effectivePrompt = resend ? prompt : window.DavePrompt.buildDisplayedPrompt(
-        prompt,
-        attachedFileText,
-        Boolean(supportFlag && supportFlag.checked),
-    );
+    const effectivePrompt = resend ? prompt : window.DavePrompt.buildDisplayedPrompt(prompt, attachedFileText, support);
+    const warning = composerImageWarning(images) || composerPromptWarning(effectivePrompt);
+    if (warning) {
+        notifyConsole(warning, { failure: true });
+        return;
+    }
 
-    const pendingConversation = currentConversation();
-    const selectedTemplate = templateSelect?.value || "general";
+    const pendingConversation = original.conversation;
     if (
         selectedTemplate !== "general"
         && (!pendingConversation || (pendingConversation.messages || []).length === 0)
@@ -88,8 +168,8 @@ async function sendPreparedMessage(resend = null) {
         await createNewConversation();
     }
 
-    const cid = state.sessionId;
-    const convo = state.conversations[cid];
+    const target = destination();  // preparation may have created the chat
+    const { cid, conversation: convo } = target;
     if (!convo) {
         console.error("Failed to get conversation, aborting send");
         return;
@@ -105,13 +185,7 @@ async function sendPreparedMessage(resend = null) {
     const selectedMeta = getSelectedModelMeta();
     if (images.length > 0 && selectedMeta && !selectedMeta.vision) {
         const proceed = confirm("Selected model is marked text-only. Send anyway (images may be ignored)?");
-        if (!proceed) {
-            if (resend) return;  // its images stay with it in the chat
-            state.pendingImages = [];
-            imageStatus.textContent = "Images cleared (text-only model selected)";
-            imageInput.value = "";
-            return;
-        }
+        if (!proceed) return;
     }
 
     // Optional budget check
@@ -129,6 +203,7 @@ async function sendPreparedMessage(resend = null) {
     } catch (e) {
         console.warn("Failed to fetch cost analytics:", e);
     }
+    if (changed(target)) return;
 
     anticipationRecord = window.DaveAnticipation.incrementUsage(
         anticipationRecord,
@@ -151,7 +226,6 @@ async function sendPreparedMessage(resend = null) {
     } else {
         promptInput.value = "";
         promptInput.style.height = "auto";
-        schedulePromptSizeCheck();  // the draft is gone; clears the size line
         sessionStorage.removeItem(DRAFT_SESSION_KEY);
         state.lastPredictionUndo = null;
         undoPredictionBtn?.classList.add("hidden");
@@ -328,6 +402,9 @@ async function sendPreparedMessage(resend = null) {
 }
 
 function clearComposerAttachments() {
+    state.attachmentRevision = (state.attachmentRevision || 0) + 1;
+    state.attachmentWarning = "";
+    state.pendingFiles = [];
     state.pendingImages = [];
     imageStatus.textContent = "";
     imageInput.value = "";
@@ -336,6 +413,7 @@ function clearComposerAttachments() {
         if (fileStatus) fileStatus.textContent = "";
     }
     if (audioStatus) audioStatus.textContent = "";
+    schedulePromptSizeCheck();
 }
 
 // L17: the refused message at `index` as it was sent: its text, its images, and every bubble it left
@@ -367,14 +445,14 @@ function editUnsentQuestion(index) {
     const convo = currentConversation();
     const turn = unsentTurn(convo?.messages || [], index);
     if (!turn || state.streaming || state.preparingMessage) return;
-    if (promptInput.value.trim() || state.pendingImages.length) {
+    if (promptInput.value.trim() || state.pendingImages.length || state.pendingFiles?.length) {
         notifyConsole("Your draft is still in the composer. Send or clear it before editing this message.");
         return;
     }
     convo.messages = convo.messages.filter((m) => !turn.messages.includes(m));
     state.pendingImages = turn.images;
-    if (turn.images.length) imageStatus.textContent = `${turn.images.length} image${turn.images.length > 1 ? "s" : ""} attached`;
     promptInput.value = turn.text;
+    composerAttachmentsChanged();
     resizeComposer();
     persistSessionDraft();
     renderMessages();
@@ -850,14 +928,18 @@ function schedulePromptSizeCheck() {
     clearTimeout(promptSizeTimer);
     promptSizeAbort?.abort();
     promptSizeSeq += 1;
-    if (!promptInput.value.trim()) { renderPromptSize(null); return; }
+    if (!promptInput.value.trim() && !state.pendingFiles?.length && !state.pendingImages?.length) {
+        renderPromptSize(null);
+        return;
+    }
     promptSizeTimer = setTimeout(runPromptSizeCheck, PROMPT_SIZE_DEBOUNCE_MS);
 }
 
 async function runPromptSizeCheck() {
     const seq = ++promptSizeSeq;
     const prompt = promptInput.value.trim();
-    if (!prompt || !state.selectedNode || !modelSelect.value || !state.modelMeta[modelSelect.value]) {
+    if ((!prompt && !state.pendingFiles?.length && !state.pendingImages?.length)
+        || !state.selectedNode || !modelSelect.value || !state.modelMeta[modelSelect.value]) {
         renderPromptSize(null);
         return;
     }
@@ -865,11 +947,16 @@ async function runPromptSizeCheck() {
     promptSizeAbort = abort;
     try {
         const attached = await attachedFilePromptText();
-        if (attached.warning) {
+        if (abort.signal.aborted) return;
+        if (attached.warning || attached.tooLarge) {
             if (seq === promptSizeSeq) renderPromptSize(null);
             return;
         }
         const draft = window.DavePrompt.buildDisplayedPrompt(prompt, attached.text, Boolean(supportFlag?.checked));
+        if (composerPromptWarning(draft)) {
+            if (seq === promptSizeSeq) renderPromptSize(null);
+            return;
+        }
         const response = await fetch(routerEndpoint("/chat/size-check"), {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
@@ -1236,50 +1323,153 @@ function renderMessages() {
 }
 
 // ---------------------------------------------
-// IMAGE HANDLING
+// COMPOSER ATTACHMENTS
 // ---------------------------------------------
-imageInput.addEventListener("change", (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) {
-        state.pendingImages = [];
-        imageStatus.textContent = "";
-        updateImageSupportNotice();
-        renderPredictions();
-        return;
+async function readComposerImage(image) {
+    try {
+        const url = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reader.onabort = reject;
+            reader.readAsDataURL(image.file);
+        });
+        if (!/^data:image\/[^,]+;base64,./i.test(url)) throw new Error("Empty image");
+        image.image_url = url;
+        image.warning = composerImageWarning([image]);
+    } catch {
+        image.warning = `Could not read ${image.file.name}. Remove the image and try again.`;
     }
+    if (!state.pendingImages.includes(image)) return;
+    if (image.warning) {
+        notifyConsole(image.warning, { failure: true });
+        renderComposerAttachments();
+    } else {
+        renderComposerImageStatus();
+    }
+}
 
-    // Simple: support up to 3 images, base64 data URLs
-    const maxImages = 3;
-    const selected = files.slice(0, maxImages);
-    state.pendingImages = [];
-    imageStatus.textContent = "Loading image(s)...";
+function renderComposerImageStatus() {
+    const images = state.pendingImages;
+    const count = images.length;
+    if (!count) return updateImageSupportNotice();
+    if (images.some(image => image.warning)) imageStatus.textContent = "Check attached images";
+    else if (images.some(image => !image.image_url)) imageStatus.textContent = "Loading images...";
+    else imageStatus.textContent = `${count} image${count === 1 ? "" : "s"} attached`
+        + (modelSupportsVision(modelSelect.value) ? "" : " (model may ignore images)");
+}
 
-    let loaded = 0;
-    const finishImageLoad = () => {
-        if (loaded !== selected.length) return;
-        if (state.pendingImages.length === 0) {
-            imageStatus.textContent = "Images could not be read";
-        } else {
-            const base = `${state.pendingImages.length} image${state.pendingImages.length > 1 ? "s" : ""} attached`;
-            const visionNote = modelSupportsVision(modelSelect.value) ? " (vision-enabled)" : " (model may ignore images)";
-            imageStatus.textContent = base + visionNote;
-            maybePrefillForAttachment("image");
-        }
-        renderPredictions();
+function renderComposerAttachments() {
+    const files = state.pendingFiles || [];
+    const images = state.pendingImages;
+    renderComposerImageStatus();
+    fileStatus.replaceChildren();
+    const addButton = (name, remove) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "composer-attachment";
+        button.textContent = `${name} ×`;
+        button.setAttribute("aria-label", `Remove ${name}`);
+        button.addEventListener("click", () => {
+            remove();
+            composerAttachmentsChanged();
+            promptInput.focus();
+        });
+        fileStatus.append(button);
     };
+    files.forEach((file, index) => addButton(file.name, () => files.splice(index, 1)));
+    images.forEach((image, index) => addButton(image.file?.name || `Image ${index + 1}`, () => images.splice(index, 1)));
+    const warning = state.attachmentWarning || images.find(image => image.warning)?.warning;
+    if (warning) {
+        const note = document.createElement("span");
+        note.className = "attachment-warning";
+        note.textContent = warning;
+        fileStatus.append(note);
+    }
+}
 
-    selected.forEach(file => {
-        const reader = new FileReader();
-        reader.onload = () => {
-            state.pendingImages.push({ image_url: reader.result });
-            loaded += 1;
-            finishImageLoad();
-        };
-        reader.onerror = () => {
-            console.error("Failed to read image file");
-            loaded += 1;
-            finishImageLoad();
-        };
-        reader.readAsDataURL(file);
+// Mirror the accumulated text selection into the native picker. The tool router
+// and prediction helpers consult its FileList, including after a paste or drop.
+function syncComposerFiles() {
+    const transfer = new DataTransfer();
+    for (const file of state.pendingFiles || []) transfer.items.add(file);
+    fileInput.files = transfer.files;
+}
+
+function composerAttachmentsChanged() {
+    state.attachmentRevision = (state.attachmentRevision || 0) + 1;
+    state.attachmentWarning = "";
+    syncComposerFiles();
+    renderComposerAttachments();
+    previewTools();
+    renderPredictions();
+    schedulePromptSizeCheck();
+}
+
+function addComposerAttachments(files) {
+    const reject = (message) => {
+        state.attachmentWarning = message;
+        syncComposerFiles();
+        renderComposerAttachments();
+        notifyConsole(message, { failure: true });
+    };
+    const texts = [];
+    const images = [];
+    // Check the whole selection first. Never silently send a subset of a batch.
+    for (const file of files) {
+        if (!file) return reject("Could not read that selection. Choose text files or images.");
+        const warning = documentWarning(file);
+        if (warning) return reject(warning);
+        if (/^image\//i.test(file.type)) {
+            images.push({ file });
+        } else if (/^(?:audio|video|font)\/|^application\/(?:zip|gzip|x-7z-compressed|x-rar-compressed)(?:;|$)/i.test(file.type)) {
+            return reject(`Cannot attach ${file.name}. Choose text files or images.`);
+        } else {
+            // Many plain files have no MIME type or a generic binary one.
+            // Strict UTF-8 decoding in attachedFilePromptText decides those.
+            if (file.size > 1024 * 1024) return reject(`${file.name} is too large. Attach text files up to 1 MiB each.`);
+            texts.push(file);
+        }
+    }
+    const warning = composerImageWarning([...state.pendingImages, ...images]);
+    if (warning) return reject(warning);
+    state.pendingFiles = [...(state.pendingFiles || []), ...texts];
+    // Reserve each slot before any read finishes. Late results can only update
+    // their original entry, never a cleared draft or the next selection.
+    state.pendingImages.push(...images);
+    for (const image of images) image.reading = readComposerImage(image);
+    composerAttachmentsChanged();
+    maybePrefillForAttachment(detectAttachmentKind());
+}
+
+function receiveComposerFiles(event) {
+    const transfer = event.clipboardData || event.dataTransfer;
+    if (!transfer) return;
+    const files = Array.from(transfer.files || []);
+    if (!files.length) {
+        for (const item of transfer.items || []) {
+            if (item.kind === "file") files.push(item.getAsFile());
+        }
+    }
+    if (!files.length) return;  // leave native text paste and drop alone
+    event.preventDefault();
+    addComposerAttachments(files);
+}
+
+function bindComposerAttachments() {
+    for (const input of [fileInput, imageInput]) {
+        input.addEventListener("change", () => {
+            const files = Array.from(input.files);
+            input.value = "";
+            if (files.length) addComposerAttachments(files);
+            else syncComposerFiles();
+        });
+    }
+    promptInput.addEventListener("paste", receiveComposerFiles);
+    const area = promptInput.closest(".footer-inputs");
+    area.addEventListener("dragover", event => {
+        if (Array.from(event.dataTransfer?.types || []).includes("Files")) event.preventDefault();
     });
-});
+    area.addEventListener("drop", receiveComposerFiles);
+}
+
+bindComposerAttachments();

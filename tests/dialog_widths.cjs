@@ -19,6 +19,16 @@ const WIDTHS = [390, 320];
 
 async function holdDialogWidths(page) {
     const before = page.viewportSize();
+    // This disposable phone page is closed after these checks. Use the real
+    // picker and project renderers with unbroken names, including the chat.
+    const names = { project: "P".repeat(80), chat: "C".repeat(80), model: "M".repeat(80) };
+    await page.evaluate(({ project, chat, model }) => {
+        projects[0].name = project;
+        const conversation = currentConversation();
+        conversation.title = chat;
+        conversation.project_id = projects[0].project_id;
+        modelSelect.add(new Option(model, model, true, true));
+    }, names);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("dialog")].map((dialog) => dialog.id).sort()),
         Object.keys(OPEN).sort(), "tests/dialog_widths.cjs names every dialog of the page");
     const wide = [];
@@ -27,6 +37,17 @@ async function holdDialogWidths(page) {
         for (const [id, open] of Object.entries(OPEN)) {
             await page.evaluate(`void ${open}`);
             await page.locator(`#${id}[open]`).waitFor();
+            if (id === "projectHomeDialog") {
+                await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
+                await page.evaluate(project => {
+                    projectHomeData.project.name = project;
+                    populateProjectHomepage(projectHomeData);
+                }, names.project);
+                await page.locator("#projectHomeHeading").filter({ hasText: names.project }).waitFor();
+                await page.locator("#projectAttachmentState").filter({ hasText: names.chat }).waitFor();
+            }
+            if (id === "runtimeDialog") assert.equal(await page.locator("#modelSelect").inputValue(), names.model);
+            if (id === "projectPickerDialog") assert.ok((await page.locator("#chatProjectPicker").textContent()).includes(names.project));
             await page.waitForLoadState("networkidle");
             const found = await page.evaluate((dialogId) => {
                 const dialog = document.getElementById(dialogId);

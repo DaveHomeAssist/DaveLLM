@@ -16,7 +16,7 @@ import socket
 import threading
 import shutil
 import numpy as np
-from itertools import cycle
+from itertools import chain, cycle
 from typing import Dict, List, Literal, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 from pathlib import Path
@@ -761,8 +761,8 @@ def describe_node_error(node: NodeConfig, exc: Exception) -> str:
         )
     if isinstance(exc, httpx.ConnectError):
         return (
-            f"cannot connect to {node.url} (is Ollama running and bound beyond "
-            "loopback? set OLLAMA_HOST=0.0.0.0:11434 on the node)"
+            f"cannot connect to {node.url} (check Ollama, OLLAMA_HOST and the "
+            "SSH tunnel for remote nodes. See deploy/README.md)"
         )
     return f"{type(exc).__name__} talking to {node.url}: {exc}"
 
@@ -5783,6 +5783,19 @@ def _record_if_finished(run_id: str) -> None:
 def submit_feedback(entry: FeedbackEntry, _auth=Depends(require_api_key)):
     """Capture thumbs up/down feedback for adaptive routing."""
     score = max(-1, min(1, entry.score))
+    try:
+        conn = sqlite3.connect(str(FEEDBACK_DB))
+        try:
+            conn.execute(
+                "INSERT INTO feedback (model_id, score, complexity) VALUES (?, ?, ?)",
+                (entry.model_id, score, entry.complexity or 0.0),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        record_error("feedback", type(exc).__name__)
+        raise HTTPException(503, "Could not save feedback") from exc
     MODEL_FEEDBACK[entry.model_id].append({
         "score": score,
         "complexity": entry.complexity or 0.0,
@@ -5791,17 +5804,6 @@ def submit_feedback(entry: FeedbackEntry, _auth=Depends(require_api_key)):
     # Keep last 200 feedbacks per model
     if len(MODEL_FEEDBACK[entry.model_id]) > 200:
         MODEL_FEEDBACK[entry.model_id] = MODEL_FEEDBACK[entry.model_id][-200:]
-    try:
-        conn = sqlite3.connect(str(FEEDBACK_DB))
-        c = conn.cursor()
-        c.execute(
-            "INSERT INTO feedback (model_id, score, complexity) VALUES (?, ?, ?)",
-            (entry.model_id, score, entry.complexity or 0.0)
-        )
-        conn.commit()
-        conn.close()
-    except Exception as e:
-        print(f"⚠️ Failed to persist feedback: {e}")
     return {"status": "ok"}
 
 @app.get("/analytics/costs")
@@ -5950,10 +5952,49 @@ class ConversationSearchRequest(BaseModel):
 
 @app.post("/search")
 def global_search(req: ConversationSearchRequest, user_id: str = Depends(get_current_user)):
-    """Search across all conversations by semantic similarity with substring fallback.
+    """Show literal title and message matches before related messages.
 
     POST only: a query string would put the search terms in the access log."""
-    return search_conversation_messages(req.query, user_id, req.top_k)
+    needle = req.query.strip().casefold()
+    if not needle:
+        return []
+    # Reserve a place for each matching chat before filling spare places with
+    # extra messages. Embeddings can be absent, stale or only partly indexed.
+    first, extra = [], []
+    seen = set()
+    for cid, chat in CONVERSATIONS.items():
+        if chat.get("user_id", "default") != user_id:
+            continue
+        title = chat.get("title") or DEFAULT_CONVO_TITLE
+        matched = False
+        for message in chain([{"role": "title", "content": title}], chat.get("messages", [])):
+            if matched and len(extra) >= req.top_k:
+                break
+            content = message.get("content")
+            if not isinstance(content, str) or needle not in content.casefold():
+                continue
+            role = message.get("role", "user")
+            key = (cid, role, content[:200])
+            if key in seen:
+                continue
+            seen.add(key)
+            (extra if matched else first).append({
+                "conversation_id": cid, "title": title, "role": role,
+                "content": content[:200], "similarity": 1.0,
+            })
+            matched = True
+            if len(first) == req.top_k:
+                return first
+    hits = (first + extra)[:req.top_k]
+    if len(hits) < req.top_k:
+        for row in search_conversation_messages(req.query, user_id, req.top_k, existing_only=True):
+            key = (row["conversation_id"], row["role"], row["content"][:200])
+            if key not in seen:
+                seen.add(key)
+                hits.append(row)
+            if len(hits) == req.top_k:
+                break
+    return hits
 
 @app.get("/conversations")
 def list_conversations(user_id: str = Depends(get_current_user)):

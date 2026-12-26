@@ -537,8 +537,13 @@ async function refreshCluster() {
     }
     if (results[1].status === "fulfilled") {
         const data = results[1].value;
-        row(costBox, "Total recorded estimate", Number.isFinite(data.total_cost) ? `$${data.total_cost.toFixed(2)}` : "No data");
-        for (const [model, cost] of Object.entries(data.by_model || {})) row(costBox, model, Number.isFinite(cost) ? `$${cost.toFixed(4)}` : "No data");
+        if (Number.isFinite(data.total_cost) && data.total_cost > 0) {
+            row(costBox, "Total recorded estimate", data.total_cost < 0.01 ? "Less than one cent" : `$${data.total_cost.toFixed(2)}`);
+        }
+        for (const [model, cost] of Object.entries(data.by_model || {})) {
+            if (Number.isFinite(cost) && cost > 0) row(costBox, model, cost < 0.0001 ? "Less than 0.01 cents" : `$${cost.toFixed(4)}`);
+        }
+        if (!costBox.childElementCount) costBox.textContent = "No costs recorded.";
     } else costBox.textContent = `Unavailable: ${results[1].reason.message}`;
     renderOnCallStatus(results[2]);
     const scoreBox = document.getElementById("clusterScorecard");

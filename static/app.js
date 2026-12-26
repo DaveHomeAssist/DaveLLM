@@ -15,6 +15,9 @@ const state = {
     abortController: null,  // For stopping streams
     streamingConversationId: null, // Conversation whose reply is streaming
     pendingImages: [],      // Images attached to next message
+    pendingFiles: [],
+    attachmentRevision: 0,
+    attachmentWarning: "",
     modelMeta: {},          // Map of modelId -> { vision: bool }
     nodeStatus: {},         // Map of nodeId -> online/offline/unknown
     autoScroll: true,       // Control autoscroll behavior
@@ -84,14 +87,49 @@ async function requestBrowserCredential() {
     if (window.__DAVE_DESKTOP__) return true;
     const dialog = document.getElementById("credentialDialog");
     const input = document.getElementById("credentialInput");
+    const status = document.getElementById("credentialStatus");
+    const form = dialog.querySelector("form");
+    const connect = form.querySelector('[value="save"]');
+    const lifetime = new AbortController();
+    status.textContent = "";
     input.value = "";
-    const decision = await chooseDialog(dialog);
-    const entered = input.value.trim();
-    input.value = "";
-    if (decision !== "save" || !entered) return false;
-    apiKey = entered;
-    sessionStorage.setItem(API_KEY_SESSION_KEY, apiKey);
-    return true;
+    form.addEventListener("submit", async event => {
+        if (event.submitter?.value === "cancel") return;
+        event.preventDefault();
+        const entered = input.value.trim();
+        if (!entered || connect.disabled) return;
+        connect.disabled = input.readOnly = true;
+        status.textContent = "Checking key…";
+        try {
+            const res = await fetch(routerEndpoint("/projects"), {
+                headers: { "X-API-Key": entered }, cache: "no-store", redirect: "error",
+                signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)])
+            });
+            if (!dialog.open || lifetime.signal.aborted) return;
+            if (res.status === 401 || res.status === 403) {
+                status.textContent = "That key was rejected. Check it and try again.";
+                input.value = "";
+                input.focus();
+                return;
+            }
+            if (!res.ok || !Array.isArray((await res.json()).projects)) throw new Error("Router unavailable");
+            if (!dialog.open || lifetime.signal.aborted) return;
+            sessionStorage.setItem(API_KEY_SESSION_KEY, entered);
+            apiKey = entered;
+            dialog.close("save");
+        } catch {
+            if (dialog.open) status.textContent = "Could not check the key. Check your router connection and try again.";
+        } finally {
+            connect.disabled = input.readOnly = false;
+        }
+    }, { signal: lifetime.signal });
+    try {
+        return await chooseDialog(dialog) === "save";
+    } finally {
+        lifetime.abort();
+        input.value = "";
+        connect.disabled = input.readOnly = false;
+    }
 }
 
 // Theme handling
@@ -135,10 +173,10 @@ function followLatest() {
     updateScrollBottomButton();
 }
 
-function sendFeedback(score, content, modelId) {
+async function sendFeedback(score, content, modelId) {
     const fbModel = modelId || modelSelect.value || state.selectedNode || "unknown";
     try {
-        fetch(routerEndpoint("/feedback"), {
+        const res = await fetch(routerEndpoint("/feedback"), {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
@@ -147,8 +185,12 @@ function sendFeedback(score, content, modelId) {
                 response: content.slice(0, 500),
                 complexity: complexityScoreClient(content || "")
             })
-        }).catch(() => {});
-    } catch (e) {}
+        });
+        if (!res.ok) throw new Error("Feedback failed");
+        notifyConsole("Feedback saved.");
+    } catch {
+        notifyConsole("Could not save feedback. Try again.", { failure: true });
+    }
 }
 
 // ---------------------------------------------
@@ -1206,7 +1248,7 @@ async function uploadDictationBlob(blob) {
             setDictationStatus("No text returned from transcription.");
         }
     } catch (e) {
-        setDictationStatus(`Transcription error: ${e.message}`);
+        setDictationStatus(transcriptionMessage(e.message));
     } finally {
         mediaChunks = [];
     }
@@ -2470,6 +2512,7 @@ async function saveProjectInstructions() {
         await loadProjects();
         await refreshProjectHomepage();
         projectHomeStatus.textContent = "Project settings saved. New tool runs use the saved output folder.";
+        previewTools();
     } catch (error) {
         projectHomeStatus.textContent = `Save failed: ${error.message}`;
     } finally {
@@ -3194,6 +3237,13 @@ async function copyRawMessage(message, button, statusElement) {
     }
 }
 
+function transcriptionMessage(message) {
+    if (/whisper|transcription (is )?(disabled|unavailable)/i.test(message)) {
+        return "Transcription is not set up on this router. Type your message instead.";
+    }
+    return `Transcription error: ${message}`;
+}
+
 async function transcribeAudio() {
     if (!audioInput || !audioInput.files || !audioInput.files.length) {
         notifyConsole("Select an audio file to transcribe.");
@@ -3226,8 +3276,7 @@ async function transcribeAudio() {
             if (audioStatus) audioStatus.textContent = "No text returned from transcription.";
         }
     } catch (e) {
-        console.error("Transcription failed:", e);
-        if (audioStatus) audioStatus.textContent = `Transcription error: ${e.message}`;
+        if (audioStatus) audioStatus.textContent = transcriptionMessage(e.message);
     } finally {
         if (transcribeBtn) transcribeBtn.disabled = false;
         if (audioInput) audioInput.value = "";
@@ -3376,8 +3425,7 @@ promptInput.addEventListener("input", () => {
     renderPredictions();
     schedulePromptSizeCheck();
 });
-fileInput?.addEventListener("change", () => schedulePromptSizeCheck());
-for (const control of [fileInput, imageInput, supportFlag]) control?.addEventListener("change", () => previewTools());
+supportFlag?.addEventListener("change", () => previewTools());
 supportFlag?.addEventListener("change", () => schedulePromptSizeCheck());
 
 if (themeToggle) {
@@ -3615,26 +3663,6 @@ if (sendNotepadBtn) {
 
 if (transcribeBtn) {
     transcribeBtn.addEventListener("click", transcribeAudio);
-}
-
-if (fileInput) {
-    fileInput.addEventListener("change", () => {
-        if (fileInput.files && fileInput.files.length) {
-            const file = fileInput.files[0];
-            const warning = documentWarning(file);
-            if (fileStatus) fileStatus.textContent = warning || `Attached: ${file.name}`;
-            if (warning) {
-                fileInput.value = "";
-                previewTools();
-                notifyConsole(warning, { failure: true });
-            } else {
-                maybePrefillForAttachment(detectAttachmentKind());
-            }
-        } else if (fileStatus) {
-            fileStatus.textContent = "";
-        }
-        renderPredictions();
-    });
 }
 
 if (audioInput) {
