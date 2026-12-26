@@ -578,6 +578,18 @@ Two defects a second look at DLQ-73 found, both seen on the real page and router
   - `done_when:` When a chat is cleared, deleted or changed while an Ask again reply is written, the stream's error event carries `reason` `not_kept`, as it does for a first send. The page keeps the text, says that it was not kept without calling it incomplete, and offers neither Regenerate nor Continue on it. Regenerate and Continue keep their own ending, where the earlier reply stays.
   - `notes:` Today the page calls that text an incomplete reply and offers both, and pressing Continue answers "There is no reply to redo". Files: `app.py` (`chat_redo`), `static/composer.js` (`redoReply`), `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: a failing test on the route and one on the page first. No row in the Notion task list yet.
 
+- [ ] **DLQ-114**: Let a slow tool run finish with an answer
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:expired-run-thread`
+  - `claimed_at:` `2026-12-26T06:38:06+00:00`
+  - `lease_until:` `2026-12-26T08:38:06+00:00`
+  - `branch_or_pr:` `claude/project-thread-okk1p5`
+  - `source:` a run on the router Mac, 2026-12-25: six good web searches, then `run_expired` at 300 seconds during the seventh model step, with no answer. Started by Dave on 2026-12-26
+  - `depends_on:` none
+  - `done_when:` A tool run may take 15 minutes, which is the default and the most a request may ask for. A run that has tool results gets an answer from them before its time is up: when only the time an answer needs is left, the router stops a step that is still in progress and asks the model for the answer with no tools offered. A run with no results, and every other ending, is unchanged.
+  - `notes:` Not part of it: more model steps, keeping the results of an expired run, and a restart of the router Mac.
+
 ---
 
 ## Done in the window of 2026-12-24
