@@ -19,7 +19,7 @@
 - **Window:** Fri Dec 25, 2026 to Thu Jan 7, 2027
 - **Baseline:** `main` at `e440656`, read 2026-12-24T13:12:54+00:00
 - **Reviewed:** 2026-12-24T13:12:54+00:00 (DLQ-90). The window of 2026-12-24 is closed and the next one is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), and this file is in line with it
-- **Started:** nothing of the new window. The eighteen tasks of the window before it were started by Dave on 2026-12-24T09:41:59+00:00 (`evidence.windowStart_20261224`)
+- **Started:** of the new window's own tasks only DLQ-72, in part. On Dave's word of 2026-12-26 also DLQ-112, DLQ-113 and DLQ-114, found after it was defined; DLQ-91 came with pull request 134 on 2026-12-25. The eighteen tasks of the window before it were started by Dave on 2026-12-24T09:41:59+00:00 (`evidence.windowStart_20261224`)
 - **Scope:** what is still open, and at the end of the file what the window of 2026-12-23 delivered, with its evidence. DLQ-01 to DLQ-29, DLQ-31 to DLQ-38, DLQ-40 to DLQ-44 and DLQ-49 to DLQ-52 are delivered (DLQ-13 without its live check, DLQ-26 without its Notion part) and are not listed again.
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
@@ -126,9 +126,9 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-24)
-  - `depends_on:` Dave's typed yes for one more update and one restart, to main at `efaca7a` (pull request 136, all five checks green). Then, for the checks in the signed in app: DLQ-53 and Dave entering the key in the app (L19)
+  - `depends_on:` for the checks in the signed in app: DLQ-53 and Dave entering the key in the app (L19). Bringing a newer main there (DLQ-112 and DLQ-113 are not in `f223c26`) is one more update and restart, which needs a new word of Dave
   - `done_when:` The installed router runs the main of that day and answers its health check. Each of these nine has a recorded result (seen, failed, or not shown with the reason): Edit after an error line cuts the chat at the edited message (DLQ-55); a chat row keeps the keyboard focus when the list is drawn again (DLQ-57); Regenerate and Continue say that they go without the image (DLQ-59); the Auto tool mode offers the search tools with a Markdown pick (DLQ-61); the page arrives with the four headers of the static files (DLQ-62); the image dialog says what is off before a press (DLQ-66); Continue joins its text with one space or none (SHOT-2); a question the router refused can be sent again (L17); a console notice closes by itself (L16).
-  - `notes:` Done on 2026-12-25 on Dave's go: one fast forward from `f67b546` to `8917694` and one restart at 18:50 UTC, read back without a key ([NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.routerMacUpdate_20261225`). One of the nine checks is seen: the page arrives with the four headers (DLQ-62). That go is used up, and `claude:plan-session` does the next update as soon as the new yes is there. Please leave the installed checkout on the router Mac as it is: no commit, switch or pull in it. From `81be6aa` on, a newly opened desktop app refuses a router process of older code, so checkout and process have to move together. No package pin changed between `3fda229` and `efaca7a`, so the next update is a checkout update and one restart too. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
+  - `notes:` In part. On 2026-12-26, on Dave's go: one fast forward from `8917694` to `f223c26` and one restart at 06:42 UTC, read back without a key ([NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.routerMacUpdate_20261226`). Before it, on 2026-12-25, `f67b546` to `8917694` (`evidence.routerMacUpdate_20261225`). One of the nine checks is seen: the page arrives with the four headers (DLQ-62). Both words of Dave are used up. Please leave the installed checkout on the router Mac as it is: no commit, switch or pull in it. From `81be6aa` on, a newly opened desktop app refuses a router process of older code, so checkout and process have to move together. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
 
 - [ ] **DLQ-30**: Cut the next release
   - `status:` `blocked`
@@ -310,16 +310,17 @@ None.
 
 The user journey audit of 2026-12-24 (written at `cf4c100`) proposed these eighteen. Dave has not started any of them: none may be claimed until Dave says so. The plan in NEXT_STEPS.json does not hold them yet. The window that DLQ-90 defines numbers its own tasks after them.
 
-- [ ] **DLQ-91**: Make long chats honest and better at remembering
-  - `status:` `blocked`
+- [x] **DLQ-91**: Make long chats honest and better at remembering
+  - `status:` `done`
   - `priority:` `P1`
   - `claimed_by:` `none`
   - `claimed_at:` `none`
   - `lease_until:` `none`
-  - `branch_or_pr:` `none`
+  - `branch_or_pr:` [#134](https://github.com/DaveHomeAssist/DaveLLM/pull/134), merged as `96061868c5df3eb441c9aca7efabf1d92385be34`
   - `source:` user journey audit, UJ-01
-  - `depends_on:` Dave's word to start
+  - `depends_on:` none
   - `done_when:` The page marks where the model's memory ends, and the summary covers all older messages using the chat's own model.
+  - `notes:` Done 2026-12-25 by a thread of another project of Dave's, all five jobs of [51852372294](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51852372294) green at the merge. On the router Mac since 2026-12-26. No long chat has been tried there by hand yet.
 
 - [ ] **DLQ-92**: Refuse files the app cannot read
   - `status:` `blocked`
@@ -554,29 +555,29 @@ None may be claimed until Dave starts the window of 2026-12-25 to 2027-01-07.
 
 Two defects a second look at DLQ-73 found, both seen on the real page and router at `f67b546` with a stand in for the model. Dave has been asked. None may be claimed until Dave says so.
 
-- [ ] **DLQ-112**: Keep a reply with no text out of the chat
-  - `status:` `claimed`
+- [x] **DLQ-112**: Keep a reply with no text out of the chat
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-26T06:39:14+00:00`
-  - `lease_until:` `2026-12-26T10:39:14+00:00`
-  - `branch_or_pr:` `main`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `981f61da1038cb95be4b0a2712c42524a28809de`
   - `source:` second look at DLQ-73, 2026-12-25. Started by Dave on 2026-12-26
   - `depends_on:` none
   - `done_when:` On `/chat` and `/chat/stream` a reply that ends normally with no visible text and no tool call saves no assistant message and writes no cost row, performance row, embedding or artifact, as `/chat/redo` already does (`REDO_EMPTY`, `ANSWER_EMPTY`). The question stays, the page says in one fixed sentence that the model returned no text, and Ask again is offered. An empty reply that an older version saved no longer reaches a model.
-  - `notes:` Today the empty reply is saved, shows as an empty bubble and goes back to the model with the next message, which CLAUDE.md says must not happen ("Never persist an empty assistant turn"). Files: `app.py` (`chat`, `chat_stream`, `prepare_history_for_prompt` or the code that saves a reply, all below the pinned handlers), `static/composer.js`, `tests/test_stream_persistence.py`, `tests/test_composer.mjs`, one fixture taken from the real route, CLAUDE.md. Verify: a failing test for each route first. No row in the Notion task list yet.
+  - `notes:` Done 2026-12-26. `/chat` answers 422 and `/chat/stream` sends one error event with the sentence the redo route already used; only the question is kept, with its title. `chat_turns` leaves an empty reply of an older router out of every prompt, summary and tool run, and the page puts a sentence in its bubble. The failing tests came first (thirteen on the router, one on the page), and `tests/fixtures/davellm/reply_empty.json` is the exchange of the real route. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. Not on the router Mac, which runs `f223c26`: that needs one more update and restart on Dave's word. No row in the Notion task list.
 
-- [ ] **DLQ-113**: Say that an Ask again reply was not kept
-  - `status:` `claimed`
+- [x] **DLQ-113**: Say that an Ask again reply was not kept
+  - `status:` `done`
   - `priority:` `P3`
   - `claimed_by:` `claude:plan-session`
   - `claimed_at:` `2026-12-26T06:39:14+00:00`
-  - `lease_until:` `2026-12-26T10:39:14+00:00`
-  - `branch_or_pr:` `main`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `981f61da1038cb95be4b0a2712c42524a28809de`
   - `source:` second look at DLQ-73, 2026-12-25. Started by Dave on 2026-12-26
   - `depends_on:` none
   - `done_when:` When a chat is cleared, deleted or changed while an Ask again reply is written, the stream's error event carries `reason` `not_kept`, as it does for a first send. The page keeps the text, says that it was not kept without calling it incomplete, and offers neither Regenerate nor Continue on it. Regenerate and Continue keep their own ending, where the earlier reply stays.
-  - `notes:` Today the page calls that text an incomplete reply and offers both, and pressing Continue answers "There is no reply to redo". Files: `app.py` (`chat_redo`), `static/composer.js` (`redoReply`), `tests/test_reply_redo.py`, `tests/test_reply_redo.mjs`. Verify: a failing test on the route and one on the page first. No row in the Notion task list yet.
+  - `notes:` Done 2026-12-26. Ask again ends as a first send does: the error event carries `reason` `not_kept`, for a whole reply and for one that broke off, and the page keeps the text with a line under it and offers no button on it. Regenerate and Continue keep their own ending. The failing tests came first (six on the route, one on the page), and the route is held to the fixture the first send is held to. Checks: Python 2973 passed, 8 skipped, Node 351 passed, and all five jobs of [51915706364](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51915706364) at `f8db3c8`, which holds it. Record: [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.chatFixes_20261226`. Not on the router Mac, which runs `f223c26`: that needs one more update and restart on Dave's word. No row in the Notion task list.
 
 - [ ] **DLQ-114**: Let a slow tool run finish with an answer
   - `status:` `claimed`
