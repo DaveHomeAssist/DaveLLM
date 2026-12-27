@@ -123,6 +123,18 @@ The installer creates or preserves the `com.davellm.api-key` generic-password it
 
 Double-click **DaveLLM Launcher** for normal operation. Review `~/Library/Logs/DaveLLM/launcher.log` if startup fails. The launcher stops before starting a second backend when TCP port `8000` is already occupied.
 
+### Mickey on the MacBook Air
+
+The Air uses a per user LaunchAgent at `~/Library/LaunchAgents/com.davellm.mickey-ollama-tunnel.plist`. It runs SSH with the existing `mickey` alias over Tailscale. The forward binds only to the Air's loopback interface and reaches Ollama on Mickey's loopback interface. Mickey keeps using its own port 11434. No change to Tailscale Serve is needed.
+
+To reproduce the setup, verify the alias points to Mickey on the tailnet, verify its host key and use the following arguments for the agent named `com.davellm.mickey-ollama-tunnel`. Set RunAtLoad and KeepAlive to true and ThrottleInterval to 10 seconds.
+
+```sh
+/usr/bin/ssh -N -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:21434:127.0.0.1:11434 mickey
+```
+
+The launcher checks that the agent's SSH process owns the listener before probing Ollama. If the tunnel or inventory is unavailable at startup, DaveLLM skips Mickey. Once the tunnel recovers, follow the restart checks below to rebuild the list. For a connection lost after startup, launchd retries SSH and the existing node can recover without a router restart.
+
 ### Before restarting the backend service on macOS
 
 The backend service resolves its Tailscale peers each time it starts, so a restart needs what the first start needed. Before you restart it on purpose, for example after an update:

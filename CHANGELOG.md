@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-78 added, 56 changed, 84 fixed, 7 removed.
+79 added, 56 changed, 84 fixed, 7 removed.
 
 ### Added
 
@@ -80,6 +80,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Nodes and models
 
+- The MacBook Air can use Mickey through a private SSH tunnel over Tailscale. DLQ-120 2026-12-27
 - What each model can do, beside its name. The model picker lists vision, tools and thinking, chat only, or unknown for each model, and the Send to dialog and the Cluster view add the model's largest context and its quantization. `GET /nodes/{node_id}/models` returns `capabilities`, `thinking`, `context_length` and `quantization` as Ollama reports them, each `null` when the router could not read it. [`eea0811`][eea0811] DLQ-31 2026-12-22
 - On the Mac named Mickey, the launcher adds that Mac's own Ollama as the optional node `mickey` when it answers. An unavailable local Ollama is skipped and does not block startup. [`ccd3ebd`][ccd3ebd] 2026-12-22
 - The opt-in Auto node (`node_policy: "auto"`). The router may send a reply to another node that lists the selected model, and it does not change the model. Manual stays the default. [`a119351`][a119351] DLQ-17 2026-12-22

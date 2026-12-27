@@ -6,10 +6,16 @@
     "DaveHomeAssist/DaveLLM"
   ],
   "head": "2026-12-26. All 14 routine tasks and five additional fixes verified on main. The five original guide exercises passed.",
-  "lastActivity": "2026-12-26",
+  "lastActivity": "2026-12-27",
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
+    "DLQ-120": {
+      "checkedOn": "2026-12-27",
+      "scope": "Enable Mickey on the MacBook Air through a dedicated loopback SSH forward over Tailscale.",
+      "result": "The Air reported Dominic, Walter, Duncan and Mickey online. Mickey listed two models. The Air received MICKEY-AIR-742 from qwen3.5:9b-nvfp4 in 3.66 seconds and 738 for 501 plus 237 after restarting the tunnel.",
+      "remaining": "No reboot or interactive picker check. If the tunnel is unavailable at backend startup, restart the backend once the tunnel is ready."
+    },
     "routineDelivery_20261226": {
       "checkedOn": "2026-12-26",
       "main": "de5a0729e85692cf6a677c77fb71b2fd1ca3644e",
