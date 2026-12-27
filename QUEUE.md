@@ -42,7 +42,16 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
-No tasks in this phase remain open. The completed DL-14 entry is retained below.
+- [ ] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:air`
+  - `claimed_at:` `2026-12-27T13:00:48+00:00`
+  - `lease_until:` `2026-12-27T15:00:48+00:00`
+  - `branch_or_pr:` pending
+  - `source:` Dave's direct request, 2026-12-27
+  - `depends_on:` none
+  - `notes:` Verify the Air router lists Mickey and routes a model request over the private tunnel.
 
 - [x] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
   - `status:` `done`
