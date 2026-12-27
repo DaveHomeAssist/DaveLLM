@@ -42,16 +42,16 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
-- [ ] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
-  - `status:` `claimed`
+- [x] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
+  - `status:` `done`
   - `priority:` `P1`
   - `claimed_by:` `codex:air`
   - `claimed_at:` `2026-12-27T13:00:48+00:00`
   - `lease_until:` `2026-12-27T15:00:48+00:00`
-  - `branch_or_pr:` pending
+  - `branch_or_pr:` `e2046bae8755ed96d8fcbb33ab014ee28bac98c2`
   - `source:` Dave's direct request, 2026-12-27
   - `depends_on:` none
-  - `notes:` Verify the Air router lists Mickey and routes a model request over the private tunnel.
+  - `notes:` 2026-12-27. The Air listed all four nodes online and both Mickey models in the picker. The 9B model replied before and after a tunnel restart. [Six CI jobs passed](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52112608612).
 
 - [x] **DL-14**: Name every script in the `node --check` line of CLAUDE.md
   - `status:` `done`
