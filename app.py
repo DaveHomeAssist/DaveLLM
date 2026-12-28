@@ -6664,11 +6664,10 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
-    user_msg_idx = len(raw_history)
     user_turn = question_as_saved(user_text, req.images)
-    raw_history.append(user_turn)
-    memory_plan = plan_prompt_history(raw_history, CONVERSATIONS[req.conversation_id])
-    history = prepare_history_for_prompt(raw_history, plan=memory_plan)
+    asked = [*raw_history, user_turn]  # DLQ-123: the chat takes the question once nothing refuses it
+    memory_plan = plan_prompt_history(asked, CONVERSATIONS[req.conversation_id])
+    history = prepare_history_for_prompt(asked, plan=memory_plan)
 
     conversation = CONVERSATIONS[req.conversation_id]
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
@@ -6702,6 +6701,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     budget = get_user_budget(user_id)
     if spent + est_cost > budget:
         raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
+    user_msg_idx = len(raw_history)
+    raw_history.append(user_turn)
 
     if memory_plan.due:  # DLQ-91: this route runs in a worker thread, so it can wait here
         put_memory(messages_for_node, memory_plan, asyncio.run(
@@ -7015,11 +7016,10 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
 
     # Get conversation history and preserve raw indexes before pruning.
     raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
-    user_msg_idx = len(raw_history)
     user_turn = question_as_saved(user_text, req.images)
-    raw_history.append(user_turn)
-    memory_plan = plan_prompt_history(raw_history, CONVERSATIONS[req.conversation_id])
-    history = prepare_history_for_prompt(raw_history, plan=memory_plan)
+    asked = [*raw_history, user_turn]  # DLQ-123: the chat takes the question once nothing refuses it
+    memory_plan = plan_prompt_history(asked, CONVERSATIONS[req.conversation_id])
+    history = prepare_history_for_prompt(asked, plan=memory_plan)
 
     conversation = CONVERSATIONS[req.conversation_id]
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
@@ -7050,6 +7050,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     budget = get_user_budget(user_id)
     if spent + est_cost > budget:
         raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
+    user_msg_idx = len(raw_history)
+    raw_history.append(user_turn)
 
     prompt_key = chat_prompt_key(preferred_model, req.conversation_id, project_id, raw_history)
 
