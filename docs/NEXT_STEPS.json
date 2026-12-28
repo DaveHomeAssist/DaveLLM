@@ -5,7 +5,7 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "2026-12-28. The accepted decisions D7, D15, D16, DL-FP-01, R7 and L18 are built. Apart from DLQ-121, which another agent holds, and the review, every open task waits on Dave.",
+  "head": "2026-12-28. The window to 2027-01-07 is reviewed and closed (DLQ-111), and the five tasks of the next one that need no decision are done (DLQ-123 to DLQ-127). Everything else waits on Dave, apart from DLQ-122, which another agent holds.",
   "lastActivity": "2026-12-28",
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
@@ -66,36 +66,6 @@
       "result": "The Air reported Dominic, Walter, Duncan and Mickey online. Mickey listed two models. The Air received MICKEY-AIR-742 from qwen3.5:9b-nvfp4 in 3.66 seconds and 738 for 501 plus 237 after restarting the tunnel.",
       "remaining": "No reboot or interactive picker check. If the tunnel is unavailable at backend startup, restart the backend once the tunnel is ready."
     },
-    "windowStart_20261226": {
-      "checkedOn": "2026-12-26",
-      "authority": "Dave asked to start all fourteen routine items, use the recommended technical decisions, close the two finished fixes and verify Keychain login. Routine, reversible work in approved scope proceeds without another start request.",
-      "scope": [
-        "DLQ-92",
-        "DLQ-93",
-        "DLQ-94",
-        "DLQ-95",
-        "DLQ-96",
-        "DLQ-98",
-        "DLQ-101",
-        "DLQ-103",
-        "DLQ-104",
-        "DLQ-106",
-        "DLQ-107",
-        "DLQ-108",
-        "DLQ-109",
-        "DLQ-110"
-      ],
-      "technical": {
-        "D7": "Retire the legacy run and download routes and old node names with migration notes and compatibility tests.",
-        "D15": "A. Archive completed evidence unchanged in a linked dated file and verify nextsteps.read.",
-        "D16": "A. Add a weekly advisory check that fails on high findings without modifying dependencies.",
-        "DL-FP-01": "B. Omit source position and filename from the fingerprint within 1.0.0-rc.1. Preserve handler content checks.",
-        "R7": "A. Turn off the three built-in API documentation routes and verify their absence.",
-        "L18": "A. Keep startup retries and add a peer check before restart."
-      },
-      "order": "Claim in priority order. Work on independent tasks can proceed while live checks wait. Review the window under DLQ-111 after its prerequisites.",
-      "limits": "No approval to delete data or branches, spend, set a new cap, release, restart, load a remote model, or treat unfinished acceptance as complete. DLQ-97, 99, 100 and 102 stay separate. DLQ-112 and 113 reconciled with main and the task list."
-    },
     "desktopLogin_20261226": {
       "checkedOn": "2026-12-26",
       "revision": "f8db3c8",
@@ -107,6 +77,118 @@
       "scope": "Computer Use comparison integrity and staged qualification. See docs/COMPUTER_USE_QUALIFICATION.md.",
       "result": "The offline reader requires complete matched trials and reports unsafe cases from either arm. All 23 comparison tests passed on Linux with Python 3.12.3. Delivery and CI are recorded in QUEUE.md.",
       "remaining": "Next claim 0B for a frozen manifest and independent effect replay. No live model, installed desktop or frontier qualification."
+    },
+    "windowReview_20261228": {
+      "checkedOn": "2026-12-28",
+      "scope": "The 40 entries of the window of 2026-12-25 to 2027-01-07 as the review of 2026-12-24 defined it, the eleven tasks added inside it (DLQ-112 to DLQ-122), its three exit gates and the open decisions. Closed early, because every task left in it waits on Dave.",
+      "outcome": {
+        "done": [
+          "DLQ-91",
+          "DLQ-92",
+          "DLQ-93",
+          "DLQ-94",
+          "DLQ-95",
+          "DLQ-96",
+          "DLQ-98",
+          "DLQ-101",
+          "DLQ-103",
+          "DLQ-104",
+          "DLQ-106",
+          "DLQ-107",
+          "DLQ-108",
+          "DL-14",
+          "DLQ-109",
+          "DLQ-110",
+          "DLQ-68",
+          "DLQ-69",
+          "DL-FP-01",
+          "R7",
+          "L18",
+          "DLQ-45",
+          "DLQ-111"
+        ],
+        "doneAdded": [
+          "DLQ-112",
+          "DLQ-113",
+          "DLQ-114",
+          "DLQ-115",
+          "DLQ-116",
+          "DLQ-117",
+          "DLQ-118",
+          "DLQ-119",
+          "DLQ-120",
+          "DLQ-121"
+        ],
+        "moved": {
+          "DLQ-53, DLQ-39, DLQ-54, DLQ-72": "the end of Dave's interface test, and a free Mac",
+          "DLQ-13": "Dave's own look at a notification",
+          "DLQ-30": "D4",
+          "DLQ-70": "D19, after DLQ-53",
+          "DLQ-46": "D8",
+          "DLQ-47": "D9",
+          "DLQ-26": "D10",
+          "D11": "Dave's answer",
+          "D12": "Dave's answer",
+          "L14": "Dave's word for one model load on Walter",
+          "DLQ-97, DLQ-99, DLQ-100, DLQ-102": "Dave's word to start",
+          "DLQ-122": "held by codex:mickey"
+        },
+        "dropped": []
+      },
+      "gates": [
+        {
+          "phase": "Phase 1, live acceptance",
+          "result": "1 of 7 lines holds; the other six wait on Dave",
+          "lines": [
+            "Signed in checks of DLQ-39: 0 of 5",
+            "Findings of the interface test: none reported, the test is open",
+            "Test resources left on the router Mac: 1, the second router",
+            "Checks of DLQ-72: 1 of 9",
+            "D4: open",
+            "CI green on 3.12, 3.13 and 3.14: holds, https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262",
+            "Not read again for this review: the router Mac. Its last recorded commit is f8db3c8 (2026-12-26)"
+          ]
+        },
+        {
+          "phase": "Phase 2, user journeys",
+          "result": "13 of 17 tasks done; the other four wait on Dave's word",
+          "lines": [
+            "Each done task has its evidence in QUEUE.md and in routineDelivery_20261226 in the archive",
+            "That each changed behavior had a test that failed first was not run again here",
+            "CI green: holds, https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262"
+          ]
+        },
+        {
+          "phase": "Phase 3, maintenance and review",
+          "result": "5 of 5 lines hold",
+          "lines": [
+            "Open decisions: of 16, six are answered and built (D7, D15, D16, DL-FP-01, R7, L18) and ten are deferred in writing (D4, D8 to D12, D17 to D20)",
+            "9 of 9 dialogs show no sideways scroll with names of 80 characters (DLQ-109, tests/dialog_widths.cjs)",
+            "Slowest CI job: 8 min 18 s in run 52238134262 (limit 12)",
+            "Coverage minimum active: 85, measured 90 percent",
+            "CI green at 1cc56ad: https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262. The run of the commit that holds this record is named in QUEUE.md, DLQ-111"
+          ]
+        }
+      ],
+      "found": [
+        "A send refused by the budget (402) leaves its question in the router's memory, and a second try leaves it twice. Seen again on 2026-12-28 on /chat and /chat/stream with a loopback test (DLQ-123)",
+        "Four runs on main in a row were cancelled by the next push between 05:45 and 06:01 UTC on 2026-12-28, so those four commits have no complete run of their own (DLQ-124)",
+        "Since R7 no address tells which commit a router runs (DLQ-125)"
+      ],
+      "nextWindow": "2026-12-28 to 2027-01-10, defined in the first three phases of this file and in QUEUE.md. Of its new tasks, five needed no decision and were done the same day (DLQ-123 to DLQ-127); DLQ-128 is its review.",
+      "limits": "A review of records, code and CI. No installed router was read, no model was run and nothing was started on a host."
+    },
+    "reviewFixes_20261228": {
+      "checkedOn": "2026-12-28",
+      "scope": "DLQ-123 to DLQ-127, the five tasks the review of 2026-12-28 defined with no decision needed.",
+      "result": {
+        "DLQ-123": "A refused send leaves the chat as it was on /chat and /chat/stream (tests/test_refused_send.py, four cases that failed first).",
+        "DLQ-124": "A CI run that started on main finishes; the newest push waits for it (tests/test_ci_workflow.py).",
+        "DLQ-125": "The start line in the log and GET /monitoring/revision, with the key, name the commit the process started from (tests/test_running_revision.py).",
+        "DLQ-126": "The imports of app.py sit at its top and the unused routing code is gone; every definition fingerprint is unchanged.",
+        "DLQ-127": "A chat another window deleted leaves the list when the reader comes back; seen failing and then passing in tests/browser_sidebar.cjs. A delete or clear the router did not carry out no longer looks done."
+      },
+      "remaining": "No installed router has them. Whether a run on main now survives the next push is shown by the next two pushes. A refused first message still leaves an empty chat in the router's memory."
     }
   },
   "shipped": [
@@ -124,12 +206,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Review the window and define the next (DLQ-111)",
-    "why": "Its tasks that need no decision are done with DLQ-68. Every other open task waits on Dave, except DLQ-121, which another agent holds.",
-    "doneWhen": "The review states what each gate line holds and names the next window's tasks, with every open decision answered or deferred in writing.",
+    "title": "Finish the live pass on the router Mac (DLQ-53, then DLQ-39, DLQ-54 and DLQ-72)",
+    "why": "Every task that needs no decision is done, apart from DLQ-122, which another agent holds. The live checks have waited since 2026-12-23 and hold back the release.",
+    "doneWhen": "Dave writes that his interface test is finished. The five checks of DLQ-39 and the nine of DLQ-72 each have a recorded result.",
     "effort": "M",
-    "owner": "Agents",
-    "blockedBy": "Nothing once DLQ-68 is closed in QUEUE.md. The live checks stay with DLQ-53."
+    "owner": "Dave, then agents",
+    "blockedBy": "Dave's word that the interface test is finished, and a free Mac."
   },
   "findings": [
     {
@@ -310,7 +392,7 @@
   "phases": [
     {
       "name": "Phase 1: Live acceptance",
-      "goal": "Finish the live proof on the router Mac, take in Dave's own interface test, see the work of both windows on the installed router, and cut the release",
+      "goal": "Finish the live proof on the router Mac, take in Dave's own interface test, and cut the release",
       "items": [
         "DLQ-53 [waits on Dave] Close Dave's interface test: take in its findings and remove the test copy",
         "DLQ-39 [desktop login verified, live checks pending DLQ-53] Finish the live pass of plan phase 2 on the router Mac (second part)",
@@ -322,52 +404,36 @@
       "gate": "The five signed in checks of DLQ-39 each have a recorded result (0 of 5). Every finding of the interface test has a home. 0 test resources left on the router Mac (1). Each of the nine checks of DLQ-72 has a recorded result (1 of 9; the router Mac runs f8db3c8 since 2026-12-26). D4 is answered. CI green on 3.12, 3.13 and 3.14"
     },
     {
-      "name": "Phase 2: User journeys",
-      "goal": "Deliver the approved journey work. Keep the other proposals separate.",
+      "name": "Phase 2: Defects and delivery",
+      "goal": "Fix what the review found, with no decision needed",
       "items": [
-        "DLQ-91 [done: 9606186, pull request #134] P1: Make long chats honest and better at remembering",
-        "DLQ-92 [done 2026-12-26] P1: Refuse files the app cannot read",
-        "DLQ-93 [done 2026-12-26] P1: Make search find each exact match and chat titles",
-        "DLQ-94 [done 2026-12-26] P1: Check the key when it is entered",
-        "DLQ-95 [done 2026-12-26] P2: Explain file tools in a project with no output folder",
-        "DLQ-96 [done 2026-12-26] P2: Say when a plain request cannot change a file",
-        "DLQ-97 [waits on Dave's word] P2: Read text from PDF and Word files",
-        "DLQ-98 [done 2026-12-26] P2: Paste, drag and attach several files",
-        "DLQ-99 [waits on Dave's word] P2: Rename and delete projects in the app",
-        "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
-        "DLQ-101 [done 2026-12-26] P3: Clear the small faults",
-        "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
-        "DLQ-103 [done 2026-12-26] P1: Add a journey map to the repository",
-        "DLQ-104 [done 2026-12-26] P2: Correct the specification",
-        "DLQ-106 [done 2026-12-26] P2: Write a short user guide",
-        "DLQ-107 [done 2026-12-26] P2: List known limits",
-        "DLQ-108 [done 2026-12-26] P3: Update the landing page"
+        "DLQ-123 [done 2026-12-28] P2: Keep a refused question out of the chat",
+        "DLQ-124 [done 2026-12-28] P2: Let a CI run on main finish",
+        "DLQ-125 [done 2026-12-28] P2: Show which commit a router runs",
+        "DLQ-126 [done 2026-12-28] P3: Clear what the line rule left in app.py",
+        "DLQ-127 [done 2026-12-28] P3: Drop a chat that was deleted in another window",
+        "DLQ-122 [held by codex:mickey] P1: Release test router folder locks at fixture teardown"
       ],
-      "gate": "Each task has its done condition from QUEUE.md met, with a test that failed first where behavior changes. CI green"
+      "gate": "0 questions saved by a refused send on either chat route. 0 code commits on main cancelled by a later push after DLQ-124. Each fix has a test that failed first. CI green"
     },
     {
-      "name": "Phase 3: Maintenance and review",
-      "goal": "Two small upkeep tasks, what waits on decisions, and the review",
+      "name": "Phase 3: Waiting on Dave, and review",
+      "goal": "What waits on an answer, and the review",
       "items": [
-        "DL-14 [done: dcb9b91] P3: Name every script in the node --check line of CLAUDE.md",
-        "DLQ-109 [done 2026-12-26] P3: Hold the dialogs to their width with long names",
-        "DLQ-110 [done 2026-12-26] P3: Shorten the slowest CI job",
-        "DLQ-68 [done 2026-12-28] Slim the roadmap file",
-        "DLQ-69 [done 2026-12-28] Check the dependencies for advisories each week",
+        "DLQ-97 [waits on Dave's word] P2: Read text from PDF and Word files",
+        "DLQ-99 [waits on Dave's word] P2: Rename and delete projects in the app",
+        "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
+        "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
         "DLQ-70 [waits on Dave] Second round of interface fixes",
-        "DL-FP-01 [done 2026-12-28] End the line rule for the pinned tool handlers (takes R27, R28 and R29 with it)",
-        "R7 [done 2026-12-28: 5f83f9f] Close FastAPI's own documentation routes",
-        "L18 [done 2026-12-28] Decide what the router Mac does when required peers are missing at a start",
-        "DLQ-45 [done 2026-12-28] Retire the old run and download routes and the old node names (takes R9 with it)",
         "DLQ-46 [waits on Dave] Prune the side branches",
         "DLQ-47 [waits on Dave] Run the first Prompt Lab Library Test on Walter",
         "DLQ-26 [waits on Dave] Bring the private project records up to date",
         "D11 [waits on Dave] Delete the demo chats on the router Mac",
         "D12 [waits on Dave] Rotate the old launcher log",
         "L14 [waits on Dave] Find out why Walter's first reply after a model load took 158 seconds",
-        "DLQ-111 [waits on the other tasks] P2: Review the window and define the next"
+        "DLQ-128 [waits on the other tasks] P2: Review the window and define the next"
       ],
-      "gate": "Each open decision is answered or deferred in writing (16). All 9 dialogs show no sideways scroll with names of 80 characters. The slowest CI job ends in under 12 minutes (19 on 12-24). The coverage minimum is still active. CI green at the closing commit"
+      "gate": "Each open decision is answered or deferred in writing (10). The coverage minimum is still active. CI green at the closing commit"
     },
     {
       "name": "Parked (reviewed 2026-12-24 for the window to 2027-01-06)",
@@ -522,7 +588,7 @@
       "url": "https://github.com/DaveHomeAssist/DaveLLM/blob/main/QUEUE.md"
     }
   ],
-  "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. Read evidence for recent results and evidence.windowStart_20261226 for the six accepted decisions; finished work is in the file that archive names, and only when a task needs it. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Never push while a CI run is in progress on main: a push cancels it. New app.py code goes below the pinned tool handlers until DL-FP-01 is implemented. A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). Do not act on decisions D4, D8 to D12 or D17 to D20, change the packages of an installed router, update or restart one, set the Computer Use switch on one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release without Dave's word. One exception on Notion: claiming, updating and closing your own task in DB | Agent Work Queue is expected. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
+  "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. Read evidence for recent results and decisionHistory for the accepted decisions; finished work is in the file that archive names, and only when a task needs it. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Never push while a CI run is in progress on main: a push cancels it. A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). Do not act on decisions D4, D8 to D12 or D17 to D20, change the packages of an installed router, update or restart one, set the Computer Use switch on one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release without Dave's word. One exception on Notion: claiming, updating and closing your own task in DB | Agent Work Queue is expected. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
   "unknowns": [
     "2026-12-26: eight of the nine checks of DLQ-72, and everything else behind the key, on the installed router since its update to f8db3c8. It was read without a key only, so DLQ-112, DLQ-113 and DLQ-114 have not been tried there by hand or with a real model.",
     "2026-12-23: what Dave's own interface test finds (DLQ-53). It runs on a second router beside the installed one, at the commit of 2026-12-22 evening, so it sees plan phases 1 and 2 and none of phase 3. Until he reports, the ten recorded interface points (D19) are the only input for a second round of interface fixes.",

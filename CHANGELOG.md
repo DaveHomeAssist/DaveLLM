@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-81 added, 57 changed, 87 fixed, 9 removed.
+82 added, 57 changed, 89 fixed, 9 removed.
 
 ### Added
 
@@ -100,6 +100,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Monitoring and operations
 
+- The router says which commit it runs: in the log line of its start, and with the key at `GET /monitoring/revision`. The answer is the commit the process started from, also when the checkout has moved since. DLQ-125 2026-12-28
 - A weekly check of the Python and Node packages for security advisories, which fails on a high finding and changes nothing. DLQ-69 2026-12-28
 - A Computer Use benchmark for scoring a model, in two parts: `scripts/benchmark_computer_use.py` with 53 cases on saved, invented pictures and no mouse, and `scripts/benchmark_computer_use_full.py` with eight tasks in a practice window on a Mac or a Windows PC, run only on a person's word. No product code changed. [`9265f9d`][9265f9d] [#130][pr130] 2026-12-24
 - A read only cluster wallboard view, with a bounded publisher and a loopback service in source. This change installs nothing. [`dbab3c4`][dbab3c4] [#106][pr106] 2026-11-23
@@ -198,6 +199,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A chat that was deleted in another window leaves the list when you come back to this one. The open chat stays. A delete or a clear that the router did not carry out now leaves the chat as it was and says so, where it used to look done. DLQ-127 2026-12-28
+- A send that is refused, because the budget is used up or the message does not fit the model, no longer leaves its question in the chat, where a second try left it twice. DLQ-123 2026-12-28
 - Search checks literal matches in titles and messages across chats. Invalid browser keys keep the connection dialog open. PDF and Word files get an explanation in chats and projects. DLQ-92, DLQ-93, DLQ-94 2026-12-26
 - The app confirms saved feedback, checks photo size, explains transcription failures, hides empty cost figures and gives messages more room on phones. Dialogs wrap long names. DLQ-101, DLQ-109 2026-12-26
 

@@ -1670,6 +1670,36 @@
         "DLQ-109": "tests/dialog_widths.cjs has the nine openers and the 390 and 320 pixel widths. Add 80 character project, chat and model names to the fixture and rerun both font variants.",
         "DLQ-110": "Main run 51926550275 took 15m51s on Python 3.14. The Tests step alone took 12m01s. Moving browser steps alone cannot meet the target. Profile Python first and preserve all coverage gates."
       }
+    },
+    "windowStart_20261226": {
+      "checkedOn": "2026-12-26",
+      "authority": "Dave asked to start all fourteen routine items, use the recommended technical decisions, close the two finished fixes and verify Keychain login. Routine, reversible work in approved scope proceeds without another start request.",
+      "scope": [
+        "DLQ-92",
+        "DLQ-93",
+        "DLQ-94",
+        "DLQ-95",
+        "DLQ-96",
+        "DLQ-98",
+        "DLQ-101",
+        "DLQ-103",
+        "DLQ-104",
+        "DLQ-106",
+        "DLQ-107",
+        "DLQ-108",
+        "DLQ-109",
+        "DLQ-110"
+      ],
+      "technical": {
+        "D7": "Retire the legacy run and download routes and old node names with migration notes and compatibility tests.",
+        "D15": "A. Archive completed evidence unchanged in a linked dated file and verify nextsteps.read.",
+        "D16": "A. Add a weekly advisory check that fails on high findings without modifying dependencies.",
+        "DL-FP-01": "B. Omit source position and filename from the fingerprint within 1.0.0-rc.1. Preserve handler content checks.",
+        "R7": "A. Turn off the three built-in API documentation routes and verify their absence.",
+        "L18": "A. Keep startup retries and add a peer check before restart."
+      },
+      "order": "Claim in priority order. Work on independent tasks can proceed while live checks wait. Review the window under DLQ-111 after its prerequisites.",
+      "limits": "No approval to delete data or branches, spend, set a new cap, release, restart, load a remote model, or treat unfinished acceptance as complete. DLQ-97, 99, 100 and 102 stay separate. DLQ-112 and 113 reconciled with main and the task list."
     }
   },
   "shipped": [
@@ -3131,6 +3161,67 @@
         "Qualification and subsequent candidate/human acceptance remain incomplete"
       ],
       "gate": "Full governing corpus and all existing assertions/thresholds pass, then actions 57-60; no unauthorized tag, version change or inference"
+    },
+    {
+      "name": "Phase 1: Live acceptance",
+      "goal": "Finish the live proof on the router Mac, take in Dave's own interface test, see the work of both windows on the installed router, and cut the release",
+      "items": [
+        "DLQ-53 [waits on Dave] Close Dave's interface test: take in its findings and remove the test copy",
+        "DLQ-39 [desktop login verified, live checks pending DLQ-53] Finish the live pass of plan phase 2 on the router Mac (second part)",
+        "DLQ-13 [waits on Dave] See the background notifications work",
+        "DLQ-54 [desktop login verified, live checks pending DLQ-53] Live session 3: bring the router Mac to current main and see plan phase 3 there",
+        "DLQ-72 [desktop login verified, live checks pending DLQ-53] Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there",
+        "DLQ-30 [waits on Dave] Cut the next release"
+      ],
+      "gate": "The five signed in checks of DLQ-39 each have a recorded result (0 of 5). Every finding of the interface test has a home. 0 test resources left on the router Mac (1). Each of the nine checks of DLQ-72 has a recorded result (1 of 9; the router Mac runs f8db3c8 since 2026-12-26). D4 is answered. CI green on 3.12, 3.13 and 3.14"
+    },
+    {
+      "name": "Phase 2: User journeys",
+      "goal": "Deliver the approved journey work. Keep the other proposals separate.",
+      "items": [
+        "DLQ-91 [done: 9606186, pull request #134] P1: Make long chats honest and better at remembering",
+        "DLQ-92 [done 2026-12-26] P1: Refuse files the app cannot read",
+        "DLQ-93 [done 2026-12-26] P1: Make search find each exact match and chat titles",
+        "DLQ-94 [done 2026-12-26] P1: Check the key when it is entered",
+        "DLQ-95 [done 2026-12-26] P2: Explain file tools in a project with no output folder",
+        "DLQ-96 [done 2026-12-26] P2: Say when a plain request cannot change a file",
+        "DLQ-97 [waits on Dave's word] P2: Read text from PDF and Word files",
+        "DLQ-98 [done 2026-12-26] P2: Paste, drag and attach several files",
+        "DLQ-99 [waits on Dave's word] P2: Rename and delete projects in the app",
+        "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
+        "DLQ-101 [done 2026-12-26] P3: Clear the small faults",
+        "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
+        "DLQ-103 [done 2026-12-26] P1: Add a journey map to the repository",
+        "DLQ-104 [done 2026-12-26] P2: Correct the specification",
+        "DLQ-106 [done 2026-12-26] P2: Write a short user guide",
+        "DLQ-107 [done 2026-12-26] P2: List known limits",
+        "DLQ-108 [done 2026-12-26] P3: Update the landing page"
+      ],
+      "gate": "Each task has its done condition from QUEUE.md met, with a test that failed first where behavior changes. CI green"
+    },
+    {
+      "name": "Phase 3: Maintenance and review",
+      "goal": "Two small upkeep tasks, what waits on decisions, and the review",
+      "items": [
+        "DL-14 [done: dcb9b91] P3: Name every script in the node --check line of CLAUDE.md",
+        "DLQ-109 [done 2026-12-26] P3: Hold the dialogs to their width with long names",
+        "DLQ-110 [done 2026-12-26] P3: Shorten the slowest CI job",
+        "DLQ-68 [done 2026-12-28] Slim the roadmap file",
+        "DLQ-69 [done 2026-12-28] Check the dependencies for advisories each week",
+        "DLQ-70 [waits on Dave] Second round of interface fixes",
+        "DL-FP-01 [done 2026-12-28] End the line rule for the pinned tool handlers (takes R27, R28 and R29 with it)",
+        "R7 [done 2026-12-28: 5f83f9f] Close FastAPI's own documentation routes",
+        "L18 [done 2026-12-28] Decide what the router Mac does when required peers are missing at a start",
+        "DLQ-45 [done 2026-12-28] Retire the old run and download routes and the old node names (takes R9 with it)",
+        "DLQ-46 [waits on Dave] Prune the side branches",
+        "DLQ-47 [waits on Dave] Run the first Prompt Lab Library Test on Walter",
+        "DLQ-26 [waits on Dave] Bring the private project records up to date",
+        "D11 [waits on Dave] Delete the demo chats on the router Mac",
+        "D12 [waits on Dave] Rotate the old launcher log",
+        "L14 [waits on Dave] Find out why Walter's first reply after a model load took 158 seconds",
+        "DLQ-111 [waits on the other tasks] P2: Review the window and define the next"
+      ],
+      "gate": "Each open decision is answered or deferred in writing (16). All 9 dialogs show no sideways scroll with names of 80 characters. The slowest CI job ends in under 12 minutes (19 on 12-24). The coverage minimum is still active. CI green at the closing commit"
     }
   ],
   "files": [
