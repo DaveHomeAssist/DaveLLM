@@ -218,11 +218,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Recommended on record: A.
 
 - [ ] **L18**: Decide what the router Mac does when required peers are missing at a start
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T05:19:05+00:00`
+  - `lease_until:` `2026-12-28T07:19:05+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision L18; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
