@@ -180,6 +180,12 @@ def test_every_browser_fixture_runs_after_the_install_and_under_its_condition():
         assert limit is not None and limit.isdigit(), setting(step, "- name")
 
 
+def test_a_run_that_started_on_main_is_never_cancelled_by_the_next_push():
+    head = workflow().split("\njobs:", 1)[0]
+    assert "  group: ci-${{ github.ref }}\n" in head
+    assert "  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n" in head
+
+
 def test_every_job_has_a_time_limit_of_its_own():
     # DLQ-86: without one a job that hangs runs to GitHub's own limit of six hours. The limit is the job's
     # own line, not a step's, and the slowest green run of the check job had taken 18 minutes.

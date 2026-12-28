@@ -339,6 +339,10 @@ When it fails, read the line that names the package. For a pinned package follow
 - `pypdf` is on its 7 line because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries) was released in 7.2.0 and not for the 6 line.
 - `pytest.ini` sets `asyncio_default_fixture_loop_scope = function`, which `pytest-asyncio` asks for. Without it every run starts with a deprecation warning.
 
+### CI runs on main
+
+A run that has started on `main` finishes, whatever is pushed after it (DLQ-124). One newer push waits for it, and a push that comes later takes that waiting place. So a push cancels no result, and the newest commit always gets a run of its own. A commit whose waiting run was replaced shows as cancelled, and the next complete run, which contains it, is its evidence. On a pull request a newer push still cancels the older run.
+
 ### Actions in the CI workflow
 
 The workflows use four GitHub actions, `.github/workflows/ci.yml` all of them: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one across all jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
