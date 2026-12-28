@@ -45,6 +45,21 @@
       "result": "launch-davellm.sh --check runs the preconditions of a start in the same code, names every missing required peer and starts nothing. A start still ends without a required peer and launchd retries. Tests run the whole launcher in zsh with stand-ins for the programs it calls.",
       "remaining": "Not run on an installed router Mac. It is there after that checkout is next updated."
     },
+    "documentationRoutes_20261228": {
+      "checkedOn": "2026-12-28",
+      "authority": "Dave approved R7, option A, on 2026-12-28 (04:29 UTC), and lifted the limits on pushes the same day (05:09 UTC).",
+      "commits": [
+        "5f83f9f163b3a622ee5ad72e83b0fa3b01923dc4"
+      ],
+      "what": "The router no longer serves FastAPI's own /docs, /docs/oauth2-redirect, /redoc and /openapi.json. They answer 404 with and without the key. No other route changed, and the schema can still be built inside Python.",
+      "verification": "tests/test_documentation_routes.py: 9 of its 14 cases failed before the change and all 14 pass after it. A router on loopback answered 200 without a key on the four addresses before and 404 after. An independent review found no defect.",
+      "ci": {
+        "pullRequest": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52229498483",
+        "main": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52232530562",
+        "note": "The main run is that of c21b511, which contains the change. The run of 60cf795, the commit that brought it to main, failed one Computer Use timing test (Python 3.14) that the change does not touch: https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52230945037"
+      },
+      "limits": "No installed router has this change. An update check that reads the run limit from /openapi.json no longer works with it. A 404 on that address shows that a router runs this change; a check of later changes is not built."
+    },
     "DLQ-120": {
       "checkedOn": "2026-12-27",
       "scope": "Enable Mickey on the MacBook Air through a dedicated loopback SSH forward over Tailscale.",
@@ -89,6 +104,7 @@
     }
   },
   "shipped": [
+    "2026-12-28 (UTC) R7 on main (5f83f9f): the router no longer serves FastAPI's own documentation pages and schema, which answered without a key and loaded scripts from a public CDN. Record: evidence.documentationRoutes_20261228. No installed router has it yet.",
     "2026-12-26 DLQ-112 and DLQ-113 on main (981f61d): a reply the model ends without any text is no longer saved, counted or sent back to the model, and Ask again in a chat that changed meanwhile ends as a first send does, so the page offers no button the router would refuse. Record: evidence.chatFixes_20261226. The router Mac does not have them yet.",
     "2026-12-26 DLQ-114: a tool run may take 15 minutes, up from five, and a run that has tool results answers from them before its time is up. Reason: on 2026-12-25 a run of gpt-oss:20b made six good web searches in 3.3 seconds, spent the rest of its 300 seconds on seven model steps and expired with no answer. Tested with a stand-in for the model only; no real model has run it and the router Mac does not have it. Not part of it: more model steps, and keeping the results of an expired run.",
     "Bounded live Notion acceptance passed 2026-10-05 on Walter: read, approved append/edit, formatting preservation, rejected edit, unconfigured-page refusal and fresh readback; original content unchanged",
@@ -334,7 +350,7 @@
         "DLQ-69 [done 2026-12-28] Check the dependencies for advisories each week",
         "DLQ-70 [waits on Dave] Second round of interface fixes",
         "DL-FP-01 [done 2026-12-28] End the line rule for the pinned tool handlers (takes R27, R28 and R29 with it)",
-        "R7 [done 2026-12-28] Close FastAPI's own documentation routes",
+        "R7 [done 2026-12-28: 5f83f9f] Close FastAPI's own documentation routes",
         "L18 [done 2026-12-28] Decide what the router Mac does when required peers are missing at a start",
         "DLQ-45 [done 2026-12-28] Retire the old run and download routes and the old node names (takes R9 with it)",
         "DLQ-46 [waits on Dave] Prune the side branches",
@@ -383,6 +399,12 @@
     "Notion setup [Open for future scope]: A continue the now-proven environment-only launcher path (recommended for now); B scope a Keychain-backed configuration feature for restart durability. Live acceptance is complete; no credential persistence or service restart is authorized by this evidence."
   ],
   "decisionHistory": [
+    {
+      "id": "R7",
+      "status": "accepted and executed",
+      "date": "2026-12-28",
+      "decision": "Option A: turn off the three built-in API documentation routes and verify their absence. Executed at 5f83f9f."
+    },
     {
       "id": "D7, D15, D16, DL-FP-01, R7, L18",
       "status": "accepted",
