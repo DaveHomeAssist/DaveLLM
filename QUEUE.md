@@ -109,15 +109,16 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
 
 - [ ] **DLQ-122**: Release test router folder locks at fixture teardown
-  - `status:` `claimed`
+  - `status:` `open`
   - `priority:` `P1`
-  - `claimed_by:` `codex:mickey`
-  - `claimed_at:` `2026-12-28T01:00:20-05:00`
-  - `lease_until:` `2026-12-28T03:00:20-05:00`
-  - `branch_or_pr:` `codex/router-lock-teardown-20261228`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [119c90e](https://github.com/DaveHomeAssist/DaveLLM/commit/119c90e32a41b650e282e3b6b30feba238fc6d21)
   - `source:` Dave's direct Errno 24 follow-up, 2026-12-28
   - `depends_on:` none
   - `done_when:` Test routers release only their own locks after clients close, including failed imports. Verify by serial regression and preserve production exclusion.
+  - `notes:` 2026-12-28. Tested on codex/router-lock-teardown-20261228. Single Linux process, Python 3.12.3, 1024 file limit, 3182 passed and 24 skipped before #147. After #147, 125 focused checks passed with the same fixture code. Main CI 52238134262 is active at handoff. No time for another full main gate before 06:27 UTC. Reclaim this row, rebase the existing branch after the coordinated fixture lanes, recheck and integrate when main is green. Preserve production locks.
 
 - [x] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
   - `status:` `done`
