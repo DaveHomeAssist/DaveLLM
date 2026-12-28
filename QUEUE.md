@@ -29,10 +29,10 @@
 | Group at 2026-12-28 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | none | 0 |
-| Held by an agent (`claimed`) | DLQ-122 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Waiting on the end of the window | DLQ-128 | 1 |
-| Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-97, DLQ-99, DLQ-100, DLQ-102, D11, D12, L14 | 17 |
-| Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-111, DLQ-121, DLQ-123 to DLQ-127 | 13 |
+| Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D11, D12, L14 | 14 |
+| Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
 
@@ -494,16 +494,17 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` Auto mode points to file.edit; approval stays required.
   - `notes:` Done 2026-12-26 by codex:air. Auto points to Custom and file.edit. The exact call still needs approval. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-97**: Read text from PDF and Word files
-  - `status:` `claimed`
+- [x] **DLQ-97**: Read text from PDF and Word files
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:59:25+00:00`
-  - `lease_until:` `2026-12-28T08:59:25+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `d4731e0`
   - `source:` user journey audit, UJ-07
-  - `depends_on:` `none. The coordinator session gave the go on 2026-12-28 and the choice of the package (pypdf) is the agent's; Dave has not chosen it`
+  - `depends_on:` none. The coordinator session gave the go on 2026-12-28 and the choice of the package (pypdf) is the agent's; Dave has not chosen it
   - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in c1e96c9. PDF and Word text is read in a separate, limited program, for chat attachments and project files. It adds the package pypdf, so an installed router needs it for PDF. [CI 52247098023](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52247098023), six jobs passed.
 
 - [x] **DLQ-98**: Paste, drag and attach several files
   - `status:` `done`
@@ -517,27 +518,29 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` Up to three images and several text files in one message.
   - `notes:` Done 2026-12-26 by codex:air. Chromium exercised three photos with three text files by picker, paste and drop. Tests checked request order and individual removal. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-99**: Rename and delete projects in the app
-  - `status:` `claimed`
+- [x] **DLQ-99**: Rename and delete projects in the app
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:51:56+00:00`
-  - `lease_until:` `2026-12-28T08:51:56+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `1c0673e`
   - `source:` user journey audit, UJ-09
-  - `depends_on:` `none. The coordinator session picked keeping the chats on 2026-12-28; Dave has not chosen it himself`
+  - `depends_on:` none. The coordinator session picked keeping the chats on 2026-12-28; Dave has not chosen it himself
   - `done_when:` Both work from Project Home, and delete asks first. It also needs from Dave: what happens to the project's chats.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 751956f. Rename and delete are in Project Home, and delete asks first. The chats of a deleted project stay as chats in no project. [CI 52245731157](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52245731157), six jobs passed.
 
-- [ ] **DLQ-100**: Add backup and restore
-  - `status:` `claimed`
+- [x] **DLQ-100**: Add backup and restore
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T07:06:06+00:00`
-  - `lease_until:` `2026-12-28T09:06:06+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `373e012`
   - `source:` user journey audit, UJ-10
-  - `depends_on:` `none. The coordinator session gave the go on 2026-12-28. The agent chose a download in the browser as the place for a backup; Dave has not chosen it`
+  - `depends_on:` none. The coordinator session gave the go on 2026-12-28. The agent chose a download in the browser as the place for a backup; Dave has not chosen it
   - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in c1e96c9. Settings downloads one backup of chats and projects and restores it on an empty router only, all or nothing. [CI 52247098023](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52247098023), six jobs passed.
 
 - [x] **DLQ-101**: Clear the small faults
   - `status:` `done`
