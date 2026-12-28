@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-80 added, 56 changed, 84 fixed, 8 removed.
+80 added, 56 changed, 85 fixed, 8 removed.
 
 ### Added
 
@@ -245,6 +245,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 - File readers and directory listings verify the items they open. Repository discovery avoids configuration includes. Computer Use rechecks the target of reviewed input. DLQ-116 through DLQ-119 2026-12-26
 - The Computer Use model is told that typed text is added to what a field already holds, and to select the old text first when it should not stay. On a made up form with a real model, notes joined together in 3 of 13 tries with this text and in 5 of 5 without it. All three notes came out right in 1 of 13, so several notes in a row still mostly fail. Not tested in a real window yet. [`d60b025`][d60b025] [#144][pr144] 2026-12-26
+- Web lookups that named the first link of a news page as its top story. `web.read` now marks headings and very large type with `#`, and returns a page longer than 5,000 characters in parts the model can ask for instead of cutting it off. In the Auto tool mode a question such as "whats the top story on drudge report today" now gets `web.search` and `web.read`; before, it got no tools. 2026-12-25
 - A tool that is not selected for a message no longer runs when the model writes the call as text. The run stops and says why, as it did for the usual form of a call. [`81be6aa`][81be6aa] 2026-12-25
 - Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. The second try was seen to work four times with a real model on a Mac on 2026-12-26. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
 - The activity of a tool run stays under its own question when an unsent message or an error line sits above it, and no longer shows under a later question with the same words. A run saved while another chat is open takes its Return to active tool run button away at once. [`bf5a167`][bf5a167] DLQ-76 2026-12-24

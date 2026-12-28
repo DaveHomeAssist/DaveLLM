@@ -977,7 +977,7 @@
       "async_handler": true,
       "cancellation": "bounded",
       "context_handler": false,
-      "description": "Read a public web page as plain text, with scripts, styles and markup removed; for example a web.search result. Private and local addresses are refused.",
+      "description": "Read a public web page as plain text, with scripts, styles and markup removed; for example a web.search result. A line that starts with # is a heading or very large type, so on a news front page the main story is that line, not the first link. A long page comes in parts, and the last line says how to get the next one. Private and local addresses are refused.",
       "handler": "app.tool_web_read",
       "handler_version": "",
       "parameters": {
@@ -988,6 +988,16 @@
             "minLength": 1,
             "maxLength": 4096,
             "description": "An http or https URL."
+          },
+          "part": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1,
+            "description": "Which part of a long page to return."
           }
         },
         "required": [

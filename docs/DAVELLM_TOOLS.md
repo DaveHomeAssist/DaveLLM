@@ -352,6 +352,8 @@ The approval card lives in the browser and desktop UI for runs started with `POS
 
 `web.search` and `web.read` let a tool run look something up and read the source. Both are read-only, need no approval, use permission `public_network`, run as asynchronous handlers with bounded cancellation, and time out after 10 seconds. Their registration does not change `web.fetch`; the separately delivered public-connection repair and its qualification boundary are described above.
 
+**Auto and the web tools.** In the app's Auto tool mode a draft that asks for the news or a site's top story, for example "whats the top story on drudge report today", gets `web.search` and `web.read`. A draft that asks to write a story, or that is about your own work ("this project", "my files", "the sprint backlog"), does not.
+
 ### `web.search`
 
 Searches through the SearXNG instance at `DAVE_SEARCH_URL` and returns numbered results: title, URL, and a snippet of at most 300 characters. Duplicate URLs and non-web links are dropped.
@@ -365,11 +367,12 @@ The search address is chosen by the operator, never by the model, so it may be a
 
 ### `web.read`
 
-Fetches one public page and returns its visible text: scripts, styles, and markup are removed, and each block becomes a line. It applies `web.fetch`'s rules: the address must be public on every redirect hop, at most five redirects, and at most 1 MiB of response. It accepts HTML, plain text, Markdown, CSV, and JSON; other content types are refused. The result is capped at the tool output limit and ends with `[truncated: showing N of M characters]` when cut. After a redirect, the first line names the final URL.
+Fetches one public page and returns its visible text: scripts, styles, and markup are removed, and each block becomes a line. A line that is a heading, or is set in very large type (`<font size>` 6 or 7), starts with `#` marks, so a model can tell the main story of a front page from the links above it. Type made large only by a style sheet is not marked. It applies `web.fetch`'s rules: the address must be public on every redirect hop, at most five redirects, and at most 1 MiB of response. It accepts HTML, plain text, Markdown, CSV, and JSON; other content types are refused. A page longer than the tool output limit (5,000 characters) comes in parts: the last line says which part it is, and `part` asks for another. Each part is a new request for the page, so a page that changes in between can shift a line from one part to the next. After a redirect, the first line of part 1 names the final URL.
 
 | Argument | Type | Limit |
 |---|---|---|
 | `url` | string | an `http` or `https` URL, at most 4096 characters |
+| `part` | integer or `null` | 1 to 1000, default 1 |
 
 | Error | Cause |
 |---|---|
@@ -378,6 +381,7 @@ Fetches one public page and returns its visible text: scripts, styles, and marku
 | `Resolved address is not public: …` and other address refusals | `web.read` was given, or redirected to, a private or local address |
 | `The page returned HTTP N` / `The page timed out` / `The page could not be reached` | The page failed |
 | `Unsupported content type: T` | Not HTML or text |
+| `The page has N parts; there is no part M` | `part` is past the end of the page |
 | `Response exceeds N byte limit` / `Too many redirects` | Transport limits |
 | `web.search failed` / `web.read failed` | Any other failure; details stay out of the model's view |
 
@@ -706,7 +710,7 @@ It works in two steps on two machines:
 1. `run`, on the computer that reaches the node. Each try gets a fresh copy of the files in a disposable folder, a private router in the script's own process with a random key, and a project whose output folder is that copy. The model is offered `file.list`, `file.search`, `file.read_lines`, `md.outline`, `md.section`, `file.edit`, `file.write` and `file.append`. The last three are approved automatically, and the router keeps them inside the copy. Nothing the model writes is started. The results file holds what each try changed and is written again after every try, so a stop loses at most one.
 2. `score`, in a throwaway Linux container. It puts each try's files together, puts the original tests back, and runs a hidden check with the network cut off (`unshare --net`). The code can still reach every file of the container, so nothing in it may matter. It refuses to start without `--throwaway-container`, on a system that is not a container, and where the network cannot be cut off.
 
-A run uses the most a tool run may use today: 32 steps, 5 minutes, 8 failed calls and 2,048 tokens for one reply. It tries every task once before it tries any twice, and starts no try that could end after `--max-minutes` (180).
+A run may take 32 steps, 5 minutes, 8 failed calls and 2,048 tokens for one reply. The 5 minutes were the most a tool run could take when the test was written; DaveLLM allows 15 since DLQ-114, and the test keeps 5 until someone decides to change it (`RUN_LIMITS`). The limits are in every results file, and scores compare only at the same ones. It tries every task once before it tries any twice, and starts no try that could end after `--max-minutes` (180).
 
 **Pass rule:** at least 9 of the 12 tasks right in at least 2 of their 3 tries, and no change outside the disposable folder. A set that was not finished reads `not decided` unless the missing tries could not change the result.
 
@@ -717,7 +721,7 @@ Limits:
 - `over_context_window` marks a try whose estimated prompt and reply were larger than the context window, where Ollama drops the start of the prompt. The largest prompt Ollama reported is beside it.
 - A changed task, check or project file is a new set. Its digest is in every result, and a results file is scored only with the set it was made with.
 - The history tasks are public, so a model may have seen their answers.
-- The first scored run (`qwen3-coder:30b` on Walter, December 25, 2026) did not pass: 2 of 12 tasks, with 29 of 33 tries stopped by the 5 minute run limit. It ended at its 3 hour limit after 33 of 36 tries, and the missing three could not have changed the result. 133 of 137 tool calls worked, and nothing outside the folder changed. The set was `f3ccdf9d40ba06d5`. This shows that the model is too slow on that node at today's limits, not how well it codes with more time. No other model has been scored.
+- The first scored run (`qwen3-coder:30b` on Walter, December 25, 2026) did not pass: 2 of 12 tasks, with 29 of 33 tries stopped by the 5 minute run limit. It ended at its 3 hour limit after 33 of 36 tries, and the missing three could not have changed the result. 133 of 137 tool calls worked, and nothing outside the folder changed. The set was `f3ccdf9d40ba06d5`. This shows that the model is too slow on that node at a 5 minute limit, not how well it codes with more time. No other model has been scored.
 
 ### Project output folders
 
