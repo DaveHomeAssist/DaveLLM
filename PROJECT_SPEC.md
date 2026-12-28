@@ -236,7 +236,7 @@ There is no `/api` prefix.
 - Local transcription: `/audio/transcribe`
 - Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI; an address on another host is refused at start unless `DAVE_COMFY_ALLOW_REMOTE` is set
 - Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record)
-- Operations: `/feedback`, `/analytics/costs`, `/monitoring/health`, `/monitoring/models`, `/monitoring/runs`, `/monitoring/on-call`, and `/search`
+- Operations: `/feedback`, `/analytics/costs`, `/monitoring/health`, `/monitoring/models`, `/monitoring/runs`, `/monitoring/on-call`, `/monitoring/revision`, and `/search`
 
 There is no routing-decision endpoint. The normal chat send path uses the visible node and model selection. The only automatic choice is the opt-in Auto node, which may send a reply to another node that lists the selected model and never changes the model. Its order (DLQ-38): a node that answered the memory check before one that did not, a `gpu` profile before a `cpu` profile, the model in memory, fewer of this router's replies in flight, a prompt within the node's profile limit, and last the selected node.
 

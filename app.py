@@ -62,6 +62,29 @@ from davellm_storage import SAVING, hold_data_folder, read_store, write_store
 PRODUCT_VERSION = (Path(__file__).resolve().parent / "VERSION").read_text(
     encoding="utf-8"
 ).strip()
+
+
+def checkout_commit(folder: Path) -> Optional[str]:
+    """The commit a checkout stands on, or None for a copy that has none to read. It starts no program."""
+    git = folder / ".git"
+    try:
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref: "):
+            branch = head[5:]
+            if not re.fullmatch(r"refs/heads/[\w.-]+(/[\w.-]+)*", branch) or ".." in branch:
+                return None
+            if (git / branch).is_file():
+                head = (git / branch).read_text(encoding="utf-8").strip()
+            else:
+                packed = (git / "packed-refs").read_text(encoding="utf-8").splitlines()
+                head = next((line[:40] for line in packed if line[41:] == branch), "")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return head if re.fullmatch(r"[0-9a-f]{40}", head) else None
+
+
+# DLQ-125: read once, so a checkout that moves under a running router does not change the answer.
+RUNNING_COMMIT = checkout_commit(Path(__file__).resolve().parent)
 BASE_DIR = Path(os.getenv("DAVE_DATA_DIR", ".")).expanduser().resolve()
 hold_data_folder(BASE_DIR)  # before anything in it is read; a second router on this folder stops here
 DATA_FILE = BASE_DIR / "dave_conversations.json"
@@ -5616,6 +5639,12 @@ async def monitoring_dashboard(_auth=Depends(require_api_key)):
     }
 
 
+@app.get("/monitoring/revision")
+def monitoring_revision(_auth=Depends(require_api_key)):
+    """DLQ-125: the version and commit this process started from. It asks no node."""
+    return {"version": PRODUCT_VERSION, "commit": RUNNING_COMMIT}
+
+
 @app.get("/monitoring/on-call")
 def monitoring_on_call(_auth=Depends(require_api_key)):
     """Return the bounded local history written by the hourly on-call task."""
@@ -8502,7 +8531,7 @@ app.mount("/", RevalidatedStaticFiles(directory=STATIC_DIR, html=True), name="st
 
 async def startup_event():
     """Load conversations on startup."""
-    print(f"✅ DaveLLM Router v{PRODUCT_VERSION} started")
+    print(f"✅ DaveLLM Router v{PRODUCT_VERSION} started (commit {(RUNNING_COMMIT or 'unknown')[:7]})")
     print(f"📁 Loaded {len(CONVERSATIONS)} conversations from disk")
     print(f"🖥️  Active nodes: {len(NODE_CONFIGS)}")
     try:

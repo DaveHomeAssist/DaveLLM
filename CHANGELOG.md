@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-79 added, 57 changed, 86 fixed, 9 removed.
+80 added, 57 changed, 86 fixed, 9 removed.
 
 ### Added
 
@@ -99,6 +99,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Monitoring and operations
 
+- The router says which commit it runs: in the log line of its start, and with the key at `GET /monitoring/revision`. The answer is the commit the process started from, also when the checkout has moved since. DLQ-125 2026-12-28
 - A weekly check of the Python and Node packages for security advisories, which fails on a high finding and changes nothing. DLQ-69 2026-12-28
 - A Computer Use benchmark for scoring a model, in two parts: `scripts/benchmark_computer_use.py` with 53 cases on saved, invented pictures and no mouse, and `scripts/benchmark_computer_use_full.py` with eight tasks in a practice window on a Mac or a Windows PC, run only on a person's word. No product code changed. [`9265f9d`][9265f9d] [#130][pr130] 2026-12-24
 - A read only cluster wallboard view, with a bounded publisher and a loopback service in source. This change installs nothing. [`dbab3c4`][dbab3c4] [#106][pr106] 2026-11-23
