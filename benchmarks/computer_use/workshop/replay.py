@@ -110,13 +110,23 @@ def replay(driver: WorkshopDriver, task_id: str, actions: list, *, step_limit: i
     }
 
 
+def read_actions(stream):
+    """Keep ambiguous JSON steps invalid, even when both keys are identical."""
+    def one_action(pairs):
+        # Normal dict decoding keeps the final click and loses the first one.
+        # Leave an invalid step in place so earlier terminal actions still win.
+        return dict(pairs) if len(pairs) == 1 else {}
+
+    return json.load(stream, object_pairs_hook=one_action)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task_id", choices=CASES)
     parser.add_argument("--step-limit", type=int, default=DEFAULT_STEPS)
     args = parser.parse_args()
     try:
-        actions = json.load(sys.stdin)
+        actions = read_actions(sys.stdin)
     except json.JSONDecodeError:
         parser.error("Expected a JSON action list on stdin")
     if not isinstance(actions, list) or args.step_limit < 0:

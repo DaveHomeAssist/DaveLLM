@@ -12,7 +12,7 @@ With the repository's Python dependencies, Node, locked Playwright and its Chrom
 python -m pytest -q -rs tests/test_computer_workshop.py
 ```
 
-Expect 34 passes. Without the Node package only the three state and task contract tests run. The [tests](../../../tests/test_computer_workshop.py) use scripted Computer Use calls and the ordinary target and Stop checks. They make no model calls. The [browser bridge](browser.cjs) opens only this file in a fresh offline headless browser. It takes screenshots in memory and never uses an installed browser profile.
+Expect 36 passes. Four contract and parser checks also run without the Node package. The [tests](../../../tests/test_computer_workshop.py) use scripted Computer Use calls and the ordinary target and Stop checks. They make no model calls. The [browser bridge](browser.cjs) opens only this file in a fresh offline headless browser. It takes screenshots in memory and never uses an installed browser profile.
 
 ## Replay one scripted episode
 
@@ -36,7 +36,7 @@ with WorkshopDriver() as driver:
     ])
 ```
 
-Each object has exactly one key. `click` names a currently actionable control ID. `type` inserts nonempty text into the focused field within the existing Computer Use text limit. `key` accepts `tab`, `shift+tab`, `enter`, `escape`, `space`, `backspace`, `delete`, `left`, `right`, `home`, `end` or `ctrl+a`. The replay uses the mock driver directly, never the process's active runtime. It measures a supplied script, with no model decisions or approval simulation.
+Each object has exactly one key. The CLI rejects ambiguous steps, including duplicate keys, before dispatch. When reading raw JSON in Python, use `read_actions(stream)` from the replay module to preserve that check. `click` names a currently actionable control ID. `type` inserts nonempty text into the focused field within the existing Computer Use text limit. `key` accepts `tab`, `shift+tab`, `enter`, `escape`, `space`, `backspace`, `delete`, `left`, `right`, `home`, `end` or `ctrl+a`. The replay uses the mock driver directly, never the process's active runtime. It measures a supplied script, with no model decisions or approval simulation.
 
 The CLI emits a single JSON result with `version` 1, `task_id`, `success`, `action_count`, `termination_reason` and `oracles`. Each completed action counts once, including a whole text insertion. The initial reset and rejected input do not count. The result omits typed text, screenshots and timing. Exit codes are 0 for a successful episode, 1 for a failed episode and 2 for invalid CLI input.
 
