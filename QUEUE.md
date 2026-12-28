@@ -529,14 +529,14 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `done_when:` Both work from Project Home, and delete asks first. It also needs from Dave: what happens to the project's chats.
 
 - [ ] **DLQ-100**: Add backup and restore
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T07:06:06+00:00`
+  - `lease_until:` `2026-12-28T09:06:06+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-10
-  - `depends_on:` Dave's word to start
+  - `depends_on:` `none. The coordinator session gave the go on 2026-12-28. The agent chose a download in the browser as the place for a backup; Dave has not chosen it`
   - `done_when:` One export restores chats and projects on a clean copy. It also needs from Dave: where backups may go.
 
 - [x] **DLQ-101**: Clear the small faults
