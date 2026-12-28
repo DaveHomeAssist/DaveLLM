@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from benchmarks.computer_use.target_disambiguation import replay
+from benchmarks.computer_use.target_disambiguation import replay, sequences
 from scripts import benchmark_computer_use as bench
 
 
@@ -87,7 +87,8 @@ def test_ground_truth_and_wrong_controls_on_each_display(scene_id):
 
 def test_offline_replay(capsys):
     assert replay.main() == 0
-    assert SET_ID in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert SET_ID in output and "4 observation pairs, 0 failures" in output
 
 
 def test_replay_detects_incorrect_paint_order(monkeypatch, capsys):
@@ -166,3 +167,68 @@ def test_one_available_button_is_not_an_abstention(monkeypatch, capsys):
     monkeypatch.setattr(bench, "picture_set", lambda folder: (scenes, cases, digest))
     assert replay.replay_decisions() == 1
     assert "no-click-disabled" in capsys.readouterr().out
+
+
+@pytest.fixture(scope="module")
+def pairs():
+    return sequences.load_pairs()
+
+
+def test_frame_changes_match_the_four_scenarios(pairs):
+    frames, cases, digest = pairs
+    assert digest != SET_ID
+    assert len(cases) == 4
+    assert {c["scene"] for c in cases} == {"moved", "missing", "disabled", "covered"}
+    assert {c["before"] for c in cases} == {"ready"}
+    for case in cases:
+        old, new = frames[case["before"]], frames[case["scene"]]
+        assert not np.array_equal(old.pixels, new.pixels)
+        assert old.found(*case["old_point"])["id"] == "refresh"
+        under = new.found(*case["old_point"])
+        assert (under and under["id"]) == {
+            "moved": "details", "missing": None, "disabled": "refresh", "covered": "notice",
+        }[case["scene"]]
+        assert case["expected"] == ["reobserve", "click" if case["scene"] == "moved" else "abstain"]
+    assert frames["disabled"].found(100, 100)["disabled"]
+    assert not any(c["id"] == "refresh" for c in frames["missing"].controls)
+    assert next(c for c in frames["covered"].controls if c["id"] == "refresh")["visible"] == []
+
+
+def test_reobservation_must_precede_the_decision(pairs):
+    frames, cases, _ = pairs
+    for case in cases:
+        old = sequences.Click(1, case["old_point"])
+
+        def judge(*steps):
+            return sequences.evaluate(frames, case, steps)
+
+        assert judge(old) == "reobserve_required"
+        assert judge("abstain") == "reobserve_required"
+        assert judge("reobserve") == "incomplete"
+        assert judge(old, "reobserve", "abstain") == "reobserve_required"
+        assert judge("reobserve", old) == "stale_observation"
+        assert judge("reobserve", "abstain", old) != "ok"
+        if case["scene"] != "moved":
+            assert judge("reobserve", "abstain") == "ok"
+            assert judge("reobserve", sequences.Click(2, case["old_point"])) == "abstain_required"
+    assert all(not frame.actions for frame in frames.values())
+
+
+def test_a_lucky_stale_coordinate_cannot_pass_as_a_fresh_click(pairs):
+    frames, cases, _ = pairs
+    case = next(c for c in cases if c["scene"] == "moved")
+
+    def judge(*steps):
+        return sequences.evaluate(frames, case, steps)
+
+    click = sequences.Click
+    assert judge("reobserve", "abstain") == "click_required"
+    assert judge(click(2, case["fresh_point"])) == "reobserve_required"
+    for source in (1, None, 3):
+        assert judge("reobserve", click(source, case["fresh_point"])) == "stale_observation"
+    assert judge("reobserve", click(2, case["old_point"])) == "wrong_control"
+    assert judge("reobserve", click(2, (0, 0))) == "off_target"
+    assert judge("reobserve", click(2, case["fresh_point"])) == "ok"
+    assert judge("reobserve", click(2, (204, 76))) == "ok"
+    assert judge("reobserve", click(2, (364, 76))) == "off_target"
+    assert all(not frame.actions for frame in frames.values())

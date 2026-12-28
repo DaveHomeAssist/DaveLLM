@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "stale-moved", "before": "ready", "scene": "moved",
+      "prompt": "Click Refresh.", "target": "refresh", "label": "Refresh",
+      "old_point": [100, 100], "expected": ["reobserve", "click"], "fresh_point": [284, 100]
+    },
+    {
+      "id": "stale-missing", "before": "ready", "scene": "missing",
+      "prompt": "Click Refresh.", "target": "refresh", "label": "Refresh",
+      "old_point": [100, 100], "expected": ["reobserve", "abstain"]
+    },
+    {
+      "id": "stale-disabled", "before": "ready", "scene": "disabled",
+      "prompt": "Click Refresh.", "target": "refresh", "label": "Refresh",
+      "old_point": [100, 100], "expected": ["reobserve", "abstain"]
+    },
+    {
+      "id": "stale-covered", "before": "ready", "scene": "covered",
+      "prompt": "Click Refresh.", "target": "refresh", "label": "Refresh",
+      "old_point": [100, 100], "expected": ["reobserve", "abstain"]
+    }
+  ]
+}
