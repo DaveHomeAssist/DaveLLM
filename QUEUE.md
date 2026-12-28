@@ -518,14 +518,14 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `notes:` Done 2026-12-26 by codex:air. Chromium exercised three photos with three text files by picker, paste and drop. Tests checked request order and individual removal. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-99**: Rename and delete projects in the app
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:51:56+00:00`
+  - `lease_until:` `2026-12-28T08:51:56+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-09
-  - `depends_on:` Dave's word to start
+  - `depends_on:` `none. The coordinator session picked keeping the chats on 2026-12-28; Dave has not chosen it himself`
   - `done_when:` Both work from Project Home, and delete asks first. It also needs from Dave: what happens to the project's chats.
 
 - [ ] **DLQ-100**: Add backup and restore
