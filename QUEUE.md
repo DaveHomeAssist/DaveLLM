@@ -9,7 +9,7 @@
 > 3. **Claim.** In that task only, set `status: claimed`, `claimed_by: <agent>:<host or bot>`, `claimed_at: <now>` and `lease_until: <now + 2 hours>`, as ISO 8601 times with an offset. Commit this file alone as `queue: claim <ID> (<agent>) [skip ci]` and push to `main`. The claim holds once the push is accepted.
 > 4. **If the push is rejected,** fetch, rebase and read the task again. If someone else holds it now, drop your claim commit and pick another task. Never force push, and never overwrite an active claim.
 > 5. **Work.** Recheck the lines the task cites first, because main moves quickly. Work on a branch or in a worktree of your own. For a code change, write the failing test first and run the check list in CLAUDE.md. Renew `lease_until` with another claim commit before it runs out.
-> 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A push that starts a CI run cancels the run in progress on `main`, because the workflow cancels in progress runs of the same branch: before you push code, wait until no run is in progress there. If a later push cancelled your run, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
+> 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A CI run in progress on `main` finishes, and your push waits behind it (DLQ-124). Only the newest waiting push gets a run, so when a later push replaces yours while it waits, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
 > 7. **Close.** Tick the box, set `status: done`, put the commit in `branch_or_pr` and the evidence in `notes`, and push `queue: complete <ID> (<agent>) [skip ci]`. Record the result in [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) and, for a change a user can see, in [CHANGELOG.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md). If you cannot finish, set `status: open` with what you learned, or `status: blocked` with the exact blocker, and clear the claim fields.
 >
 > **Never without Dave's word in the task itself:** act on an unresolved decision (D4, D8 to D12, D17 to D20), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. One exception on Notion: claiming, updating and closing your own task in `DB | Agent Work Queue` is expected. Also never spend money, send anything outside the repository, or start subagents.
@@ -18,21 +18,21 @@
 
 **Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. Finished work is moved out of it, unchanged, into [an archive file of that date](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2026-12-28.json) (DLQ-68), so an evidence or finding name below that NEXT_STEPS.json does not hold is there. If they disagree on who is working on it, this file wins. The matching `DB | Agent Work Queue` row is then set to agree.
 
-- **Window:** Fri Dec 25, 2026 to Thu Jan 7, 2027
-- **Baseline:** `main` at `e440656`, read 2026-12-24T13:12:54+00:00
-- **Reviewed:** 2026-12-24T13:12:54+00:00 (DLQ-90). The window of 2026-12-24 is closed and the next one is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), and this file is in line with it
-- **Started 2026-12-26:** DLQ-92, DLQ-93, DLQ-94, DLQ-95, DLQ-96, DLQ-98, DLQ-101, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108, DLQ-109, DLQ-110. Technical decisions accepted for DLQ-68, DLQ-69, DL-FP-01, R7, L18, DLQ-45. See `evidence.windowStart_20261226`. The counts below are historical. Use individual task states.
+- **Window:** Mon Dec 28, 2026 to Sun Jan 10, 2027
+- **Baseline:** `main` at `1cc56ad`, read 2026-12-28T06:25:51+00:00
+- **Reviewed:** 2026-12-28 (DLQ-111). The window of 2026-12-25 to 2027-01-07 is closed early, because every task left in it waits on Dave, and the next one is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json)
+- **Started 2026-12-26 and done:** DLQ-92 to DLQ-96, DLQ-98, DLQ-101, DLQ-103, DLQ-104, DLQ-106 to DLQ-110, and the accepted DLQ-68, DLQ-69, DL-FP-01, R7, L18 and DLQ-45. See `windowStart_20261226` in [the archive of 2026-12-28](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2026-12-28.json)
 - **Scope:** what is still open, and at the end of the file what the window of 2026-12-23 delivered, with its evidence. DLQ-01 to DLQ-29, DLQ-31 to DLQ-38, DLQ-40 to DLQ-44 and DLQ-49 to DLQ-52 are delivered (DLQ-13 without its live check, DLQ-26 without its Notion part) and are not listed again.
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-24T13:12:54+00:00 | Tasks | Count |
+| Group at 2026-12-28 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DL-14 | 1 |
-| Held by an agent (`claimed`) | none | 0 |
-| Defined, waiting on Dave's start | DLQ-109, DLQ-110, DLQ-111 | 3 |
-| Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-68, DLQ-69, DLQ-70, DL-FP-01, R7, L18, DLQ-45, DLQ-46, DLQ-47, DLQ-26, D11, D12, L14 | 19 |
-| Proposed, not started | DLQ-91 to DLQ-104, DLQ-106 to DLQ-108 | 17 |
+| Claimable now (`open`) | none | 0 |
+| Held by an agent (`claimed`) | DLQ-122 | 1 |
+| Waiting on the end of the window | DLQ-128 | 1 |
+| Waiting on Dave | DLQ-53, DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-97, DLQ-99, DLQ-100, DLQ-102, D11, D12, L14 | 17 |
+| Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-111, DLQ-121, DLQ-123 to DLQ-127 | 13 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
 
@@ -42,60 +42,65 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
-- [ ] **DLQ-123**: Keep a refused question out of the chat
-  - `status:` `claimed`
+- [x] **DLQ-123**: Keep a refused question out of the chat
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:18:25+00:00`
-  - `lease_until:` `2026-12-28T08:18:25+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `467a5dc`
   - `source:` finding P1 of plan phase 1, seen again in the review of 2026-12-28
   - `depends_on:` none
   - `done_when:` A send refused for the budget or its size leaves the chat as it was on `/chat` and `/chat/stream`, also after a second try. Tests failed first.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. The question joins the chat only after the size and budget checks. Four new cases failed first. A refused first message still leaves an empty chat in memory. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
-- [ ] **DLQ-124**: Let a CI run on main finish
-  - `status:` `claimed`
+- [x] **DLQ-124**: Let a CI run on main finish
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:18:25+00:00`
-  - `lease_until:` `2026-12-28T08:18:25+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `48be713`
   - `source:` review of 2026-12-28: four runs on `main` cancelled between 05:45 and 06:01 UTC
   - `depends_on:` none
   - `done_when:` A run that started on `main` is not cancelled by the next push, and the newest push gets a run. Pull requests keep replacing their older run. Held by `tests/test_ci_workflow.py`.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. Runs on main are no longer cancelled by the next push. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
-- [ ] **DLQ-125**: Show which commit a router runs
-  - `status:` `claimed`
+- [x] **DLQ-125**: Show which commit a router runs
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:18:25+00:00`
-  - `lease_until:` `2026-12-28T08:18:25+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `02341c0`
   - `source:` R7 closed the address the last update check read
   - `depends_on:` none
   - `done_when:` A router names the commit its process started from, in its log and with the key, and without the key it does not. Tests failed first.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. The start line and GET /monitoring/revision, with the key, name the commit. Not on an installed router yet. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
-- [ ] **DLQ-126**: Clear what the line rule left in app.py
-  - `status:` `claimed`
+- [x] **DLQ-126**: Clear what the line rule left in app.py
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:26:48+00:00`
-  - `lease_until:` `2026-12-28T08:26:48+00:00`
-  - `branch_or_pr:` `[PR 148](https://github.com/DaveHomeAssist/DaveLLM/pull/148)`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `ce6c623`
   - `source:` DL-FP-01, what remained
   - `depends_on:` none
   - `done_when:` `choose_model_for_prompt`, `RoutePreferences` and `RouteDecisionResponse` are gone, and no comment or import in `app.py` explains its place with the pinned handlers. Every definition fingerprint in the catalog fixture is unchanged.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. Imports sit at the top of app.py and unused routing code is gone. Fingerprints unchanged. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
-- [ ] **DLQ-127**: Drop a chat that was deleted in another window
-  - `status:` `claimed`
+- [x] **DLQ-127**: Drop a chat that was deleted in another window
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:26:51+00:00`
-  - `lease_until:` `2026-12-28T08:26:51+00:00`
-  - `branch_or_pr:` `[PR 148](https://github.com/DaveHomeAssist/DaveLLM/pull/148)`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `e921dde`
   - `source:` read in the code on 2026-12-26, not run
   - `depends_on:` none
   - `done_when:` First shown in a browser fixture with two windows. After that the list of a window loses a chat another window deleted, without a reload of the page. If the fixture shows no fault, the task closes with that evidence.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. The browser fixture failed without the change and passes with it. A delete or clear the router refused no longer looks done. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`
@@ -659,16 +664,17 @@ Dave started DLQ-109 and DLQ-110 on 2026-12-26. DLQ-111 follows the other work.
   - `done_when:` The slowest job of a green run ends in under 12 minutes (19 on 12-24), with the same tests and gates.
   - `notes:` Done 2026-12-26 by codex:air. The slowest job on green main was Python 3.12 at 7m 13s. Each version verified all 3,112 collected cases before combining coverage. Both fonts and both native desktop gates passed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
-- [ ] **DLQ-111**: Review the window and define the next
-  - `status:` `claimed`
+- [x] **DLQ-111**: Review the window and define the next
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T06:18:25+00:00`
-  - `lease_until:` `2026-12-28T08:18:25+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `1230d15`
   - `source:` second review of 2026-12-24
   - `depends_on:` every other task of the window that needs no decision
   - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. The window is reviewed in windowReview_20261228, and the next one runs to 2027-01-10. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
 ---
 
