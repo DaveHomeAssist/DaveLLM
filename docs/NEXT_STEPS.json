@@ -5,7 +5,7 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "2026-12-28. The window to 2027-01-07 is reviewed and closed (DLQ-111), and the five tasks of the next one that need no decision are done (DLQ-123 to DLQ-127). Everything else waits on Dave, apart from DLQ-122, which another agent holds.",
+  "head": "2026-12-28. The window to 2027-01-07 is reviewed and closed (DLQ-111), and the tasks of the next one that need no decision are done (DLQ-122 to DLQ-127). Everything else waits on Dave.",
   "lastActivity": "2026-12-28",
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
@@ -189,6 +189,12 @@
         "DLQ-127": "A chat another window deleted leaves the list when the reader comes back; seen failing and then passing in tests/browser_sidebar.cjs. A delete or clear the router did not carry out no longer looks done."
       },
       "remaining": "No installed router has them. Whether a run on main now survives the next push is shown by the next two pushes. A refused first message still leaves an empty chat in the router's memory."
+    },
+    "DLQ-122": {
+      "checkedOn": "2026-12-28",
+      "scope": "Close only data folder locks acquired by router_factory after closing the clients, even when an import fails. Production locks still last until process exit.",
+      "result": "Two teardown checks failed before the fix. All 24 fixture and storage tests passed after it. On Linux, Python 3.12.3, a single pytest worker with a 1024 descriptor limit finished with 3182 passed and 24 skipped on dfc12b3 plus DLQ-121 and the test fix. The earlier run reached Errno 24. After it was rebased onto the changes of #147 and #148, see QUEUE.md for the run on main.",
+      "remaining": "Tests that import the router outside router_factory can still retain handles."
     }
   },
   "shipped": [
@@ -207,7 +213,7 @@
   ],
   "nextStep": {
     "title": "Finish the live pass on the router Mac (DLQ-53, then DLQ-39, DLQ-54 and DLQ-72)",
-    "why": "Every task that needs no decision is done, apart from DLQ-122, which another agent holds. The live checks have waited since 2026-12-23 and hold back the release.",
+    "why": "Every task that needs no decision is done. The live checks have waited since 2026-12-23 and hold back the release.",
     "doneWhen": "Dave writes that his interface test is finished. The five checks of DLQ-39 and the nine of DLQ-72 each have a recorded result.",
     "effort": "M",
     "owner": "Dave, then agents",
@@ -412,7 +418,7 @@
         "DLQ-125 [done 2026-12-28] P2: Show which commit a router runs",
         "DLQ-126 [done 2026-12-28] P3: Clear what the line rule left in app.py",
         "DLQ-127 [done 2026-12-28] P3: Drop a chat that was deleted in another window",
-        "DLQ-122 [held by codex:mickey] P1: Release test router folder locks at fixture teardown"
+        "DLQ-122 [done 2026-12-28] P1: Release test router folder locks at fixture teardown"
       ],
       "gate": "0 questions saved by a refused send on either chat route. 0 code commits on main cancelled by a later push after DLQ-124. Each fix has a test that failed first. CI green"
     },
