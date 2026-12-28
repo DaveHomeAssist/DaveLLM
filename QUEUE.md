@@ -242,11 +242,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Recommended on record: A.
 
 - [ ] **DLQ-45**: Retire the old run and download routes and the old node names
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T05:42:21+00:00`
+  - `lease_until:` `2026-12-28T07:42:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D7; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
