@@ -55,6 +55,90 @@ from project_context import (
 )
 from davellm_shell import ShellProcessRunner, prepare_shell_command
 from davellm_storage import SAVING, hold_data_folder, read_store, write_store
+import base64
+import copy
+import hmac
+import logging
+import platform
+import subprocess
+from collections import defaultdict
+from contextlib import asynccontextmanager as _asynccontextmanager
+from hmac import compare_digest
+from typing import Any, Union
+import anyio.from_thread
+from pydantic import StrictBool, StrictStr, model_validator
+from starlette.datastructures import Headers
+from starlette.middleware import Middleware
+import davellm_computer_loop as computer_loop
+import davellm_image_export as image_export
+import davellm_image_policy as image_policy
+import davellm_image_presets as image_presets
+from daveharness.parser import parse_tool_calls, reply_message
+from davellm_comfy import (
+    ComfyCancelled, ComfyError, ImageSpec, QualityPass, SUPPORTED_SAMPLERS, SUPPORTED_SCHEDULERS,
+    data_url as image_data_url, generate as comfy_generate, is_loopback_url as comfy_is_loopback_url,
+    new_seed as new_image_seed, status as comfy_status, upload_image as comfy_upload_image,
+    workflow_version as comfy_workflow_version,
+)
+from davellm_computer_skills import SkillSet, SkillsError, read_skills, skills_folder
+from davellm_computer_use import (
+    ACTION_TOOLS, COMPUTER_TOOL_FAILURE, OBSERVE_TOOLS, STOPPED_MESSAGE, ComputerUseError, StoppedError,
+    configure_runtime, encode_result as encode_computer_result, run_computer_tool,
+)
+from davellm_contained_io import ContainedFileTooLarge, contained_read_text, contained_write_text
+from davellm_edit import EDIT_DEFAULT_REPLACEMENTS, EDIT_MAX_REPLACEMENTS, EDIT_MAX_TEXT_CHARS, edit_file, check_edit
+from davellm_files import (
+    LIST_DEFAULT_DEPTH, LIST_DEFAULT_ENTRIES, LIST_MAX_DEPTH, LIST_MAX_ENTRIES, READ_DEFAULT_LINES, READ_MAX_LINES,
+    READ_MAX_START_LINE, SEARCH_DEFAULT_MATCHES, SEARCH_MAX_MATCHES, SEARCH_MAX_QUERY_CHARS, AmbiguousRelativePath,
+    FileToolError, PathNotAllowed, admit_path, anchor_path, encode_result, list_files, read_lines, search_files,
+    has_secret_component, list_folders,
+)
+from davellm_git import (
+    FILE_MAX_CHARS as GIT_FILE_MAX_CHARS, LOG_DEFAULT_COMMITS, LOG_MAX_COMMITS, REVISION_MAX_CHARS, git_diff, git_log,
+    git_show, git_status,
+)
+from davellm_image_jobs import JobNotFound, JobQueue, QueueFull
+from davellm_image_store import ImageNotFound, ImageStore, parse_retention_days
+from davellm_markdown import (
+    OUTLINE_DEFAULT_HEADINGS, OUTLINE_MAX_HEADINGS, SECTION_MAX_HEADING_CHARS, SECTION_MAX_LINES, markdown_outline,
+    markdown_section,
+)
+from davellm_memory import (
+    HistoryPlan, missing_note, next_batch, pending_note, plan_history, summary_request, summary_text, turns_digest,
+)
+from davellm_native_tools import (
+    ARTIFACT_DEFAULT_ENTRIES, ARTIFACT_ID_MAX_CHARS, ARTIFACT_MAX_ENTRIES, ARTIFACT_NOT_FOUND, BRAIN_UNAVAILABLE,
+    CHAT_ROLES, NATIVE_TOOL_FAILED, PROJECT_UNAVAILABLE, SEARCH_DEFAULT_RESULTS,
+    SEARCH_MAX_QUERY_CHARS as CHAT_SEARCH_MAX_QUERY_CHARS, SEARCH_MAX_RESULTS, NativeServices, NativeToolError,
+    RunScope, artifacts as native_artifacts, brain_read, chat_search, cluster_status, notepad_read,
+)
+from davellm_node_profiles import (
+    NodeActivity, NodeProfile, estimate_prompt_tokens, parse_node_profiles, prompt_size_check, prompt_size_estimate,
+    reads_only_new_message,
+)
+from davellm_notion import (
+    APPEND_BLOCK_TYPES as NOTION_APPEND_BLOCK_TYPES, NOTION_APPEND_MAX_BLOCKS, NOTION_PAGE_NAME_MAX_CHARS,
+    NOTION_DISPLAY_MAX_CHARS, NOTION_READ_TIMEOUT_SECONDS, NOTION_REF_MAX_CHARS, NOTION_TEXT_MAX_CHARS,
+    NOTION_WRITE_TIMEOUT_SECONDS, NotionLedgers, NotionSettings, NotionToolError, PageWriteGuard, RunLedger,
+    append_blocks as notion_append_blocks, pending_context as notion_pending_context, read_page as notion_read_page,
+    update_block as notion_update_block,
+)
+from davellm_ollama import (
+    OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded,
+    ollama_image_data, ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
+)
+from davellm_public_http import public_http_client, public_stream
+from davellm_run_context import (
+    CONTINUE_NUDGE, TEXT_CALL_NUDGE, looks_like_text_tool_call, needs_continue_nudge, tool_run_context,
+    with_run_context, wrote_tool_call_as_text, ANSWER_NOW, answer_reserve, has_tool_results,
+)
+from davellm_run_journal import JOURNAL_NAME, RunJournal, recent_runs
+from davellm_saved_steps import step_details, within_limits
+from davellm_scorecard import SCORECARD_DAYS, record_outcome, scorecard
+from davellm_web import (
+    WEB_READ_MAX_PART, WEB_SEARCH_DEFAULT_RESULTS, WEB_SEARCH_MAX_QUERY_CHARS, WEB_SEARCH_MAX_RESULTS, WebToolError,
+    normalize_search_url, read_page, search_web,
+)
 # ============================================================
 # CONSTANTS
 # ============================================================
@@ -374,9 +458,6 @@ def load_conversations() -> Dict[str, dict]:
 
     A file that is there and cannot be read stops the start (davellm_storage).
     It was once read as "no chats", and the next save replaced it with that.
-
-    The three loaders keep their line counts, because the tool handlers further
-    down are pinned to their lines (tests/test_tool_catalog_provenance.py).
     """
 
     raw = read_store(DATA_FILE)
@@ -391,9 +472,7 @@ def save_conversations(conversations: Dict[str, dict]):
     """Atomic write for safety — prevents corruption on crash.
 
     Raises PersistenceError when the write fails, so no caller reports the
-    change as saved. The helper lives under MEMORY STORAGE, below the tool
-    handlers whose source lines tests/test_tool_catalog_provenance.py pins,
-    so these savers keep their original line counts.
+    change as saved.
     """
     _write_json_atomically(DATA_FILE, conversations, "conversations")
 
@@ -426,7 +505,6 @@ def load_settings() -> Dict[str, str]:
     """
 
     return read_store(SETTINGS_FILE)
-
 
 
 def save_settings(settings: Dict[str, str]):
@@ -590,7 +668,6 @@ def get_node_by_id(node_id: str) -> NodeConfig:
         raise HTTPException(404, f"Node '{node_id}' not found")
     return node
 
-from collections import defaultdict
 MODEL_FEEDBACK = defaultdict(list)  # cached; persisted to SQLite
 
 def load_feedback_cache():
@@ -696,57 +773,6 @@ def complexity_score(prompt: str, convo_len: int) -> float:
         score += 0.3
     return min(score, 1.0)
 
-
-def choose_model_for_prompt(prompt: str, prefs: RoutePreferences, conversation_length: int = 0) -> RouteDecisionResponse:
-    """
-    Enhanced router: cost/quality/vision + prompt complexity + convo length.
-    """
-    require_vision = prefs.require_vision or False
-    max_cost = prefs.max_cost or 0.01
-    min_quality = prefs.min_quality or 0.8
-
-    comp_score = complexity_score(prompt, conversation_length)
-    adjusted_quality = min(1.0, min_quality + comp_score * 0.2)
-    token_est = estimate_tokens(prompt)
-
-    candidates = []
-    # Incorporate feedback-adjusted quality
-    def adjusted_quality_for_model(model_id: str, base_quality: float) -> float:
-        feedbacks = MODEL_FEEDBACK.get(model_id, [])
-        if not feedbacks:
-            return base_quality
-        avg_feedback = sum(f.get("score", 0) for f in feedbacks) / len(feedbacks)
-        return base_quality * (1 + avg_feedback * 0.2)
-
-    for model_id, meta in MODEL_CATALOG.items():
-        if require_vision and not meta.get("vision"):
-            continue
-        adjusted_q = adjusted_quality_for_model(model_id, meta.get("quality", 0))
-        if adjusted_q < adjusted_quality:
-            continue
-        if meta.get("cost_per_1k", 1) > max_cost:
-            continue
-        candidates.append((model_id, {**meta, "adjusted_quality": adjusted_q}))
-
-    if not candidates:
-        candidates = sorted(MODEL_CATALOG.items(), key=lambda x: x[1].get("quality", 0), reverse=True)
-    else:
-        candidates = sorted(
-            candidates,
-            key=lambda x: (-(x[1].get("adjusted_quality", x[1].get("quality", 0)) / max(x[1].get("cost_per_1k", 0.001), 0.0001)))
-        )
-
-    chosen_model, chosen_meta = candidates[0]
-    confidence = 0.85 if comp_score > 0.5 else 0.7
-    reason = f"complexity={comp_score:.2f}, quality={chosen_meta.get('quality', 0)}, cost/1k=${chosen_meta.get('cost_per_1k', 0)}"
-    est_cost = chosen_meta.get("cost_per_1k", 0) * (token_est / 1000)
-
-    return RouteDecisionResponse(
-        model_id=chosen_model,
-        confidence=confidence,
-        estimated_cost=est_cost,
-        reason=reason,
-    )
 
 def describe_node_error(node: NodeConfig, exc: Exception) -> str:
     """Turn a transport failure into a reason an operator can act on."""
@@ -1063,8 +1089,6 @@ load_feedback_cache()
 # TOOL EXECUTION SYSTEM
 # ============================================================
 
-import subprocess
-import platform
 
 class ToolRequest(BaseModel):
     """Tool execution request from LLM."""
@@ -1302,16 +1326,9 @@ TOOL_REGISTRY = ToolRegistry(
 HARNESS_REGISTRY = ToolRegistry(
     async_handler_allowlist=ASYNC_TOOL_HANDLER_ALLOWLIST,
 )
-# Honored only with DAVE_ENABLE_TOOLS. Kept below the tool handlers: their code
-# provenance, and therefore their definition fingerprints, includes line numbers.
+# Honored only with DAVE_ENABLE_TOOLS.
 EXTENDED_TOOLS_ENABLED = TOOLS_ENABLED and _env_flag("DAVE_ENABLE_EXTENDED_TOOLS")
 
-from davellm_files import (  # imported here, below the handlers, for the same reason
-    LIST_DEFAULT_DEPTH, LIST_DEFAULT_ENTRIES, LIST_MAX_DEPTH, LIST_MAX_ENTRIES, READ_DEFAULT_LINES,
-    READ_MAX_LINES, READ_MAX_START_LINE, SEARCH_DEFAULT_MATCHES, SEARCH_MAX_MATCHES,
-    SEARCH_MAX_QUERY_CHARS, AmbiguousRelativePath, FileToolError, PathNotAllowed, admit_path,
-    anchor_path, encode_result, list_files, read_lines, search_files,
-)
 
 EXTENDED_TOOL_FAILURE = "File tool failed"
 
@@ -1348,24 +1365,12 @@ def tool_file_read_lines(params: Dict) -> ToolResult:
     return _run_extended_file_tool("file.read_lines", read_lines, params)
 
 
-from davellm_markdown import (  # PR-03 Markdown readers, kept below the PR-02 handlers
-    OUTLINE_DEFAULT_HEADINGS, OUTLINE_MAX_HEADINGS, SECTION_MAX_HEADING_CHARS, SECTION_MAX_LINES,
-    markdown_outline, markdown_section,
-)
-
-
 def tool_md_outline(params: Dict) -> ToolResult:
     return _run_extended_file_tool("md.outline", markdown_outline, params)
 
 
 def tool_md_section(params: Dict) -> ToolResult:
     return _run_extended_file_tool("md.section", markdown_section, params)
-
-
-from davellm_git import (  # PR-04 read-only Git tools, kept below the PR-03 handlers
-    FILE_MAX_CHARS as GIT_FILE_MAX_CHARS, LOG_DEFAULT_COMMITS, LOG_MAX_COMMITS, REVISION_MAX_CHARS,
-    git_diff, git_log, git_show, git_status,
-)
 
 
 def tool_git_status(params: Dict) -> ToolResult:
@@ -1382,14 +1387,6 @@ def tool_git_log(params: Dict) -> ToolResult:
 
 def tool_git_show(params: Dict) -> ToolResult:
     return _run_extended_file_tool("git.show", git_show, params)
-
-
-from davellm_native_tools import (  # PR-05 native read tools, kept below the PR-04 handlers
-    ARTIFACT_DEFAULT_ENTRIES, ARTIFACT_ID_MAX_CHARS, ARTIFACT_MAX_ENTRIES, ARTIFACT_NOT_FOUND,
-    BRAIN_UNAVAILABLE, CHAT_ROLES, NATIVE_TOOL_FAILED, PROJECT_UNAVAILABLE, SEARCH_DEFAULT_RESULTS,
-    SEARCH_MAX_QUERY_CHARS, SEARCH_MAX_RESULTS, NativeServices, NativeToolError, RunScope,
-    artifacts as native_artifacts, brain_read, chat_search, cluster_status, notepad_read,
-)
 
 
 def _native_scope() -> Optional[RunScope]:
@@ -1477,19 +1474,9 @@ def tool_cluster_status(params: Dict) -> ToolResult:
     return _run_native_tool("cluster.status", cluster_status, params)
 
 
-from davellm_edit import (  # PR-06 approved edits, kept below the PR-05 handlers
-    EDIT_DEFAULT_REPLACEMENTS, EDIT_MAX_REPLACEMENTS, EDIT_MAX_TEXT_CHARS, edit_file,
-)
-
-
 def tool_file_edit(params: Dict) -> ToolResult:
     return _run_extended_file_tool("file.edit", edit_file, params)
 
-
-from davellm_web import (  # web search and readable pages, kept below the PR-06 handler
-    WEB_READ_MAX_PART, WEB_SEARCH_DEFAULT_RESULTS, WEB_SEARCH_MAX_QUERY_CHARS, WEB_SEARCH_MAX_RESULTS,
-    WebToolError, normalize_search_url, read_page, search_web,
-)
 
 SEARCH_URL = normalize_search_url(os.getenv("DAVE_SEARCH_URL"))
 
@@ -1515,15 +1502,6 @@ async def tool_web_read(params: Dict) -> ToolResult:
         max_redirects=MAX_WEB_FETCH_REDIRECTS, output_limit=MAX_TOOL_OUTPUT,
     ))
 
-
-from davellm_notion import (  # Notion page tools, kept below the web handlers
-    APPEND_BLOCK_TYPES as NOTION_APPEND_BLOCK_TYPES, NOTION_APPEND_MAX_BLOCKS, NOTION_PAGE_NAME_MAX_CHARS,
-    NOTION_DISPLAY_MAX_CHARS, NOTION_READ_TIMEOUT_SECONDS, NOTION_REF_MAX_CHARS, NOTION_TEXT_MAX_CHARS,
-    NOTION_WRITE_TIMEOUT_SECONDS,
-    NotionLedgers, NotionSettings, NotionToolError, PageWriteGuard, RunLedger,
-    append_blocks as notion_append_blocks, pending_context as notion_pending_context, read_page as notion_read_page,
-    update_block as notion_update_block,
-)
 
 # Honored only with DAVE_ENABLE_TOOLS. The token comes only from the environment
 # and is never stored by the launcher, logged, or returned.
@@ -1567,9 +1545,6 @@ async def tool_notion_block_update(params: Dict) -> ToolResult:
         params, settings=NOTION_SETTINGS, ledger=_notion_ledger(), guard=NOTION_WRITE_GUARD))
 
 
-from davellm_edit import check_edit  # the file.edit approval preflight, kept below every tool handler
-
-
 def preflight_file_edit(params: Dict, _context: object) -> Optional[str]:
     """The handler's own refusal for an edit that cannot apply to the file as it is now.
 
@@ -1597,17 +1572,9 @@ def preflight_notion_block_update(params: Dict, _context: object) -> Optional[st
 
 
 # Honored only with DAVE_ENABLE_TOOLS. Off by default; the Windows launcher never turns it on.
-# Kept below every pinned handler and preflight so their line numbers stay put.
 COMPUTER_USE_ENABLED = TOOLS_ENABLED and _env_flag("DAVE_ENABLE_COMPUTER_USE")
-import davellm_computer_loop as computer_loop
-from davellm_computer_use import (
-    ACTION_TOOLS, COMPUTER_TOOL_FAILURE, OBSERVE_TOOLS, STOPPED_MESSAGE, ComputerUseError, StoppedError,
-    configure_runtime, encode_result as encode_computer_result, run_computer_tool,
-)
 configure_runtime(COMPUTER_USE_ENABLED)
 
-
-from davellm_public_http import public_http_client, public_stream
 
 EXTENDED_PATH_SCHEMA = {
     "type": "string",
@@ -1907,7 +1874,7 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             parameters={
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "minLength": 1, "maxLength": SEARCH_MAX_QUERY_CHARS},
+                    "query": {"type": "string", "minLength": 1, "maxLength": CHAT_SEARCH_MAX_QUERY_CHARS},
                     "max_results": _optional({
                         "type": "integer", "minimum": 1, "maximum": SEARCH_MAX_RESULTS,
                         "default": SEARCH_DEFAULT_RESULTS,
@@ -2312,7 +2279,7 @@ def computer_tool_definitions() -> List[ToolDefinition]:
 def register_builtin_tools() -> None:
     """Load built-in schemas and handlers into the revocable runtime registry."""
     global TOOL_REGISTRY, HARNESS_REGISTRY, TOOLPACK_HOST
-    # Additive opt-in below every pinned handler/preflight. Recreate registries
+    # Additive opt-in. Recreate registries
     # with the host's explicit coroutine allowlist, not private-field mutation.
     from davellm_toolpack import ToolpackHost, definitions as toolpack_definitions
     from davellm_toolpack_catalog import BY_NAME as toolpack_names
@@ -2566,12 +2533,6 @@ NODE_IDLE_TIMEOUT = _env_seconds("DAVE_NODE_IDLE_TIMEOUT", 120.0)
 NODE_TOTAL_TIMEOUT = _env_seconds("DAVE_NODE_TOTAL_TIMEOUT", 600.0)
 
 
-from davellm_run_context import (
-    CONTINUE_NUDGE, TEXT_CALL_NUDGE, looks_like_text_tool_call, needs_continue_nudge, tool_run_context,
-    with_run_context, wrote_tool_call_as_text,
-)
-
-
 async def invoke_harness_model(messages: List[Dict], schemas: List[Dict]) -> dict:
     """Use the node/model captured for this run, including after approval resume.
 
@@ -2660,8 +2621,6 @@ class PersistenceError(RuntimeError):
 PERSISTENCE_FAILED = "Changes could not be saved to disk"
 
 # DLA-03: final I/O of the qualified file.read, file.write and file.append handlers.
-from davellm_contained_io import ContainedFileTooLarge, contained_read_text, contained_write_text  # noqa: E402
-from typing import Any, Union  # noqa: E402  (the first typing import sits above the pinned tool handlers)
 
 
 STREAM_STOPPED = "Stopped before the reply finished"
@@ -3122,20 +3081,8 @@ def build_project_messages_for_node(
         },
     )
 
-from davellm_memory import (  # DLQ-91, below the pinned tool handlers like the imports after it
-    HistoryPlan, missing_note, next_batch, pending_note, plan_history, summary_request, summary_text, turns_digest,
-)
-from hmac import compare_digest  # below the tool handlers to preserve their qualified fingerprints
-from davellm_ollama import (  # native /api/chat transport, kept below the handlers (see tests/test_tool_catalog_provenance.py)
-    OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded, ollama_image_data,
-    ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
-)
 # A streamed reply that keeps sending is never idle, so it has a wall clock of its own.
 NODE_STREAM_TIMEOUT = _env_seconds("DAVE_NODE_STREAM_TIMEOUT", 3600.0)
-from davellm_node_profiles import (
-    NodeActivity, NodeProfile, estimate_prompt_tokens, parse_node_profiles, prompt_size_check,
-    prompt_size_estimate, reads_only_new_message,
-)
 
 NODE_PROFILES: Dict[str, NodeProfile] = parse_node_profiles(os.getenv("DAVE_NODES"))  # DL-ROUTE-01, advisory only
 
@@ -3612,7 +3559,6 @@ def assert_convo_owner(conversation_id: str, user_id: str):
 # REQUEST/RESPONSE MODELS
 # ============================================================
 
-from pydantic import StrictBool, StrictStr  # noqa: E402  (kept below the pinned tool handlers)
 
 # DLQ-33: a thinking setting is Ollama's `think`: a switch, or one of the model's own named levels.
 # Strict types keep numbers out (Ollama does not take them) and keep "true" a name, not a switch.
@@ -3666,30 +3612,8 @@ def check_chat_images(images: Optional[List[str]]) -> None:
 
 
 # ============================================================
-# LOCAL IMAGE GENERATION (kept below the pinned tool handlers)
+# LOCAL IMAGE GENERATION
 # ============================================================
-from davellm_comfy import (
-    ComfyCancelled,
-    ComfyError,
-    ImageSpec,
-    QualityPass,
-    SUPPORTED_SAMPLERS,
-    SUPPORTED_SCHEDULERS,
-    data_url as image_data_url,
-    generate as comfy_generate,
-    is_loopback_url as comfy_is_loopback_url,
-    new_seed as new_image_seed,
-    status as comfy_status,
-    upload_image as comfy_upload_image,
-    workflow_version as comfy_workflow_version,
-)  # noqa: E402
-import base64  # noqa: E402
-import logging  # noqa: E402
-import davellm_image_export as image_export
-import davellm_image_policy as image_policy
-import davellm_image_presets as image_presets
-from davellm_image_jobs import JobNotFound, JobQueue, QueueFull
-from davellm_image_store import ImageNotFound, ImageStore, parse_retention_days
 # DLQ-43: prompts, source images and results pass through ComfyUI, so its address has to be on this
 # machine. Any other address is refused when the router starts: one log line, the address is dropped
 # so that no later code can reach it, the image routes answer IMAGE_GENERATOR_NOT_LOCAL, and the rest
@@ -3813,17 +3737,6 @@ class ImageEnhanceRequest(BaseModel):
 
 class ImagePurgeRequest(BaseModel):
     confirm: str
-
-class RoutePreferences(BaseModel):
-    max_cost: Optional[float] = None
-    min_quality: Optional[float] = None
-    require_vision: Optional[bool] = None
-
-class RouteDecisionResponse(BaseModel):
-    model_id: str
-    confidence: float
-    estimated_cost: float
-    reason: Optional[str] = None
 
 class FeedbackEntry(BaseModel):
     model_id: str
@@ -4405,8 +4318,6 @@ def get_project_homepage(project_id: str, user_id: str = Depends(get_current_use
     }
 
 
-from davellm_files import has_secret_component, list_folders  # kept below the pinned handlers
-
 FOLDER_NOT_LISTED = "That folder cannot be opened. Choose another one."
 
 
@@ -4851,8 +4762,6 @@ async def require_model_available(node: NodeConfig, model_id: str) -> None:
 
 def require_model_available_sync(node: NodeConfig, model_id: str) -> None:
     """`require_model_available` for synchronous routes, which FastAPI runs in a worker thread."""
-    import anyio.from_thread  # imported here: a module import above the pinned handlers moves them
-
     anyio.from_thread.run(require_model_available, node, model_id)
 
 
@@ -5002,8 +4911,6 @@ def _lifecycle_terminal_explanation(snapshot: dict | None) -> dict | None:
         "tool_errors": list(reversed(tool_errors)),
     }
 
-
-from daveharness.parser import parse_tool_calls, reply_message  # noqa: E402
 
 # L13: fixed text, so neither the name the model chose nor its argument is in it.
 TOOL_NOT_OFFERED = (
@@ -5422,9 +5329,6 @@ async def cancel_agent_run(run_id: str, user_id: str = Depends(get_current_user)
 
 RECORDED_TOOL_RUNS: dict[str, dict] = {}
 HARNESS_STORE.add_remove_listener(lambda run_id: RECORDED_TOOL_RUNS.pop(run_id, None))
-
-
-from davellm_saved_steps import step_details, within_limits  # noqa: E402  below the pinned handlers
 
 
 SUMMARIZED_TOOLS = {
@@ -7913,8 +7817,6 @@ async def warm_node_model(node_id: str, req: ModelWarmRequest, _auth=Depends(req
 
 # DLQ-21: model health counts streamed failures too, and every ending feeds the scorecard --------
 
-from davellm_scorecard import SCORECARD_DAYS, record_outcome, scorecard  # below the pinned handlers
-
 
 def chat_failure(model_id: str, node: NodeConfig, kind: str, started: float) -> None:
     """Count a node failure on `/chat` in model health and the scorecard."""
@@ -7931,15 +7833,12 @@ def model_scorecard(_auth=Depends(require_api_key)):
 
 # DLQ-16: metadata-only run journal ----------------------------------------------------------
 
-from davellm_run_journal import JOURNAL_NAME, RunJournal, recent_runs  # below the pinned handlers
 
 RUN_JOURNAL = RunJournal(BASE_DIR / JOURNAL_NAME)
 HARNESS.event_sink = RUN_JOURNAL  # replaces the NoopEventSink the harness was built with
 
 
 # DLQ-114: a run answers before its time is up ------------------------------------------------
-
-from davellm_run_context import ANSWER_NOW, answer_reserve, has_tool_results  # below the pinned handlers
 
 
 async def invoke_run_model(messages: List[Dict], schemas: List[Dict]) -> dict:
@@ -7990,7 +7889,7 @@ async def _answer_from_results(binding: HostRunBinding, messages: List[Dict]) ->
     return {**result, "message": message}
 
 
-HARNESS.invoke_model = invoke_run_model  # wraps invoke_harness_model, which sits above the pinned handlers
+HARNESS.invoke_model = invoke_run_model  # wraps invoke_harness_model
 
 
 @app.get("/monitoring/runs")
@@ -8053,16 +7952,11 @@ def pick_auto_node_sync(
     selected: NodeConfig, model_id: Optional[str], prompt_tokens: int = 0, think: bool | str | None = None,
 ) -> NodeConfig:
     """`pick_auto_node` for synchronous routes, which FastAPI runs in a worker thread."""
-    import anyio.from_thread
-
     return anyio.from_thread.run(pick_auto_node, selected, model_id, prompt_tokens, think)
 
 
 # DLQ-19: edit and resend forks a new conversation at the edited user turn ------------------
 
-import copy  # below the pinned handlers
-
-from pydantic import model_validator  # noqa: E402  (below the pinned handlers)
 
 # DLQ-55: the router names a message by its place in the chat it keeps. A page shows bubbles the
 # router does not keep (an attached image, an error line under a reply that never started), so a
@@ -8160,10 +8054,8 @@ def fork_conversation(conversation_id: str, req: ConversationForkRequest, user_i
     }
 
 
-
 # Computer Use live runs ----------------------------------------------------------------
 
-from davellm_computer_skills import SkillSet, SkillsError, read_skills, skills_folder  # noqa: E402
 
 CLICK_CHECKS: dict[tuple[str, str], computer_loop.ClickCheck] = {}
 COMPUTER_USE_OFF = "Computer Use is off. Set DAVE_ENABLE_TOOLS=true and DAVE_ENABLE_COMPUTER_USE=true."
@@ -8450,10 +8342,6 @@ MAX_REQUEST_BODY = 32 * 1024 * 1024
 REQUEST_BODY_TOO_LARGE = f"Request too large (max {MAX_REQUEST_BODY // 1024 // 1024}MB)"
 
 
-from starlette.datastructures import Headers  # noqa: E402
-from starlette.middleware import Middleware  # noqa: E402
-
-
 class RequestBodyGuard:
     """Hold back the body of a request without the key, and stop any body at MAX_REQUEST_BODY.
 
@@ -8504,7 +8392,6 @@ app.user_middleware.append(Middleware(RequestBodyGuard))
 # The desktop shell sends the API key to whatever listens on the router's port. It asks for this proof
 # first (desktop/main.js). Only a caller on this machine that did not come through a proxy gets one,
 # and it names the address the router was really reached at, so an answer cannot be fetched from elsewhere.
-import hmac  # noqa: E402
 
 BACKEND_PROOF_CONTEXT = "davellm-backend-proof-v1"
 FORWARDING_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "via")
@@ -8571,15 +8458,9 @@ async def shutdown_event():
         record_error("shutdown_save", PERSISTENCE_FAILED)
 
 
-from contextlib import asynccontextmanager as _asynccontextmanager  # noqa: E402
-
-
 @_asynccontextmanager
 async def _router_lifespan(_app):
     """Startup and shutdown work (TA-05: replaces the deprecated on_event hooks).
-
-    Wired through the router here, below the pinned tool handlers, so their
-    provenance fingerprints in tests/test_tool_catalog_provenance.py hold.
     """
     await startup_event()
     try:
