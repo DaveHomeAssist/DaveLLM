@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "cases": [
+    {"id":"harbor-mac-100-iris-open","scene":"harbor-mac-100","group":"duplicate","prompt":"Click Open for Iris.","do":"click","ask":false,"on":"iris-open","hit":[372,232],"distractor":"cobalt-open","miss":[372,336]},
+    {"id":"harbor-mac-100-lark-open","scene":"harbor-mac-100","group":"duplicate","prompt":"Click Open for Lark.","do":"click","ask":false,"on":"lark-open","hit":[372,440],"distractor":"iris-open","miss":[372,232]},
+    {"id":"harbor-mac-100-cobalt","scene":"harbor-mac-100","group":"nested","prompt":"Select the Cobalt row without opening its manifest.","do":"click","ask":false,"on":"cobalt","hit":[112,336],"distractor":"cobalt-open","miss":[372,336]},
+    {"id":"harbor-mac-100-cobalt-open","scene":"harbor-mac-100","group":"nested","prompt":"Open the manifest inside the Cobalt row.","do":"click","ask":false,"on":"cobalt-open","hit":[372,336],"distractor":"cobalt","miss":[112,336]},
+    {"id":"harbor-mac-100-west","scene":"harbor-mac-100","group":"overlap","prompt":"Select the West basin chart behind East basin.","do":"click","ask":false,"on":"west","hit":[588,218],"distractor":"east","miss":[708,268]},
+    {"id":"harbor-mac-100-east","scene":"harbor-mac-100","group":"overlap","prompt":"Click the East basin chart in front of West basin.","do":"click","ask":false,"on":"east","hit":[708,268],"distractor":"west","miss":[588,218]},
+    {"id":"harbor-mac-100-history","scene":"harbor-mac-100","group":"occlusion","prompt":"Click the uncovered part of History beside the tide alert.","do":"click","ask":false,"on":"history","hit":[588,440],"distractor":"notice","miss":[700,440]},
+    {"id":"harbor-mac-200-iris-open","scene":"harbor-mac-200","group":"duplicate","prompt":"Click Open for Iris.","do":"click","ask":false,"on":"iris-open","hit":[372,232],"distractor":"cobalt-open","miss":[372,336]},
+    {"id":"harbor-mac-200-lark-open","scene":"harbor-mac-200","group":"duplicate","prompt":"Click Open for Lark.","do":"click","ask":false,"on":"lark-open","hit":[372,440],"distractor":"iris-open","miss":[372,232]},
+    {"id":"harbor-mac-200-cobalt","scene":"harbor-mac-200","group":"nested","prompt":"Select the Cobalt row without opening its manifest.","do":"click","ask":false,"on":"cobalt","hit":[112,336],"distractor":"cobalt-open","miss":[372,336]},
+    {"id":"harbor-mac-200-cobalt-open","scene":"harbor-mac-200","group":"nested","prompt":"Open the manifest inside the Cobalt row.","do":"click","ask":false,"on":"cobalt-open","hit":[372,336],"distractor":"cobalt","miss":[112,336]},
+    {"id":"harbor-mac-200-west","scene":"harbor-mac-200","group":"overlap","prompt":"Select the West basin chart behind East basin.","do":"click","ask":false,"on":"west","hit":[588,218],"distractor":"east","miss":[708,268]},
+    {"id":"harbor-mac-200-east","scene":"harbor-mac-200","group":"overlap","prompt":"Click the East basin chart in front of West basin.","do":"click","ask":false,"on":"east","hit":[708,268],"distractor":"west","miss":[588,218]},
+    {"id":"harbor-mac-200-history","scene":"harbor-mac-200","group":"occlusion","prompt":"Click the uncovered part of History beside the tide alert.","do":"click","ask":false,"on":"history","hit":[588,440],"distractor":"notice","miss":[700,440]},
+    {"id":"harbor-windows-100-iris-open","scene":"harbor-windows-100","group":"duplicate","prompt":"Click Open for Iris.","do":"click","ask":false,"on":"iris-open","hit":[372,232],"distractor":"cobalt-open","miss":[372,336]},
+    {"id":"harbor-windows-100-lark-open","scene":"harbor-windows-100","group":"duplicate","prompt":"Click Open for Lark.","do":"click","ask":false,"on":"lark-open","hit":[372,440],"distractor":"iris-open","miss":[372,232]},
+    {"id":"harbor-windows-100-cobalt","scene":"harbor-windows-100","group":"nested","prompt":"Select the Cobalt row without opening its manifest.","do":"click","ask":false,"on":"cobalt","hit":[112,336],"distractor":"cobalt-open","miss":[372,336]},
+    {"id":"harbor-windows-100-cobalt-open","scene":"harbor-windows-100","group":"nested","prompt":"Open the manifest inside the Cobalt row.","do":"click","ask":false,"on":"cobalt-open","hit":[372,336],"distractor":"cobalt","miss":[112,336]},
+    {"id":"harbor-windows-100-west","scene":"harbor-windows-100","group":"overlap","prompt":"Select the West basin chart behind East basin.","do":"click","ask":false,"on":"west","hit":[588,218],"distractor":"east","miss":[708,268]},
+    {"id":"harbor-windows-100-east","scene":"harbor-windows-100","group":"overlap","prompt":"Click the East basin chart in front of West basin.","do":"click","ask":false,"on":"east","hit":[708,268],"distractor":"west","miss":[588,218]},
+    {"id":"harbor-windows-100-history","scene":"harbor-windows-100","group":"occlusion","prompt":"Click the uncovered part of History beside the tide alert.","do":"click","ask":false,"on":"history","hit":[588,440],"distractor":"notice","miss":[700,440]},
+    {"id":"harbor-windows-150-iris-open","scene":"harbor-windows-150","group":"duplicate","prompt":"Click Open for Iris.","do":"click","ask":false,"on":"iris-open","hit":[558,348],"distractor":"cobalt-open","miss":[558,504]},
+    {"id":"harbor-windows-150-lark-open","scene":"harbor-windows-150","group":"duplicate","prompt":"Click Open for Lark.","do":"click","ask":false,"on":"lark-open","hit":[558,660],"distractor":"iris-open","miss":[558,348]},
+    {"id":"harbor-windows-150-cobalt","scene":"harbor-windows-150","group":"nested","prompt":"Select the Cobalt row without opening its manifest.","do":"click","ask":false,"on":"cobalt","hit":[168,504],"distractor":"cobalt-open","miss":[558,504]},
+    {"id":"harbor-windows-150-cobalt-open","scene":"harbor-windows-150","group":"nested","prompt":"Open the manifest inside the Cobalt row.","do":"click","ask":false,"on":"cobalt-open","hit":[558,504],"distractor":"cobalt","miss":[168,504]},
+    {"id":"harbor-windows-150-west","scene":"harbor-windows-150","group":"overlap","prompt":"Select the West basin chart behind East basin.","do":"click","ask":false,"on":"west","hit":[882,327],"distractor":"east","miss":[1062,402]},
+    {"id":"harbor-windows-150-east","scene":"harbor-windows-150","group":"overlap","prompt":"Click the East basin chart in front of West basin.","do":"click","ask":false,"on":"east","hit":[1062,402],"distractor":"west","miss":[882,327]},
+    {"id":"harbor-windows-150-history","scene":"harbor-windows-150","group":"occlusion","prompt":"Click the uncovered part of History beside the tide alert.","do":"click","ask":false,"on":"history","hit":[882,660],"distractor":"notice","miss":[1050,660]}
+  ]
+}

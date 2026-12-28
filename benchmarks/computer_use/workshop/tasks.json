@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "viewport": {"width": 1120, "height": 700},
+  "cases": [
+    {
+      "id": "trail-guide", "group": "navigation",
+      "prompt": "Open the kit library, find the Ridge compass and leave its field guide open.",
+      "goal": {"view": "guide", "kit": "K14", "reservation": null}
+    },
+    {
+      "id": "ready-lens", "group": "search",
+      "prompt": "Search the library for lens and filter to Ready. Leave the matching list on screen.",
+      "goal": {"view": "library", "query": "lens", "filter": "Ready", "results": ["K22"], "reservation": null}
+    },
+    {
+      "id": "river-loan", "group": "form",
+      "prompt": "Reserve the River meter for Jun Vale. Use East gate for pickup and enter Blue case as the note. Leave the confirmation open.",
+      "goal": {"view": "confirmed", "reservation": {"kit": "K31", "name": "Jun Vale", "pickup": "East gate", "note": "Blue case"}, "checkpoint": null}
+    },
+    {
+      "id": "resume-scope", "group": "recovery",
+      "prompt": "Start a Night scope reservation for Sol Finch at West pier. Pause the draft before adding a note. When the desk reopens, resume the saved draft, add the note Moon watch and confirm the reservation.",
+      "goal": {"view": "confirmed", "checkpoint": {"kit": "K43", "name": "Sol Finch", "pickup": "West pier", "note": ""}, "resumed": true, "reservation": {"kit": "K43", "name": "Sol Finch", "pickup": "West pier", "note": "Moon watch"}}
+    }
+  ]
+}

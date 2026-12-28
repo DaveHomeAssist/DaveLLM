@@ -1,0 +1,100 @@
+"""Offline checks for the opt-in target pictures. No router, model or desktop required."""
+import numpy as np
+import pytest
+
+from benchmarks.computer_use.target_disambiguation import replay
+from scripts import benchmark_computer_use as bench
+
+
+SCENES, CASES, SET_ID = bench.picture_set(replay.FOLDER)
+
+
+def test_separate_set_with_the_same_tasks_on_every_display():
+    defaults, baseline, digest = bench.picture_set()
+    assert SET_ID != digest
+    assert not SCENES.keys() & defaults.keys()
+    assert not {case["id"] for case in baseline} & {case["id"] for case in CASES}
+    assert len({case["id"] for case in CASES}) == len(CASES)
+    assert {case["scene"] for case in CASES} == SCENES.keys()
+    assert {(s["platform"], s["scale"]) for s in SCENES.values()} == {
+        ("windows", 1), ("windows", 1.5), ("mac", 1), ("mac", 2),
+    }
+    tasks = {(c["group"], c["prompt"], c["on"]) for c in CASES}
+    assert {group for group, _, _ in tasks} == {"duplicate", "nested", "overlap", "occlusion"}
+    assert len(tasks) >= 7
+    for scene in SCENES:
+        offered = [(c["group"], c["prompt"], c["on"]) for c in CASES if c["scene"] == scene]
+        assert len(offered) == len(tasks) and set(offered) == tasks
+
+
+@pytest.mark.parametrize("scene_id", SCENES)
+def test_ground_truth_and_wrong_controls_on_each_display(scene_id):
+    scene = SCENES[scene_id]
+    runtime = replay.runtime_for(scene_id, scene)
+    driver = runtime.driver
+    unit = scene["scale"] if scene["platform"] == "windows" else 1
+    assert (scene["width"], scene["height"]) == (960 * unit, 540 * unit)
+    assert driver.pixels.shape == (540 * scene["scale"], 960 * scene["scale"], 3)
+    frame = driver.capture()
+    assert (frame.scaled_width, frame.scaled_height) == ((1280, 720) if unit == 1.5 else (960, 540))
+    controls = {item["id"]: item for item in scene["controls"]}
+    assert len(controls) == len(scene["controls"])
+    # In front-to-back order the visible pixels must be exactly those still uncovered.
+    covered = np.zeros((scene["height"], scene["width"]), dtype=bool)
+    for item in controls.values():
+        left, top, right, bottom = item["box"]
+        assert 0 <= left < right <= scene["width"]
+        assert 0 <= top < bottom <= scene["height"]
+        exposed = np.zeros_like(covered)
+        for x, y, x2, y2 in item["visible"]:
+            assert left <= x < x2 <= right and top <= y < y2 <= bottom
+            assert driver.found(x, y)["id"] == driver.control_at(x2 - 1, y2 - 1)["id"] == item["id"]
+            exposed[y:y2, x:x2] = True
+        assert exposed.any()
+        assert np.array_equal(exposed[top:bottom, left:right], ~covered[top:bottom, left:right])
+        covered[top:bottom, left:right] = True
+
+    for case in (c for c in CASES if c["scene"] == scene_id):
+        target, other = controls[case["on"]], controls[case["distractor"]]
+        assert target != other
+        assert bench._inside(case["hit"], target["box"])
+        assert bench._inside(case["miss"], other["box"])
+        if case["group"] == "duplicate":
+            assert target["name"] == other["name"]
+            assert not bench._inside(case["miss"], target["box"])
+        if case["group"] in {"nested", "overlap"}:
+            a, b = target["box"], other["box"]
+            width = min(a[2], b[2]) - max(a[0], b[0])
+            height = min(a[3], b[3]) - max(a[1], b[1])
+            assert width > 0 and height > 0
+            smaller = min((r - l) * (bottom - t) for l, t, r, bottom in (a, b))
+            assert (width * height == smaller) == (case["group"] == "nested")
+        if case["group"] == "occlusion":
+            left, top, right, bottom = target["box"]
+            assert case["miss"] == [(left + right) / 2, (top + bottom) / 2]
+        for space in ("grid", "scaled"):
+            runtime.log.space = space
+            hit = replay.score_point(runtime, scene, case, case["hit"])
+            miss = replay.score_point(runtime, scene, case, case["miss"])
+            assert hit["passed"] and hit["first_aim"], hit
+            assert not miss["passed"] and not miss["first_aim"], miss
+            assert miss["result"] == "wrong_control"
+            assert miss["landed_on"] == other["id"]
+            assert miss["point"] == case["miss"]
+            assert replay.score_point(runtime, scene, case, (0, 0))["result"] == "off_target"
+    assert not driver.actions
+
+
+def test_offline_replay(capsys):
+    assert replay.main() == 0
+    assert SET_ID in capsys.readouterr().out
+
+
+def test_replay_detects_incorrect_paint_order(monkeypatch, capsys):
+    name = next(iter(SCENES))
+    scene = SCENES[name]
+    case = next(c for c in CASES if c["scene"] == name and c["group"] == "occlusion")
+    behind = {**scene, "controls": list(reversed(scene["controls"]))}
+    monkeypatch.setattr(bench, "picture_set", lambda folder: ({name: behind}, [case], SET_ID))
+    assert replay.main() == 1
+    assert case["id"] in capsys.readouterr().out
