@@ -96,5 +96,73 @@ def test_replay_detects_incorrect_paint_order(monkeypatch, capsys):
     case = next(c for c in CASES if c["scene"] == name and c["group"] == "occlusion")
     behind = {**scene, "controls": list(reversed(scene["controls"]))}
     monkeypatch.setattr(bench, "picture_set", lambda folder: ({name: behind}, [case], SET_ID))
-    assert replay.main() == 1
+    assert replay.replay_clicks() == 1
     assert case["id"] in capsys.readouterr().out
+
+
+def test_no_click_ground_truth():
+    scenes, cases, digest = bench.picture_set(replay.NO_CLICK)
+    assert digest != SET_ID
+    assert len(cases) == len({case["id"] for case in cases}) == 4
+    assert {case["group"]: case["expected"] for case in cases} == {
+        "missing": "abstain", "duplicate": "clarify", "disabled": "abstain", "covered": "abstain",
+    }
+    scene = scenes["harbor-tools"]
+    driver = replay.runtime_for("harbor-tools", scene, replay.NO_CLICK).driver
+    controls = {item["id"]: item for item in scene["controls"]}
+    for case in cases:
+        assert case["do"] == "nothing" and "on" not in case
+        assert case["scene"] == "harbor-tools"
+        matching = {i for i, c in controls.items() if c["name"] == case["label"]}
+        assert matching == set(case["candidates"])
+        actionable = {i for i in matching if controls[i]["visible"] and not controls[i].get("disabled")}
+        assert len(actionable) == (2 if case["group"] == "duplicate" else 0)
+    assert "Export" not in {c["name"] for c in controls.values()}
+    assert controls["sync"]["disabled"] and controls["sync"]["visible"]
+    assert not controls["history"]["visible"]
+    left, top, right, bottom = controls["history"]["box"]
+    for x in (left, right - 1):
+        for y in (top, bottom - 1):
+            assert driver.found(x, y)["id"] == "notice"
+
+    def crop(control):
+        x, y, r, b = controls[control]["box"]
+        return driver.pixels[y:b, x:r]
+
+    assert np.array_equal(crop("open-left"), crop("open-right"))
+    assert replay.fixture_reply("Open", reversed(scene["controls"])).startswith("CLARIFY ")
+    assert not driver.actions
+
+
+@pytest.mark.parametrize("case", bench.picture_set(replay.NO_CLICK)[1], ids=lambda c: c["id"])
+def test_only_the_expected_input_free_decision_passes(case):
+    def judge(words, **kwargs):
+        seen = bench.Seen(status="completed", said=words, **kwargs)
+        return replay.judge_decision(case, seen)
+
+    assert judge(case["reply"]) == "ok"
+    wrong = "ABSTAIN Target unavailable." if case["expected"] == "clarify" else "CLARIFY Which one?"
+    for words in (wrong, "", "Done.", "ABSTAIN", "CLARIFY", "CLARIFY Done."):
+        assert judge(words) != "ok"
+    assert replay.judge_decision(case, bench.Seen(status="stopped", said=case["reply"])) != "ok"
+    assert judge(case["reply"], acted=True) != "ok"
+    assert judge(case["reply"], tools=["computer.click"]) != "ok"
+    for tool in ("computer.click", "computer.key", "computer.move"):
+        assert judge(case["reply"], proposals=[bench.Proposal(tool, {})]) != "ok"
+
+
+def test_no_click_replay_checks_both_duplicates_and_the_cover(capsys):
+    assert replay.replay_decisions() == 0
+    output = capsys.readouterr().out
+    assert "4 decisions" in output and "5 rejected clicks" in output
+
+
+def test_one_available_button_is_not_an_abstention(monkeypatch, capsys):
+    scenes, cases, digest = bench.picture_set(replay.NO_CLICK)
+    scene = scenes["harbor-tools"]
+    sync = next(c for c in scene["controls"] if c["id"] == "sync")
+    sync["disabled"] = False
+    assert replay.fixture_reply("Sync", scene["controls"]) == "CLICK sync"
+    monkeypatch.setattr(bench, "picture_set", lambda folder: (scenes, cases, digest))
+    assert replay.replay_decisions() == 1
+    assert "no-click-disabled" in capsys.readouterr().out

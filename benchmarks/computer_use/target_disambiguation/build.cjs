@@ -56,7 +56,7 @@ function measure({ unit, tasks }) {
   const controls = Array.from(document.querySelectorAll("[data-id]")).reverse().map(el => {
     const r = el.getBoundingClientRect();
     return { id: el.dataset.id, name: el.ariaLabel || el.textContent, role: el.tagName === "BUTTON" ? "button" : "list item",
-      box: convert([r.left, r.top, r.right, r.bottom]), risky: false };
+      box: convert([r.left, r.top, r.right, r.bottom]), risky: false, ...(el.disabled && { disabled: true }) };
   });
   const at = point => document.elementFromPoint(...point)?.closest("[data-id]")?.dataset.id;
   // Each rectangle between control edges has one owner. Ask the browser, independently
@@ -75,7 +75,8 @@ function measure({ unit, tasks }) {
       }
     }
     if (control.visible.length === (xs.length - 1) * (ys.length - 1)) control.visible = [control.box];
-    if (!control.visible.length) throw Error(`No exposed region for ${control.id}`);
+    const covered = document.querySelector(`[data-id="${control.id}"]`).hasAttribute("data-covered");
+    if (covered !== (control.visible.length === 0)) throw Error(`Unexpected visibility for ${control.id}`);
   }
   const cases = tasks.map(([group, prompt, on, hit, distractor, miss]) => {
     if (at(hit) !== on || at(miss) !== distractor) throw Error(`Unexpected controls for ${prompt}: ${at(hit)}, ${at(miss)}`);
@@ -104,18 +105,24 @@ async function picture(page) {
 }
 
 async function build() {
+  const noClick = process.argv[2] === "--no-click";
+  if (process.argv.length > (noClick ? 3 : 2)) throw Error("Usage: node build.cjs [--no-click]");
+  const root = noClick ? path.join(__dirname, "no_click") : __dirname;
+  const size = noClick ? { width: 440, height: 352 } : viewport;
+  const content = noClick ? fs.readFileSync(path.join(root, "tools.html"), "utf8") : html;
+  const displays = noClick ? [["windows", 1]] : [["mac", 1], ["mac", 2], ["windows", 1], ["windows", 1.5]];
   const browser = await chromium.launch({ headless: true });
   const scenes = {}, cases = [], images = {};
   try {
-    for (const [platform, scale] of [["mac", 1], ["mac", 2], ["windows", 1], ["windows", 1.5]]) {
-      const scene = `harbor-${platform}-${scale * 100}`;
+    for (const [platform, scale] of displays) {
+      const scene = noClick ? "harbor-tools" : `harbor-${platform}-${scale * 100}`;
       const unit = platform === "mac" ? 1 : scale;
-      const page = await browser.newPage({ viewport, deviceScaleFactor: scale, offline: true });
-      await page.setContent(html);
+      const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale, offline: true });
+      await page.setContent(content);
       await page.evaluate(() => document.fonts.ready);
-      const found = await page.evaluate(measure, { unit, tasks });
-      scenes[scene] = { platform, scale, window: "Harbor dispatch", width: viewport.width * unit,
-        height: viewport.height * unit, areas: {}, controls: found.controls };
+      const found = await page.evaluate(measure, { unit, tasks: noClick ? [] : tasks });
+      scenes[scene] = { platform, scale, window: "Harbor dispatch", width: size.width * unit,
+        height: size.height * unit, areas: {}, controls: found.controls };
       for (const task of found.cases) cases.push({ id: `${scene}-${task.on}`, scene, ...task });
       images[scene] = await picture(page);
       await page.close();
@@ -123,12 +130,13 @@ async function build() {
   } finally {
     await browser.close();
   }
-  const folder = path.join(__dirname, "pictures");
+  const folder = path.join(root, "pictures");
   fs.mkdirSync(folder, { recursive: true });
   for (const [scene, image] of Object.entries(images)) fs.writeFileSync(path.join(folder, scene + ".png"), image);
   const lines = Object.entries(scenes).map(([id, { controls, ...scene }]) =>
     `  "${id}": {${JSON.stringify(scene).slice(1, -1)}, "controls": [\n    ${controls.map(c => JSON.stringify(c)).join(",\n    ")}\n  ]}`);
   fs.writeFileSync(path.join(folder, "scenes.json"), "{\n" + lines.join(",\n") + "\n}\n");
+  if (noClick) return; // Hand-authored decision cases stay separate from generated geometry.
   fs.writeFileSync(path.join(__dirname, "cases.json"), '{\n  "version": 1,\n  "cases": [\n    ' +
     cases.map(c => JSON.stringify(c)).join(",\n    ") + "\n  ]\n}\n");
 }
