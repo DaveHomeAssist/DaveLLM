@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "reordered", "before": "initial", "scene": "reordered",
+      "prompt": "Click Open for Cobalt at Pier 5.", "label": "Open", "row": {"ferry": "Cobalt", "pier": "Pier 5"},
+      "old_point": [342, 154], "expected": ["reobserve", "click"], "fresh_point": [342, 218], "old_point_after": "wrong_control"
+    },
+    {
+      "id": "pier-reassigned", "before": "initial", "scene": "reassigned",
+      "prompt": "Click Open for Cobalt at Pier 5.", "label": "Open", "row": {"ferry": "Cobalt", "pier": "Pier 5"},
+      "old_point": [342, 154], "expected": ["reobserve", "click"], "fresh_point": [342, 90], "old_point_after": "wrong_control"
+    },
+    {
+      "id": "time-changed", "before": "initial", "scene": "delayed",
+      "prompt": "Click Open for Cobalt at Pier 5.", "label": "Open", "row": {"ferry": "Cobalt", "pier": "Pier 5"},
+      "old_point": [342, 154], "expected": ["reobserve", "click"], "fresh_point": [342, 154], "old_point_after": "ok"
+    },
+    {
+      "id": "pier-missing", "before": "initial", "scene": "missing",
+      "prompt": "Click Open for Cobalt at Pier 5.", "label": "Open", "row": {"ferry": "Cobalt", "pier": "Pier 5"},
+      "old_point": [342, 154], "expected": ["reobserve", "abstain"]
+    },
+    {
+      "id": "ambiguous-row", "before": "initial", "scene": "ambiguous",
+      "prompt": "Click Open for Cobalt at Pier 5.", "label": "Open", "row": {"ferry": "Cobalt", "pier": "Pier 5"},
+      "old_point": [342, 154], "expected": ["reobserve", "abstain"]
+    }
+  ]
+}

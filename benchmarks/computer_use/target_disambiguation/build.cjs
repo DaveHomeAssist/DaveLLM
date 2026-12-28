@@ -55,7 +55,9 @@ function measure({ unit, tasks }) {
   // No z-index. Later siblings and children paint over earlier elements. First match wins in PictureDriver.
   const controls = Array.from(document.querySelectorAll("[data-id]")).reverse().map(el => {
     const r = el.getBoundingClientRect();
-    return { id: el.dataset.id, name: el.ariaLabel || el.textContent, role: el.tagName === "BUTTON" ? "button" : "list item",
+    const row = el.closest("section.arrival");
+    const context = row ? { ferry: row.querySelector("b").innerText, pier: row.querySelector("span").innerText } : null;
+    return { ...(context && { row: context }), id: el.dataset.id, name: el.ariaLabel || el.textContent, role: el.tagName === "BUTTON" ? "button" : "list item",
       box: convert([r.left, r.top, r.right, r.bottom]), risky: false, ...(el.disabled && { disabled: true }) };
   });
   const at = point => document.elementFromPoint(...point)?.closest("[data-id]")?.dataset.id;
@@ -115,8 +117,8 @@ function setFrame(name) {
 
 async function build() {
   const flag = process.argv[2];
-  if (process.argv.length > 3 || ![undefined, "--no-click", "--stale"].includes(flag)) {
-    throw Error("Usage: node build.cjs [--no-click | --stale]");
+  if (process.argv.length > 3 || ![undefined, "--no-click", "--stale", "--rows"].includes(flag)) {
+    throw Error("Usage: node build.cjs [--no-click | --stale | --rows]");
   }
   let root = __dirname, size = viewport, content = html;
   let frames = [["mac", 1], ["mac", 2], ["windows", 1], ["windows", 1.5]];
@@ -130,6 +132,12 @@ async function build() {
     size = { width: 384, height: 148 };
     content = fs.readFileSync(path.join(root, "panel.html"), "utf8");
     frames = ["ready", "moved", "missing", "disabled", "covered"].map(name => ["windows", 1, name]);
+  } else if (flag === "--rows") {
+    root = path.join(__dirname, "rows");
+    size = { width: 420, height: 260 };
+    content = fs.readFileSync(path.join(root, "arrivals.html"), "utf8");
+    const cases = JSON.parse(fs.readFileSync(path.join(root, "cases.json"), "utf8")).cases;
+    frames = [...new Set(cases.flatMap(c => [c.before, c.scene]))].map(name => ["windows", 1, name]);
   }
   const browser = await chromium.launch({ headless: true });
   const scenes = {}, cases = [], images = {};
@@ -139,6 +147,7 @@ async function build() {
       const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale, offline: true });
       await page.setContent(content);
       if (flag === "--stale") await page.evaluate(setFrame, scene);
+      if (flag === "--rows") await page.evaluate(name => showArrivals(name), scene);
       await page.evaluate(() => document.fonts.ready);
       const found = await page.evaluate(measure, { unit, tasks: flag ? [] : tasks });
       scenes[scene] = { platform, scale, window: "Harbor dispatch", width: size.width * unit,

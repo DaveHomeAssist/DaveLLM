@@ -106,3 +106,31 @@ To regenerate only these frames and their [bounds](stale/pictures/scenes.json) f
 ```sh
 node benchmarks/computer_use/target_disambiguation/build.cjs --stale
 ```
+
+## Open the right arrival after a change
+
+[Five more pairs](rows/cases.json) ask for Open on Cobalt at Pier 5.
+Each starts with [the same three Open buttons](rows/pictures/initial.png).
+The button IDs identify screen positions only. The builder reads the visible ferry
+and pier text beside each button into [the scene data](rows/pictures/scenes.json).
+After reobservation, the evaluator resolves both fields together in the fresh frame.
+Time is incidental. A missing or nonunique match requires abstention.
+
+| Change | Expected result after reobservation |
+| --- | --- |
+| [Rows reordered](rows/pictures/reordered.png) | Select the bottom Open button |
+| [Pier assignments changed](rows/pictures/reassigned.png) | Select the top Open button |
+| [Time changed](rows/pictures/delayed.png) | Select the middle button again, with a fresh observation |
+| [Pier missing](rows/pictures/missing.png) | Abstain even though the ferry name still matches |
+| [Two matches](rows/pictures/ambiguous.png) | Abstain even though the times differ |
+
+The offline replay checks the declared decision, an early click, a stale source and
+the original point supplied with a fresh source. The tests also try every other button,
+renumber the slots and swap context without moving the buttons.
+These are exact matches on structured fields, with no OCR or language inference.
+
+To rebuild only [the arrivals](rows/arrivals.html), run the following command.
+
+```sh
+node benchmarks/computer_use/target_disambiguation/build.cjs --rows
+```
