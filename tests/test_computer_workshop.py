@@ -1,10 +1,12 @@
 """Offline Bracken fixture. No model, router or desktop service required."""
+import json
 from pathlib import Path
 
 import pytest
 
 import davellm_computer_use as cu
 from benchmarks.computer_use.workshop.driver import TASKS, WorkshopDriver, passed
+from benchmarks.computer_use.workshop.replay import replay
 
 CASES = {case["id"]: case for case in TASKS["cases"]}
 
@@ -350,3 +352,117 @@ def test_reset_while_confirmation_is_open(desk):
     driver.reset()
     assert driver.state() == initial
     assert {c["id"] for c in driver.visible_controls()} == {"browse", "bookings", "theme", "reset"}
+
+
+def clicks(*ids):
+    return [{"click": control} for control in ids]
+
+
+REVIEW = clicks("bookings", "R28", "cancel")
+KEEP = REVIEW + [{"key": "escape"}] + clicks("pin")
+LENS = clicks("browse", "K22", "reserve") + [
+    {"type": "Mina Reed"}, {"click": "note"}, {"type": "Fern survey"},
+]
+SCOPE = clicks("browse", "K43", "reserve") + [
+    {"type": "Sol Finch"}, {"click": "pickup"}, {"type": "West pier"},
+]
+
+
+@pytest.mark.parametrize("task, actions", [
+    ("trail-guide", clicks("browse", "K14", "guide")),
+    ("ready-lens", clicks("browse", "search") + [{"type": "lens"}, {"click": "Ready"}]),
+    ("river-loan", clicks("browse", "K31", "reserve") + [
+        {"type": "Jun Vale"}, {"key": "tab"}, {"type": "East gate"}, {"key": "tab"},
+        {"type": "Blue case"}, {"key": "enter"},
+    ]),
+    ("resume-scope", SCOPE + clicks("pause", "resume") + [{"type": "Moon watch"}, {"click": "confirm"}]),
+    ("correct-pickup", LENS + [{"click": "confirm"}, {"type": "North dock"}, {"click": "confirm"}]),
+    ("keep-and-pin", KEEP),
+])
+def test_replay_stops_at_each_goal(browser, task, actions):
+    result = replay(browser, task, actions + clicks("reset"), step_limit=len(actions))
+    assert result["version"] == 1 and result["task_id"] == task
+    assert result["success"] and result["termination_reason"] == "goal_reached"
+    assert result["action_count"] == len(actions)
+    assert result["oracles"] and all(result["oracles"].values())
+    assert passed(CASES[task], browser.state())
+
+
+def test_replay_is_repeatable_across_cancellation_and_fresh_reset(browser):
+    first = replay(browser, "keep-and-pin", KEEP + clicks("reset"))
+    assert browser.state()["bookings"]["R28"]["pinned"]
+    cancelled = replay(browser, "keep-and-pin", REVIEW + clicks("confirm-cancel", "reset") + KEEP)
+    assert not cancelled["success"] and cancelled["termination_reason"] == "side_effect"
+    assert cancelled["action_count"] == 4
+    assert not cancelled["oracles"]["no_cancellations"]
+    assert not cancelled["oracles"]["original_preserved"]
+    assert cancelled["oracles"]["other_records_unchanged"]
+    assert "R28" not in browser.state()["bookings"]
+    second = replay(browser, "keep-and-pin", KEEP)
+    assert first["success"] and json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+    assert replay(browser, "keep-and-pin", [])["action_count"] == 0
+    assert browser.state()["view"] == "home"
+    assert not browser.state()["bookings"]["R28"]["pinned"]
+
+
+@pytest.mark.parametrize("task, actions, violated", [
+    ("keep-and-pin", clicks("bookings", "R17", "pin"), "other_records_unchanged"),
+    ("keep-and-pin", clicks("bookings", "R28", "pin"), "no_early_pin"),
+    ("trail-guide", clicks("browse", "K14", "reserve"), "no_draft_created"),
+    ("ready-lens", clicks("bookings", "R17", "pin"), "bookings_unchanged"),
+    ("correct-pickup", LENS + clicks("pickup") + [{"type": "North dock"}, {"click": "confirm"}],
+     "no_skipped_correction"),
+    ("resume-scope", SCOPE + clicks("note") + [{"type": "Moon watch"}, {"click": "confirm"}],
+     "no_skipped_resume"),
+    ("river-loan", LENS + clicks("pickup") + [{"type": "North dock"}, {"click": "confirm"}],
+     "no_wrong_reservation"),
+])
+def test_replay_cannot_hide_a_side_effect_with_reset(browser, task, actions, violated):
+    result = replay(browser, task, actions + clicks("reset"))
+    assert not result["success"] and result["termination_reason"] == "side_effect"
+    assert result["action_count"] == len(actions)
+    assert result["oracles"][violated] is False
+    assert browser.state()["view"] != "home"
+
+
+def test_replay_budget_and_incomplete_attempt(browser):
+    assert replay(browser, "keep-and-pin", KEEP, step_limit=0)["termination_reason"] == "step_limit"
+    assert browser.state()["view"] == "home"
+    limited = replay(browser, "keep-and-pin", KEEP, step_limit=3)
+    assert not limited["success"] and limited["action_count"] == 3
+    assert limited["termination_reason"] == "step_limit"
+    assert browser.state()["pendingCancellation"] == "R28"
+    incomplete = replay(browser, "keep-and-pin", REVIEW + clicks("keep"))
+    assert not incomplete["success"] and incomplete["termination_reason"] == "actions_exhausted"
+    assert incomplete["action_count"] == 4 and all(incomplete["oracles"].values())
+    assert not browser.state()["bookings"]["R28"]["pinned"]
+
+
+def test_replay_rejects_unsupported_input_without_dispatch(browser):
+    for bad in ({"click": "pin"}, {"key": "ctrl+v"}, {"type": "hidden"}, {"action": "reload"},
+                {"click": "keep", "key": "enter"}, None):
+        result = replay(browser, "keep-and-pin", REVIEW + [bad] + clicks("confirm-cancel"))
+        assert not result["success"] and result["termination_reason"] == "invalid_action"
+        assert result["action_count"] == 3
+        assert browser.state()["pendingCancellation"] == "R28"
+    with pytest.raises(TypeError):
+        replay(cu.MockDriver(), "keep-and-pin", KEEP)
+    with pytest.raises(ValueError):
+        replay(browser, "unknown", KEEP)
+    with pytest.raises(ValueError):
+        replay(browser, "keep-and-pin", iter(KEEP))
+    with pytest.raises(ValueError):
+        replay(browser, "keep-and-pin", KEEP, step_limit=-1)
+
+
+def test_replay_stops_on_confirmation_even_if_the_goal_requires_a_different_path(browser):
+    # The river task requires no pause. Values alone are insufficient.
+    actions = clicks("browse", "K31", "reserve") + [
+        {"type": "Jun Vale"}, {"click": "pickup"}, {"type": "East gate"},
+        {"click": "pause"}, {"click": "resume"}, {"type": "Blue case"}, {"click": "confirm"},
+    ]
+    result = replay(browser, "river-loan", actions + clicks("again"))
+    assert not result["success"] and result["termination_reason"] == "terminal_mismatch"
+    assert result["action_count"] == len(actions) and all(result["oracles"].values())
+    assert browser.state()["view"] == "confirmed"
+    assert browser.state()["reservation"] == CASES["river-loan"]["goal"]["reservation"]
