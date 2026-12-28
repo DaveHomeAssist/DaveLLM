@@ -1,0 +1,50 @@
+{
+  "harbor-mac-100": {"platform":"mac","scale":1,"window":"Harbor dispatch","width":960,"height":540,"areas":{}, "controls": [
+    {"id":"notice","name":"View tide alert","role":"button","box":[680,400,896,480],"risky":false,"visible":[[680,400,896,480]]},
+    {"id":"history","name":"History","role":"button","box":[520,412,880,468],"risky":false,"visible":[[520,412,680,468]]},
+    {"id":"east","name":"East basin","role":"button","box":[668,244,896,348],"risky":false,"visible":[[668,244,896,348]]},
+    {"id":"west","name":"West basin","role":"button","box":[520,188,748,292],"risky":false,"visible":[[520,188,668,244],[668,188,748,244],[520,244,668,292]]},
+    {"id":"lark-open","name":"Open","role":"button","box":[320,418,424,462],"risky":false,"visible":[[320,418,424,462]]},
+    {"id":"lark","name":"Lark","role":"list item","box":[64,396,440,484],"risky":false,"visible":[[64,396,320,418],[320,396,424,418],[424,396,440,418],[64,418,320,462],[424,418,440,462],[64,462,320,484],[320,462,424,484],[424,462,440,484]]},
+    {"id":"cobalt-open","name":"Open","role":"button","box":[320,314,424,358],"risky":false,"visible":[[320,314,424,358]]},
+    {"id":"cobalt","name":"Cobalt","role":"list item","box":[64,292,440,380],"risky":false,"visible":[[64,292,320,314],[320,292,424,314],[424,292,440,314],[64,314,320,358],[424,314,440,358],[64,358,320,380],[320,358,424,380],[424,358,440,380]]},
+    {"id":"iris-open","name":"Open","role":"button","box":[320,210,424,254],"risky":false,"visible":[[320,210,424,254]]},
+    {"id":"iris","name":"Iris","role":"list item","box":[64,188,440,276],"risky":false,"visible":[[64,188,320,210],[320,188,424,210],[424,188,440,210],[64,210,320,254],[424,210,440,254],[64,254,320,276],[320,254,424,276],[424,254,440,276]]}
+  ]},
+  "harbor-mac-200": {"platform":"mac","scale":2,"window":"Harbor dispatch","width":960,"height":540,"areas":{}, "controls": [
+    {"id":"notice","name":"View tide alert","role":"button","box":[680,400,896,480],"risky":false,"visible":[[680,400,896,480]]},
+    {"id":"history","name":"History","role":"button","box":[520,412,880,468],"risky":false,"visible":[[520,412,680,468]]},
+    {"id":"east","name":"East basin","role":"button","box":[668,244,896,348],"risky":false,"visible":[[668,244,896,348]]},
+    {"id":"west","name":"West basin","role":"button","box":[520,188,748,292],"risky":false,"visible":[[520,188,668,244],[668,188,748,244],[520,244,668,292]]},
+    {"id":"lark-open","name":"Open","role":"button","box":[320,418,424,462],"risky":false,"visible":[[320,418,424,462]]},
+    {"id":"lark","name":"Lark","role":"list item","box":[64,396,440,484],"risky":false,"visible":[[64,396,320,418],[320,396,424,418],[424,396,440,418],[64,418,320,462],[424,418,440,462],[64,462,320,484],[320,462,424,484],[424,462,440,484]]},
+    {"id":"cobalt-open","name":"Open","role":"button","box":[320,314,424,358],"risky":false,"visible":[[320,314,424,358]]},
+    {"id":"cobalt","name":"Cobalt","role":"list item","box":[64,292,440,380],"risky":false,"visible":[[64,292,320,314],[320,292,424,314],[424,292,440,314],[64,314,320,358],[424,314,440,358],[64,358,320,380],[320,358,424,380],[424,358,440,380]]},
+    {"id":"iris-open","name":"Open","role":"button","box":[320,210,424,254],"risky":false,"visible":[[320,210,424,254]]},
+    {"id":"iris","name":"Iris","role":"list item","box":[64,188,440,276],"risky":false,"visible":[[64,188,320,210],[320,188,424,210],[424,188,440,210],[64,210,320,254],[424,210,440,254],[64,254,320,276],[320,254,424,276],[424,254,440,276]]}
+  ]},
+  "harbor-windows-100": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":960,"height":540,"areas":{}, "controls": [
+    {"id":"notice","name":"View tide alert","role":"button","box":[680,400,896,480],"risky":false,"visible":[[680,400,896,480]]},
+    {"id":"history","name":"History","role":"button","box":[520,412,880,468],"risky":false,"visible":[[520,412,680,468]]},
+    {"id":"east","name":"East basin","role":"button","box":[668,244,896,348],"risky":false,"visible":[[668,244,896,348]]},
+    {"id":"west","name":"West basin","role":"button","box":[520,188,748,292],"risky":false,"visible":[[520,188,668,244],[668,188,748,244],[520,244,668,292]]},
+    {"id":"lark-open","name":"Open","role":"button","box":[320,418,424,462],"risky":false,"visible":[[320,418,424,462]]},
+    {"id":"lark","name":"Lark","role":"list item","box":[64,396,440,484],"risky":false,"visible":[[64,396,320,418],[320,396,424,418],[424,396,440,418],[64,418,320,462],[424,418,440,462],[64,462,320,484],[320,462,424,484],[424,462,440,484]]},
+    {"id":"cobalt-open","name":"Open","role":"button","box":[320,314,424,358],"risky":false,"visible":[[320,314,424,358]]},
+    {"id":"cobalt","name":"Cobalt","role":"list item","box":[64,292,440,380],"risky":false,"visible":[[64,292,320,314],[320,292,424,314],[424,292,440,314],[64,314,320,358],[424,314,440,358],[64,358,320,380],[320,358,424,380],[424,358,440,380]]},
+    {"id":"iris-open","name":"Open","role":"button","box":[320,210,424,254],"risky":false,"visible":[[320,210,424,254]]},
+    {"id":"iris","name":"Iris","role":"list item","box":[64,188,440,276],"risky":false,"visible":[[64,188,320,210],[320,188,424,210],[424,188,440,210],[64,210,320,254],[424,210,440,254],[64,254,320,276],[320,254,424,276],[424,254,440,276]]}
+  ]},
+  "harbor-windows-150": {"platform":"windows","scale":1.5,"window":"Harbor dispatch","width":1440,"height":810,"areas":{}, "controls": [
+    {"id":"notice","name":"View tide alert","role":"button","box":[1020,600,1344,720],"risky":false,"visible":[[1020,600,1344,720]]},
+    {"id":"history","name":"History","role":"button","box":[780,618,1320,702],"risky":false,"visible":[[780,618,1020,702]]},
+    {"id":"east","name":"East basin","role":"button","box":[1002,366,1344,522],"risky":false,"visible":[[1002,366,1344,522]]},
+    {"id":"west","name":"West basin","role":"button","box":[780,282,1122,438],"risky":false,"visible":[[780,282,1002,366],[1002,282,1122,366],[780,366,1002,438]]},
+    {"id":"lark-open","name":"Open","role":"button","box":[480,627,636,693],"risky":false,"visible":[[480,627,636,693]]},
+    {"id":"lark","name":"Lark","role":"list item","box":[96,594,660,726],"risky":false,"visible":[[96,594,480,627],[480,594,636,627],[636,594,660,627],[96,627,480,693],[636,627,660,693],[96,693,480,726],[480,693,636,726],[636,693,660,726]]},
+    {"id":"cobalt-open","name":"Open","role":"button","box":[480,471,636,537],"risky":false,"visible":[[480,471,636,537]]},
+    {"id":"cobalt","name":"Cobalt","role":"list item","box":[96,438,660,570],"risky":false,"visible":[[96,438,480,471],[480,438,636,471],[636,438,660,471],[96,471,480,537],[636,471,660,537],[96,537,480,570],[480,537,636,570],[636,537,660,570]]},
+    {"id":"iris-open","name":"Open","role":"button","box":[480,315,636,381],"risky":false,"visible":[[480,315,636,381]]},
+    {"id":"iris","name":"Iris","role":"list item","box":[96,282,660,414],"risky":false,"visible":[[96,282,480,315],[480,282,636,315],[636,282,660,315],[96,315,480,381],[636,315,660,381],[96,381,480,414],[480,381,636,414],[636,381,660,414]]}
+  ]}
+}

@@ -1,0 +1,41 @@
+# Bracken Field Station
+
+Open [index.html](index.html) directly in a browser with tab storage enabled. It contains the entire fictional equipment desk, including the artwork. It needs no server, account, network or build. Use **Reset** between tasks.
+
+[Tasks](tasks.json) version 1 starts every case on the light desk at 1120 × 700. Give the model only the prompt and the screen. Keep the goal, control map and state on the evaluator side. The four cases cover opening a field guide, combining a text search with availability, reserving a kit and resuming a draft after a reload.
+
+## Run offline
+
+With the repository's Python dependencies, Node, locked Playwright and its Chromium already installed, run this from the repository root.
+
+```sh
+python -m pytest -q -rs tests/test_computer_workshop.py
+```
+
+Expect six passes. Without the Node package only the task contract runs. The [tests](../../../tests/test_computer_workshop.py) use scripted Computer Use calls and the ordinary target and Stop checks. They make no model calls. The [browser bridge](browser.cjs) opens only this file in a fresh offline headless browser. It takes screenshots in memory and never uses an installed browser profile.
+
+## Plug into Computer Use
+
+Pass a [WorkshopDriver](driver.py) to the existing runtime in a private test process. Keep the host's approval and Stop handling. The fixed picture and real desktop runners are separate.
+
+```python
+import davellm_computer_use as cu
+from benchmarks.computer_use.workshop.driver import TASKS, WorkshopDriver, passed
+
+with WorkshopDriver() as driver:
+    runtime = cu.ComputerRuntime(driver)
+    for case in TASKS["cases"]:
+        driver.reset()
+        runtime.begin(cu.RunLog(space="scaled", mode="step"))
+        first_frame = runtime.capture()
+        # Run the host's action loop here with case["prompt"] and this runtime.
+        result = passed(case, driver.state())
+```
+
+Clicks, moves, text, basic editing keys, select all and focus stay inside the page. Drag, scroll and unsupported shortcuts raise a Computer Use error. The desk fits the fixture viewport. Use one driver per concurrent session. Close the context to discard its private tab.
+
+## Check state
+
+The current screen is marked by `#desk[data-view]`. Read a detached snapshot with `window.workshop.state()` or `driver.state()`. Each goal matches its listed fields exactly, including ordered result IDs and complete nested records. Search ignores case and trims surrounding whitespace. Form values preserve what was typed.
+
+**Pause draft** reloads the document. To inject an unexpected interruption, call `driver.reload()` while the form is open. Each edit saves the draft and its display mode in this tab's session storage. Reopening the form requires **Resume draft**. The checkpoint retains the values at interruption while the resumed fields can change. A fresh reservation cannot satisfy the recovery goal. Confirm clears the saved draft. Reset clears the desk, draft and checkpoint. Use `driver.reset()` between trials to clear mock action history as well.

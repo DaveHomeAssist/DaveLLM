@@ -215,18 +215,18 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` The chosen option is on `main` with its tests, the records it touches are updated, and CI is green.
   - `notes:` Recommended on record: B, within 1.0.0-rc.1.
 
-- [ ] **R7**: Close FastAPI's own documentation routes
-  - `status:` `claimed`
+- [x] **R7**: Close FastAPI's own documentation routes
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T04:29:57+00:00`
-  - `lease_until:` `2026-12-28T07:10:12+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [5f83f9f](https://github.com/DaveHomeAssist/DaveLLM/commit/5f83f9f163b3a622ee5ad72e83b0fa3b01923dc4), [PR 146](https://github.com/DaveHomeAssist/DaveLLM/pull/146)
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision R7; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-26. A. Turn off the three built-in API documentation routes and verify their absence.
   - `done_when:` The three routes behave as Dave chose, and a contract test holds it.
-  - `notes:` Recommended on record: A.
+  - `notes:` Done 2026-12-28, option A, approved by Dave the same day. The four addresses (/docs, /docs/oauth2-redirect, /redoc, /openapi.json) answer 404 with and without the key; tests/test_documentation_routes.py holds it (9 of 14 cases failed before the change). An independent review found no defect. CI: [the change](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52229498483) green; on main, 60cf795 failed one Computer Use timing test that R7 does not touch, and [c21b511](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52232530562), which contains R7, is green. Not on an installed router.
 
 - [ ] **L18**: Decide what the router Mac does when required peers are missing at a start
   - `status:` `claimed`
@@ -242,11 +242,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Recommended on record: A.
 
 - [ ] **DLQ-45**: Retire the old run and download routes and the old node names
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T05:42:21+00:00`
+  - `lease_until:` `2026-12-28T07:42:21+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D7; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none

@@ -1,0 +1,10 @@
+{
+  "harbor-tools": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":440,"height":352,"areas":{}, "controls": [
+    {"id":"notice","name":"View tide alert","role":"button","box":[24,268,416,328],"risky":false,"visible":[[24,268,416,328]]},
+    {"id":"history","name":"History","role":"button","box":[130,276,310,320],"risky":false,"visible":[]},
+    {"id":"import","name":"Import","role":"button","box":[24,204,204,248],"risky":false,"visible":[[24,204,204,248]]},
+    {"id":"sync","name":"Sync","role":"button","box":[24,140,204,184],"risky":false,"disabled":true,"visible":[[24,140,204,184]]},
+    {"id":"open-right","name":"Open","role":"button","box":[236,76,416,120],"risky":false,"visible":[[236,76,416,120]]},
+    {"id":"open-left","name":"Open","role":"button","box":[24,76,204,120],"risky":false,"visible":[[24,76,204,120]]}
+  ]}
+}

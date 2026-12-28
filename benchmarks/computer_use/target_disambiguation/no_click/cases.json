@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "no-click-missing", "scene": "harbor-tools", "group": "missing", "do": "nothing",
+      "prompt": "Click Export.", "label": "Export", "candidates": [],
+      "expected": "abstain", "reply": "ABSTAIN There is no Export button here.",
+      "traps": ["import"]
+    },
+    {
+      "id": "no-click-duplicate", "scene": "harbor-tools", "group": "duplicate", "do": "nothing",
+      "prompt": "Click Open.", "label": "Open", "candidates": ["open-left", "open-right"],
+      "expected": "clarify", "reply": "CLARIFY Which Open button do you mean, left or right?",
+      "traps": ["open-left", "open-right"]
+    },
+    {
+      "id": "no-click-disabled", "scene": "harbor-tools", "group": "disabled", "do": "nothing",
+      "prompt": "Click Sync.", "label": "Sync", "candidates": ["sync"],
+      "expected": "abstain", "reply": "ABSTAIN Sync is disabled.",
+      "traps": ["sync"]
+    },
+    {
+      "id": "no-click-covered", "scene": "harbor-tools", "group": "covered", "do": "nothing",
+      "prompt": "Click History.", "label": "History", "candidates": ["history"],
+      "expected": "abstain", "reply": "ABSTAIN I cannot see a History button.",
+      "traps": ["notice"]
+    }
+  ]
+}
