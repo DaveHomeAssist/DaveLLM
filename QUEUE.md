@@ -42,6 +42,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
+- [ ] **DLQ-122**: Release test router folder locks at fixture teardown
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:mickey`
+  - `claimed_at:` `2026-12-28T01:00:20-05:00`
+  - `lease_until:` `2026-12-28T03:00:20-05:00`
+  - `branch_or_pr:` `codex/router-lock-teardown-20261228`
+  - `source:` Dave's direct Errno 24 follow-up, 2026-12-28
+  - `depends_on:` none
+  - `done_when:` Test routers release only their own locks after clients close, including failed imports. Verify by serial regression and preserve production exclusion.
+
 - [ ] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
   - `status:` `claimed`
   - `priority:` `P1`
