@@ -141,6 +141,7 @@ The backend service resolves its Tailscale peers each time it starts, so a resta
 
 1. From the repository, run `zsh scripts/macos/launch-davellm.sh --check`. It looks for what a start needs: the Python and Node packages, the key in the Keychain, Tailscale, and both required peers, `dominic` and `walter`. It starts and changes nothing, and it prints no key and no address. Restart only when it ends with `check passed` (exit status 0). On `check failed`, or any other message that ends it, leave the running backend alone and fix what it names first. A peer whose Ollama does not answer is named too, but does not fail the check, because the backend starts without it. A healthy `GET /health` shows none of this, because a running backend keeps the node list it built when it started. Launchers from before this option ignore it and open the app, so update the checkout first.
 2. Confirm no reply or tool run is in progress. A restart can cut a streaming reply short, and a tool run does not survive it, because run state is kept in memory only.
+3. After the restart, compare the commit in the newest `DaveLLM Router v... started (commit ...)` line of the service log with the commit you meant to run. With the key, `GET /monitoring/revision` answers the same (DLQ-125). Both name the commit the process started from, and `unknown` or `null` means a copy whose Git data could not be read.
 
 If the app says that the program on the port did not prove that it is this DaveLLM router, the router is older than the app, or the two hold different keys. Restart the router after an update, before you open the app. If the message stays, look at what listens on the port.
 
@@ -338,6 +339,10 @@ When it fails, read the line that names the package. For a pinned package follow
 - `httpx2` is a test tool only. Starlette's test client runs on it and warns when it has to fall back to `httpx`. The router's own calls to Ollama and the web use `httpx`, and the tests mock those with `respx`. The image client (ComfyUI) uses `requests`.
 - `pypdf` is on its 7 line because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries) was released in 7.2.0 and not for the 6 line.
 - `pytest.ini` sets `asyncio_default_fixture_loop_scope = function`, which `pytest-asyncio` asks for. Without it every run starts with a deprecation warning.
+
+### CI runs on main
+
+A run that has started on `main` finishes, whatever is pushed after it (DLQ-124). One newer push waits for it, and a push that comes later takes that waiting place. So a push cancels no result, and the newest commit always gets a run of its own. A commit whose waiting run was replaced shows as cancelled, and the next complete run, which contains it, is its evidence. On a pull request a newer push still cancels the older run.
 
 ### Actions in the CI workflow
 

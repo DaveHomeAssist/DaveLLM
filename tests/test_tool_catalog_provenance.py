@@ -7,6 +7,7 @@ text instead. Editing a pinned function fails here with a clear message rather
 than silently changing its fingerprint.
 """
 
+import ast
 import hashlib
 import inspect
 import json
@@ -187,3 +188,10 @@ def test_a_line_above_the_handlers_changes_no_fingerprint(extended_router, tmp_p
         tool = extended_router.TOOL_REGISTRY.get(name)
         again = replace(tool, handler=moved(tool.handler), preflight=moved(tool.preflight))
         assert again.fingerprint() == tool.fingerprint(), name
+
+
+def test_every_import_of_the_router_module_sits_at_its_top():
+    """DLQ-126: a handler may sit anywhere, so no import has to stay below one."""
+    body = ast.parse((Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")).body[1:]  # the docstring comes first
+    imports = [isinstance(node, (ast.Import, ast.ImportFrom)) for node in body]
+    assert True not in imports[imports.index(False):]
