@@ -154,11 +154,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` The recommendation on record is to cut one after the plan phase 1 gate. That gate also needs DLQ-13.
 
 - [ ] **DLQ-68**: Slim the roadmap file
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T05:30:16+00:00`
+  - `lease_until:` `2026-12-28T07:30:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding P8 of the plan phase 1 log; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
