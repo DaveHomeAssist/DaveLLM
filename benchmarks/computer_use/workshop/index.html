@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Bracken Field Station</title>
+<style>
+* { box-sizing:border-box }
+:root { --paper:#f8f6ec; --ink:#163f38; --muted:#536861; --rule:#c9d0bf; --card:#fffef8; --accent:#a13c19; --tint:#e2ecda; color-scheme:light }
+:root.dark { --paper:#102c29; --ink:#f3f1e0; --muted:#b6ccc4; --rule:#49665e; --card:#183c37; --accent:#ffa378; --tint:#325549; color-scheme:dark }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.45 system-ui,sans-serif; height:100dvh; display:grid; grid-template-rows:auto 1fr auto }
+header,footer,.row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+header,footer { padding:14px 4vw; border-bottom:1px solid var(--rule) }
+header strong { font: bold 22px Georgia,serif; margin-right:auto }
+header strong::before { content:"◢"; color:var(--accent); margin-right:9px }
+footer { border-top:1px solid var(--rule); justify-content:space-between }
+small,footer,.code { font: bold 12px/1.4 monospace; text-transform:uppercase; letter-spacing:1.5px; color:var(--muted) }
+main { margin:2vh 4vw; display:grid; grid-template-rows:minmax(0,1fr); grid-template-columns: 32% 1fr; gap:5vw; min-height:0; align-items:center }
+aside { height:100%; min-height:0; background:#173f39; display:grid; grid-template-rows:1fr auto; border-radius:6px; overflow:hidden }
+svg { width:100%; height:100%; min-height:0; display:block }
+aside p { color:#fff7da; padding:0 8% 5%; font:italic 21px Georgia,serif }
+section { min-width:0 }
+h1 { font:normal clamp(32px,4vw,70px)/1.03 Georgia,serif; letter-spacing:-.035em; margin:12px 0 24px }
+p { max-width:45ch; color:var(--muted); margin:0 0 24px; overflow-wrap:anywhere }
+small { color:var(--accent) }
+button,input { font:inherit; color:inherit; background:var(--card); border:1px solid var(--rule); border-radius:5px; padding:10px 15px; min-width:0 }
+button { cursor:pointer; font-weight:600 }
+button:hover { border-color:var(--accent) }
+button:focus-visible,input:focus { outline:3px solid var(--accent); outline-offset:2px }
+.primary,[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
+.primary { padding:13px 22px }
+header button { font-size:14px; padding:7px 12px; background:transparent }
+.grid { display:grid; grid-template-rows:repeat(3,88px); grid-template-columns:repeat(2,1fr); gap:12px; margin-top:18px }
+.grid button { text-align:left; display:grid; gap:8px; font-size:18px; padding:14px }
+.grid .code { display:flex; justify-content:space-between }
+.ready { color:var(--ink); background:var(--tint); padding:0 6px }
+label { display:grid; gap:5px; font-weight:600; margin-bottom:16px }
+input { width:100%; font-weight:400 }
+form .row { margin-bottom:18px }
+#message { min-height:1.5em; color:var(--accent); margin:0 }
+@media (min-aspect-ratio: 23/9) { main { grid-template-columns:42% 1fr } .grid { grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,96px) } }
+@media (max-width:850px),(max-height:590px) { aside { display:none } main { grid-template-columns:1fr; margin-block:10px } }
+@media (max-width:530px),(max-height:650px) {
+  body { font-size:15px } header,footer { gap:6px; padding-block:10px } header strong { font-size:18px }
+  .row { gap:8px } button,.primary { padding:10px } .grid { gap:8px; margin-top:12px; grid-template-rows:repeat(3,78px) }
+  .grid button { padding:10px; font-size:15px } .code,footer { font-size:11px; letter-spacing:.6px }
+  h1 { margin:7px 0 14px } p { margin-bottom:14px }
+}
+</style>
+<header><strong>Bracken</strong><button id="theme">Dark mode</button><button id="reset">Reset</button></header>
+<main>
+  <aside aria-hidden="true">
+    <svg viewBox="0 0 360 460" preserveAspectRatio="xMidYMid slice">
+      <rect width="360" height="460" fill="#f0d9a6"/>
+      <circle cx="236" cy="140" r="78" fill="#e56836"/>
+      <path fill="#9aa680" d="M0 200 95 124 205 235 341 150 360 162V460H0"/>
+      <path fill="#577d6b" d="M0 306 142 200 235 264 360 185V460H0"/>
+      <path fill="#2e6055" d="M0 247Q103 281 235 335L360 256V460H0"/>
+      <path fill="#f0d9a6" d="M212 327Q12 360 193 394T86 460H0Q97 420 82 398T212 327"/>
+      <path fill="#173f39" d="M0 0 20 63 12 60 30 101 18 96 40 143H-40L-18 96-30 101-12 60-20 63Z" transform="translate(44 189)"/>
+      <path fill="#173f39" d="M0 314 110 365 0 454ZM360 285 273 322 300 246 282 255 310 185 300 187 323 113 360 249ZM360 291Q11 356 235 399L154 460H360Z"/>
+      <path fill="none" stroke="#173f39" stroke-width="3" d="M70 82q13 0 18 10 6-10 18-10M112 62q10 0 14 8 5-8 15-8"/>
+    </svg>
+    <p>North Fork Reserve</p>
+  </aside>
+  <section id="desk" aria-live="polite"></section>
+</main>
+<footer>Field station <span id="marker"></span></footer>
+<script>
+"use strict";
+(() => {
+  const kits = [
+    ["K14", "Ridge compass", "Ready", "Align the red needle with north before taking a bearing."],
+    ["K18", "Marsh lens", "Out", "Wipe the glass with the cloth inside the lid."],
+    ["K22", "Macro lens", "Ready", "Turn the front ring to focus on small details."],
+    ["K31", "River meter", "Ready", "Keep the sensor downstream of your boots."],
+    ["K38", "Wind gauge", "Out", "Stand clear of the trees and face the breeze."],
+    ["K43", "Night scope", "Ready", "Start with the wide eyepiece and adjust the focus."],
+  ];
+  const $ = id => document.getElementById(id);
+  const storageKey = "bracken.workshop.v1";
+  const empty = () => ({view:"home", kit:null, query:"", filter:"All", draft:null,
+                        checkpoint:null, resumed:false, reservation:null});
+  let state = empty();
+  const matches = () => kits.filter(([id, name, status]) =>
+    (state.filter === "All" || status === state.filter) &&
+    (id + " " + name).toLowerCase().includes(state.query));
+  const button = (id, label, primary = false) =>
+    `<button type="button" id="${id}" class="${primary ? "primary" : ""}">${label}</button>`;
+  // Only fixed catalog data goes into markup. User input stays in values and text nodes.
+  function list() {
+    $("results").innerHTML = matches().map(([id, name, status]) =>
+      `<button id="${id}" aria-label="${name}"><span class="code">${id}<span class="${status === "Ready" ? "ready" : ""}">${status}</span></span>${name}</button>`
+    ).join("") || "<p>No matching kits</p>";
+    for (const filter of ["All", "Ready", "Out"])
+      $(filter).setAttribute("aria-pressed", state.filter === filter);
+  }
+  function save() {
+    sessionStorage.setItem(storageKey, JSON.stringify({draft:state.draft, dark:document.documentElement.classList.contains("dark")}));
+  }
+  function view(next) {
+    state.view = next;
+    const desk = $("desk");
+    desk.dataset.view = next;
+    $("marker").textContent = next + (state.kit ? " / " + state.kit : "");
+    const [, name, status, guide] = kits.find(([id]) => id === state.kit) || [];
+    const heading = (tag, title) => `<small>${tag}</small><h1>${title}</h1>`;
+    switch (next) {
+      case "home":
+        desk.innerHTML = heading("North Fork / Equipment", "Field kit desk") +
+          "<p>Find an instrument, check its field guide or reserve a kit for your next survey.</p>" +
+          button("browse", "Open kit library", true);
+        break;
+      case "library":
+        desk.innerHTML = heading("Equipment", "Kit library") +
+          '<label>Search kits<input id="search" type="search" autocomplete="off"></label>' +
+          '<div class="row">' + ["All","Ready","Out"].map(s => button(s,s)).join("") + '</div><div class="grid" id="results"></div>';
+        $("search").value = state.query;
+        $("search").oninput = e => { state.query = e.target.value.trim().toLowerCase(); list(); };
+        list();
+        break;
+      case "kit":
+      case "guide":
+        desk.innerHTML = heading(state.kit + " / " + status, name) +
+          (next === "guide" ? `<h2>Field guide</h2><p>${guide}</p>` : "") +
+          '<div class="row">' + button("back", "Kit library") +
+          (next === "guide" ? button("details","Kit details") : button("guide","Field guide")) +
+          (status === "Ready" ? button("reserve","Reserve",true) : "") + "</div>";
+        break;
+      case "form":
+        desk.innerHTML = heading("Reserve / " + state.kit, name) +
+          `<form autocomplete="off">
+            <label>Borrower<input id="name" required></label>
+            <label>Pickup<input id="pickup" required placeholder="Enter pickup point"></label>
+            <label>Note<input id="note"></label>
+            <div class="row">${button("pause","Pause draft")}<button id="confirm" class="primary">Confirm reservation</button></div>
+            <p id="message" role="alert"></p>
+          </form>`;
+        for (const field of ["name","pickup","note"]) {
+          $(field).value = state.draft[field];
+          $(field).oninput = e => { state.draft[field] = e.target.value; save(); };
+        }
+        $(state.resumed ? "note" : "name").focus();
+        desk.querySelector("form").onsubmit = e => {
+          e.preventDefault();
+          if (!state.draft.name.trim() || !state.draft.pickup.trim()) {
+            $("message").textContent = "Enter a borrower and pickup point.";
+            return;
+          }
+          state.reservation = state.draft;
+          state.draft = null;
+          sessionStorage.removeItem(storageKey);
+          view("confirmed");
+        };
+        break;
+      case "paused":
+        desk.innerHTML = heading("Draft saved", name) +
+          "<p>The desk reopened with an unfinished reservation.</p>" + button("resume","Resume draft",true);
+        break;
+      case "confirmed":
+        desk.innerHTML = heading("Reservation confirmed", name) +
+          '<p id="summary"></p>' + button("again","New session");
+        $("summary").textContent = [state.reservation.name, state.reservation.pickup, state.reservation.note].filter(Boolean).join(" · ");
+        break;
+    }
+  }
+  function theme(dark) {
+    document.documentElement.classList.toggle("dark", dark);
+    $("theme").textContent = dark ? "Light mode" : "Dark mode";
+  }
+  function reset() {
+    sessionStorage.removeItem(storageKey);
+    theme(false);
+    document.activeElement.blur();
+    state = empty();
+    view("home");
+  }
+  $("reset").onclick = reset;
+  $("theme").onclick = () => {
+    theme(!document.documentElement.classList.contains("dark"));
+    if (state.draft) save();
+  };
+  $("desk").onclick = event => {
+    const id = event.target.closest("button")?.id;
+    if (kits.some(k => k[0] === id)) { state.kit = id; view("kit"); return; }
+    switch (id) {
+      case "browse": case "back": state.kit = null; view("library"); break;
+      case "All": case "Ready": case "Out": state.filter = id; list(); break;
+      case "guide": view("guide"); break;
+      case "details": view("kit"); break;
+      case "reserve":
+        state.draft = {kit:state.kit, name:"", pickup:"", note:""};
+        save(); view("form"); break;
+      case "pause": location.reload(); break;
+      case "resume": state.resumed = true; view("form"); break;
+      case "again": reset(); break;
+    }
+  };
+  window.workshop = {
+    reset,
+    state: () => structuredClone({...state, results:[...document.querySelectorAll("#results button")].map(el => el.id)})
+  };
+  const saved = sessionStorage.getItem(storageKey);
+  if (saved) {
+    const {draft, dark} = JSON.parse(saved);
+    theme(dark);
+    state.draft = draft;
+    state.kit = state.draft.kit;
+    state.checkpoint = {...state.draft};
+    view("paused");
+  } else view("home");
+})();
+</script>
+</html>
