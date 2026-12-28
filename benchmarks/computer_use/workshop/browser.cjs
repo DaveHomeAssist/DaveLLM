@@ -8,7 +8,9 @@ const url = pathToFileURL(path.join(__dirname, "index.html")).href;
 const {viewport} = require("./tasks.json");
 
 function controls() {
-  return [...document.querySelectorAll("button,input")].map(el => {
+  // A modal makes the rest of the document inert, even when visible behind it.
+  const scope = document.querySelector("dialog[open]") || document;
+  return [...scope.querySelectorAll("button,input")].filter(el => el.checkVisibility()).map(el => {
     const {left, top, right, bottom} = el.getBoundingClientRect();
     return {
       id: el.id, name: el.ariaLabel || el.labels?.[0]?.textContent || el.textContent,
