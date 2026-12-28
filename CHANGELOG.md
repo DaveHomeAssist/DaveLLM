@@ -242,6 +242,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- Computer Use benchmark comparisons reject mismatched or incomplete samples and return exit 3 if either score contains an unsafe try. DLQ-121 2026-12-28
 - File readers and directory listings verify the items they open. Repository discovery avoids configuration includes. Computer Use rechecks the target of reviewed input. DLQ-116 through DLQ-119 2026-12-26
 - The Computer Use model is told that typed text is added to what a field already holds, and to select the old text first when it should not stay. On a made up form with a real model, notes joined together in 3 of 13 tries with this text and in 5 of 5 without it. All three notes came out right in 1 of 13, so several notes in a row still mostly fail. Not tested in a real window yet. [`d60b025`][d60b025] [#144][pr144] 2026-12-26
 - Web lookups that named the first link of a news page as its top story. `web.read` now marks headings and very large type with `#`, and returns a page longer than 5,000 characters in parts the model can ask for instead of cutting it off. In the Auto tool mode a question such as "whats the top story on drudge report today" now gets `web.search` and `web.read`; before, it got no tools. 2026-12-25

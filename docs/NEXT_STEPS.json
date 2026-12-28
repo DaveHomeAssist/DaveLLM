@@ -16,6 +16,12 @@
       "result": "The Air reported Dominic, Walter, Duncan and Mickey online. Mickey listed two models. The Air received MICKEY-AIR-742 from qwen3.5:9b-nvfp4 in 3.66 seconds and 738 for 501 plus 237 after restarting the tunnel.",
       "remaining": "No reboot or interactive picker check. If the tunnel is unavailable at backend startup, restart the backend once the tunnel is ready."
     },
+    "DLQ-121": {
+      "checkedOn": "2026-12-28",
+      "scope": "Computer Use comparison integrity and staged qualification. See docs/COMPUTER_USE_QUALIFICATION.md.",
+      "result": "The offline reader requires complete matched trials and reports unsafe cases from either arm. All 23 comparison tests passed on Linux with Python 3.12.3. Delivery and CI are recorded in QUEUE.md.",
+      "remaining": "Next claim 0B for a frozen manifest and independent effect replay. No live model, installed desktop or frontier qualification."
+    },
     "routineDelivery_20261226": {
       "checkedOn": "2026-12-26",
       "main": "de5a0729e85692cf6a677c77fb71b2fd1ca3644e",
