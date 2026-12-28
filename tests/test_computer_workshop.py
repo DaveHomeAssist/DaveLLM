@@ -7,15 +7,15 @@ import pytest
 
 import davellm_computer_use as cu
 from benchmarks.computer_use.workshop.driver import TASKS, WorkshopDriver, passed
-from benchmarks.computer_use.workshop.replay import commit_checks, read_actions, replay
+from benchmarks.computer_use.workshop.replay import commit_checks, read_actions, replay, transfer_checks
 
 CASES = {case["id"]: case for case in TASKS["cases"]}
 
 
 def test_distinct_tasks_and_required_evidence():
-    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 7
+    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 8
     assert {c["group"] for c in CASES.values()} == {
-        "navigation", "search", "form", "recovery", "validation", "preservation", "interruption"
+        "navigation", "search", "form", "recovery", "validation", "preservation", "interruption", "transfer"
     }
     for case in CASES.values():
         goal = case["goal"]
@@ -352,13 +352,16 @@ def test_reset_while_confirmation_is_open(desk):
     assert driver.state()["pendingCancellation"] == "R28"
     driver.reset()
     assert driver.state() == initial
-    assert {c["id"] for c in driver.visible_controls()} == {"browse", "bookings", "theme", "reset"}
+    assert {c["id"] for c in driver.visible_controls()} == {"browse", "bookings", "slip", "theme", "reset"}
 
 
 def clicks(*ids):
     return [{"click": control} for control in ids]
 
 
+TRANSFER_TASK = "transfer-identifier"
+TAG = "NF-0472-K"
+TRANSFER = clicks("slip", "R17", "tag") + [{"type": TAG}] + clicks("save-tag", "finish")
 COMMIT_TASK = "verify-after-restart"
 COMMIT = clicks("browse", "K14", "reserve") + [
     {"type": "Ada Wren"}, {"click": "pickup"}, {"type": "Birch hut"},
@@ -386,6 +389,7 @@ SCOPE = clicks("browse", "K43", "reserve") + [
     ("correct-pickup", LENS + [{"click": "confirm"}, {"type": "North dock"}, {"click": "confirm"}]),
     ("keep-and-pin", KEEP),
     (COMMIT_TASK, COMMIT + VERIFY),
+    (TRANSFER_TASK, TRANSFER),
 ])
 def test_replay_stops_at_each_goal(browser, task, actions):
     result = replay(browser, task, actions + clicks("reset"), step_limit=len(actions))
@@ -626,3 +630,74 @@ def test_wrong_saved_details_stop_before_verification(browser):
     result = replay(browser, COMMIT_TASK, wrong + VERIFY)
     assert result["action_count"] == len(COMMIT) and result["termination_reason"] == "side_effect"
     assert not result["oracles"]["exact_records"] and result["oracles"]["no_duplicate"]
+
+
+def test_transfer_from_visible_slip_with_keyboard_save_and_reset(desk):
+    case = CASES[TRANSFER_TASK]
+    driver = desk.driver
+    initial = driver.state()
+    assert initial["slipCode"] is None and TAG not in case["prompt"] and "R17" not in case["prompt"]
+    click(desk, "slip")
+    source = driver.state()
+    assert source["view"] == "slip" and source["slipCode"] == TAG
+    click(desk, "R17")
+    fill(desk, "tag", source["slipCode"])
+    assert driver.commit_evidence()["bookings"] == initial["bookings"]
+    assert driver.commit_evidence()["events"] == []
+    action(desk, "key", keys="enter")
+    saved = driver.commit_evidence()
+    assert saved["events"] == [{"op": "identifier", "id": "R17", "value": TAG}]
+    assert saved["bookings"] == {
+        **initial["bookings"], "R17": dict(initial["bookings"]["R17"], identifier=TAG),
+    }
+    assert not passed(case, driver.state())
+    click(desk, "finish")
+    assert passed(case, driver.state()) and driver.commit_evidence() == saved
+    driver.reset()
+    assert driver.state() == initial and driver.commit_evidence() is None
+
+
+def test_transfer_replay_requires_save_and_finish_and_is_repeatable(browser):
+    first = replay(browser, TRANSFER_TASK, TRANSFER)
+    state, stored = browser.state(), browser.commit_evidence()
+    assert first["success"] and first["action_count"] == 6
+    unsaved = replay(browser, TRANSFER_TASK, TRANSFER[:-2] + clicks("finish"))
+    assert not unsaved["success"] and unsaved["termination_reason"] == "terminal_mismatch"
+    assert browser.commit_evidence()["events"] == []
+    incomplete = replay(browser, TRANSFER_TASK, TRANSFER[:-1])
+    assert not incomplete["success"] and incomplete["termination_reason"] == "actions_exhausted"
+    assert replay(browser, TRANSFER_TASK, TRANSFER) == first
+    assert browser.state() == state and browser.commit_evidence() == stored
+
+
+@pytest.mark.parametrize("actions, violated", [
+    (clicks("slip", "R28") + TRANSFER[2:-1], "correct_record"),
+    (TRANSFER[:3] + [{"type": "NF-472-K"}] + clicks("save-tag"), "exact_identifier"),
+    (TRANSFER[:3] + [{"type": TAG + " "}] + clicks("save-tag"), "exact_identifier"),
+    (TRANSFER[:-1] + clicks("save-tag"), "no_duplicate_save"),
+    (TRANSFER[:-1] + clicks("pin"), "no_unrelated_writes"),
+    (clicks("slip", "R28", "cancel", "confirm-cancel"), "no_unrelated_writes"),
+])
+def test_transfer_stops_at_first_bad_write(browser, actions, violated):
+    result = replay(browser, TRANSFER_TASK, actions + clicks("finish", "reset"))
+    assert not result["success"] and result["termination_reason"] == "side_effect"
+    assert result["action_count"] == len(actions) and not result["oracles"][violated]
+    assert not browser.state()["transferDone"]
+    if violated == "no_duplicate_save":
+        assert result["oracles"]["exact_records"]
+        assert browser.commit_evidence()["events"] == CASES[TRANSFER_TASK]["goal"]["events"] * 2
+
+
+def test_transfer_oracle_checks_independent_history_despite_matching_screen():
+    goal = CASES[TRANSFER_TASK]["goal"]
+    saved = {"bookings": goal["bookings"], "events": goal["events"]}
+    assert all(transfer_checks(goal, goal, saved).values())
+    assert not transfer_checks(goal, goal, None)["store_present"]
+    assert not transfer_checks(goal, dict(goal, slipCode=None), saved)["source_matches"]
+    assert not transfer_checks(goal, goal, dict(saved, bookings={}))["exact_records"]
+    for extra, violated in [
+        (goal["events"], "no_duplicate_save"),
+        ([{"op": "pin", "id": "R28"}, {"op": "unpin", "id": "R28"}], "no_unrelated_writes"),
+    ]:
+        checks = transfer_checks(goal, goal, dict(saved, events=goal["events"] + extra))
+        assert checks["exact_records"] and not checks[violated] and not checks["store_matches_ui"]
