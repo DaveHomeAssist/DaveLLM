@@ -368,6 +368,9 @@
                     <label class="visually-hidden" for="projectHomeInstructions">Project instruction text</label>
                     <textarea id="projectHomeInstructions" aria-describedby="projectHomeInstructionsCount" rows="6" placeholder="Define how DaveLLM should work inside this project."></textarea>
                     <div class="project-part-fields">
+                        <label for="projectHomeName">Project name
+                            <input id="projectHomeName" type="text" maxlength="120" autocomplete="off" required />
+                        </label>
                         <label for="projectOutputDirectory">Output folder for tool runs
                             <input id="projectOutputDirectory" type="text" spellcheck="false" aria-describedby="projectOutputDirectoryHelp" />
                         </label>
@@ -392,6 +395,7 @@
                 </div>
                 <div class="project-part-foot">
                     <span id="projectHomeInstructionsCount">0 characters, about 0 tokens</span>
+                    <button id="deleteProject" type="button" class="text-btn danger-text">Delete project</button>
                     <button id="saveProjectInstructions" type="button" class="primary">Save project settings</button>
                 </div>
             </section>

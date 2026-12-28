@@ -14,7 +14,7 @@ Start with the [user guide](USER_GUIDE.md). J01 to J24 identify interface featur
 | J06 | Stop and retry a reply | Browser | [static/composer.js](../static/composer.js) | [browser_console.cjs](../tests/browser_console.cjs) Stop preserves a retry path. An empty reply leaves Ask again. |
 | J07 | Search and reopen chats | API | [app.py](../app.py) | [test_api_contracts.py](../tests/test_api_contracts.py) A title and text in different owned chats all appear. |
 | J08 | Organize the sidebar | Browser | [static/app.js](../static/app.js) | [browser_sidebar.cjs](../tests/browser_sidebar.cjs) Filtering and sorting preserve chat identity. |
-| J09 | Create or attach a project | Browser | [static/console.js](../static/console.js) | [browser_sidebar.cjs](../tests/browser_sidebar.cjs) An explicit attachment affects future requests. |
+| J09 | Create, attach, rename or delete a project | Browser | [static/console.js](../static/console.js) | [browser_sidebar.cjs](../tests/browser_sidebar.cjs) An explicit attachment affects future requests. |
 | J10 | Choose an output folder | Browser | [static/app.js](../static/app.js) | [browser_project_files.cjs](../tests/browser_project_files.cjs) Save and reopen show the selected directory. |
 | J11 | Upload a project reference | API | [project_context.py](../project_context.py) | [test_project_context.py](../tests/test_project_context.py) An attached indexed file contributes eligible chunks. |
 | J12 | Preview the next request | API | [project_context.py](../project_context.py) | [test_project_context.py](../tests/test_project_context.py) Preview reports context in order without sending. |
@@ -64,4 +64,4 @@ The audit at `cf4c100` combined a browser walkthrough using a stand-in model, ea
 
 ## Outstanding workflows
 
-PDF and Word extraction (DLQ-97), project management beyond creation and attachment (DLQ-99), and backup and restore (DLQ-100) remain separate work. The user study in DLQ-102 is pending. Test new releases against the [specification](../PROJECT_SPEC.md) and the guide’s [known limits](USER_GUIDE.md#limits-to-know).
+PDF and Word extraction (DLQ-97) and backup and restore (DLQ-100) remain separate work. The user study in DLQ-102 is pending. Test new releases against the [specification](../PROJECT_SPEC.md) and the guide’s [known limits](USER_GUIDE.md#limits-to-know).

@@ -152,4 +152,66 @@ async function holdProjectHomePage(page, context, projectId) {
     assert.equal(await isOpen(), false);
 }
 
-module.exports = { holdProjectHomePage };
+// DLQ-99: a rename shows everywhere the project is named, and Delete asks first, removes the project and
+// keeps its chat. Works on a project and a chat of its own.
+async function holdProjectRenameAndDelete(page, context) {
+    const base = new URL(page.url()).origin;
+    const auth = await page.evaluate(() => authHeaders());
+    const made = await (await context.request.post(`${base}/projects`, { headers: auth, data: { name: "Before the rename" } })).json();
+    const id = made.project_id;
+    const chat = await (await context.request.post(`${base}/conversations/from_template`, { headers: auth, data: { template_name: "general", project_id: id } })).json();
+    const cid = chat.conversation_id;
+    await page.evaluate(async () => { await loadProjects(); await loadConversationsFromBackend(); renderConversationList(); });
+    await page.waitForFunction((known) => Boolean(state.conversations[known]), cid);
+    const status = page.locator("#projectHomeStatus");
+    const name = page.locator("#projectHomeName");
+    const listed = () => page.locator(`#projectSelect option[value="${id}"]`);
+    await page.evaluate(async (known) => { await setWorkingProject(known); setConvoProjectFilter(known); openProjectHome(known); }, id);
+    await status.filter({ hasText: "loaded" }).waitFor();
+    assert.equal(await name.inputValue(), "Before the rename");
+
+    // A blank name is not sent.
+    await name.fill("   ");
+    await page.locator("#saveProjectInstructions").click();
+    assert.equal(await status.innerText(), "Give the project a name first.");
+    assert.equal(await name.evaluate((el) => el === document.activeElement), true);
+    await name.fill("  After the rename ");
+    await page.locator("#saveProjectInstructions").click();
+    await status.filter({ hasText: "Project settings saved" }).waitFor();
+    assert.equal(await page.locator("#projectHomeHeading").innerText(), "After the rename");
+    assert.equal(await name.inputValue(), "After the rename");
+    assert.equal(await page.evaluate(() => unsavedProjectParts().length), 0, "the saved name is not marked as unsaved");
+    assert.equal(await listed().textContent(), "After the rename");
+    assert.equal(await page.locator(`#projectCards [data-project-id="${id}"] h3`).textContent(), "After the rename");
+
+    // No leaves everything; a refusal says so and leaves the page open; yes deletes the project alone.
+    const press = async (answer) => {
+        let question = "";
+        page.once("dialog", async (dialog) => { question = dialog.message(); await (answer ? dialog.accept() : dialog.dismiss()); });
+        await page.locator("#deleteProject").click();
+        return question;
+    };
+    const question = await press(false);
+    assert.match(question, /"After the rename"/);
+    assert.match(question, /Its chat stays in the list, with no project\./);
+    assert.equal((await context.request.get(`${base}/projects/${id}`, { headers: auth })).status(), 200);
+    const refuse = (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 500, json: { detail: "disk full" } }) : route.continue());
+    await page.route(`${base}/projects/${id}`, refuse);
+    await press(true);
+    await status.filter({ hasText: "Delete failed: disk full" }).waitFor();
+    assert.equal(await listed().count(), 1);
+    await page.unroute(`${base}/projects/${id}`, refuse);
+    await name.fill("Unsaved name");
+    await press(true);
+    await page.waitForFunction(() => !projectHomeDialog.open);
+    assert.equal((await context.request.get(`${base}/projects/${id}`, { headers: auth })).status(), 404);
+    assert.equal(await listed().count(), 0);
+    assert.equal(await page.locator(`#projectCards [data-project-id="${id}"]`).count(), 0);
+    assert.deepEqual(await page.evaluate((known) => [state.conversations[known].project_id, convoProjectFilter, selectedProjectId, localStorage.getItem("dave_project_id")], cid), [null, "", "", ""]);
+    assert.equal(await page.locator(`[data-conversation-id="${cid}"]`).count(), 1, "the chat is in the list");
+    const kept = await context.request.get(`${base}/conversations/${cid}`, { headers: auth });
+    assert.equal(kept.status(), 200);
+    await context.request.delete(`${base}/conversations/${cid}`, { headers: auth });
+}
+
+module.exports = { holdProjectHomePage, holdProjectRenameAndDelete };

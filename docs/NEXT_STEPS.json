@@ -195,6 +195,13 @@
       "scope": "Close only data folder locks acquired by router_factory after closing the clients, even when an import fails. Production locks still last until process exit.",
       "result": "Two teardown checks failed before the fix. All 24 fixture and storage tests passed after it. On Linux, Python 3.12.3, a single pytest worker with a 1024 descriptor limit finished with 3182 passed and 24 skipped on dfc12b3 plus DLQ-121 and the test fix. The earlier run reached Errno 24. After it was rebased onto the changes of #147 and #148, see QUEUE.md for the run on main.",
       "remaining": "Tests that import the router outside router_factory can still retain handles."
+    },
+    "DLQ-99": {
+      "checkedOn": "2026-12-28",
+      "scope": "Rename and delete projects in Project Home.",
+      "decision": "The chats of a deleted project are kept, with no project. Picked by the coordinator session on 2026-12-28, not by Dave. The router already kept them.",
+      "result": "tests/test_project_rename_delete.py and the sidebar fixture. Two faults of the delete route were fixed: a chat saved before layered instructions kept the project's text, and a reply being written while its project was deleted was not saved to disk.",
+      "remaining": "Not on an installed router."
     }
   },
   "shipped": [
@@ -427,7 +434,7 @@
       "goal": "What waits on an answer, and the review",
       "items": [
         "DLQ-97 [waits on Dave's word] P2: Read text from PDF and Word files",
-        "DLQ-99 [waits on Dave's word] P2: Rename and delete projects in the app",
+        "DLQ-99 [done 2026-12-28] P2: Rename and delete projects in the app",
         "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
         "DLQ-70 [waits on Dave] Second round of interface fixes",

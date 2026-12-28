@@ -3808,6 +3808,15 @@ class ProjectUpdate(BaseModel):
     context_budget_tokens: Optional[int] = Field(default=None, ge=1_024, le=262_144)
     archived: Optional[bool] = None
 
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if not value.strip():
+            raise ValueError("A project needs a name")
+        return value.strip()
+
 class ResyncRequest(BaseModel):
     project_id: Optional[str] = None
 
@@ -3974,7 +3983,8 @@ def capture_project_artifact(
     message_index: int,
     body: str,
 ) -> None:
-    if not project_id or not body:
+    # A project can be deleted while the model writes. The reply stays in its chat.
+    if not project_id or not body or project_id not in PROJECTS:
         return
     try:
         conversation = CONVERSATIONS.get(conversation_id, {})
@@ -4654,13 +4664,21 @@ def update_project_notepad(
 
 @app.delete("/projects/{project_id}")
 def delete_project(project_id: str, user_id: str = Depends(get_current_user)):
-    """Delete a project and detach it from conversations."""
-    _ = get_project(project_id, user_id)
+    """Delete a project with its instructions, BRAIN, files, artifacts and notepad. Its chats stay.
+
+    DLQ-99: each chat keeps its own session instructions and its place in the list, and what it sends next
+    holds nothing of the project any more.
+    """
+    project = get_project(project_id, user_id)
+    PROJECT_CONTEXT.delete_project(project_id)
     PROJECTS.pop(project_id, None)
-    # Detach project from existing conversations
-    for cid, convo in CONVERSATIONS.items():
+    for convo in list(CONVERSATIONS.values()):
         if convo.get("project_id") == project_id and convo.get("user_id", "default") == user_id:
+            session_override, mode = normalize_session_instructions(convo, project)
+            convo["session_override"] = session_override
+            convo["instruction_mode"] = mode
             convo["project_id"] = None
+            convo["system_prompt"] = resolve_conversation_system_prompt(convo, {})
             convo.setdefault("context_events", []).append(
                 {
                     "type": "project_detached",
@@ -4670,7 +4688,6 @@ def delete_project(project_id: str, user_id: str = Depends(get_current_user)):
                     "applies_to": "future_messages_only",
                 }
             )
-    PROJECT_CONTEXT.delete_project(project_id)
     save_projects(PROJECTS)
     save_conversations(CONVERSATIONS)
     return {"status": "deleted", "project_id": project_id}

@@ -12,12 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-80 added, 57 changed, 87 fixed, 9 removed.
+81 added, 57 changed, 87 fixed, 9 removed.
 
 ### Added
 
 #### Chat
 
+- Project Home renames a project and deletes one. Delete asks first. It removes the instructions, BRAIN, files, artifacts and notepad for good and keeps the chats, which then have no project. A chat that was attached no longer carries the instructions of a deleted project, and a reply that was being written while its project was deleted is saved. DLQ-99 2026-12-28
 - Attach several text files and up to three images together by picker, paste or drop. Remove individual files before sending. DLQ-98 2026-12-26
 
 - The steps of a finished tool run are saved with its chat, with what each call was asked and what it gave, so they are still there after DaveLLM restarts. Long text is shortened, and secrets the router recognizes are hidden. Runs saved before this change keep showing their short summary. [#142][pr142] 2026-12-26

@@ -327,6 +327,8 @@ const projectContextBudget = document.getElementById("projectContextBudget");
 const projectBudgetTotal = document.getElementById("projectBudgetTotal");
 const projectHomeInstructions = document.getElementById("projectHomeInstructions");
 const projectHomeInstructionsCount = document.getElementById("projectHomeInstructionsCount");
+const projectHomeName = document.getElementById("projectHomeName");
+const deleteProjectBtn = document.getElementById("deleteProject");
 const saveProjectInstructionsBtn = document.getElementById("saveProjectInstructions");
 const projectFileForm = document.getElementById("projectFileForm");
 const projectFileInput = document.getElementById("projectFileInput");
@@ -2134,7 +2136,7 @@ function showProjectPart(part) {
 // The fields a reader writes in, by the part that saves them, and the value the router holds for each.
 // A field that differs is unsaved, and a refresh leaves every field of that part alone.
 const PROJECT_FIELDS = {
-    instructions: [projectHomeInstructions, projectOutputDirectory, projectContextBudget],
+    instructions: [projectHomeInstructions, projectOutputDirectory, projectContextBudget, projectHomeName],
     brain: [brainPinned, brainActive, brainRecent, brainThreshold],
 };
 const projectHomeSaved = new Map();
@@ -2340,6 +2342,7 @@ function populateProjectHomepage(data) {
         data.components.project_instructions.content || "",
         data.project.output_directory || "",
         data.context_budget.total,
+        data.project.name,
     ]);
     const brain = data.components.brain;
     const brainDeleted = Boolean(brain.deleted_at);
@@ -2517,6 +2520,12 @@ async function openProjectHome(projectId) {
 async function saveProjectInstructions() {
     if (!projectHomeProjectId) return;
     const opening = projectHomeOpening;
+    const name = projectHomeName.value.trim();
+    if (!name) {
+        projectHomeStatus.textContent = "Give the project a name first.";
+        projectHomeName.focus();
+        return;
+    }
     const values = projectPartValues("instructions");
     saveProjectInstructionsBtn.disabled = true;
     projectHomeStatus.textContent = "Saving project settings...";
@@ -2527,6 +2536,7 @@ async function saveProjectInstructions() {
                 method: "PUT",
                 headers: authHeaders({ "Content-Type": "application/json" }),
                 body: JSON.stringify({
+                    name,
                     output_directory: projectOutputDirectory.value.trim(),
                     system_prompt: projectHomeInstructions.value,
                     context_budget_tokens: Number.parseInt(projectContextBudget.value, 10)
@@ -2536,6 +2546,7 @@ async function saveProjectInstructions() {
         if (!response.ok) throw new Error(await apiError(response));
         if (opening === projectHomeOpening) markProjectPartSaved("instructions", values);
         await loadProjects();
+        drawProjects();
         await refreshProjectHomepage();
         projectHomeStatus.textContent = "Project settings saved. New tool runs use the saved output folder.";
         previewTools();
@@ -2544,6 +2555,65 @@ async function saveProjectInstructions() {
     } finally {
         saveProjectInstructionsBtn.disabled = false;
     }
+}
+
+// Every place outside Project Home that names a project.
+function drawProjects() {
+    renderConversationList();
+    renderProjectCards();
+    updateContextStrip();
+    const inNotepad = projects.find((item) => item.project_id === notepadLoadedProjectId);
+    if (inNotepad) notepadProjectName.textContent = inNotepad.name;
+}
+
+// DLQ-99: the router deletes what the project holds and keeps its chats, which then have no project.
+async function deleteProject() {
+    const projectId = projectHomeProjectId;
+    if (!projectId) return;
+    const count = Object.values(state.conversations).filter((chat) => chat.project_id === projectId).length;
+    const chats = count === 0 ? "It has no chats." : `Its ${count === 1 ? "chat stays" : `${count} chats stay`} in the list, with no project.`;
+    if (!confirm(`Delete the project "${projectHomeHeading.textContent}"? Its instructions, BRAIN, files, artifacts and notepad are deleted for good. ${chats}`)) return;
+    const opening = projectHomeOpening;
+    deleteProjectBtn.disabled = true;
+    projectHomeStatus.textContent = "Deleting the project...";
+    try {
+        const response = await fetch(
+            routerEndpoint(`/projects/${encodeURIComponent(projectId)}`),
+            { method: "DELETE", headers: authHeaders() }
+        );
+        // 404: another window deleted it already.
+        if (!response.ok && response.status !== 404) throw new Error(await apiError(response));
+    } catch (error) {
+        projectHomeStatus.textContent = `Delete failed: ${error.message}`;
+        return;
+    } finally {
+        deleteProjectBtn.disabled = false;
+    }
+    await forgetProject(projectId);
+    if (opening === projectHomeOpening) {
+        resetProjectHome();
+        projectHomeDialog.close();
+        if (document.activeElement === document.body) (document.getElementById("projectsView").hidden ? projectSelect : document.getElementById("newProjectButton")).focus();
+    }
+    notifyConsole("Project deleted.");
+}
+
+async function forgetProject(projectId) {
+    projects = projects.filter((item) => item.project_id !== projectId);
+    Object.values(state.conversations).forEach((chat) => { if (chat.project_id === projectId) chat.project_id = null; });
+    if (selectedProjectId === projectId) {
+        selectedProjectId = "";
+        localStorage.setItem("dave_project_id", "");
+    }
+    if (notepadLoadedProjectId === projectId) {
+        // What was typed and not saved yet has no project to go to.
+        clearTimeout(notepadSaveTimer);
+        notepadSaveTimer = null;
+        notepadLoadedProjectId = null;
+        if (!notepadPanel.hidden) closeProjectNotepad();
+    }
+    await loadProjects();
+    drawProjects();
 }
 
 async function uploadProjectReference(event) {
@@ -3599,6 +3669,7 @@ projectHomeDialog.addEventListener("cancel", (event) => {
     closeProjectHome();
 });
 
+if (deleteProjectBtn) deleteProjectBtn.addEventListener("click", deleteProject);
 if (saveProjectInstructionsBtn) {
     saveProjectInstructionsBtn.addEventListener("click", saveProjectInstructions);
 }

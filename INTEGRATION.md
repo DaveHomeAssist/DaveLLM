@@ -300,6 +300,7 @@ A router that starts without `DAVE_NODES` now lists no nodes and says so in its 
 - `POST /projects/{project_id}/files`, plus file `PUT`, `reindex`, and `DELETE` routes, own local upload, status, attach/detach, reindex, and deletion. Only attached, successfully indexed UTF-8 text chunks are eligible for requests.
 - Artifact list/get/update/delete routes own retained assistant outputs. Attached-chat responses are captured automatically; pinning affects retrieval priority and archiving removes an artifact from request context.
 - BRAIN get/update/delete, compact, revisions, and restore routes own tiered durable context. Updates use optimistic revision checks; deletion is soft until the configured recovery window expires.
+- `PUT /projects/{project_id}` changes the fields it names; `name` cannot be blank (422). `DELETE /projects/{project_id}` removes the project with its instructions, BRAIN, files, artifacts and notepad for good. Its chats stay, with `project_id` `null` and without the project's instructions.
 - `POST /projects/{project_id}/context-preview` returns the exact assembled next-request messages and budget without calling a model or mutating the conversation.
 - `PUT /conversations/{conversation_id}/project` is the only route that reattaches an existing chat. It records a future-only context event. A `null` project creates a General chat context.
 

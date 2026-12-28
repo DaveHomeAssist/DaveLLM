@@ -118,7 +118,7 @@ J21 through J24 cover Cluster status, image generation, supervised desktop actio
 | FR-09 | Templates | New conversations may use `general`, `code_review`, or `brainstorm`; template CRUD is not provided. |
 | FR-10 | Layered instructions | Global, project, and session layers resolve into one exact primary system message in global-to-project-to-session order, with later layers taking precedence. |
 | FR-11 | Instruction inspection | The UI shows editable available layers, precedence, character/token estimates, and a scrollable exact-effective preview. |
-| FR-12 | Project Home | Each project owns Instructions, File Context Uploads, Artifact History, and BRAIN as separate components with independent lifecycle controls. Unsaved text in one is never changed by an action on another, and closing asks before it is lost. |
+| FR-12 | Project Home | Each project owns Instructions, File Context Uploads, Artifact History, and BRAIN as separate components with independent lifecycle controls. Unsaved text in one is never changed by an action on another, and closing asks before it is lost. A project can be renamed there, and deleted after a question; its chats stay, with no project. |
 | FR-13 | Context preview | An authenticated preview returns exact next-request messages and budget use without calling a model or mutating the conversation. |
 | FR-14 | File context | Project files are bounded to 10 MB. Only attached, successfully indexed UTF-8 text chunks are eligible for request context. The chat and project pickers flag PDF and Word documents before reading or uploading them and suggest a text file. |
 | FR-15 | Artifacts | Eligible assistant outputs from attached chats are captured; artifacts may be inspected, pinned, archived, edited, or deleted. |
@@ -176,7 +176,7 @@ Compaction writes a recoverable immutable revision before promotion. Soft-delete
 | Surface | Responsibility |
 |---|---|
 | Chat | Composer, streaming transcript, attachments, dictation, instruction access, copy/notepad actions, and visible node/model/project state. |
-| Projects | Create projects, browse project cards and open Project Home. |
+| Projects | Create projects, browse project cards and open Project Home, where a project is renamed or deleted. |
 | Cluster | Node health, monitoring, on-call history, model scorecard and cost estimates. |
 | Live | Supervise Computer Use runs, review actions and stop input. |
 | Settings | Theme, browser session key and background notifications. |

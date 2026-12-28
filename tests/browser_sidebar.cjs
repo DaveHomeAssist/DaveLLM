@@ -7,7 +7,7 @@
 // search, because a chat gets words only from a model.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const { holdProjectHomePage } = require("./project_home_page.cjs");
+const { holdProjectHomePage, holdProjectRenameAndDelete } = require("./project_home_page.cjs");
 const { watchPolicy } = require("./policy_watch.cjs");
 const { launchHeld } = require("./held_browser.cjs");
 const base = process.env.SIDEBAR_URL || "http://127.0.0.1:18879";
@@ -390,6 +390,9 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.equal(await page.locator("#projectHomeInstructionsCount").innerText(), "16,385 characters, about 4,097 of 4,096 tokens. Too long by about 1.");
         await page.locator("#projectHomeClose").click();
         await page.locator("#discardProjectText").click();
+        const working = await page.evaluate(() => [convoProjectFilter, selectedProjectId]);
+        await holdProjectRenameAndDelete(page, context);
+        await page.evaluate(async ([filter, project]) => { await setWorkingProject(project); setConvoProjectFilter(filter); }, working);
 
         // New project dialog also shows its characters and tokens, guards over-budget instructions, and resets on open.
         await page.locator('[data-view="projects"]').click();
@@ -564,7 +567,7 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
 
         assert.deepEqual(errors, []);
         await policy.check(page, "sidebar fixture");
-        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, the right click menu of chats, projects, messages, files and nodes by pointer and keyboard, shortcuts behind a dialog, a chat deleted in another window, 6 theme and width checks, 0 content security policy violations.");
+        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, the right click menu of chats, projects, messages, files and nodes by pointer and keyboard, shortcuts behind a dialog, a chat deleted in another window, a project renamed and deleted, 6 theme and width checks, 0 content security policy violations.");
     } finally {
         await browser.close();
     }

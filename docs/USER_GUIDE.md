@@ -41,6 +41,7 @@ To ask about a photo, choose a vision model and use **Image**. You can also drop
 
 - Press Cmd K on a Mac or Ctrl K elsewhere to open the command palette. For an incomplete answer, use **Continue** when offered. **Ask again** retries a question with no answer.
 - In **Project Home**, choose **Artifacts** and **Open** to inspect a saved reply. Earlier replies can share a title. Use **Pin** to keep one handy. **Add to notepad** saves a reply to project notes. **Send to chat** uses the full note.
+- To rename a project, open **Project Home**, change **Project name** under **Instructions** and choose **Save project settings**. **Delete project** asks first, then removes the project's instructions, BRAIN, files, artifacts and notepad for good. Its chats stay in the list, with no project.
 - Under **BRAIN**, add a lasting fact to **Pinned facts and decisions** and choose **Save BRAIN**. Check the new revision. Select an earlier revision and **Restore revision** to recover its contents.
 - Open **Live** only for a configured Computer Use session. Review each proposed action there before allowing it.
 - On a configured image host, choose **Attach**, then **Generate** to open the image dialog. Enter a description and choose **Generate draft**. Check **Gallery**. **Export PNG** saves a copy.
@@ -53,6 +54,6 @@ To ask about a photo, choose a vision model and use **Image**. You can also drop
 - A message can include up to three photos in the composer. Resize a photo if its encoded copy exceeds 5 MiB. Attachments use plain chat. A selected model may lack vision, tools or both.
 - An API key belongs to the current browser tab. The desktop login and the browser login are separate. Never paste credentials into a conversation.
 - A long chat can exceed the selected model’s context. Check the context preview, and keep durable instructions in the project. Pending approvals expire and do not survive router restarts.
-- There is no in-app project rename, project deletion or complete backup and restore workflow. Exporting a conversation is not a backup of its project.
+- There is no complete backup and restore workflow in the app, and a deleted project cannot be brought back. Exporting a conversation is not a backup of its project.
 
 See the [journey map](JOURNEYS.md) for coverage and the [operator guide](OPERATIONS.md) for setup.
