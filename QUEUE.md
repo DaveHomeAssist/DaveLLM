@@ -205,11 +205,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Recommended on record: B, within 1.0.0-rc.1.
 
 - [ ] **R7**: Close FastAPI's own documentation routes
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T04:29:57+00:00`
+  - `lease_until:` `2026-12-28T06:29:57+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision R7; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
