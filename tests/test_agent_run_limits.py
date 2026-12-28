@@ -45,7 +45,7 @@ async def run_and_settle(router, **overrides):
 @pytest.mark.parametrize("field,value", [
     ("max_input_tokens", 0), ("max_input_tokens", 262145),
     ("max_input_tokens", True), ("max_input_tokens", 1.5),
-    ("total_wall_seconds", 0), ("total_wall_seconds", 301),
+    ("total_wall_seconds", 0), ("total_wall_seconds", 901),
     ("total_wall_seconds", True), ("total_wall_seconds", "nan"),
 ])
 def test_invalid_limit_never_creates_run(router_factory, field, value):
@@ -73,7 +73,7 @@ def test_default_deadline_usage_and_selected_schema_estimate(router_factory):
         created = new_run(client, selected_tools=["system.info"], max_tokens=1024)
         final = settled(client, created.json()["run_id"])
     assert final["status"] == "completed"
-    assert final["limits"] == {"max_input_tokens": None, "total_wall_seconds": 300.0}
+    assert final["limits"] == {"max_input_tokens": None, "total_wall_seconds": 900.0}
     payload = json.loads(route.calls.last.request.content)
     assert payload["options"]["num_predict"] == 1024
     assert len(route.calls) == 1
@@ -83,7 +83,7 @@ def test_default_deadline_usage_and_selected_schema_estimate(router_factory):
     assert usage["request_sent"] is True and usage["status"] == "completed"
     assert usage["prompt_tokens"] == 42 and usage["generated_tokens"] == 7
     snapshot = final["snapshot"]
-    assert 299 <= (datetime.fromisoformat(snapshot["deadline_at"]) - datetime.fromisoformat(snapshot["created_at"])).total_seconds() <= 300
+    assert 899 <= (datetime.fromisoformat(snapshot["deadline_at"]) - datetime.fromisoformat(snapshot["created_at"])).total_seconds() <= 900
 
 
 @pytest.mark.asyncio

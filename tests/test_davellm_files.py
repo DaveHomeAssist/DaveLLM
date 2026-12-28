@@ -1,9 +1,12 @@
 """Shared extended-tool helpers, exercised only against disposable pytest roots."""
 
 import os
+from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 
+import davellm_files
 from davellm_files import (
     DEFAULT_IGNORED_DIRS, bound_text, cursor_scope, decode_cursor, display_path,
     encode_cursor, is_text_file, looks_binary, paginate, relative_display, walk_tree,
@@ -130,6 +133,113 @@ def test_walk_stops_at_the_depth_limit_and_reports_it(tmp_path):
             walk_tree(root, root, **{"max_depth": 1, "max_entries": 1, **invalid})
     with pytest.raises(ValueError):
         walk_tree(tmp_path / "top.txt", root, max_depth=1, max_entries=1)
+
+
+@pytest.mark.parametrize("descriptors", [True, False], ids=["pinned", "fallback"])
+def test_walk_metadata_stays_with_the_scanned_directory(tmp_path, monkeypatch, descriptors):
+    if descriptors and not (davellm_files.DESCRIPTOR_WALK and davellm_files._DESCRIPTOR_SCAN):
+        pytest.skip("no directory descriptor support")
+    monkeypatch.setattr(davellm_files, "DESCRIPTOR_WALK", descriptors)
+    root = tmp_path.resolve() / "root"
+    original = write(root / "folder" / "note", "first")
+    before = original.stat()
+    scan = os.scandir
+    scanned = []
+
+    @contextmanager
+    def move_after_scan(directory):
+        scanned.append(isinstance(directory, int))
+        with scan(directory) as entries:
+            names = list(entries)
+            if len(scanned) == 2:
+                original.parent.rename(tmp_path / "saved")
+                write(original, "replacement")
+            yield iter(names)
+
+    monkeypatch.setattr(os, "scandir", move_after_scan)
+    result = walk_tree(root, root, max_depth=2, max_entries=10)
+    assert scanned == [descriptors, descriptors]
+    if descriptors:
+        assert [(item.display, item.size) for item in result.entries] == [("folder", None), ("folder/note", 5)]
+        assert result.entries[-1].modified == before.st_mtime
+    else:
+        assert [item.display for item in result.entries] == ["folder"]
+        assert result.unreadable_dirs == 1
+
+
+def test_relative_walk_preserves_caller_paths(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    note = write(Path("root") / "folder" / "note")
+    result = walk_tree(note.parent, Path("root"), max_depth=1, max_entries=1)
+    assert [(item.path, item.display) for item in result.entries] == [(note, "folder/note")]
+
+
+@pytest.mark.parametrize("depth", [1, 2])
+def test_walk_rechecks_queued_directories_and_depth_probes(tmp_path, monkeypatch, depth):
+    root = tmp_path.resolve() / "root"
+    folder = root / "folder"
+    folder.mkdir(parents=True)
+    write(tmp_path / "other" / "unrelated")
+    scan = os.scandir
+    scans = []
+
+    def checked_scan(directory):
+        scans.append(directory)
+        if len(scans) == 2:
+            folder.rename(tmp_path / "saved")
+            folder.symlink_to(tmp_path / "other", target_is_directory=True)
+        return scan(directory)
+
+    monkeypatch.setattr(os, "scandir", checked_scan)
+    result = walk_tree(root, root, max_depth=depth, max_entries=10)
+    assert len(scans) == 2
+    assert [entry.display for entry in result.entries] == ["folder"]
+    assert not result.depth_limited and not result.truncated
+    for descriptor in scans:
+        if isinstance(descriptor, int):
+            with pytest.raises(OSError):
+                os.fstat(descriptor)
+
+
+def test_single_file_listing_does_not_follow_an_admitted_parent_that_changed(tmp_path):
+    root = tmp_path.resolve() / "root"
+    note = write(root / "folder" / "note")
+    other = write(tmp_path / "other" / "note", "replacement")
+    note.parent.rename(tmp_path / "saved")
+    note.parent.symlink_to(other.parent, target_is_directory=True)
+    with pytest.raises((davellm_files.FileToolError, davellm_files.PathNotAllowed)):
+        davellm_files.list_files({"path": "folder/note"}, resolve=lambda _: note, roots=[root])
+
+
+@pytest.mark.parametrize("depth", [1, 2])
+def test_queued_directory_identity_is_checked_before_scanning(tmp_path, monkeypatch, depth):
+    root = tmp_path.resolve() / "root"
+    folder = root / "folder"
+    folder.mkdir(parents=True)
+    read_info = davellm_files.directory_stat
+
+    def replace_after_stat(directory, name):
+        info = read_info(directory, name)
+        if name == "folder":
+            folder.rename(tmp_path / "saved")
+            write(folder / "replacement")
+        return info
+
+    monkeypatch.setattr(davellm_files, "directory_stat", replace_after_stat)
+    result = walk_tree(root, root, max_depth=depth, max_entries=10)
+    assert [item.display for item in result.entries] == ["folder"]
+    assert result.unreadable_dirs == int(depth == 2)
+    assert not result.depth_limited
+
+
+def test_depth_probe_only_counts_visible_children(tmp_path):
+    root = tmp_path.resolve() / "root"
+    write(root / "folder" / ".env")
+    write(root / "folder" / ".git" / "ignored")
+    (root / "folder" / "alias").symlink_to(".env")
+    result = walk_tree(root, root, max_depth=1, max_entries=1)
+    assert [item.display for item in result.entries] == ["folder"]
+    assert not result.depth_limited and not result.truncated
 
 
 def test_walk_stops_at_the_entry_limit_deterministically(tmp_path):

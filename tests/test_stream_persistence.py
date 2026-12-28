@@ -5,6 +5,8 @@ of the reply leaves the same title a complete reply does.
 
 DLQ-34: a node stream that closes without Ollama's final ``done`` line is an ending like the others.
 The reply is not complete, so the text shown is kept marked incomplete with one fixed reason.
+
+DLQ-112: a reply the model ends without a word is no reply. The question stays, and nothing else is kept.
 """
 
 import asyncio
@@ -554,3 +556,54 @@ def test_the_stored_not_kept_reply_is_what_the_routes_send(router_factory, monke
     router, client, _ = router_factory()
     fixture = json.loads(NOT_KEPT_FIXTURE.read_text(encoding="utf-8"))
     assert not_kept_exchange(router, client, monkeypatch) == {"events": fixture["events"]}
+
+
+# DLQ-112: the model ended its reply without a word ----------------------------------------------
+
+EMPTY_FIXTURE = Path(__file__).parent / "fixtures" / "davellm" / "reply_empty.json"
+NO_TEXT = "The model returned no text; no reply was saved"
+
+
+def assert_only_the_question_is_kept(router, cid, stored):
+    assert router.CONVERSATIONS[cid]["messages"] == [{"role": "user", "content": "hello"}] == saved(router, cid)
+    assert title(router, cid) == "hello"
+    assert stored == []
+    assert not router.COST_LOG.exists() and performance_rows(router) == []
+
+
+@pytest.mark.parametrize("lines", [(), (line("  \n"),), (THINKING_LINE,)],
+                         ids=["nothing at all", "only blank text", "only reasoning"])
+def test_a_streamed_reply_without_text_saves_no_reply_and_says_so(router_factory, monkeypatch, lines):
+    router, client, _ = router_factory()
+    response, stored = send_while(router, client, monkeypatch, "/chat/stream", "blank", lambda owner: None,
+                                  ends_early(*lines, line("", done=True)))
+    sent = events(response.text)
+    assert [e for e in sent if "error" in e] == [{"error": NO_TEXT, "done": True}]
+    assert not any("stats" in e or "sources" in e or "notice" in e for e in sent)
+    assert sent[-1] == {"token": "", "done": True, "message_count": 1}
+    assert "plan" not in response.text
+    assert_only_the_question_is_kept(router, "blank", stored)
+    assert router.MODEL_HEALTH == {} and router.RECENT_ERRORS == []  # the node answered
+
+
+@pytest.mark.parametrize("content", ["", "  \n"], ids=["nothing at all", "only blank text"])
+def test_a_reply_of_chat_without_text_saves_no_reply_and_says_so(router_factory, monkeypatch, content):
+    router, client, _ = router_factory()
+    response, stored = send_while(router, client, monkeypatch, "/chat", "blank", lambda owner: None, ollama_chat_json(content))
+    assert (response.status_code, response.json()) == (422, {"detail": NO_TEXT})
+    assert_only_the_question_is_kept(router, "blank", stored)
+
+
+def empty_exchange(router, client, monkeypatch):
+    """What /chat/stream sends, and what the chat then holds, when the model ends its reply without a word."""
+    response, _ = send_while(router, client, monkeypatch, "/chat/stream", "blank", lambda owner: None,
+                             ends_early(line("", done=True)))
+    shown = client.get("/conversations/blank", headers=AUTH).json()
+    return {"events": events(response.text), "messages": shown["messages"]}
+
+
+def test_the_stored_empty_reply_is_what_the_routes_send(router_factory, monkeypatch):
+    """tests/test_composer.mjs and tests/browser_console.cjs feed these events to the app."""
+    router, client, _ = router_factory()
+    fixture = json.loads(EMPTY_FIXTURE.read_text(encoding="utf-8"))
+    assert empty_exchange(router, client, monkeypatch) == {key: fixture[key] for key in ("events", "messages")}

@@ -150,14 +150,16 @@ def test_macos_launcher_adds_only_a_healthy_optional_duncan_node():
     assert "resolve_node_ip duncan" not in launcher
 
 
-@pytest.mark.parametrize(("hostname", "local_healthy", "duncan_ip", "expected"), [
-    ("Mickey", True, "192.0.2.3", ["dominic", "walter", "duncan", "mickey"]),
-    ("Mickey", False, "192.0.2.3", ["dominic", "walter", "duncan"]),
-    ("Mickey", True, "", ["dominic", "walter", "mickey"]),
-    ("MacBook-Air", True, "192.0.2.3", ["dominic", "walter", "duncan"]),
+@pytest.mark.parametrize(("hostname", "tunnel", "local_healthy", "duncan_ip", "expected"), [
+    ("Mickey", False, True, "192.0.2.3", ["dominic", "walter", "duncan", "mickey"]),
+    ("Mickey", False, False, "192.0.2.3", ["dominic", "walter", "duncan"]),
+    ("Mickey", False, True, "", ["dominic", "walter", "mickey"]),
+    ("MacBook-Air", True, True, "192.0.2.3", ["dominic", "walter", "duncan", "mickey"]),
+    ("MacBook-Air", True, False, "192.0.2.3", ["dominic", "walter", "duncan"]),
+    ("MacBook-Air", False, True, "192.0.2.3", ["dominic", "walter", "duncan"]),
 ])
-def test_macos_launcher_adds_mickey_only_when_local_ollama_is_healthy(
-    tmp_path: Path, hostname: str, local_healthy: bool, duncan_ip: str,
+def test_macos_launcher_adds_mickey_only_on_healthy_local_or_tunneled_ollama(
+    tmp_path: Path, hostname: str, tunnel: bool, local_healthy: bool, duncan_ip: str,
     expected: list[str],
 ):
     jq = shutil.which("jq")
@@ -177,6 +179,7 @@ resolve_node_ip() {
 }
 resolve_optional_node_ip() { printf '%s\n' "$DUNCAN_IP"; }
 ollama_is_healthy() { return 0; }
+mickey_tunnel_ready() { [[ "$TUNNEL" == 1 ]]; }
 mock_scutil() { printf '%s\n' "$TEST_HOSTNAME"; }
 mock_curl() {
     printf '%s\n' "$@" > "$PROBE_LOG"
@@ -185,24 +188,25 @@ mock_curl() {
 ''' + section + '\nprintf "%s\n" "$nodes_json"\n'
     result = subprocess.run(
         ["bash", "-c", script], capture_output=True, text=True, check=True, timeout=5,
-        env={**os.environ, "JQ_BIN": jq, "DUNCAN_IP": duncan_ip, "TEST_HOSTNAME": hostname,
+        env={**os.environ, "JQ_BIN": jq, "DUNCAN_IP": duncan_ip, "TEST_HOSTNAME": hostname, "TUNNEL": str(int(tunnel)),
              "LOCAL_HEALTHY": str(int(local_healthy)), "PROBE_LOG": str(probe_log)},
     )
     nodes = json.loads(result.stdout)
     assert [node["id"] for node in nodes] == expected
+    url = "http://127.0.0.1:21434" if tunnel else "http://127.0.0.1:11434"
     if "mickey" in expected:
         # DLQ-38: the local node says it answers on a GPU, so Auto node ranks it with the GPU nodes.
         assert nodes[-1] == {
-            "id": "mickey", "name": "Mickey", "url": "http://127.0.0.1:11434", "profile": {"compute": "gpu"},
+            "id": "mickey", "name": "Mickey", "url": url, "profile": {"compute": "gpu"},
         }
     # Dominic is the only CPU node; every other node the launcher lists says gpu.
     assert {node["id"]: node["profile"]["compute"] for node in nodes} == {
         node_id: ("cpu" if node_id == "dominic" else "gpu") for node_id in expected
     }
-    if hostname == "Mickey":
+    if hostname == "Mickey" or tunnel:
         assert probe_log.read_text().splitlines() == [
             "--noproxy", "*", "--fail", "--silent", "--max-time", "4",
-            "http://127.0.0.1:11434/api/tags",
+            f"{url}/api/tags",
         ]
     else:
         assert not probe_log.exists()

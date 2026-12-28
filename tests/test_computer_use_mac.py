@@ -40,6 +40,7 @@ class FakeMac:
         self.rows = [row(20, 7, "TextEdit", "Notes"), row(10, 3, "Electron", "Live · DaveLLM")]
         self.front = 20
         self.under = (0, [])
+        self.focus = (20, [{**element("AXTextArea", "Body"), "id": "body", "bounds": (0, 0, 600, 400)}])
         self.events, self.held = [], set()
         self.gate, self.stop_after = None, None
 
@@ -75,6 +76,9 @@ class FakeMac:
 
     def elements_at(self, x, y):
         return self.under
+
+    def focused_elements(self):
+        return self.focus
 
     def bring_forward(self, pid, number, name):
         if self.refuse_focus:
@@ -315,6 +319,89 @@ def test_focus_finds_a_window_by_app_name_and_checks_it_came_forward(desktop):
 
 
 # Controls ---------------------------------------------------------------------------------------
+
+def test_mac_rechecks_the_parent_button_after_moving_the_pointer(runtime):
+    api, active = runtime
+    button = {**element("AXButton"), "id": "first", "bounds": (0, 0, 500, 500)}
+    api.under = (20, [element("AXStaticText", value="Notes"), button])
+    args = {"x": 100, "y": 200}
+    assert active.expect("computer.click", args)["name"] == "Notes"
+    mouse = api.mouse
+
+    def move(*event):
+        mouse(*event)
+        button["id"] = "second"
+
+    api.mouse = move
+    with pytest.raises(ComputerUseError, match="review"):
+        cu.run_computer_tool("computer.click", args)
+    assert [event[0] for event in api.events] == ["move"]
+    active.expect("computer.click", args)
+    cu.run_computer_tool("computer.click", args)
+    assert [event[0] for event in api.events[-3:]] == ["move", "left down", "left up"]
+
+
+def test_mac_requires_the_same_focused_element_even_without_a_name(runtime):
+    api, active = runtime
+    args = {"text": "hi"}
+    field = api.focus[1][0]
+    field["title"] = ""
+    active.capture()
+    active.expect("computer.type", args)
+    field["id"] = "replacement"
+    with pytest.raises(ComputerUseError, match="review"):
+        cu.run_computer_tool("computer.type", args)
+    assert not api.events
+    active.capture()
+    active.expect("computer.type", args)
+    cu.run_computer_tool("computer.type", args)
+    assert len(api.events) == 4 and not api.held
+
+
+def test_mac_focus_must_belong_to_the_window_that_will_receive_input(runtime):
+    api, active = runtime
+    api.focus = (80, api.focus[1])
+    active.capture()
+    args = {"keys": "cmd+v"}
+    active.expect("computer.key", args)
+    with pytest.raises(ComputerUseError, match="review"):
+        cu.run_computer_tool("computer.key", args)
+    assert not api.events
+
+
+def test_mac_document_and_native_role_cannot_change_behind_the_same_button(runtime):
+    api, active = runtime
+    button = {**element("AXButton", "Notes"), "id": "a", "bounds": (0, 0, 400, 400), "document_generation": 1}
+    api.under = (20, [button])
+    args = {"x": 100, "y": 100}
+    for update in ({"document_generation": 2}, {"role": "AXPopUpButton"}, {"window_id": "20:99"}):
+        active.expect("computer.click", args)
+        button.update(update)
+        with pytest.raises(ComputerUseError, match="review"):
+            cu.run_computer_tool("computer.click", args)
+        assert not api.events
+
+
+def test_a_mac_drag_releases_at_its_origin_if_the_drop_changes(runtime):
+    api, active = runtime
+    source = {**element("AXButton", "Source"), "id": "a", "bounds": (0, 0, 400, 400)}
+    drop = {**element("AXButton", "Drop"), "id": "b", "bounds": (600, 0, 1200, 400)}
+    api.elements_at = lambda x, y: (20, [source if x < 400 else drop])
+    args = {"x": 100, "y": 100, "x2": 500, "y2": 100}
+    active.expect("computer.drag", args)
+    mouse = api.mouse
+
+    def change(*event):
+        mouse(*event)
+        if event[0] == mac.LEFT_DRAGGED:
+            drop["id"] = "replaced"
+
+    api.mouse = change
+    with pytest.raises(ComputerUseError, match="review"):
+        cu.run_computer_tool("computer.drag", args)
+    assert api.events[-1][:3] == ("left up", 144, 90)
+    assert not api.held and active.log.history[-1].status == "partial"
+
 
 @pytest.mark.parametrize("chain, control", [
     ([element("AXButton", "Send")], ("Send", "button")),

@@ -207,8 +207,18 @@ def test_the_name_of_a_native_button_is_read(desktop):
             if row is None:
                 return False
             left, top, right, bottom = map(int, row["box"])
-            found[:] = [desktop.driver.control_at(x, y) for y in range(bottom - 60, bottom - 8, 8) for x in range(left + 20, right, 30)]
-            return {"name": "Send now", "role": "button"} in found
+            found.clear()
+            for y in range(bottom - 60, bottom - 8, 8):
+                for x in range(left + 20, right, 30):
+                    control = desktop.driver.control_at(x, y)
+                    found.append((control["name"], control["role"]))
+                    if found[-1] != ("Send now", "button"):
+                        continue
+                    # A second lookup must identify the same native button.
+                    identity = control.get("id")
+                    if identity and desktop.driver.control_at(x, y).get("id") == identity:
+                        return True
+            return False
         assert until(look, 15), found
     finally:
         dialog.terminate()

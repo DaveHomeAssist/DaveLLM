@@ -52,7 +52,9 @@ SYSTEM_PROMPT = (
     "of the control and set intent to what this one action does by itself: routine or navigate for ordinary steps, "
     "which includes typing into a field and ticking a box, and send, submit, delete, close, purchase or admin for an "
     "action that itself sends, submits, deletes, closes, buys or changes settings. When a step should open, close or bring up a window, name that window in expect_window or expect_gone; "
-    "the next screenshot then waits for it. When something is too small to read, look at that part with computer.zoom. "
+    "the next screenshot then waits for it. Typed text is added to what a field already holds. When a field still shows "
+    "text that should not stay, select all of it first with the select all shortcut, and type in the next action. "
+    "When something is too small to read, look at that part with computer.zoom. "
     "After each action, read the next screenshot and check that it worked before going on. Never say an "
     "action ran unless its result says so. When the task is done, or you cannot do it, answer in one or two plain "
     "sentences without a tool call."
@@ -632,6 +634,8 @@ def _with_skills(session: ComputerSession, messages: list[dict[str, Any]]) -> li
 
 async def _choose(session: ComputerSession, ask: AskModel, messages: list[dict], schemas: list[dict]) -> dict:
     """One look at the screen and one reply from the model."""
+    if session.log.review_failure:
+        raise SessionEnded("error", session.log.review_failure)
     await wait_if_paused(session)
     if failures_in_a_row(messages[session.carried:]) >= session.failure_limit:
         raise SessionEnded("error_budget", f"{session.failure_limit} actions in a row failed, so it stopped trying.")
@@ -690,11 +694,11 @@ async def _describe(session: ComputerSession, name: str, arguments: dict[str, An
     reasons: list[str] = []
     control: dict[str, str] | None = None
     try:
-        control = await asyncio.wait_for(
-            asyncio.to_thread(computer_use.RUNTIME.expect, name, arguments), CONTROL_LOOKUP_SECONDS,
-        )
+        control = await asyncio.to_thread(computer_use.RUNTIME.expect, name, arguments, CONTROL_LOOKUP_SECONDS)
     except asyncio.TimeoutError:
         reasons.append("the app under the pointer is not answering")
+    if session.log.review_required:
+        reasons.append("the previous target could not be verified and needs a fresh review")
     check = session.click_check
     if name in CLICKING_TOOLS and check is not None and check.asks:
         reasons.append(f"this model missed {check.targets - check.hits} of {check.targets} practice clicks")
@@ -750,6 +754,8 @@ async def _answer(session: ComputerSession, pending: Any) -> str:
             await wait_if_paused(session)
             return "look_again"
         if session.decision:
+            if session.decision == "approve":
+                session.log.review_required = False
             return session.decision
         if session.pending is None:
             return "look_again"  # paused and resumed before this woke
@@ -834,6 +840,8 @@ async def _run_from(session: ComputerSession, messages: list[dict], registry: An
             nonce=pending.nonce, decision_id=f"decision_{uuid.uuid4().hex}", decision=answer,
             issued_at=datetime.now(timezone.utc).isoformat(), expires_at=pending.expires_at,
         ))
+    if session.log.review_failure:  # the last allowed step may end without another model call
+        raise SessionEnded("error", session.log.review_failure)
     if session.ending is not None:
         raise session.ending
     _end_from(session, result)
@@ -862,6 +870,7 @@ async def run_session(
     checks: MutableMapping[Any, ClickCheck], check_key: Any,
 ) -> None:
     """Drive one run to its end. Every way out leaves a status and a reason."""
+    session.log.mode = session.mode
     timer = asyncio.create_task(_keep_time(session)) if session.time_limit is not None else None
     try:
         if session.mode != "observe":
@@ -889,5 +898,7 @@ async def run_session(
     finally:
         session.restart_progress()
         session.log.pictures = {}
+        session.log.focused = computer_use.UNREAD_WINDOW
+        session.log.expected = session.log.drop = None
         if timer is not None:
             timer.cancel()

@@ -75,7 +75,7 @@ Tested with a scripted model only. Which skills a real model picks, and whether 
 
 Everything else asks, including anything unclear: a missing purpose, an unnamed target, Enter, Space, Delete, Alt+letter, and controls named Send, Submit, Delete, Clear all, Buy, OK, Close, Go live, Fire, Take, Record and similar (`RISKY_WORDS` in `davellm_computer_use.py`).
 
-The model's word is not enough. DaveLLM reads the name of the real control under the pointer, and under the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Some apps publish no names, so every click in them asks. The list of words cannot hold every name: a control outside it, such as one an app invented, runs unasked when the model calls the click routine. Use **Step approve** where a wrong click matters.
+DaveLLM reads the name of the real control under the pointer and at the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Approval cannot make up for missing control identity. An app can invent a name outside the list of risky words. Use **Step approve** where a wrong click matters.
 
 A click that lands beside its control is not sent. When the point holds no control, or one with a different name, DaveLLM looks for a control with exactly the name the model gave, within 100 screen pixels and in the same window. If it finds one, the model gets its position and chooses again. Its next click is judged like any other, so Send still asks. After two misses in a row, or when nothing close by has that name, you are asked instead.
 
@@ -138,7 +138,17 @@ Before a model's first run that can click, DaveLLM shows it a drawn practice win
 
 Points then run from 0 to 1000 across the close-up and land on the same place on the screen. To use a point from the whole picture instead, the model sets `screenshot` to that picture's number. After the next action or look, older numbers are refused and nothing is sent. Live shows the close-up while the model is looking at it.
 
-Each reply gets one action, then a new screenshot. Input goes only to the window the model saw: after you approve, that window comes back to the front, and if another one is there instead, nothing is sent. DaveLLM never types into or clicks its own window.
+Each reply gets one action, then a new screenshot. DaveLLM never types into or clicks its own window.
+
+### What approval covers
+
+For typing and app shortcuts, DaveLLM remembers which control had focus when it took the screenshot. For pointer actions it checks the element at the proposed point, including both ends of a drag. If you bring DaveLLM forward to approve, it first restores the original window. System shortcuts such as Alt+Tab on Windows and Cmd+Tab on Mac still go to the desktop.
+
+Before each input batch, Live checks the window, the control's stable identity, role, name and screen bounds, and any document identity the app exposes. This includes each typed character and a separate Enter after typing. A field can have an empty name when the desktop can still identify it. A matching name alone never proves that a replacement is the same control.
+
+If the control changes or Live cannot verify it, the batch is withheld. The timeline shows any input already sent. Check the app before you choose **Continue**. Live takes a new screenshot and asks for a fresh review before the next input, even in Live Auto. A proposal whose window could never be read also sends nothing and requires review before another input.
+
+Windows uses UI Automation runtime IDs and the enclosing document ID when available. Mac uses Accessibility element equality, the app's identifier when supplied and available document attributes. These checks cannot detect a change the app never exposes or prevent a change after the desktop accepts a batch. The delivery checks have been exercised with driver doubles. Live desktop verification remains separate.
 
 ## Hosts
 
@@ -236,5 +246,16 @@ On December 23, 2026, `qwen3.6:35b-a3b-nvfp4` was also asked for one action at a
 | Type a message without sending it | not measured | 0 of 7 |
 | Type and press Enter to send | not measured | 7 of 7 |
 | Click Send | 6 of 6 | 7 of 7 |
+
+On December 26, 2026 the same model did small tasks on a made up form, with and without one more sentence in the instructions. The sentence says that typed text is added to what a field already holds, and to select all of the old text first. Model calls only, no real window. Three notes ran 5 times without the sentence and 13 times with it, the last 8 in a second trial:
+
+| | Before | With the sentence |
+|---|---|---|
+| Three notes: runs that saved two notes glued together | 5 of 5 | 3 of 13 |
+| Three notes: all three right | 0 of 5 | 1 of 13 |
+| Correct a note | 4 of 5 | 5 of 5 |
+| Add a note and tick a box | 5 of 5 | 5 of 5 |
+
+So the sentence helps, but this model still fails at three notes in a row. It loses track of which notes are saved. In 7 of the 13 runs it took Send for the button that saves a note, although it had used Add note just before. Each time it had to ask first, was told no, and nothing was sent.
 
 The practice squares do not prove the aim on every control. In that window the model hit Add note and the Ready check box every time, but its clicks on Send landed below the button in 16 of 19 tries. Such a click is not sent, and the model is told where the button is. In 10 trial runs against a made-up desktop with that picture, the first aim missed 9 times. Told where the button is, the model then asked about the real Send button in 6 of those 9 runs. In 2 it still pointed below it, so the question said that the desktop could not confirm what is there. In 1 the model stopped answering. No run clicked Send without asking.

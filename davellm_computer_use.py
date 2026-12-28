@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import re
 import struct
@@ -138,6 +139,13 @@ class StoppedError(ComputerUseError):
         super().__init__(STOPPED_MESSAGE)
 
 
+class TargetChanged(ComputerUseError):
+    """An approval cannot be reused after the desktop target becomes uncertain."""
+
+    def __init__(self, reason: str = "The control changed or could not be verified.") -> None:
+        super().__init__(reason + " A fresh review is required before sending more input.")
+
+
 @dataclass(frozen=True)
 class MonitorInfo:
     id: int
@@ -245,15 +253,51 @@ class ActionRecord:
 
 
 @dataclass(frozen=True)
+class ControlIdentity:
+    """Driver evidence only. Never include native references or document IDs in the transcript."""
+
+    id: object
+    role: str
+    name: str
+    bounds: tuple[float, ...]
+    native_role: object
+    document_generation: object
+
+
+def _identity(control: Mapping[str, Any], window_id: str, point: tuple[int, int] | None) -> ControlIdentity | None:
+    stable = control.get("id")
+    role, name = control.get("role"), control.get("name")
+    native = control.get("native_role")
+    bounds = control.get("bounds")
+    if not window_id.strip() or control.get("window_id", window_id) != window_id:
+        return None
+    if "window_pid" in control and (window_id.split(":", 1)[0] != str(control["window_pid"]) or window_id.endswith(":0")):
+        return None
+    if type(stable) not in (int, str, tuple) or not stable or isinstance(stable, str) and not stable.strip():
+        return None
+    if not isinstance(role, str) or not (role.strip() or native) or not isinstance(name, str):
+        return None
+    if (not isinstance(bounds, (tuple, list)) or len(bounds) != 4
+            or not all(type(value) in (float, int) and math.isfinite(value) for value in bounds)):
+        return None
+    left, top, right, bottom = bounds
+    if left >= right or top >= bottom or point and not (left <= point[0] < right and top <= point[1] < bottom):
+        return None
+    return ControlIdentity(stable, role, name, tuple(bounds), native, control.get("document_generation"))
+
+
+@dataclass(frozen=True)
 class ExpectedWindow:
-    """The window an action was meant for, noted when the model proposed it."""
+    """One reviewed point or the focus at the time of the screenshot."""
 
     id: str
     title: str
-    by_point: bool
+    point: tuple[int, int] | None
+    control: ControlIdentity | None
+    document_generation: object
 
 
-UNREAD_WINDOW = ExpectedWindow("", "", False)  # stands until the desktop has said which window an action is for
+UNREAD_WINDOW = ExpectedWindow("", "", None, None, None)
 
 
 @dataclass(frozen=True)
@@ -277,9 +321,14 @@ class RunLog:
     pictures: dict[int, Frame] = field(default_factory=dict)  # the last whole screenshot sent and its close-ups, by number
     zoom: tuple[int, int, int, int] | None = None  # the area to show next, in pixels of the monitor
     active: dict[str, Any] = field(default_factory=dict)  # the window in front when `frame` was taken
+    focused: ExpectedWindow = UNREAD_WINDOW
+    mode: str | None = None  # set by the Live loop, absent for standalone driver calls
     label: str | None = None  # the control under the proposed point, when it is known
     role: str = ""  # and what kind of control that is
     expected: ExpectedWindow | None = None
+    drop: ExpectedWindow | None = None
+    review_required: bool = False
+    review_failure: str = ""
     described: dict[str, Any] | None = None  # how the proposed action was judged, for its timeline entry
 
 
@@ -353,6 +402,43 @@ class ActionGate:
             if remaining <= 0:
                 return
             self._changed.wait(timeout=min(0.05, remaining))
+
+
+class _ReviewedGate:
+    """Only the current action uses this view of the gate. Stop can interrupt a slow lookup."""
+
+    def __init__(self, gate: ActionGate, verify: Callable[[], bool]) -> None:
+        self.gate, self.verify = gate, verify
+        self.wait, self.check = gate.wait, gate.check
+
+    def run(self, token: int, deliver):
+        self.check(token)
+        try:
+            matched = _read_desktop(self.verify, CONTROL_NAME_SECONDS)
+        except TimeoutError:
+            matched = False
+        self.check(token)
+        if not matched:
+            raise TargetChanged()
+        return self.gate.run(token, deliver)
+
+
+def _read_desktop(read: Callable, seconds: float):
+    """Bound a read without giving a late answer any path to change the review or send input."""
+    answers = []
+
+    def ask() -> None:
+        try:
+            answers.append(read())
+        except Exception:
+            answers.append(None)  # platform diagnostics can include private desktop data
+
+    thread = threading.Thread(target=ask, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise TimeoutError
+    return answers[0]
 
 
 def encode_png(rgb: bytes, width: int, height: int) -> bytes:
@@ -671,8 +757,12 @@ class ComputerDriver:
         """The top-level window under a screen point."""
         raise NotImplementedError
 
-    def control_at(self, x: int, y: int) -> dict[str, str]:
-        """The name and role of the control under a screen point, or empty strings when it has none."""
+    def focused_control(self) -> dict[str, Any]:
+        """The current keyboard recipient, with the same evidence as control_at."""
+        return {}
+
+    def control_at(self, x: int, y: int) -> dict[str, Any]:
+        """The control at a point. Input also needs its stable id and screen bounds."""
         return {"name": "", "role": ""}
 
 
@@ -896,11 +986,19 @@ class MockDriver(ComputerDriver):
     def window_at(self, x: int, y: int) -> dict[str, Any]:
         return self.active_window()  # the mock desktop shows one full-screen window at a time
 
-    def control_at(self, x: int, y: int) -> dict[str, str]:
+    def focused_control(self) -> dict[str, Any]:
+        return {"id": "field", "name": "", "role": "text field", "bounds": (0, 0, 200, 40)}
+
+    def control_at(self, x: int, y: int) -> dict[str, Any]:
         for item in self.controls:
             left, top, right, bottom = item["box"]
             if left <= x < right and top <= y < bottom:
-                return {"name": item["name"], "role": item["role"]}
+                return {"id": id(item), "bounds": item["box"], **item}
+        for monitor in self._monitors:
+            left, top = monitor.origin_x, monitor.origin_y
+            if left <= x < left + monitor.width and top <= y < top + monitor.height:
+                return {"id": "canvas", "name": "", "role": "", "native_role": "canvas",
+                        "bounds": (left, top, left + monitor.width, top + monitor.height)}
         return {"name": "", "role": ""}
 
 
@@ -948,7 +1046,7 @@ class WindowsDriver(ComputerDriver):
         try:
             self._accessibility = _Accessibility(ctypes, wintypes)
         except Exception:
-            self._accessibility = None  # control names are extra evidence; input works without them
+            self._accessibility = None  # observation still works, reviewed input needs identity
 
     def _define_structs(self) -> None:
         ctypes = self._ctypes
@@ -1334,10 +1432,19 @@ class WindowsDriver(ComputerDriver):
         self.user32.GetClassNameW(root, name, 64)
         return name.value in TASKBAR_CLASSES  # its clock ticks
 
-    def control_at(self, x: int, y: int) -> dict[str, str]:
+    def _recipient(self, control: dict[str, Any]) -> dict[str, Any]:
+        if control.get("hwnd"):
+            root = self.user32.GetAncestor(control["hwnd"], 2)  # GA_ROOT
+            return {**control, "window_id": str(root or "")}
+        return control or {"name": "", "role": ""}
+
+    def focused_control(self) -> dict[str, Any]:
+        return self._recipient(self._accessibility.focused_control()) if self._accessibility else {}
+
+    def control_at(self, x: int, y: int) -> dict[str, Any]:
         if self._accessibility is None:
             return {"name": "", "role": ""}
-        return self._accessibility.control_at(x, y)
+        return self._recipient(self._accessibility.control_at(x, y))
 
     def _came_forward(self, target: int) -> bool:
         deadline = time.monotonic() + 0.5
@@ -1385,52 +1492,139 @@ class WindowsDriver(ComputerDriver):
 
 
 class _Accessibility:
-    """Reads the name and role of the control under a point through Microsoft Active Accessibility."""
+    """Windows UI Automation. Read name, role, bounds and runtime ID from one IUIAutomationElement."""
 
     ROLES = {
-        0x0C: "menu item", 0x1E: "link", 0x22: "list item", 0x24: "tree item", 0x25: "tab", 0x28: "graphic",
-        0x29: "text", 0x2A: "text field", 0x2B: "button", 0x2C: "check box", 0x2D: "radio button",
-        0x38: "button", 0x39: "button", 0x3A: "button", 0x3E: "button", 0x09: "window", 0x0F: "document",
+        50000: "button", 50002: "check box", 50004: "text field",
+        50005: "link", 50006: "graphic", 50007: "list item", 50011: "menu item", 50013: "radio button",
+        50019: "tab", 50020: "text", 50024: "tree item", 50030: "document", 50031: "button", 50032: "window",
     }
 
     def __init__(self, ctypes: Any, wintypes: Any) -> None:
-        class VARIANT(ctypes.Structure):
-            _fields_ = [("vt", wintypes.WORD), ("reserved", wintypes.WORD * 3),
-                        ("value", ctypes.c_void_p), ("extra", ctypes.c_void_p)]
+        from uuid import UUID
 
-        self.ctypes, self.POINT, self.VARIANT = ctypes, wintypes.POINT, VARIANT
-        pointer, result = ctypes.c_void_p, ctypes.c_long
+        self.ctypes, self.POINT, self.RECT = ctypes, wintypes.POINT, wintypes.RECT
+        guid = ctypes.c_byte * 16
+        self.clsid = guid.from_buffer_copy(UUID("ff48dba4-60ef-4201-aa87-54103eef594e").bytes_le)
+        self.iid = guid.from_buffer_copy(UUID("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee").bytes_le)
         self.ole32 = ctypes.WinDLL("ole32")
-        self.ole32.CoInitializeEx.argtypes, self.ole32.CoInitializeEx.restype = [pointer, wintypes.DWORD], result
         self.oleaut32 = ctypes.WinDLL("oleaut32")
-        self.oleaut32.SysFreeString.argtypes, self.oleaut32.SysFreeString.restype = [pointer], None
-        self.from_point = ctypes.WinDLL("oleacc").AccessibleObjectFromPoint
-        self.from_point.argtypes, self.from_point.restype = [wintypes.POINT, pointer, pointer], result
-        self.release = ctypes.WINFUNCTYPE(ctypes.c_ulong, pointer)
-        self.read = ctypes.WINFUNCTYPE(result, pointer, VARIANT, pointer)
+        pointer, result = ctypes.c_void_p, ctypes.c_long
+        for function, returns, args in (
+            (self.ole32.CoInitializeEx, result, [pointer, wintypes.DWORD]),
+            (self.ole32.CoUninitialize, None, []),
+            (self.ole32.CoCreateInstance, result, [pointer, pointer, wintypes.DWORD, pointer, pointer]),
+            (self.oleaut32.SysFreeString, None, [pointer]),
+            (self.oleaut32.SafeArrayGetLBound, result, [pointer, wintypes.UINT, pointer]),
+            (self.oleaut32.SafeArrayGetUBound, result, [pointer, wintypes.UINT, pointer]),
+            (self.oleaut32.SafeArrayAccessData, result, [pointer, pointer]),
+            (self.oleaut32.SafeArrayUnaccessData, result, [pointer]),
+            (self.oleaut32.SafeArrayDestroy, result, [pointer]),
+        ):
+            function.restype, function.argtypes = returns, args
 
-    def control_at(self, x: int, y: int) -> dict[str, str]:
-        ctypes = self.ctypes
-        started = self.ole32.CoInitializeEx(None, 0)
+    def _method(self, obj, slot, *types):
+        c = self.ctypes
+        table = c.cast(obj, c.POINTER(c.POINTER(c.c_void_p))).contents
+        return c.WINFUNCTYPE(c.c_long, c.c_void_p, *types)(table[slot])
+
+    def _release(self, obj):
+        if obj.value:
+            self._method(obj, 2)(obj)  # IUnknown::Release
+
+    def _get(self, obj, slot, result, *args):
+        c = self.ctypes
+        value = result()
+        read = self._method(obj, slot, *(type(arg) for arg in args), c.POINTER(result))
+        if read(obj, *args, c.byref(value)) != 0:
+            raise ComputerUseError("Could not read the Windows control")
+        return value
+
+    def _runtime_id(self, element) -> tuple[int, ...]:
+        c, api = self.ctypes, self.oleaut32
+        array = self._get(element, 4, c.c_void_p)  # GetRuntimeId, SAFEARRAY of int
+        if not array.value:
+            return ()
         try:
-            found, child = ctypes.c_void_p(), self.VARIANT()
-            if self.from_point(self.POINT(x, y), ctypes.byref(found), ctypes.byref(child)) != 0 or not found.value:
-                return {"name": "", "role": ""}
-            table = ctypes.cast(ctypes.cast(found, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            low, high, data = c.c_long(), c.c_long(), c.POINTER(c.c_int)()
+            if (api.SafeArrayGetLBound(array, 1, c.byref(low)) or api.SafeArrayGetUBound(array, 1, c.byref(high))
+                    or api.SafeArrayAccessData(array, c.byref(data))):
+                return ()
             try:
-                text, role, name = ctypes.c_void_p(), self.VARIANT(), ""
-                if self.read(table[10])(found, child, ctypes.byref(text)) == 0 and text.value:  # get_accName
-                    name = ctypes.wstring_at(text.value)
-                    self.oleaut32.SysFreeString(text)
-                number = 0
-                if self.read(table[13])(found, child, ctypes.byref(role)) == 0 and role.vt == 3:  # get_accRole, VT_I4
-                    number = int(role.value or 0) & 0xFFFFFFFF
-                return {"name": " ".join(name.split())[:200], "role": self.ROLES.get(number, "")}
+                return tuple(data[:high.value - low.value + 1])
             finally:
-                self.release(table[2])(found)
+                api.SafeArrayUnaccessData(array)
         finally:
+            api.SafeArrayDestroy(array)
+
+    def _name(self, element) -> str:
+        c = self.ctypes
+        text = self._get(element, 23, c.c_void_p)  # CurrentName, never the value of an edit box
+        try:
+            return c.wstring_at(text.value) if text.value else ""
+        finally:
+            self.oleaut32.SysFreeString(text)
+
+    def _describe(self, automation, element) -> dict[str, Any]:
+        c = self.ctypes
+        pid = self._get(element, 20, c.c_int).value  # CurrentProcessId
+        kind = self._get(element, 21, c.c_int).value  # CurrentControlType
+        bounds = self._get(element, 43, self.RECT)  # CurrentBoundingRectangle
+        stable = self._runtime_id(element)
+        # Virtual controls have no HWND. Walk to their host, noting the enclosing document if present.
+        document = stable if kind == 50030 else None
+        seen = {stable}
+        current, walker = element, c.c_void_p()
+        try:
+            hwnd = self._get(current, 36, c.c_void_p).value  # CurrentNativeWindowHandle
+            if not hwnd:
+                walker = self._get(automation, 16, c.c_void_p)  # RawViewWalker
+            while not hwnd and walker.value:
+                parent = self._get(walker, 3, c.c_void_p, current)  # GetParentElement
+                if current is not element:
+                    self._release(current)
+                current = parent
+                if not current.value:
+                    break
+                parent_id = self._runtime_id(current)
+                if not parent_id or parent_id in seen:
+                    return {}  # no reliable path to a host window
+                seen.add(parent_id)
+                if document is None and self._get(current, 21, c.c_int).value == 50030:
+                    document = parent_id
+                hwnd = self._get(current, 36, c.c_void_p).value
+        finally:
+            if current is not element:
+                self._release(current)
+            self._release(walker)
+        return {"id": (pid, stable) if pid and stable and hwnd else None, "hwnd": hwnd,
+                "name": self._name(element), "role": self.ROLES.get(kind, ""), "native_role": kind,
+                "bounds": (bounds.left, bounds.top, bounds.right, bounds.bottom), "document_generation": document}
+
+    def _control(self, point=None) -> dict[str, Any]:
+        c, ole = self.ctypes, self.ole32
+        started = ole.CoInitializeEx(None, 0)
+        automation, element = c.c_void_p(), c.c_void_p()
+        try:
+            if ole.CoCreateInstance(self.clsid, None, 1, self.iid, c.byref(automation)) or not automation.value:
+                return {}
+            # ElementFromPoint and GetFocusedElement on the calling thread's IUIAutomation.
+            element = (self._get(automation, 7, c.c_void_p, point) if point is not None
+                       else self._get(automation, 8, c.c_void_p))
+            return self._describe(automation, element) if element.value else {}
+        except ComputerUseError:
+            return {}
+        finally:
+            self._release(element)
+            self._release(automation)
             if started >= 0:
-                self.ole32.CoUninitialize()
+                ole.CoUninitialize()
+
+    def focused_control(self) -> dict[str, Any]:
+        return self._control()
+
+    def control_at(self, x: int, y: int) -> dict[str, Any]:
+        return self._control(self.POINT(x, y))
 
 
 def select_driver(choice: str | None = None) -> ComputerDriver:
@@ -1464,8 +1658,10 @@ def select_driver(choice: str | None = None) -> ComputerDriver:
     return UnavailableDriver("Computer Use desktop control is available on Windows and Mac. This host reports capability and does not crash.")
 
 
-def _expected(window: Mapping[str, Any], by_point: bool) -> ExpectedWindow:
-    return ExpectedWindow(str(window.get("id") or ""), str(window.get("title") or ""), by_point)
+def _expected(window: Mapping[str, Any], control: Mapping[str, Any], point: tuple[int, int] | None) -> ExpectedWindow:
+    window_id = str(window.get("id") or "")
+    return ExpectedWindow(window_id, str(window.get("title") or ""), point, _identity(control, window_id, point),
+                          window.get("document_generation"))
 
 
 def _around() -> list[tuple[int, int]]:
@@ -1487,6 +1683,9 @@ class ComputerRuntime:
         """Hand the desktop to a new run. Anything still running for the last one fails its next gate check."""
         self.gate.reset()
         log.zoom = None
+        log.expected = log.drop = log.described = None
+        log.focused = UNREAD_WINDOW
+        log.review_failure = ""
         self.log = log
 
     def stop(self) -> None:
@@ -1500,10 +1699,15 @@ class ComputerRuntime:
     def capture(self) -> Frame:
         log, token = self.log, self.gate.token()
         active = self.driver.active_window()
+        try:
+            focused = None if log.mode == "observe" else _read_desktop(self.driver.focused_control, CONTROL_NAME_SECONDS)
+        except TimeoutError:
+            focused = None
+        target = _expected(active, focused or {}, None)
         frame = self.driver.capture(log.monitor_id)
         self.gate.check(token)
         with self._lock:
-            log.frame, log.active = frame, active
+            log.frame, log.active, log.focused = frame, active, target
             log.frame_number += 1
         return frame
 
@@ -1576,18 +1780,12 @@ class ComputerRuntime:
 
     def _label_at(self, point: tuple[int, int], seconds: float) -> str:
         """The control's name, or nothing when the app does not answer in time."""
-        found: list[str] = []
-
-        def ask() -> None:
-            try:
-                found.append(str(self.driver.control_at(*point).get("name") or ""))
-            except Exception:
-                pass  # no name is no match
-
-        thread = threading.Thread(target=ask, daemon=True)
-        thread.start()
-        thread.join(max(0.05, min(seconds, CONTROL_NAME_SECONDS)))
-        return found[0] if found else ""
+        try:
+            label = _read_desktop(lambda: self.driver.control_at(*point).get("name"),
+                                  max(0.05, min(seconds, CONTROL_NAME_SECONDS)))
+        except TimeoutError:
+            return ""
+        return str(label or "")
 
     def _compare(self, wanted: Expectation, label: Callable[[], str]) -> tuple[list[str], list[str]]:
         """What holds and what does not, in words."""
@@ -1642,35 +1840,48 @@ class ComputerRuntime:
         require_on_scale(across, down, frame, space)
         return map_point(across, down, frame, space)
 
-    def expect(self, name: str, arguments: Mapping[str, Any]) -> dict[str, str]:
-        """Note which window a proposed action is for, and return the control under its point.
+    def _target(self, point: tuple[int, int] | None,
+                window: Mapping[str, Any] | None = None) -> tuple[ExpectedWindow, dict[str, str]]:
+        if window is None:
+            window = self.driver.window_at(*point) if point else self.driver.active_window()
+        try:
+            control = (self.driver.control_at(*point) if point else self.driver.focused_control()) or {}
+        except Exception:
+            control = {}  # distinguish an unreadable control from a missing window
+        target = _expected(window, control, point)
+        return target, {"name": str(control.get("name") or ""), "role": str(control.get("role") or "")}
 
-        An empty result means the action cannot run at all, so there is nothing to ask about.
-        """
+    def expect(self, name: str, arguments: Mapping[str, Any], seconds: float = CONTROL_NAME_SECONDS) -> dict[str, str]:
+        """Freeze the same evidence used to judge this proposal. Only labels go to classification."""
         log = self.log
         system = name == "computer.key" and self.driver.keys.system(normalize_combo(str(arguments.get("keys") or "")))
-        aimed = name in POINT_TOOLS or (name in KEYBOARD_TOOLS and not system)
-        log.expected, log.label, log.role = UNREAD_WINDOW if aimed else None, None, ""
+        log.expected, log.drop, log.label, log.role = None, None, None, ""
         control = {"name": "", "role": ""}
-        try:
-            if name in POINT_TOOLS:
-                try:
-                    x, y = self.point(arguments)
-                except (ComputerUseError, KeyError, TypeError, ValueError):
-                    return {}  # the tool reports the same problem when it runs
-                window, by_point = self.driver.window_at(x, y), True
-                log.expected = _expected(window, by_point)
-                control = dict(self.driver.control_at(x, y))
-                log.label, log.role = str(control.get("name") or ""), str(control.get("role") or "")
-                if name == "computer.drag":
-                    control["drop"] = self.driver.control_at(*self.point(arguments, "x2", "y2"))["name"]
-            elif aimed:
-                window, by_point = log.active, False
-            else:
-                return control
-        except (ComputerUseError, KeyError, TypeError, ValueError):
+        if name in KEYBOARD_TOOLS and not system:
+            log.expected = log.focused
+        if name not in POINT_TOOLS:
             return control
-        log.expected = _expected(window, by_point)
+        log.expected = UNREAD_WINDOW
+        try:
+            points = [self.point(arguments)]
+            if name == "computer.drag":
+                points.append(self.point(arguments, "x2", "y2"))
+        except (ComputerUseError, KeyError, TypeError, ValueError):
+            return {}  # the tool reports the same problem when it runs
+        # Both reads share one deadline. Keep a known window even if the control lookup times out.
+        deadline = time.monotonic() + seconds
+        windows = _read_desktop(lambda: [self.driver.window_at(*point) for point in points], seconds)
+        if not windows or not all(windows):
+            return control
+        log.expected = _expected(windows[0], {}, points[0])
+        targets = _read_desktop(lambda: [self._target(p, w) for p, w in zip(points, windows)],
+                                max(0.0, deadline - time.monotonic()))
+        if targets:
+            log.expected, control = targets[0]
+            log.label, log.role = control["name"], control["role"]
+            if len(targets) == 2:
+                log.drop, end = targets[1]
+                control["drop"] = end["name"]
         return control
 
     def nearby(self, arguments: Mapping[str, Any]) -> tuple[int, int] | None:
@@ -1705,28 +1916,56 @@ class ComputerRuntime:
         down = round((middle[1] - frame.top) * height / max(1, frame.physical_height))
         return (across, down) if 0 <= across <= width and 0 <= down <= height else None
 
-    def return_to_expected(self, token: int, point: tuple[int, int] | None) -> None:
-        """Input goes to the window the model saw. An approval click puts DaveLLM in front, so undo that first."""
-        expected, self.log.expected = self.log.expected, None
+    def return_to_expected(self, token: int, point: tuple[int, int] | None,
+                           drop: tuple[int, int] | None) -> ActionGate | _ReviewedGate:
+        """Restore focus after approval, then verify the original targets at each driver batch."""
+        expected, end = self.log.expected, self.log.drop
+        self.log.expected = self.log.drop = None
         if expected is None:
-            return
+            if self.log.review_required:
+                raise TargetChanged()
+            return self.gate
         if expected is UNREAD_WINDOW:
+            self.log.review_required = True
             raise ComputerUseError("The desktop did not say which window this would go to, so nothing was sent.")
-        if OWN_WINDOW.match(expected.title):
+        targets = (expected, end) if end else (expected,)
+        if any(OWN_WINDOW.match(target.title) for target in targets):
             raise ComputerUseError(OWN_WINDOW_REFUSED)
+        if (expected.point != point or (end.point if end else None) != drop
+                or any(target.control is None for target in targets)):
+            raise TargetChanged()
 
         def current() -> dict[str, Any]:
-            return self.driver.window_at(*point) if expected.by_point and point else self.driver.active_window()
+            read = (lambda: self.driver.window_at(*point)) if point else self.driver.active_window
+            try:
+                window = _read_desktop(read, CONTROL_NAME_SECONDS)
+            except TimeoutError:
+                window = None
+            self.gate.check(token)
+            if not window or not window.get("id"):
+                raise TargetChanged()
+            return window
 
         now = current()
         if str(now.get("id") or "") != expected.id and OWN_WINDOW.match(str(now.get("title") or "")):
-            self.driver.focus(None, expected.id, self.gate, token)
+            try:
+                self.driver.focus(None, expected.id, self.gate, token)
+            except StoppedError:
+                raise
+            except Exception:
+                raise TargetChanged("The original window could not be restored.") from None
+            self.driver.delivered = 0  # restoring focus sent none of the proposed action
             now = current()
         if str(now.get("id") or "") != expected.id:
-            raise ComputerUseError(
-                f"“{expected.title or 'The window'}” is no longer where this would go; "
+            raise TargetChanged(
+                f"“{expected.title or 'The window'}” is no longer where this would go. "
                 f"“{now.get('title') or 'something else'}” is. Nothing was sent. Look at the new screenshot."
             )
+
+        def verify() -> bool:
+            return all(self._target(target.point)[0] == target for target in targets)
+
+        return _ReviewedGate(self.gate, verify)
 
     def record(self, action: ActionRecord) -> ActionRecord:
         with self._lock:
@@ -1800,7 +2039,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
     args = dict(params)
     try:
         window = str(runtime.driver.active_window().get("title") or "")
-    except ComputerUseError:
+    except Exception:
         window = ""
     if name in OBSERVE_TOOLS:
         return _observe(runtime, name, args, window, token)
@@ -1832,38 +2071,48 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
                 raise ComputerUseError("Key combo is empty")
             validate_combo(combo)
         action.expectation = expectation_from(args, point)
-        runtime.return_to_expected(token, point)
-        action.window = str(driver.active_window().get("title") or "")
+        drop = (action.screen_x2, action.screen_y2) if name == "computer.drag" else None
+        if runtime.log.mode and runtime.log.expected is None:
+            if name != "computer.focus" and not (name == "computer.key" and driver.keys.system(combo)):
+                raise TargetChanged()
+        gate = runtime.return_to_expected(token, point, drop)
+        try:
+            action.window = str(driver.active_window().get("title") or "")
+        except Exception:
+            raise TargetChanged() from None
         if action.expectation is not None:
             action.expected = runtime.already(action.expectation)
         driver.delivered = 0
         if name == "computer.move":
-            driver.move(*point, runtime.gate, token)
+            driver.move(*point, gate, token)
             action.result = f"moved to {point[0]},{point[1]}"
         elif name == "computer.click":
             button, count = str(args.get("button") or "left"), int(args.get("count") or 1)
-            driver.click(*point, button, count, runtime.gate, token)
+            driver.click(*point, button, count, gate, token)
             action.result = f"{button} click x{count} at {point[0]},{point[1]}"
         elif name == "computer.drag":
-            driver.drag(*point, action.screen_x2, action.screen_y2, runtime.gate, token)
+            driver.drag(*point, action.screen_x2, action.screen_y2, gate, token)
             action.result = f"dragged {point[0]},{point[1]} to {action.screen_x2},{action.screen_y2}"
         elif name == "computer.scroll":
-            driver.scroll(*point, int(args.get("dx") or 0), int(args.get("dy") or 0), runtime.gate, token)
+            driver.scroll(*point, int(args.get("dx") or 0), int(args.get("dy") or 0), gate, token)
             action.result = f"scrolled dx={args.get('dx') or 0} dy={args.get('dy') or 0}"
         elif name == "computer.type":
-            driver.type_text(text, runtime.gate, token)
+            driver.type_text(text, gate, token)
             action.result = f"typed {typed} characters"
             if args.get("submit") is True:
-                driver.key(("enter",), runtime.gate, token)
+                driver.key(("enter",), gate, token)
                 action.result += " and pressed enter"
         elif name == "computer.key":
-            driver.key(combo, runtime.gate, token)
+            driver.key(combo, gate, token)
             action.result = "pressed " + driver.keys.label(combo)
         else:
             focused = driver.focus(args.get("title"), args.get("id"), runtime.gate, token)
             action.window = str(focused.get("title") or window)
             action.result = f"focused {action.window}"
     except Exception as exc:
+        if isinstance(exc, TargetChanged):
+            runtime.log.review_required = True
+            runtime.log.review_failure = str(exc)
         stopped = isinstance(exc, StoppedError)
         reason = "stopped" if stopped else str(exc) if isinstance(exc, ComputerUseError) else COMPUTER_TOOL_FAILURE
         if not driver.delivered:

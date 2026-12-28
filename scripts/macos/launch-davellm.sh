@@ -82,6 +82,22 @@ ollama_is_healthy() {
     /usr/bin/curl --fail --silent --max-time 4 "${node_url}/api/tags" >/dev/null 2>&1
 }
 
+# Only trust the listener owned by the operator's dedicated SSH LaunchAgent.
+mickey_tunnel_ready() {
+    local label="com.davellm.mickey-ollama-tunnel" pid attempt
+    [[ -f "${HOME}/Library/LaunchAgents/${label}.plist" ]] || return 1
+    # At login launchd can start the backend before SSH has bound its port.
+    for attempt in 1 2 3 4 5; do
+        pid="$(/bin/launchctl list "$label" 2>/dev/null | /usr/bin/awk '/"PID" =/ {sub(/;$/, "", $3); print $3}')" || return 1
+        if [[ "$pid" == <-> ]] && /usr/sbin/lsof -nP -a -p "$pid" -c ssh -iTCP@127.0.0.1:21434 -sTCP:LISTEN >/dev/null 2>&1; then
+            return 0
+        fi
+        [[ "$attempt" == 5 ]] || /bin/sleep 1
+    done
+    print -u2 -- "DaveLLM launcher: Mickey tunnel unavailable"
+    return 1
+}
+
 dominic_ip="$(resolve_node_ip dominic)"
 walter_ip="$(resolve_node_ip walter)"
 duncan_node="null"
@@ -100,8 +116,13 @@ else
     print -u2 -- "DaveLLM launcher: optional node offline or not found: duncan"
 fi
 mickey_node="null"
+mickey_url=""
 if [[ "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" == "Mickey" ]]; then
     mickey_url="http://127.0.0.1:11434"
+elif mickey_tunnel_ready; then
+    mickey_url="http://127.0.0.1:21434"
+fi
+if [[ -n "$mickey_url" ]]; then
     if /usr/bin/curl --noproxy '*' --fail --silent --max-time 4 "${mickey_url}/api/tags" >/dev/null 2>&1; then
         mickey_node="$($JQ_BIN -cn --arg url "$mickey_url" \
             '{id: "mickey", name: "Mickey", url: $url, profile: {compute: "gpu"}}')"

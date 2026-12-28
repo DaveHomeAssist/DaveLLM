@@ -16,7 +16,7 @@ import socket
 import threading
 import shutil
 import numpy as np
-from itertools import cycle
+from itertools import chain, cycle
 from typing import Dict, List, Literal, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 from pathlib import Path
@@ -761,8 +761,8 @@ def describe_node_error(node: NodeConfig, exc: Exception) -> str:
         )
     if isinstance(exc, httpx.ConnectError):
         return (
-            f"cannot connect to {node.url} (is Ollama running and bound beyond "
-            "loopback? set OLLAMA_HOST=0.0.0.0:11434 on the node)"
+            f"cannot connect to {node.url} (check Ollama, OLLAMA_HOST and the "
+            "SSH tunnel for remote nodes. See deploy/README.md)"
         )
     return f"{type(exc).__name__} talking to {node.url}: {exc}"
 
@@ -3011,17 +3011,28 @@ def resolve_conversation_system_prompt(conversation: dict, project: dict) -> str
     return get_instruction_layers(conversation, project)["effective"]
 
 
+def is_empty_reply(message: dict) -> bool:
+    """DLQ-112: a reply without a word. Older routers saved one when the model returned no text.
+
+    A model reads it back and repeats it. A message that carries a tool call is not empty.
+    """
+    content = message.get("content")
+    blank = not content or (isinstance(content, str) and not content.strip())
+    return message.get("role") == "assistant" and blank and not message.get("tool_calls")
+
+
 def chat_turns(messages: List[dict]) -> List[tuple[int, dict]]:
     """The turns of a chat a model reads, each with its place in the saved chat.
 
     Persisted legacy instructions at the start are left out (they are one of the instruction
-    layers), and so are image references and reader-only keys, which are for the reader (DLQ-10).
+    layers), and so are image references and reader-only keys, which are for the reader (DLQ-10),
+    and replies without a word (DLQ-112).
     """
     legacy_count = len(get_leading_system_messages(messages))
     return [
         (place, {k: v for k, v in m.items() if k not in READER_ONLY_KEYS} if READER_ONLY_KEYS & m.keys() else m)
         for place, m in enumerate(messages[legacy_count:], legacy_count)
-        if m.get("type") != IMAGE_REF_TYPE
+        if m.get("type") != IMAGE_REF_TYPE and not is_empty_reply(m)
     ]
 
 
@@ -3406,13 +3417,17 @@ def empty_output_limit_error(
     return None
 
 
-def error_event(error: str, output_limit: dict | None) -> str:
+def error_event(error: str, output_limit: dict | None = None) -> str:
     """The error event of a stream; token, notice and terminal events are unchanged.
 
     DLQ-58: the output limit's own fields go only with its own sentence, so an error that took
     its place after it was found (a save or a close that failed) is sent as it always was.
+    DLQ-73, DLQ-113: text the router did not keep is named by a reason, because there is nothing
+    a client could offer to continue or regenerate.
     """
     extra = output_limit if output_limit is not None and output_limit["error"] == error else {}
+    if error == REPLY_NOT_KEPT:
+        extra = {"reason": "not_kept"}
     return f"data: {json.dumps({**extra, 'error': error, 'done': True})}\n\n"
 
 V1_DEFAULT_TEMPERATURE = 1.0  # what Ollama's OpenAI layer substituted for an absent or null `temperature`
@@ -4030,7 +4045,7 @@ class LifecycleRunRequest(BaseModel):
     error_budget: int = Field(default=LIFECYCLE_ERROR_BUDGET, ge=1, le=8)
     selected_tools: List[str] = Field(default_factory=list, max_length=124)
     max_input_tokens: Optional[int] = Field(default=None, ge=1, le=262_144, strict=True)
-    total_wall_seconds: float = Field(default=300.0, ge=0.1, le=300.0, allow_inf_nan=False, strict=True)
+    total_wall_seconds: float = Field(default=900.0, ge=0.1, le=900.0, allow_inf_nan=False, strict=True)
 
     @field_validator("messages")
     @classmethod
@@ -5358,7 +5373,7 @@ def whole_chat_behind(sent: List[dict], stored: Optional[dict]) -> List[dict]:
     count too, so the summary stands for all of them. Anything else a client sent is used as it is.
     """
     kept = [turn for _, turn in chat_turns((stored or {}).get("messages") or []) if turn.get("role") != "system"]
-    earlier = sent[:-1]
+    earlier = [turn for _, turn in chat_turns(sent[:-1])]
     tail = kept[len(kept) - len(earlier):] if len(kept) > len(earlier) else []
     if earlier and turns_digest(tail) == turns_digest(earlier):
         return [*kept, sent[-1]]
@@ -5619,22 +5634,36 @@ RECORDED_TOOL_RUNS: dict[str, dict] = {}
 HARNESS_STORE.add_remove_listener(lambda run_id: RECORDED_TOOL_RUNS.pop(run_id, None))
 
 
+from davellm_saved_steps import step_details, within_limits  # noqa: E402  below the pinned handlers
+
+
+SUMMARIZED_TOOLS = {
+    "calc.eval", "git.log", "git.diff", "git.show", "file.read_lines", "file.list", "file.search",
+}
+
+
 def saved_tool_activity(snapshot: dict, status: str) -> dict:
-    """Persist a display summary, never tool arguments, credentials or raw transcripts."""
+    """What the chat keeps of a finished run: each call's name, how it ended, and what it was asked and gave.
+
+    The inputs and outputs go through davellm_saved_steps, which hides recognized secrets and shortens
+    long text. The raw transcript, call IDs and approval nonces are not kept.
+    """
     transcript = snapshot.get("transcript") or []
     # Supplied conversation history is not evidence of work done in this turn.
     start = max((i + 1 for i, m in enumerate(transcript) if m.get("role") == "user"), default=0)
     transcript = transcript[start:]
     executed = set(snapshot.get("executed_call_ids") or [])
-    results = {}
+    results, answers = {}, {}  # a call that was refused has an answer, and only one that ran a result
     for message in transcript:
-        if message.get("role") == "tool" and message.get("tool_call_id") in executed:
+        if message.get("role") == "tool":
             try:
                 outcome = json.loads(message.get("content") or "{}")
             except (ValueError, TypeError, RecursionError):
                 continue
             if isinstance(outcome, dict):
-                results[message.get("tool_call_id")] = outcome
+                answers[message.get("tool_call_id")] = outcome
+                if message.get("tool_call_id") in executed:
+                    results[message.get("tool_call_id")] = outcome
     calls = []
     for message in transcript:
         if message.get("role") != "assistant":
@@ -5648,7 +5677,7 @@ def saved_tool_activity(snapshot: dict, status: str) -> dict:
                 elapsed = outcome.get("duration_ms")
                 if isinstance(elapsed, (int, float)) and 0 <= elapsed <= 86400000:
                     step["duration_ms"] = round(elapsed, 1)
-                if step["status"] == "success" and name in {"calc.eval", "git.log", "git.diff", "git.show"}:
+                if step["status"] == "success" and name in SUMMARIZED_TOOLS:
                     try:
                         data = json.loads(outcome.get("result") or "{}")
                     except (ValueError, TypeError, RecursionError):
@@ -5658,8 +5687,17 @@ def saved_tool_activity(snapshot: dict, status: str) -> dict:
                             step["summary"] = str(data["value"])[:64]
                         if name == "git.log" and isinstance(data.get("commits"), list):
                             step["summary"] = f"Commits returned: {len(data['commits'])}"
+                        # A long output is kept shortened, and then these counts can no longer be read from it.
+                        first, count, total = (data.get(key) for key in ("start_line", "line_count", "total_lines"))
+                        if name == "file.read_lines" and all(type(n) is int for n in (first, count, total)) and count:
+                            step["summary"] = f"lines {first}–{first + count - 1} of {total}"
+                        if name == "file.list" and isinstance(data.get("entries"), list):
+                            step["summary"] = f"Entries: {len(data['entries'])}"
+                        if name == "file.search" and isinstance(data.get("matches"), list):
+                            step["summary"] = f"Matches: {len(data['matches'])}"
                         if data.get("truncated") is True:
-                            step["summary"] = "Partial output"
+                            step["summary"] = " · ".join(filter(None, [step.get("summary"), "Partial output"]))
+            step.update(step_details(call.get("function", {}).get("arguments"), answers.get(call.get("id"), {})))
             calls.append(step)
     return {"status": status, "calls": calls}
 
@@ -5711,7 +5749,8 @@ def _record_run(run_id: str, result, binding) -> dict:
     activity = saved_tool_activity(snapshot, result.status)
     # The saved summary is all a reloaded chat shows, so it keeps the cause the run card showed.
     activity.update(_run_cause(result, binding) or {})
-    updated["tool_activity"] = {**conversation.get("tool_activity", {}), str(len(messages)): activity}
+    updated["tool_activity"] = within_limits(
+        {**conversation.get("tool_activity", {}), str(len(messages)): activity})
     title_from_first_message(updated)
     with SAVING:  # a chat saved between these lines would be missing from the copy, or this run from its file
         save_conversations({**CONVERSATIONS, binding.conversation_id: updated})
@@ -5744,6 +5783,19 @@ def _record_if_finished(run_id: str) -> None:
 def submit_feedback(entry: FeedbackEntry, _auth=Depends(require_api_key)):
     """Capture thumbs up/down feedback for adaptive routing."""
     score = max(-1, min(1, entry.score))
+    try:
+        conn = sqlite3.connect(str(FEEDBACK_DB))
+        try:
+            conn.execute(
+                "INSERT INTO feedback (model_id, score, complexity) VALUES (?, ?, ?)",
+                (entry.model_id, score, entry.complexity or 0.0),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        record_error("feedback", type(exc).__name__)
+        raise HTTPException(503, "Could not save feedback") from exc
     MODEL_FEEDBACK[entry.model_id].append({
         "score": score,
         "complexity": entry.complexity or 0.0,
@@ -5752,17 +5804,6 @@ def submit_feedback(entry: FeedbackEntry, _auth=Depends(require_api_key)):
     # Keep last 200 feedbacks per model
     if len(MODEL_FEEDBACK[entry.model_id]) > 200:
         MODEL_FEEDBACK[entry.model_id] = MODEL_FEEDBACK[entry.model_id][-200:]
-    try:
-        conn = sqlite3.connect(str(FEEDBACK_DB))
-        c = conn.cursor()
-        c.execute(
-            "INSERT INTO feedback (model_id, score, complexity) VALUES (?, ?, ?)",
-            (entry.model_id, score, entry.complexity or 0.0)
-        )
-        conn.commit()
-        conn.close()
-    except Exception as e:
-        print(f"⚠️ Failed to persist feedback: {e}")
     return {"status": "ok"}
 
 @app.get("/analytics/costs")
@@ -5911,10 +5952,49 @@ class ConversationSearchRequest(BaseModel):
 
 @app.post("/search")
 def global_search(req: ConversationSearchRequest, user_id: str = Depends(get_current_user)):
-    """Search across all conversations by semantic similarity with substring fallback.
+    """Show literal title and message matches before related messages.
 
     POST only: a query string would put the search terms in the access log."""
-    return search_conversation_messages(req.query, user_id, req.top_k)
+    needle = req.query.strip().casefold()
+    if not needle:
+        return []
+    # Reserve a place for each matching chat before filling spare places with
+    # extra messages. Embeddings can be absent, stale or only partly indexed.
+    first, extra = [], []
+    seen = set()
+    for cid, chat in CONVERSATIONS.items():
+        if chat.get("user_id", "default") != user_id:
+            continue
+        title = chat.get("title") or DEFAULT_CONVO_TITLE
+        matched = False
+        for message in chain([{"role": "title", "content": title}], chat.get("messages", [])):
+            if matched and len(extra) >= req.top_k:
+                break
+            content = message.get("content")
+            if not isinstance(content, str) or needle not in content.casefold():
+                continue
+            role = message.get("role", "user")
+            key = (cid, role, content[:200])
+            if key in seen:
+                continue
+            seen.add(key)
+            (extra if matched else first).append({
+                "conversation_id": cid, "title": title, "role": role,
+                "content": content[:200], "similarity": 1.0,
+            })
+            matched = True
+            if len(first) == req.top_k:
+                return first
+    hits = (first + extra)[:req.top_k]
+    if len(hits) < req.top_k:
+        for row in search_conversation_messages(req.query, user_id, req.top_k, existing_only=True):
+            key = (row["conversation_id"], row["role"], row["content"][:200])
+            if key not in seen:
+                seen.add(key)
+                hits.append(row)
+            if len(hits) == req.top_k:
+                break
+    return hits
 
 @app.get("/conversations")
 def list_conversations(user_id: str = Depends(get_current_user)):
@@ -6901,17 +6981,16 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     record_outcome(PERFORMANCE_DB, model_id=preferred_model, node_id=node.id,
                    outcome="ok" if output_error is None else "output_limit",
                    latency_ms=latency_ms, stats=stream_stats(result.metrics, None))
-    if output_error is not None:
-        conversation["updated_at"] = datetime.now().isoformat()
-        title_from_first_message(conversation)
-        save_conversations(CONVERSATIONS)
-        raise HTTPException(422, output_error["error"])
-    notice = tool_call_only_notice(result.content, result.tool_calls)
-    if notice is not None:
+    if not result.content.strip():
         # Keep the user turn durable, with its title, without an assistant message, cost or embedding.
         conversation["updated_at"] = datetime.now().isoformat()
         title_from_first_message(conversation)
         save_conversations(CONVERSATIONS)
+        if output_error is not None:
+            raise HTTPException(422, output_error["error"])
+        notice = tool_call_only_notice(result.content, result.tool_calls)
+        if notice is None:  # DLQ-112: the model ended its reply without a word
+            raise HTTPException(422, ANSWER_EMPTY)
         return JSONResponse({
             "response": notice["notice"],
             "node": node.name,
@@ -7359,6 +7438,11 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 else:
                     yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
 
+            # DLQ-112: a whole reply without a word is none to keep. It ends like a failure before any text.
+            if not had_error and notice is None and not full_response.strip():
+                interrupted = ANSWER_EMPTY
+                had_error = True
+
             # Post-process and persist only if we actually got a response (and no fatal stream error)
             if not had_error and notice is None:
                 not_kept = not question_still_waits(req.conversation_id, conversation, user_msg_idx, user_turn)
@@ -7436,7 +7520,7 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
                 else:  # no text to keep, so the ending reads as it always did
                     yield error_event(interrupted, output_limit)
             if not_kept:
-                yield f"data: {json.dumps({'error': REPLY_NOT_KEPT, 'reason': 'not_kept', 'done': True})}\n\n"
+                yield error_event(REPLY_NOT_KEPT)
                 had_error = True
 
             if sources and not had_error and notice is None:
@@ -7466,7 +7550,6 @@ REDO_NOT_INCOMPLETE = "Only an incomplete reply can be continued"
 REDO_CHANGED = "The conversation changed during the reply; nothing was replaced"
 REDO_EMPTY = "The model returned no text; the earlier reply was kept"
 ANSWER_NOTHING = "There is no unanswered message to ask again"
-ANSWER_CHANGED = "The conversation changed during the reply; nothing was saved"
 ANSWER_EMPTY = "The model returned no text; no reply was saved"
 
 
@@ -7806,7 +7889,7 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
             failure = ANSWER_EMPTY if answering else REDO_EMPTY
         if failure is None and notice is None:
             if not in_place():
-                failure = ANSWER_CHANGED if answering else REDO_CHANGED
+                failure = REPLY_NOT_KEPT if answering else REDO_CHANGED
             else:
                 content = prefix + re.sub(
                     r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9\/+=]+", "[image]", full_response,
@@ -7842,9 +7925,13 @@ async def chat_redo(req: ChatRedoRequest, request: Request = None, user_id: str 
                         yield f"data: {json.dumps({'sources': sources, 'done': False})}\n\n"
                     if stats:
                         yield f"data: {json.dumps({'stats': stats, 'done': False})}\n\n"
-        elif answering and failure is not None and in_place():
-            # As in chat_stream: text shown before the error is kept, marked incomplete.
-            failure = keep_incomplete_reply(conversation, full_response, failure, origin)
+        elif answering and failure is not None:
+            # As in chat_stream: text shown before the error is kept, marked incomplete, while the
+            # chat still has a place for it (DLQ-113).
+            if in_place():
+                failure = keep_incomplete_reply(conversation, full_response, failure, origin)
+            elif full_response.strip():
+                failure = REPLY_NOT_KEPT
         if notice is not None:
             yield f"data: {json.dumps({**notice, 'done': False})}\n\n"
         if failure is not None:
@@ -8050,6 +8137,62 @@ from davellm_run_journal import JOURNAL_NAME, RunJournal, recent_runs  # below t
 
 RUN_JOURNAL = RunJournal(BASE_DIR / JOURNAL_NAME)
 HARNESS.event_sink = RUN_JOURNAL  # replaces the NoopEventSink the harness was built with
+
+
+# DLQ-114: a run answers before its time is up ------------------------------------------------
+
+from davellm_run_context import ANSWER_NOW, answer_reserve, has_tool_results  # below the pinned handlers
+
+
+async def invoke_run_model(messages: List[Dict], schemas: List[Dict]) -> dict:
+    """One model step of a run, which leaves time for an answer once the run has tool results.
+
+    A step may use the time up to the reserve, then it is stopped and the model is asked for the
+    answer with no tools. A step that begins inside the reserve is asked for the answer at once. A
+    run with no results has nothing to answer from, so it keeps all of its time, as before.
+    """
+    binding = HOST_RUN_CONTEXT.get()
+    snapshot = (HARNESS.snapshot(binding.run_id).snapshot
+                if binding is not None and binding.run_id and binding.continue_nudge else None)
+    if snapshot is None or snapshot.deadline_at is None or not has_tool_results(messages):
+        return await invoke_harness_model(messages, schemas)
+    left = (datetime.fromisoformat(snapshot.deadline_at) - datetime.now(timezone.utc)).total_seconds()
+    step = HARNESS.model_timeout_seconds
+    spare = min(left, step) - answer_reserve(snapshot.budget.total_wall_seconds or left, step)
+    if spare > 0:
+        try:
+            async with asyncio.timeout(spare) as limit:
+                return await invoke_harness_model(messages, schemas)
+        except TimeoutError:
+            if not limit.expired():
+                raise
+    return await _answer_from_results(binding, messages)
+
+
+async def _answer_from_results(binding: HostRunBinding, messages: List[Dict]) -> dict:
+    """Ask for the answer with no tools, and once more when the reply is empty or calls a tool.
+
+    A call in the reply is dropped here, so the harness never sees it and nothing runs.
+    """
+    # No tool is offered, so there is no selection to hold a reply to. The usage list stays shared.
+    token = HOST_RUN_CONTEXT.set(replace(binding, selected_tools=()))
+    try:
+        for _attempt in range(2):
+            result = await _invoke_harness_model_once(
+                [*messages, {"role": "system", "content": ANSWER_NOW}], [])
+            message = dict(reply_message(result))
+            content = message.get("content")
+            called = message.pop("tool_calls", None)
+            if not called and (_tools_called(result) or looks_like_text_tool_call(content)):
+                message["content"] = content = ""
+            if isinstance(content, str) and content.strip():
+                break
+    finally:
+        HOST_RUN_CONTEXT.reset(token)
+    return {**result, "message": message}
+
+
+HARNESS.invoke_model = invoke_run_model  # wraps invoke_harness_model, which sits above the pinned handlers
 
 
 @app.get("/monitoring/runs")

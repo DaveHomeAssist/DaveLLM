@@ -431,6 +431,7 @@ function drawn(message) {
     const ctx = vm.createContext({
         window: {},
         appendMarkdown: (target, text) => target.appendChild({ textContent: text }),
+        uiElement: (tag, className, textContent) => ({ className, textContent, setAttribute() {} }),
         document: { createElement: () => ({ style: {}, setAttribute() {} }) },
     });
     vm.runInContext(`${extract("fillMessageContent")}\nglobalThis.fill = fillMessageContent;`, ctx);
@@ -454,4 +455,29 @@ test("DLQ-77: an unmarked question, a reply and a mark that is no whole number r
     assert.deepEqual(drawn({ role: "assistant", content: "[image]", image_count: 1 }), [["", "[image]"]]);
     assert.deepEqual(drawn({ role: "user", content: "[image]", image_count: "1" }), [["", "[image]"]]);
     assert.deepEqual(drawn({ role: "user", content: "[image]", image_count: 0 }), [["", "[image]"]]);
+});
+
+// ---------------------------------------------------------------------------
+// DLQ-112: a reply without a word that an older router saved
+// ---------------------------------------------------------------------------
+test("DLQ-112: a saved reply without a word says so in place of an empty bubble", () => {
+    const said = [["message-empty-note", "The model returned no text."]];
+    for (const content of ["", "  \n", null]) assert.deepEqual(drawn({ role: "assistant", content }), said);
+    assert.deepEqual(drawn({ role: "assistant", content: "Fresnel" }), [["", "Fresnel"]]);
+    const live = drawn({ role: "assistant", content: "", isStreaming: true, statusText: "Waiting" });
+    assert.equal(live.some(([className]) => className === "message-empty-note"), false, "a reply still being written is not empty");
+});
+
+// ---------------------------------------------------------------------------
+// DLQ-113: Ask again whose chat changed while the model wrote
+// ---------------------------------------------------------------------------
+const NOT_KEPT = JSON.parse(readFileSync(new URL("./fixtures/davellm/reply_not_kept.json", import.meta.url), "utf8"));
+test("DLQ-113: Ask again keeps the text of a reply the router did not keep, and offers nothing that cannot work", async () => {
+    const { ctx, messages, reloaded } = redoContext([asked], () => streamOf(sse(...NOT_KEPT.events)));
+    await ctx.redoReply("answer");
+    const shown = messages().at(-1);
+    assert.deepEqual([shown.role, shown.content, shown.notKept, shown.incomplete, shown.error, shown.isStreaming],
+        ["assistant", "Late answer", true, undefined, NOT_KEPT.events.find((event) => event.error).error, false]);
+    assert.deepEqual(messages().map((_, index) => [...ctx.redoActions(messages(), index, false)]), [[], []]);
+    assert.deepEqual(reloaded, []);
 });

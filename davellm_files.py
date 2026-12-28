@@ -19,10 +19,11 @@ import json
 import os
 import stat
 from collections import deque
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Generic, Iterable, Mapping, Sequence, TypeVar
+from typing import Any, Callable, Generic, Iterable, Iterator, Mapping, Sequence, TypeVar
 
 
 DEFAULT_IGNORED_DIRS = frozenset({".git", "node_modules", "venv", "__pycache__", ".trash"})
@@ -262,33 +263,129 @@ class WalkResult:
     unreadable_dirs: int
 
 
-def _entry_kind(entry: os.DirEntry[str]) -> str:
-    if entry.is_symlink():
-        return "symlink"
-    if entry.is_dir(follow_symlinks=False):
-        return "dir"
-    if entry.is_file(follow_symlinks=False):
-        return "file"
-    return "other"
+def _verified_directory(path: Path) -> os.stat_result:
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) or _still_linked(path) or Path(os.path.realpath(path)) != path:
+        raise PathNotAllowed()
+    return info
 
 
-def _has_children(path: Path) -> bool:
+@contextmanager
+def pinned_directory(path: Path, expected: os.stat_result | None = None) -> Iterator[int | Path]:
+    """Keep scans and child metadata on one directory, checking queued directories on entry.
+
+    Without descriptor scans, verify the path and identity on both sides of the operation.
+    Callers must discard the result if the exit check fails. This cannot pin a Windows path.
+    """
+    if not path.is_absolute() or ".." in path.parts:
+        raise PathNotAllowed()
+    if DESCRIPTOR_WALK and _DESCRIPTOR_SCAN:
+        descriptor = open_directory_descriptor(path)
+        try:
+            if expected is not None and not os.path.samestat(expected, os.fstat(descriptor)):
+                raise PathNotAllowed()
+            yield descriptor
+        finally:
+            os.close(descriptor)
+    else:
+        before = _verified_directory(path)
+        if expected is not None and not os.path.samestat(expected, before):
+            raise PathNotAllowed()
+        yield path
+        if not os.path.samestat(before, _verified_directory(path)):
+            raise PathNotAllowed()
+
+
+def directory_stat(directory: int | Path, name: str) -> os.stat_result:
+    """Stat one entry of a pinned directory, without following it."""
+    if name == ".." or os.path.dirname(name):
+        raise PathNotAllowed()
+    if isinstance(directory, int):
+        return os.stat(name, dir_fd=directory, follow_symlinks=False)
+    return os.lstat(directory / name)
+
+
+def stat_admitted_path(path: Path) -> os.stat_result:
+    with pinned_directory(path.parent) as parent:
+        return directory_stat(parent, path.name or ".")
+
+
+def _read_link(directory: int | Path, name: str) -> Path:
+    return Path(os.readlink(name, dir_fd=directory) if isinstance(directory, int)
+                else os.readlink(directory / name))
+
+
+def _link_stays_inside(directory: int | Path, path: Path, root: Path) -> bool:
+    """Check link text relative to its actual parent. Never follow a link to stat its target."""
     try:
-        with os.scandir(path) as entries:
-            return any(not is_secret_name(entry.name) for entry in entries)
-    except OSError:
+        target = _read_link(directory, path.name)
+        parent = path.parent
+        seen = {path}
+        pending: deque[str] = deque()
+        while True:
+            if target.is_absolute():
+                parent = root
+                target = target.relative_to(root)
+            pending.extendleft(reversed(target.parts))
+            while pending:
+                name = pending.popleft()
+                if name == "..":
+                    if parent == root:
+                        return False
+                    parent = parent.parent
+                    continue
+                if is_secret_name(name):
+                    return False
+                current = nullcontext(directory) if parent == path.parent else pinned_directory(parent)
+                with current as folder:
+                    try:
+                        info = directory_stat(folder, name)
+                    except FileNotFoundError:
+                        return not pending  # a dangling leaf inside the root
+                    if stat.S_ISLNK(info.st_mode):
+                        if parent / name in seen:
+                            return False
+                        seen.add(parent / name)
+                        target = _read_link(folder, name)
+                        break
+                parent /= name
+            else:
+                return True
+    except (OSError, ValueError):
         return False
 
 
-def _link_stays_inside(path: Path, root: Path) -> bool:
-    try:
-        target = path.resolve()
-    except (OSError, RuntimeError):
-        return False
-    return (
-        (target == root or target.is_relative_to(root))
-        and not has_secret_component(target) and not _still_linked(target)
-    )
+def _walk_children(
+    path: Path, expected: os.stat_result, root: Path, ignore: frozenset[str],
+    include_dirs: bool = True, remaining: int | None = None,
+) -> tuple[list[tuple[Path, os.stat_result]], int]:
+    """Collect through the first excess entry. A depth probe needs only one visible name."""
+    # Stage a single directory until the fallback has verified it. Keep only identities
+    # in the breadth-first queue, never one open descriptor per pending directory.
+    children = []
+    ignored = 0
+    with pinned_directory(path, expected) as directory, os.scandir(directory) as scan:
+        names: Iterable[str] = (entry.name for entry in scan if not is_secret_name(entry.name))
+        if remaining is not None:
+            names = sorted(names)
+        for name in names:
+            try:
+                info = directory_stat(directory, name)
+            except OSError:  # removed while walking
+                continue
+            child = path / name
+            is_dir = stat.S_ISDIR(info.st_mode)
+            if is_dir and name in ignore:
+                ignored += 1
+                continue
+            if stat.S_ISLNK(info.st_mode) and not _link_stays_inside(directory, child, root):
+                continue
+            children.append((child, info))
+            if include_dirs or not is_dir:
+                if not remaining:  # a depth probe or the first entry beyond the limit
+                    break
+                remaining -= 1
+    return children, ignored
 
 
 def walk_tree(
@@ -308,59 +405,61 @@ def walk_tree(
     """
     _positive_int("max_depth", max_depth)
     _positive_int("max_entries", max_entries)
-    start = Path(start)
-    resolved_start: Path | None
-    try:
-        resolved_start = start.resolve()
-    except (OSError, RuntimeError):
-        resolved_start = None
-    if resolved_start is None or has_secret_component(start) or has_secret_component(resolved_start):
+    start, root = Path(start), Path(root)
+    # Pin relative inputs from the current directory once, retaining the caller's path style.
+    supplied_root = root
+    if not start.is_absolute() and not root.is_absolute():
+        cwd = Path.cwd()
+        start, root = cwd / start, cwd / root
+    if has_secret_component(start):
         raise PathNotAllowed()
     relative_display(start, root)
-    if start.is_symlink() or not start.is_dir():
+    try:
+        start_info = stat_admitted_path(start)
+    except FileNotFoundError:
+        raise ValueError("Walk start must be a directory") from None
+    except OSError:
+        raise PathNotAllowed() from None
+    if stat.S_ISLNK(start_info.st_mode):
+        raise PathNotAllowed()
+    if not stat.S_ISDIR(start_info.st_mode):
         raise ValueError("Walk start must be a directory")
-    resolved_root = Path(root).resolve()
     ignore = frozenset(ignored_dirs)
     entries: list[WalkEntry] = []
     truncated = depth_limited = False
     ignored = unreadable = 0
-    queue: deque[tuple[Path, int]] = deque([(start, 0)])
+    queue = deque([(start, 0, start_info)])
     while queue and not truncated:
-        directory, depth = queue.popleft()
+        directory, depth, expected = queue.popleft()
         try:
-            with os.scandir(directory) as scan:
-                children = sorted(scan, key=lambda item: item.name)
+            children, skipped = _walk_children(
+                directory, expected, root, ignore, include_dirs, max_entries - len(entries),
+            )
         except OSError:
             unreadable += 1
             continue
-        for child in children:
-            if is_secret_name(child.name):
-                continue
-            kind = _entry_kind(child)
-            if kind == "dir" and child.name in ignore:
-                ignored += 1
-                continue
-            path = Path(child.path)
-            if kind == "symlink" and not _link_stays_inside(path, resolved_root):
-                continue
+        ignored += skipped
+        for path, info in children:
+            kind = _kind(info.st_mode)
             child_depth = depth + 1
             if kind == "dir":
                 if child_depth < max_depth:
-                    queue.append((path, child_depth))
-                elif _has_children(path):
-                    depth_limited = True
+                    queue.append((path, child_depth, info))
+                elif not depth_limited:
+                    try:
+                        visible, _ = _walk_children(path, info, root, ignore)
+                        depth_limited = bool(visible)
+                    except OSError:
+                        pass  # an unreadable folder gives no evidence of deeper entries
                 if not include_dirs:
                     continue
             if len(entries) >= max_entries:
                 truncated = True
                 break
-            try:
-                info = child.stat(follow_symlinks=False)
-            except OSError:  # removed while walking
-                continue
             size = info.st_size if kind == "file" else None
+            display = relative_display(path, root)
             entries.append(WalkEntry(
-                path, relative_display(path, root), kind, child_depth, size, info.st_mtime,
+                supplied_root / display, display, kind, child_depth, size, info.st_mtime,
             ))
     return WalkResult(tuple(entries), truncated, depth_limited, ignored, unreadable)
 
@@ -415,6 +514,10 @@ _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 # Linux, macOS and the BSDs can open each path component relative to its
 # parent's descriptor without following symlinks.
 DESCRIPTOR_WALK = bool(_O_NOFOLLOW and _O_DIRECTORY) and os.open in os.supports_dir_fd
+_DESCRIPTOR_SCAN = (
+    os.scandir in os.supports_fd and os.stat in os.supports_dir_fd
+    and os.stat in os.supports_follow_symlinks and os.readlink in os.supports_dir_fd
+)
 # ELOOP (Linux, macOS), EMLINK (FreeBSD) and ENOTDIR mean a component is a symlink.
 _SYMLINK_ERRNOS = frozenset(
     code for code in (getattr(errno, "ELOOP", None), getattr(errno, "EMLINK", None),
@@ -593,27 +696,21 @@ def list_folders(path: Path) -> tuple[list[str], bool]:
     folder is opened without following a symlink, as every file read is, so one swapped in after
     admission fails instead of listing another place. Raises OSError or PathNotAllowed.
     """
-    descriptor = None
-    if DESCRIPTOR_WALK and os.scandir in os.supports_fd:
-        descriptor = open_directory_descriptor(path)
-    elif _still_linked(path):
-        raise PathNotAllowed()
     names: list[str] = []
     truncated = False
-    try:
-        with os.scandir(path if descriptor is None else descriptor) as scan:
-            for seen, entry in enumerate(scan):
-                if seen >= LIST_SCAN_LIMIT:
-                    truncated = True
-                    break
-                if is_secret_name(entry.name) or entry.name in DEFAULT_IGNORED_DIRS or _entry_kind(entry) != "dir":
-                    continue
+    with pinned_directory(path) as directory, os.scandir(directory) as scan:
+        for seen, entry in enumerate(scan):
+            if seen >= LIST_SCAN_LIMIT:
+                truncated = True
+                break
+            if is_secret_name(entry.name) or entry.name in DEFAULT_IGNORED_DIRS:
+                continue
+            try:
+                info = directory_stat(directory, entry.name)
+            except OSError:
+                continue
+            if stat.S_ISDIR(info.st_mode):
                 names.append(entry.name)
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
-    if descriptor is None and _still_linked(path):
-        raise PathNotAllowed()
     names.sort(key=lambda name: (name.casefold(), name))
     return names[:FOLDER_LIST_MAX], truncated or len(names) > FOLDER_LIST_MAX
 
@@ -621,7 +718,7 @@ def list_folders(path: Path) -> tuple[list[str], bool]:
 def _lstat(path: Path) -> os.stat_result:
     error = PATH_NOT_FOUND
     try:
-        return os.lstat(path)
+        return stat_admitted_path(path)
     except FileNotFoundError:
         pass
     except OSError:
