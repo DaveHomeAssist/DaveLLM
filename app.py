@@ -443,8 +443,8 @@ for _project_id, _project in PROJECTS.items():
 # ============================================================
 
 app = FastAPI(
-    title="DaveLLM Router",
-    version=PRODUCT_VERSION,
+    title="DaveLLM Router", version=PRODUCT_VERSION,
+    docs_url=None, redoc_url=None, openapi_url=None,  # R7: FastAPI's own documentation stays off
     description="Routes chat prompts to Ollama nodes with persistent conversation memory and metadata.",
 )
 
