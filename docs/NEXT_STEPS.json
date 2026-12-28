@@ -10,6 +10,12 @@
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
+    "DL-FP-01": {
+      "checkedOn": "2026-12-28",
+      "scope": "The line rule for the pinned tool handlers in app.py is gone (option B).",
+      "result": "A definition fingerprint leaves out the file name and line numbers of the handler and writes its constants by type and value. Tests hold every extended and built-in tool to the same value after a line is added above it, and to another value after a change of code, docstring, constant, name or module. The source digests of the 29 functions stay pinned, and no handler changed.",
+      "remaining": "Comments in app.py that explain why code sits below the handlers, the imports out of place and three unused names can go with a later change."
+    },
     "DLQ-69": {
       "checkedOn": "2026-12-28",
       "scope": "A weekly advisory check that fails on a high finding and changes nothing (D16, option A).",
@@ -2496,9 +2502,9 @@
           "evidence": "code-read"
         }
       ],
-      "status": "open",
-      "evidenceNote": "Standing constraint, restated 2026-12-22; brief written 2026-12-23 (DLQ-44)",
-      "next": "Dave's choice on DL-FP-01. Until then new app.py code stays below the pinned handlers."
+      "status": "implemented",
+      "evidenceNote": "Standing constraint, restated 2026-12-22; brief written 2026-12-23 (DLQ-44). Ended 2026-12-28 with option B (evidence.DL-FP-01)",
+      "next": "Nothing. New app.py code may go anywhere."
     },
     {
       "id": "L9",
