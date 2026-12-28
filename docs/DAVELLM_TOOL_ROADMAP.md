@@ -1,6 +1,6 @@
 # DaveLLM tool roadmap
 
-Brainstormed 2026-10-05; reconciled 2026-10-18. Dave subsequently approved all 100 candidates, and their source contracts are delivered. The accepted Tools100 decision in [NEXT_STEPS.json](NEXT_STEPS.json), the implementation/configuration contract in [TOOLS100.md](TOOLS100.md), and the dated evidence in [TOOLS100_READINESS.md](TOOLS100_READINESS.md) supersede the original first-slice proposal below. Build approval is settled; provider configuration, exact-call effects, inference and H9 remain separate gates.
+Brainstormed 2026-10-05; reconciled 2026-10-18. Dave subsequently approved all 100 candidates, and their source contracts are delivered. The accepted Tools100 decision in [the archive of finished work](NEXT_STEPS_ARCHIVE_2026-12-28.json), the implementation/configuration contract in [TOOLS100.md](TOOLS100.md), and the dated evidence in [TOOLS100_READINESS.md](TOOLS100_READINESS.md) supersede the original first-slice proposal below. Build approval is settled; provider configuration, exact-call effects, inference and H9 remain separate gates.
 
 The candidate descriptions, family grouping and suggested sequence below are preserved as **historical design context**, not current schemas, setup instructions or permission to repeat delivered work. Where a brainstorm differs from the implemented boundary (for example vector-index ownership or Notion configuration), the current Tools100 contract and generated capabilities catalog govern.
 
@@ -186,7 +186,7 @@ None of the ideas below duplicates these.
 | 4 | 4, 5, 21, 2, 11 | Inference and higher-risk writes, after the routing and evidence work |
 | 5 | 8, 17, 18, 19 | Large integrations, built when needed |
 
-The original sequence treated Phase 1 as more than read-only because `node.wake` changes state, and deferred `notify.push` until its outbound transport existed. That transport is now source-delivered; configured destination, exact-call approval and phone receipt remain separate. The original Notion-first acceptance work and later all-100 build decision are preserved in [NEXT_STEPS.json](NEXT_STEPS.json). Do not treat this historical sequence as an instruction to rebuild or newly authorize any effect.
+The original sequence treated Phase 1 as more than read-only because `node.wake` changes state, and deferred `notify.push` until its outbound transport existed. That transport is now source-delivered; configured destination, exact-call approval and phone receipt remain separate. The original Notion-first acceptance work and later all-100 build decision are preserved in [the archive of finished work](NEXT_STEPS_ARCHIVE_2026-12-28.json). Do not treat this historical sequence as an instruction to rebuild or newly authorize any effect.
 
 ## Superseded first-slice decision
 
