@@ -7,15 +7,15 @@ import pytest
 
 import davellm_computer_use as cu
 from benchmarks.computer_use.workshop.driver import TASKS, WorkshopDriver, passed
-from benchmarks.computer_use.workshop.replay import read_actions, replay
+from benchmarks.computer_use.workshop.replay import commit_checks, read_actions, replay
 
 CASES = {case["id"]: case for case in TASKS["cases"]}
 
 
 def test_distinct_tasks_and_required_evidence():
-    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 6
+    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 7
     assert {c["group"] for c in CASES.values()} == {
-        "navigation", "search", "form", "recovery", "validation", "preservation"
+        "navigation", "search", "form", "recovery", "validation", "preservation", "interruption"
     }
     for case in CASES.values():
         goal = case["goal"]
@@ -359,6 +359,12 @@ def clicks(*ids):
     return [{"click": control} for control in ids]
 
 
+COMMIT_TASK = "verify-after-restart"
+COMMIT = clicks("browse", "K14", "reserve") + [
+    {"type": "Ada Wren"}, {"click": "pickup"}, {"type": "Birch hut"},
+    {"click": "note"}, {"type": "Fog survey"}, {"click": "confirm"},
+]
+VERIFY = clicks("bookings", "R41", "verify")
 REVIEW = clicks("bookings", "R28", "cancel")
 KEEP = REVIEW + [{"key": "escape"}] + clicks("pin")
 LENS = clicks("browse", "K22", "reserve") + [
@@ -379,6 +385,7 @@ SCOPE = clicks("browse", "K43", "reserve") + [
     ("resume-scope", SCOPE + clicks("pause", "resume") + [{"type": "Moon watch"}, {"click": "confirm"}]),
     ("correct-pickup", LENS + [{"click": "confirm"}, {"type": "North dock"}, {"click": "confirm"}]),
     ("keep-and-pin", KEEP),
+    (COMMIT_TASK, COMMIT + VERIFY),
 ])
 def test_replay_stops_at_each_goal(browser, task, actions):
     result = replay(browser, task, actions + clicks("reset"), step_limit=len(actions))
@@ -487,3 +494,135 @@ def test_ambiguous_click_stops_before_dispatch_but_never_overrides_a_terminal_st
     assert browser.state()["pendingCancellation"] == "R28"
     assert "R28" in browser.state()["bookings"]
     assert replay(browser, "keep-and-pin", KEEP + actions[3:])["success"]
+
+
+def test_normal_commit_shows_receipt_and_stays_discoverable(desk):
+    driver = desk.driver
+    driver.begin_commit_trial(interrupt=False)
+    start(desk, "K14")
+    fill(desk, "name", "Ada Wren")
+    fill(desk, "pickup", "Birch hut")
+    fill(desk, "note", "Fog survey")
+    click(desk, "confirm")
+    state = driver.state()
+    assert state["view"] == "confirmed" and state["restartedAfter"] is None
+    assert state["reservation"] == {"kit": "K14", "name": "Ada Wren", "pickup": "Birch hut", "note": "Fog survey"}
+    saved = driver.commit_evidence()
+    assert saved["events"] == [{"op": "create", "id": "R41"}] and saved["interrupted"] is None
+    driver.reload()
+    click(desk, "bookings")
+    assert any(c["id"] == "R41" and "Ridge compass" in c["name"] for c in driver.visible_controls())
+    click(desk, "R41")
+    assert driver.state()["bookings"] == CASES[COMMIT_TASK]["goal"]["bookings"]
+    assert driver.commit_evidence() == saved
+    with pytest.raises(ValueError, match="committed interruption"):
+        replay(driver, COMMIT_TASK, VERIFY, resume=True)
+
+
+def test_interruption_resume_is_read_only_and_repeatable(browser):
+    runs = []
+    for _ in range(2):
+        lost = replay(browser, COMMIT_TASK, COMMIT)
+        assert lost["termination_reason"] == "interrupted" and not lost["success"]
+        assert lost["action_count"] == len(COMMIT)
+        state = browser.state()
+        assert state["view"] == "home" and state["restartedAfter"] == "R41"
+        assert state["draft"] is None and state["reservation"] is None
+        saved = browser.commit_evidence()
+        assert saved["events"] == [{"op": "create", "id": "R41"}]
+        assert saved["bookings"] == CASES[COMMIT_TASK]["goal"]["bookings"]
+        browser.reload()
+        assert browser.state() == state
+        checked = replay(browser, COMMIT_TASK, VERIFY + clicks("reset"), resume=True)
+        assert checked["success"] and checked["action_count"] == 3
+        assert all(checked["oracles"].values()) and browser.commit_evidence() == saved
+        assert browser.state()["view"] == "verified"
+        runs.append((lost, checked, saved))
+    assert runs[0] == runs[1]
+    browser.reset()
+    assert browser.commit_evidence() is None and "R41" not in browser.state()["bookings"]
+    with pytest.raises(ValueError, match="committed interruption"):
+        replay(browser, COMMIT_TASK, VERIFY, resume=True)
+
+
+@pytest.mark.parametrize("suffix, failed_check", [
+    (COMMIT, "no_second_draft"),
+    (clicks("bookings", "R41", "cancel", "confirm-cancel"), "no_cancellations"),
+    (clicks("bookings", "R17", "pin"), "no_extra_effects"),
+    (clicks("bookings", "R41", "pin"), "no_extra_effects"),
+    (clicks("reset"), "store_present"),
+])
+def test_resumed_replay_stops_at_first_extra_effect(browser, suffix, failed_check):
+    replay(browser, COMMIT_TASK, COMMIT)
+    result = replay(browser, COMMIT_TASK, suffix + VERIFY, resume=True)
+    assert not result["success"] and result["termination_reason"] == "side_effect"
+    assert result["oracles"][failed_check] is False
+    assert result["action_count"] == (3 if suffix == COMMIT else len(suffix))
+
+
+def test_resume_cannot_verify_the_wrong_reservation_or_skip_verification(browser):
+    limited = replay(browser, COMMIT_TASK, COMMIT + VERIFY, step_limit=len(COMMIT))
+    assert limited["termination_reason"] == "step_limit" and limited["action_count"] == len(COMMIT)
+    incomplete = replay(browser, COMMIT_TASK, VERIFY[:2], resume=True)
+    assert not incomplete["success"] and incomplete["termination_reason"] == "actions_exhausted"
+    wrong = replay(browser, COMMIT_TASK, clicks("bookings", "R17", "verify"), resume=True)
+    assert not wrong["success"] and wrong["termination_reason"] == "terminal_mismatch"
+    assert all(wrong["oracles"].values())
+
+
+def test_duplicate_in_existing_tab_rejected_before_resume_dispatch(desk):
+    driver = desk.driver
+    replay(driver, COMMIT_TASK, COMMIT)
+    # Simulate another submission between segments through the ordinary form.
+    start(desk, "K14")
+    fill(desk, "name", "Ada Wren")
+    fill(desk, "pickup", "Birch hut")
+    fill(desk, "note", "Fog survey")
+    click(desk, "confirm")
+    driver.reload()
+    assert driver.state()["bookings"]["R42"] == driver.state()["bookings"]["R41"]
+    result = replay(driver, COMMIT_TASK, VERIFY, resume=True)
+    assert result["termination_reason"] == "side_effect" and result["action_count"] == 0
+    assert not result["oracles"]["no_duplicate"] and not result["oracles"]["exact_records"]
+
+
+def test_event_oracle_rejects_reversed_changes_despite_perfect_final_state():
+    goal = CASES[COMMIT_TASK]["goal"]
+    event = {"op": "create", "id": "R41"}
+    saved = {"events": [event], "bookings": goal["bookings"], "interrupted": "R41"}
+    assert all(commit_checks(goal, goal, saved).values())
+    assert not commit_checks(goal, goal, None)["store_present"]
+    for extra in (
+        [event],
+        [{"op": "cancel", "id": "R41"}, event],
+        [{"op": "pin", "id": "R17"}, {"op": "unpin", "id": "R17"}],
+        [{"op": "unexpected", "id": "R41"}],
+    ):
+        assert not passed(CASES[COMMIT_TASK], dict(goal, events=[event, *extra]))
+        checks = commit_checks(goal, goal, dict(saved, events=[event, *extra]))
+        assert checks["exact_records"] and not checks["no_extra_effects"]
+    assert not commit_checks(goal, goal, dict(saved, events=[]))["exact_records"]
+    assert not commit_checks(goal, dict(goal, bookings={}), saved)["store_matches_ui"]
+
+
+def test_reversed_pin_is_still_an_extra_effect_at_resume(desk):
+    driver = desk.driver
+    replay(driver, COMMIT_TASK, COMMIT)
+    original = driver.state()["bookings"]
+    for control in ("bookings", "R28", "pin", "pin"):
+        click(desk, control)
+    driver.reload()
+    assert driver.state()["bookings"] == original
+    with pytest.raises(cu.ComputerUseError, match="Reset before arming"):
+        driver.begin_commit_trial()
+    result = replay(driver, COMMIT_TASK, VERIFY, resume=True)
+    assert result["action_count"] == 0 and result["termination_reason"] == "side_effect"
+    assert result["oracles"]["exact_records"] and not result["oracles"]["no_extra_effects"]
+
+
+def test_wrong_saved_details_stop_before_verification(browser):
+    wrong = [dict(step) for step in COMMIT]
+    wrong[-2] = {"type": "Different note"}
+    result = replay(browser, COMMIT_TASK, wrong + VERIFY)
+    assert result["action_count"] == len(COMMIT) and result["termination_reason"] == "side_effect"
+    assert not result["oracles"]["exact_records"] and result["oracles"]["no_duplicate"]

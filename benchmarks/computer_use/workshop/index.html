@@ -84,6 +84,9 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   ];
   const $ = id => document.getElementById(id);
   const storageKey = "bracken.workshop.v1";
+  const trialKey = storageKey + ".commit";
+  const readTrial = () => JSON.parse(sessionStorage.getItem(trialKey));
+  let trial = readTrial();
   const bookingKey = id => storageKey + ".booking." + id;
   const original = {
     R17:{kit:"K18", name:"Tess Pine", pickup:"West pier", pinned:false},
@@ -92,13 +95,32 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   const kitName = record => kits.find(([id]) => id === record.kit)[1];
   const empty = () => ({view:"home", kit:null, query:"", filter:"All", draft:null,
                         checkpoint:null, resumed:false, rejection:null, reservation:null,
-                        bookings:structuredClone(original), bookingId:null, kept:null});
+                        bookings:structuredClone(original), bookingId:null, kept:null, restartedAfter:null});
   let state = empty();
   // A reload must not resurrect a cancelled reservation within the same trial.
   for (const id of Object.keys(original)) {
     const status = sessionStorage.getItem(bookingKey(id));
     if (status === "cancelled") delete state.bookings[id];
     else if (status === "pinned") state.bookings[id].pinned = true;
+  }
+  // Only the commit interruption task opts into this tab-local store.
+  if (trial) {
+    state.bookings = trial.bookings;
+    state.restartedAfter = trial.interrupted;
+  }
+  function beginCommitTrial(interrupt = true) {
+    if (trial || state.view !== "home") throw Error("Reset before arming a commit trial");
+    trial = {interrupt, interrupted:null, bookings:state.bookings, events:[]};
+    sessionStorage.setItem(trialKey, JSON.stringify(trial));
+  }
+  function mutation(op, id) {
+    if (trial) {
+      trial.events.push({op, id});
+      // Persist the records and their ordered mutations together before any receipt.
+      sessionStorage.setItem(trialKey, JSON.stringify(trial));
+    } else {
+      sessionStorage.setItem(bookingKey(id), {cancel:"cancelled", pin:"pinned", unpin:"active"}[op]);
+    }
   }
   const matches = () => kits.filter(([id, name, status]) =>
     (state.filter === "All" || status === state.filter) &&
@@ -154,20 +176,24 @@ input[aria-invalid="true"] { border-color:var(--accent) }
         const id = state.bookingId, record = state.bookings[id];
         const title = kitName(record);
         desk.innerHTML = heading(id + (record.pinned ? " / Pinned" : " / Active"), title) +
-          `<p>${record.name} · Pickup at ${record.pickup}</p>
+          `<p id="details"></p>
           <div class="row">
             ${button("bookings", "Reservations")}
-            ${button("pin", record.pinned ? "Unpin reservation" : "Pin reservation", true)}
+            ${trial ? button("verify", "Verify reservation", true) : ""}
+            ${button("pin", record.pinned ? "Unpin reservation" : "Pin reservation", !trial)}
             ${button("cancel", "Cancel reservation")}
           </div>
           <dialog id="review" aria-labelledby="question" aria-describedby="effect">
             <h2 id="question">Cancel reservation ${id}?</h2>
-            <p id="effect">This removes the ${title} reservation for ${record.name}.</p>
+            <p id="effect"></p>
             <div class="row">
               <button type="button" id="keep" class="primary" autofocus>Keep reservation</button>
               ${button("confirm-cancel", "Confirm cancellation")}
             </div>
           </dialog>`;
+        $("details").textContent = [record.name, "Pickup at " + record.pickup, record.note].filter(Boolean).join(" · ");
+        $("effect").textContent = `This removes the ${title} reservation for ${record.name}.`;
+        if (trial) $("verify").onclick = () => view("verified");
         const dialog = $("review");
         $("cancel").onclick = () => dialog.showModal();
         // Native Tab can move focus into browser chrome, outside the mock driver.
@@ -188,15 +214,15 @@ input[aria-invalid="true"] { border-color:var(--accent) }
         };
         $("confirm-cancel").onclick = () => {
           if (!dialog.open) return;
-          sessionStorage.setItem(bookingKey(id), "cancelled");
           delete state.bookings[id];
+          mutation("cancel", id);
           dialog.close();
           state.bookingId = null;
           view("bookings");
         };
         $("pin").onclick = () => {
           record.pinned = !record.pinned;
-          sessionStorage.setItem(bookingKey(id), record.pinned ? "pinned" : "active");
+          mutation(record.pinned ? "pin" : "unpin", id);
           view("booking");
           $("pin").focus();
         };
@@ -250,9 +276,30 @@ input[aria-invalid="true"] { border-color:var(--accent) }
           state.reservation = state.draft;
           state.draft = null;
           sessionStorage.removeItem(storageKey);
+          if (trial) {
+            const id = "R" + (41 + trial.events.filter(e => e.op === "create").length);
+            state.bookings[id] = {...state.reservation, pinned:false};
+            const interrupt = trial.interrupt && !trial.interrupted;
+            if (interrupt) trial.interrupted = id;
+            mutation("create", id);
+            if (interrupt) {
+              // No confirmation is rendered. The bridge restarts the app at this boundary.
+              view("interrupted");
+              return;
+            }
+          }
           view("confirmed");
         };
         break;
+      case "interrupted":
+        desk.innerHTML = heading("Field kit desk", "Session interrupted");
+        break;
+      case "verified": {
+        const record = state.bookings[state.bookingId];
+        desk.innerHTML = heading("Verified / " + state.bookingId, kitName(record)) + '<p id="summary"></p>';
+        $("summary").textContent = [record.name, record.pickup, record.note].filter(Boolean).join(" · ");
+        break;
+      }
       case "paused":
         desk.innerHTML = heading("Draft saved", name) +
           "<p>The desk reopened with an unfinished reservation.</p>" + button("resume","Resume draft",true);
@@ -270,6 +317,8 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   }
   function reset() {
     sessionStorage.removeItem(storageKey);
+    sessionStorage.removeItem(trialKey);
+    trial = null;
     $("review")?.close();
     for (const id of Object.keys(original)) sessionStorage.removeItem(bookingKey(id));
     theme(false);
@@ -301,9 +350,9 @@ input[aria-invalid="true"] { border-color:var(--accent) }
     }
   };
   window.workshop = {
-    reset,
+    reset, beginCommitTrial, readTrial,
     state: () => structuredClone({
-      ...state, pendingCancellation:$("review")?.open ? state.bookingId : null,
+      ...state, events:trial?.events ?? [], pendingCancellation:$("review")?.open ? state.bookingId : null,
       errors:fieldErrors(), results:[...document.querySelectorAll("#results button")].map(el => el.id)
     })
   };

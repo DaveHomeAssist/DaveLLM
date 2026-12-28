@@ -46,6 +46,8 @@ async function dispatch(page, request) {
       await page.mouse.move(0, 0);
       await page.evaluate(() => window.workshop.reset());
       return void await page.reload();
+    case "commit-trial": return page.evaluate(flag => window.workshop.beginCommitTrial(flag), request.interrupt);
+    case "evidence": return page.evaluate(() => window.workshop.readTrial());
     case "state": return page.evaluate(() => window.workshop.state());
     case "controls": return page.evaluate(controls);
     case "capture": return rgb(page, request.region);
@@ -74,6 +76,8 @@ async function dispatch(page, request) {
       }
       if (pause && (button === "left" || ["space","enter"].includes(keys?.at(-1)))) {
         await page.waitForFunction(() => document.querySelector('[data-view="paused"]'));
+      } else if (await page.evaluate(() => document.querySelector("#desk").dataset.view === "interrupted")) {
+        await page.reload();
       }
       return;
     }
