@@ -13,7 +13,7 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 - Preflight before approval: `artnet.discover`, `audio.transcribe`, `chat.summarize`, `cluster.benchmark`, `code.grep_regex`, `comms.log.append`, `data.query`, `dep.audit`, `diagram.render`, `docker.logs`, `docker.ps`, `docs.ask`, `eval.run`, `file.edit`, `gh.issue.create`, `git.commit`, `git.push`, `gmail.draft`, `ha.config.check`, `ha.service.call`, `image.describe`, `lint.run`, `mac.disk.report`, `mac.pressure`, `memory.propose`, `model.ask`, `model.consensus`, `model.delete`, `model.pull`, `model.unload`, `model.warm`, `nextsteps.update`, `node.disk`, `node.wake`, `notify.push`, `notion.block.update`, `notion.comment.add`, `notion.db.create_row`, `notion.db.update_props`, `notion.log_session`, `notion.page.append`, `notion.page.create`, `ocr.image`, `osc.send`, `pdf.read`, `project.brain.pin`, `project.notepad.write`, `tailscale.status`, `test.run`, `vector.index`, `video.probe`. A call the preflight finds certain to fail is refused as a tool error instead of asking for approval; the handler still checks everything after approval.
 - Tools by permission: `execute_process` 30; `public_network` 29; `read` 22; `read_files` 21; `read_system` 7; `write` 28; `write_files` 3.
 - Every tool schema rejects unknown arguments (`additionalProperties: false`).
-- Definition fingerprints are not listed: they depend on the checkout path and Python version. `tests/fixtures/davellm/tool_catalog.json` pins their portable inputs.
+- Definition fingerprints are not listed: they depend on the Python version. `tests/fixtures/davellm/tool_catalog.json` pins their portable inputs.
 
 ## Flags
 

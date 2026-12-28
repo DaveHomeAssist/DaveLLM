@@ -55,6 +55,8 @@ DaveHarness `0.3.0` adds an internal version-one envelope for existing parsed ca
 
 Run-state contract version 2 (DLQ-14, 2026-12-22, within `1.0.0-rc.1`): `RunSnapshot` gains `paused_seconds`. A run's wall budget stops while an approval waits: on the decision, `decide_run` adds the wait since the pending call was created to `paused_seconds` and moves `deadline_at` forward by it, so `deadline_at` is the effective deadline, not a fixed instant. The pending call's own expiry still ends a run that waits too long. Version 1 snapshots fail closed; the default store is in process, so none survive a restart.
 
+Definition fingerprint without code placement (DL-FP-01, 2026-12-28, within `1.0.0-rc.1`): the code digest inside a definition fingerprint leaves out the file name and the line numbers and writes each constant by type and value. An unchanged handler keeps its fingerprint when lines above it or the checkout folder change; any change to its instructions, constants, names, configuration or declared boundary still gives another one. Every fingerprint value changed once. None is stored outside the process, so only a call paused across that restart is affected, and a restart ends it anyway.
+
 ### Consequences
 
 - DaveLLM and DaveHarness are separate product concepts with an explicit dependency direction: DaveLLM depends on DaveHarness, never the reverse.

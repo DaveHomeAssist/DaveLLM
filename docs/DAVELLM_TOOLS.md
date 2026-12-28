@@ -54,6 +54,8 @@ The macOS launcher reads `DAVE_TOOL_ROOTS` and the Tools100 settings from owner-
 
 The [October 18 source review](TOOLS100_READINESS.md#reconciliation--october-18-2026) records existing connection/provenance fixtures and exact-source CI. That closes the reviewed source-evidence question, not live-model qualification; no additional handler change or H9 run follows merely from the intentional fingerprint change.
 
+On 2026-12-28 every definition fingerprint changed once, because it no longer covers the file name and line numbers of the handler (DL-FP-01). No handler changed, so this alone makes no earlier evidence historical.
+
 These tools are unchanged by the extended tools. `file.read` still returns at most 5,000 characters and does not apply the protected-path rules below.
 
 ## Extended file tools

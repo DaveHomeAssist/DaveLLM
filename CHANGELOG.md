@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-79 added, 56 changed, 85 fixed, 8 removed.
+79 added, 57 changed, 85 fixed, 8 removed.
 
 ### Added
 
@@ -143,6 +143,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- A tool's definition fingerprint no longer covers where its code sits: a line added above a handler, or another checkout folder, leaves it as it was. A changed handler still gets a new one, and an approval still holds only for the exact definition it was asked for. DL-FP-01 2026-12-28
 - A tool run may take 15 minutes, up from five, and answers before its time is up. When about four minutes are left, a run that has tool results stops using tools and the model answers from what it found. A slow model's run used to end with no answer. `total_wall_seconds` accepts up to 900. DLQ-114 2026-12-26
 - A Computer Use run keeps why a model's answer held no action: how the answer ended, its token counts and the length of its reasoning, never the words. The run's reason says so when the model ran into its output limit. After a single click on a text field that changes nothing on the screen, the model is told that the field may already be active and to type. Not tested with a real model yet. [`4069edd`][4069edd] [#129][pr129] 2026-12-24
 - In the Auto tool mode a draft that asks for the outline or a section of a Markdown file without naming its path also gets `file.search` and `file.list`, so the model can find the file first. Such a draft used to get the Markdown tool alone, which needs a path. A draft that names a path, or holds a web address, gets what it got before, and Auto still sends at most four tools. [`395d0d9`][395d0d9] DLQ-61 2026-12-23

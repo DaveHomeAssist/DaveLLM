@@ -7,9 +7,9 @@ import functools
 import hashlib
 import inspect
 import json
-import marshal
 import math
 import threading
+import types
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Collection, cast
@@ -41,6 +41,36 @@ def _stable_handler_value(value: Any, *, checked: bool = False) -> Any:
     if isinstance(value, dict) and all(isinstance(key, str) for key in value):
         return {key: _stable_handler_value(item, checked=True) for key, item in value.items()}
     raise ValueError("Opaque handler state requires an explicit handler_version")
+
+
+def _code_identity(value: Any) -> str:
+    """Spell out what compiled code does, without where it sits.
+
+    The file name and the line numbers are left out, so an unchanged function keeps its identity
+    when a line is added above it or the checkout moves. A constant is written by type and value,
+    never through marshal, whose bytes also depend on what else holds that constant.
+    """
+    if isinstance(value, types.CodeType):
+        parts = [
+            value.co_name, value.co_qualname, value.co_flags, value.co_argcount,
+            value.co_posonlyargcount, value.co_kwonlyargcount, value.co_stacksize, value.co_code,
+            value.co_exceptiontable, value.co_names, value.co_varnames, value.co_freevars,
+            value.co_cellvars, value.co_consts,
+        ]
+        text = ",".join(map(_code_identity, parts))
+    elif isinstance(value, tuple):
+        text = ",".join(map(_code_identity, value))
+    elif isinstance(value, frozenset):
+        text = ",".join(sorted(map(_code_identity, value)))  # its own order differs in each process
+    elif isinstance(value, slice):
+        text = ",".join(map(_code_identity, (value.start, value.stop, value.step)))
+    elif isinstance(value, int):
+        text = hex(value)  # Python refuses to write a very long integer in decimal
+    elif value is None or value is Ellipsis or isinstance(value, (str, bytes, float, complex)):
+        text = repr(value)
+    else:
+        raise ValueError("Handler code provenance is unavailable")
+    return f"{type(value).__name__}({text})"
 
 
 def _handler_provenance(handler: ToolHandler, handler_version: str) -> dict[str, Any]:
@@ -81,7 +111,7 @@ def _handler_provenance(handler: ToolHandler, handler_version: str) -> dict[str,
         "callable_name": getattr(handler, "__qualname__", type(handler).__qualname__),
         "module": getattr(target, "__module__", type(target).__module__),
         "qualname": getattr(target, "__qualname__", type(target).__qualname__),
-        "code_sha256": hashlib.sha256(marshal.dumps(code)).hexdigest() if code is not None else None,
+        "code_sha256": hashlib.sha256(_code_identity(code).encode("utf-8")).hexdigest() if code is not None else None,
         "state": state,
         "handler_version": handler_version,
     }

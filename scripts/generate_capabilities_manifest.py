@@ -9,7 +9,7 @@ and their authentication, and the public constants of DaveHarness and the
 extended tool modules. Only the flag descriptions are written by hand.
 
 Definition fingerprints are left out on purpose: they hash compiled handler
-code, which embeds the checkout path and the Python version.
+code, which differs between Python versions.
 tests/fixtures/davellm/tool_catalog.json pins their portable inputs instead.
 
     python scripts/generate_capabilities_manifest.py           # rewrite both files
@@ -327,7 +327,7 @@ def render_markdown(manifest: dict[str, Any]) -> str:
         + "; ".join(f"`{permission}` {len(names)}" for permission, names in sorted(by_permission.items()))
         + ".",
         *(["- Every tool schema rejects unknown arguments (`additionalProperties: false`)."] if closed else []),
-        "- Definition fingerprints are not listed: they depend on the checkout path and Python version. "
+        "- Definition fingerprints are not listed: they depend on the Python version. "
         "`tests/fixtures/davellm/tool_catalog.json` pins their portable inputs.",
         "",
         "## Flags",

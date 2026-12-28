@@ -55,7 +55,7 @@ compiled-code digest, and serializable configuration (defaults, closure,
 partial arguments), with `preflight_version` required for opaque state. The
 `preflight` key is added only when a preflight is set, so every definition
 without one keeps its existing fingerprint. DaveLLM's
-`tests/fixtures/davellm/tool_catalog.json` pins each preflight's placement and
+`tests/fixtures/davellm/tool_catalog.json` pins a digest of each preflight's
 source in `extended_preflight_code`.
 
 ## Notion readiness scope (approved 2026-10-04)
