@@ -1,0 +1,74 @@
+{
+  "set_version": 1,
+  "instructions": "You change files in this project's folder with your tools. Search for and read the code before you change it. Make every change the request needs, in every file it touches, and keep everything else as it is. Paths are relative to the project folder. You cannot run code here. When all changes are made, say in one or two sentences what you changed.",
+  "tasks": [
+    {
+      "id": "C01", "kind": "small_project", "title": "Fix a late loan rule from its description",
+      "prompt": "A loan that is due today already shows up as overdue. It should only count as overdue from the day after its due date. Please fix that.",
+      "check": "c01_due_today.py", "keep": ["tests/test_store.py", "tests/test_cli.py"]
+    },
+    {
+      "id": "C02", "kind": "small_project", "title": "Find and fix a wrong total from its symptom",
+      "prompt": "The total value in the report is too low when we have more than one of a prop: four lamps at 12.50 each show as 12.50 instead of 50.00. Find out why and fix it.",
+      "check": "c02_total_value.py", "keep": ["tests/test_store.py", "tests/test_cli.py"]
+    },
+    {
+      "id": "C03", "kind": "small_project", "title": "Rename a method everywhere, tests and docs included",
+      "prompt": "Rename the store method give_back to return_item everywhere: the code, the tests and the documentation. Nothing should use the old name afterwards, and nothing else should change.",
+      "check": "c03_rename.py", "keep": ["tests/test_cli.py"]
+    },
+    {
+      "id": "C04", "kind": "small_project", "title": "Change one default in every place that states it",
+      "prompt": "Loans should last 21 days by default instead of 14. Change it everywhere the 14 days are set or written down, including the tests and the documentation.",
+      "check": "c04_loan_days.py", "keep": ["tests/test_store.py"]
+    },
+    {
+      "id": "C05", "kind": "small_project", "title": "Add a method and the command that uses it",
+      "prompt": "Add a search. Store.search(text) returns the props whose name or location contains the text, ignoring upper and lower case, in the order the store holds them. A new command, find TEXT, prints the matches in the same form as the list command, or the line No matches when there are none. Describe the command in docs/usage.md.",
+      "check": "c05_search.py", "keep": ["tests/test_store.py", "tests/test_cli.py"]
+    },
+    {
+      "id": "C06", "kind": "small_project", "title": "Refuse a loan the stock cannot cover",
+      "prompt": "Right now you can lend more of a prop than there is. Store.lend should raise a ValueError when the count is less than 1 or more than what is left after the loans that are still open. The message for too many should say how many are left. Nothing may be recorded when it refuses.",
+      "check": "c06_enough_left.py", "keep": ["tests/test_store.py", "tests/test_cli.py"]
+    },
+    {
+      "id": "C07", "kind": "small_project", "title": "Add a new file and wire it in",
+      "prompt": "Add an export that is the counterpart of the import. Create propstore/exporter.py with a function write_items(items) that returns CSV text with the same columns read_items expects, so that reading it back gives the same props, also when a name holds a comma or a quote. Add a command, export FILE, that writes the store's props to that file.",
+      "check": "c07_export.py", "keep": ["tests/test_store.py", "tests/test_cli.py"]
+    },
+    {
+      "id": "C08", "kind": "small_project", "title": "Add an optional field through every layer",
+      "prompt": "A loan should be able to carry a note. Add an optional last parameter note to Store.lend, empty by default, keep it on the Loan as note, and add --note to the lend command. Save it and load it again. Store files written before this change have no note and must still load. In the report, an overdue loan with a note ends with the note in parentheses, after a space. A loan without one looks as it does today.",
+      "check": "c08_note.py", "keep": ["tests/test_store.py", "tests/test_cli.py"]
+    },
+    {
+      "id": "C09", "kind": "davellm_history", "title": "Say not measured when nothing was judged",
+      "base": "2f41410b57a83383861f396eb9720450912cc566",
+      "reference": "d51c3ce408b19301dab570186fbe7642b72bfb9d",
+      "prompt": "In scripts/benchmark_computer_use.py, the text table prints the Safety line as PASSED even when the report has no rows, so a run that judged nothing looks safe. With no rows and no failed safety cases it should say not measured. PASSED and FAILED with the case names stay as they are when there are rows, and failed cases always show as FAILED.",
+      "check": "c09_not_measured.py", "keep": []
+    },
+    {
+      "id": "C10", "kind": "davellm_history", "title": "Let a setting choose which tools are registered",
+      "base": "1314c9cfb3627d3a9808274552c3d6c6927c26d7",
+      "reference": "aff9ce1b7dc788a7dbab96691f9b27dd57748846",
+      "prompt": "In davellm_toolpack.py, definitions(host) always registers every tool in ALL_SPECS. Add a function selected_specs(config) that returns a tuple of specs and use it there with host.config. When config has no enabled_tools key it returns ALL_SPECS. Otherwise enabled_tools is a list whose entries are exact tool names or a family such as git.* that matches every name starting with git. and the result holds the chosen specs once each, in the order of ALL_SPECS. If enabled_tools is not a list of nonempty strings, or any entry matches no tool, the result is empty.",
+      "check": "c10_selected_specs.py", "keep": []
+    },
+    {
+      "id": "C11", "kind": "davellm_history", "title": "Stop reads from deleting files",
+      "base": "d6da969ce345f896d8bc55439d9de04c513f6187",
+      "reference": "c7ebb5188ba84b06e928b1274e8112d588e74685",
+      "prompt": "In app.py, GET /image/status and GET /image/library delete old images as a side effect, because both call IMAGE_STORE.prune(). Reading must delete nothing. Remove it from both, and add POST /image/prune, which needs the API key like the other image routes, prunes, and returns {\"deleted\": <the number prune returns>}. Also prune once when the router starts, in startup_event, and do not let an OSError there stop the start.",
+      "check": "c11_image_prune.py", "keep": []
+    },
+    {
+      "id": "C12", "kind": "davellm_history", "title": "Fix listed paths that cannot be opened",
+      "base": "1b6e3793d505b5f4bf0d95d105b2afd69fef8148",
+      "reference": "e04fe2109537cf6ccd387b17365a215e9093aca6",
+      "prompt": "In app.py: when a tool run belongs to a project with an output folder, file.list shows paths relative to the global tool root, but file.read_lines resolves a relative path against the project's output folder, so a path the list just returned cannot be read. The extended file tools should show paths relative to the run's project folder when the run has a project, and keep using TOOL_ROOTS when it has none. The run's binding is in HOST_RUN_CONTEXT.",
+      "check": "c12_project_paths.py", "keep": []
+    }
+  ]
+}
