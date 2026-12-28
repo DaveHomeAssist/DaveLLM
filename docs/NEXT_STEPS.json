@@ -6,7 +6,7 @@
     "DaveHomeAssist/DaveLLM"
   ],
   "head": "2026-12-26. All 14 routine tasks and five additional fixes verified on main. The five original guide exercises passed.",
-  "lastActivity": "2026-12-27",
+  "lastActivity": "2026-12-28. R7 verified on main: the router's built-in API documentation routes are off.",
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
@@ -1721,9 +1721,25 @@
       "revision": "f8db3c8",
       "what": "On the installed Mac, unauthenticated requests to /tools and /conversations returned 401. Opening the installed launcher started Electron. New router log entries showed 200 for /tools, /projects, /conversations and /nodes. No manual credential entry. The test desktop and helpers exited and the original router remained healthy. The separate interface test was untouched.",
       "limits": "This verifies desktop authentication only. Browser mode still needs its own credential. No model or tool run, notification observation or other DLQ-39, 54 or 72 acceptance result is implied."
+    },
+    "documentationRoutes_20261228": {
+      "checkedOn": "2026-12-28",
+      "authority": "Dave approved R7, option A, on 2026-12-28 (04:29 UTC), and lifted the limits on pushes the same day (05:09 UTC).",
+      "commits": [
+        "5f83f9f163b3a622ee5ad72e83b0fa3b01923dc4"
+      ],
+      "what": "The router no longer serves FastAPI's own /docs, /docs/oauth2-redirect, /redoc and /openapi.json. They answer 404 with and without the key. No other route changed, and the schema can still be built inside Python.",
+      "verification": "tests/test_documentation_routes.py: 9 of its 14 cases failed before the change and all 14 pass after it. A router on loopback answered 200 without a key on the four addresses before and 404 after. An independent review found no defect.",
+      "ci": {
+        "pullRequest": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52229498483",
+        "main": "https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52232530562",
+        "note": "The main run is that of c21b511, which contains the change. The run of 60cf795, the commit that brought it to main, failed one Computer Use timing test (Python 3.14) that the change does not touch: https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52230945037"
+      },
+      "limits": "No installed router has this change. An update check that reads the run limit from /openapi.json no longer works with it. A 404 on that address shows that a router runs this change; a check of later changes is not built."
     }
   },
   "shipped": [
+    "2026-12-28 (UTC) R7 on main (5f83f9f): the router no longer serves FastAPI's own documentation pages and schema, which answered without a key and loaded scripts from a public CDN. Record: evidence.documentationRoutes_20261228. No installed router has it yet.",
     "2026-12-26 DLQ-112 and DLQ-113 on main (981f61d): a reply the model ends without any text is no longer saved, counted or sent back to the model, and Ask again in a chat that changed meanwhile ends as a first send does, so the page offers no button the router would refuse. Record: evidence.chatFixes_20261226. The router Mac does not have them yet.",
     "2026-12-26 DLQ-114: a tool run may take 15 minutes, up from five, and a run that has tool results answers from them before its time is up. Reason: on 2026-12-25 a run of gpt-oss:20b made six good web searches in 3.3 seconds, spent the rest of its 300 seconds on seven model steps and expired with no answer. Tested with a stand-in for the model only; no real model has run it and the router Mac does not have it. Not part of it: more model steps, and keeping the results of an expired run.",
     "2026-12-23 (UTC) DLQ-48: the two week plan is reviewed and the next window (2026-12-23 to 2027-01-05) is defined. 23 of 29 tasks done, 2 done in part, 4 moved on their decisions, 0 dropped; the three exit gates are reported with numbers in evidence.planReview_20261223. Records only",
@@ -1763,12 +1779,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Disable the default FastAPI documentation routes (R7)",
-    "why": "The decision is recorded. This independent P2 can proceed while live checks wait.",
-    "doneWhen": "Tests show that the three default documentation routes are unavailable and supported app routes still work.",
+    "title": "Add a peer check before a restart of the router Mac (L18)",
+    "why": "A restart leaves the router down when a required peer is missing. The recorded direction is to keep the startup retries and add a check before a restart.",
+    "doneWhen": "A test shows that the check names a missing peer and that nothing is restarted then. Startup retries work as before.",
     "effort": "S",
     "owner": "Agents",
-    "blockedBy": "Claim R7 through the queue before editing. No further decision required."
+    "blockedBy": "None. Dave named it as the next task on 2026-12-28. See QUEUE.md for who holds it."
   },
   "findings": [
     {
@@ -2797,7 +2813,7 @@
         "DLQ-69 [decision accepted 2026-12-26] Check the dependencies for advisories each week",
         "DLQ-70 [waits on Dave] Second round of interface fixes",
         "DL-FP-01 [decision accepted 2026-12-26] End the line rule for the pinned tool handlers (takes R27, R28 and R29 with it)",
-        "R7 [decision accepted 2026-12-26] Close FastAPI's own documentation routes",
+        "R7 [done 2026-12-28: 5f83f9f] Close FastAPI's own documentation routes",
         "L18 [decision accepted 2026-12-26] Decide what the router Mac does when required peers are missing at a start",
         "DLQ-45 [decision accepted 2026-12-26] Retire the old run and download routes and the old node names (takes R9 with it)",
         "DLQ-46 [waits on Dave] Prune the side branches",
@@ -3086,7 +3102,7 @@
     "D12 / DL-LOG-01 [Open, 2026-10-16]: the old launcher log still holds message text written before DL-17 (#88) and sidebar search terms written before DL-18 (#91). A rotate it during the next live session (recommended; live session 1 and the DLQ-49 recheck left it alone); B keep it. Nothing is deleted without an answer.",
     "L18 [Accepted 2026-12-26, see decisionHistory]: what the router Mac does when its required Tailscale peers are missing at a service start. A keep the exit and retry behavior and add a check mode to the service script that an update runs before a restart (recommended: the smallest change, and the trust boundary stays as it is); B start with the nodes that answer when at least one does and show the missing ones, which needs a way to pick the others up later without a restart; C leave it as it is.",
     "L20 [A done 2026-12-24, on Dave's go to another session]: the installed router on the Mac ran four runtime packages at older versions than the ones CI tests (fastapi, starlette, uvicorn and python-multipart; no advisory was published for the versions it had). Option A was taken together with the update to 3fda229: the eight runtime packages were set to the pins and the service was restarted once; the session that did it reports that the versions the host had were written down there first. Read back the same evening by this session: all eight at the pinned versions and the health check answers (evidence.routerMacUpdate_20261224). Option B, leave the host as it is until a release is cut, was not taken. The other hosts are as before, their versions unread.",
-    "R7 [Accepted 2026-12-26, see decisionHistory]: FastAPI's own documentation routes. /docs, /redoc and /openapi.json answer without a key, as /health does. They show the list of routes and their fields and no data, and /docs and /redoc load their scripts from a public CDN into a page of the router's own origin, the origin whose browser session keeps the API key. They are not static files, so the content security policy of DLQ-41 does not cover them, and it would break them. A turn the three routes off (recommended: the app does not use them, and the routes stay listed in the repository's documents); B keep them and require the key, which leaves /openapi.json usable for tools and the two pages unusable in a browser; C leave them as they are.",
+    "R7 [Done 2026-12-28, option A, evidence.documentationRoutes_20261228]: FastAPI's own documentation routes. /docs, /redoc and /openapi.json answer without a key, as /health does. They show the list of routes and their fields and no data, and /docs and /redoc load their scripts from a public CDN into a page of the router's own origin, the origin whose browser session keeps the API key. They are not static files, so the content security policy of DLQ-41 does not cover them, and it would break them. A turn the three routes off (recommended: the app does not use them, and the routes stay listed in the repository's documents); B keep them and require the key, which leaves /openapi.json usable for tools and the two pages unusable in a browser; C leave them as they are.",
     "DL-FP-01 [Accepted 2026-12-26, see decisionHistory]: how to end the rule that nothing above the pinned tool handlers in app.py may gain or lose a line (brief: docs/briefs/DL-FP-01-tool-handler-module.md, DLQ-44). A move the 29 pinned functions into a module of their own and pin them again once; B make the DaveHarness fingerprint leave out the file name and line numbers of the code, about eight lines, after which the placement pins and the rule can go (recommended: it removes the cause, no fingerprint value is stored anywhere, no handler changes, and the existing suite passed with a trial of it); C leave the rule. With B there is a second choice: stay within 1.0.0-rc.1 with a dated line in the decision record, as the run state change of 2026-12-22 did (recommended), or name a second candidate.",
     "D15 [Accepted 2026-12-26, see decisionHistory]: The roadmap file was about 350 KB on 2026-12-23, over the limit of the project's own tool that reads it (P8). A: move the evidence of work finished before this window, unchanged, into a dated archive file beside it. B: raise the tool's limit. C: leave it. Recommended: A. Unblocks: DLQ-68.",
     "D16 [Accepted 2026-12-26, see decisionHistory]: A weekly check of the dependencies for advisories, apart from the check on each push (R2). A: one scheduled workflow that fails on a high finding and changes nothing. B: no schedule. Recommended: A. Unblocks: DLQ-69.",
@@ -3107,6 +3123,12 @@
     "Notion setup [Open for future scope]: A continue the now-proven environment-only launcher path (recommended for now); B scope a Keychain-backed configuration feature for restart durability. Live acceptance is complete; no credential persistence or service restart is authorized by this evidence."
   ],
   "decisionHistory": [
+    {
+      "id": "R7",
+      "status": "accepted and executed",
+      "date": "2026-12-28",
+      "decision": "Option A: turn off the three built-in API documentation routes and verify their absence. Executed at 5f83f9f."
+    },
     {
       "id": "D7, D15, D16, DL-FP-01, R7, L18",
       "status": "accepted",
