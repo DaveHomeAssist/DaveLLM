@@ -76,12 +76,12 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` A router names the commit its process started from, in its log and with the key, and without the key it does not. Tests failed first.
 
 - [ ] **DLQ-126**: Clear what the line rule left in app.py
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:26:48+00:00`
+  - `lease_until:` `2026-12-28T08:26:48+00:00`
+  - `branch_or_pr:` `[PR 148](https://github.com/DaveHomeAssist/DaveLLM/pull/148)`
   - `source:` DL-FP-01, what remained
   - `depends_on:` none
   - `done_when:` `choose_model_for_prompt`, `RoutePreferences` and `RouteDecisionResponse` are gone, and no comment or import in `app.py` explains its place with the pinned handlers. Every definition fingerprint in the catalog fixture is unchanged.
