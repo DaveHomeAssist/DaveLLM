@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-80 added, 56 changed, 84 fixed, 7 removed.
+80 added, 56 changed, 84 fixed, 8 removed.
 
 ### Added
 
@@ -297,6 +297,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ### Removed
 
+- FastAPI's own documentation pages `/docs` and `/redoc`, and the schema at `/openapi.json`. They answered without a key, and the two pages loaded scripts from a public CDN. The app did not use them. R7 2026-12-28
 - Four controls in the app that did nothing: the Max cost and Min quality inputs, the Router Stats box, the Monitoring link in the top bar with its badge, and the Hugging Face download form in the Cluster view. The first three had been hidden since the console redesign of October 1 while their code kept running, and the badge asked the router for monitoring data once a minute. The page now asks for that data only for the Cluster view. What the inputs and the stats box kept in the browser is cleared at startup. The router's `POST /models/download` route is unchanged. [`6319f63`][6319f63] DLQ-37 2026-12-23
 - The tracked projects file `dave_projects.json` and two personal sample files at the repository root. [docs/examples/dave_projects.example.json](docs/examples/dave_projects.example.json) shows the shape of the projects file with made-up records. A router that uses a fresh clone as its data folder, the default when `DAVE_DATA_DIR` is unset, now starts with no projects. The three files stay in the history of the repository. In a checkout that is also the data folder, a pull removes an unchanged `dave_projects.json` and stops on a changed one: move the file aside, pull, and put it back. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22
 - `POST /route/decision` and `POST /route/decision/cascade`. The app did not call them. [`a119351`][a119351] DLQ-17 2026-12-22
