@@ -306,7 +306,7 @@ Every Python package the repository names carries one exact version:
 | --- | --- | --- |
 | `requirements.txt` | The router's runtime packages | Every host, developers and CI |
 | `requirements-dev.txt` | Test and check tools, with `httpx2` for Starlette's test client | Developers and CI |
-| `requirements-toolrunner.txt` | The optional runner libraries for PDF and data jobs | A runner and CI |
+| `requirements-toolrunner.txt` | The optional runner library for data jobs | A runner and CI |
 
 The pins are the versions the CI workflow passed with on Python 3.12, 3.13 and 3.14. `tests/test_dependency_pins.py` fails when a line has no exact version, when a package is named twice, and when the tests run in an environment that holds other versions than the pinned ones, so a green run always describes the pinned set.
 

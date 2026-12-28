@@ -27,11 +27,28 @@ const auth = { "X-API-Key": "project-files-fixture" };
         // The page puts the focus on the instructions one frame after the load. A fill that starts before
         // that frame types into the instructions, so the folder stays as it was.
         const focusSettled = () => page.waitForFunction(() => document.activeElement?.id === "projectHomeInstructions");
-        const pdf = { name: "proposal.PDF", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
-        const warning = /PDF or Word files.*text file/;
-        await page.locator("#fileInput").setInputFiles(pdf);
+        const old = { name: "proposal.DOC", mimeType: "application/msword", buffer: Buffer.from("old") };
+        const warning = /old Word files.*\.docx or PDF/;
+        await page.locator("#fileInput").setInputFiles(old);
         await page.locator("#fileStatus").filter({ hasText: warning }).waitFor();
         assert.equal(await page.locator("#fileInput").inputValue(), "");
+        // DLQ-97: a PDF the browser itself wrote, read by the real router once, and a damaged one.
+        const paper = await context.newPage();
+        await paper.setContent("<h1>Rider</h1><p>The walrus code is 4417.</p>");
+        const rider = { name: "rider.pdf", mimeType: "application/pdf", buffer: await paper.pdf() };
+        await paper.close();
+        const reads = [];
+        page.on("request", (request) => { if (request.url().endsWith("/documents/text")) reads.push(request.method()); });
+        await page.locator("#fileInput").setInputFiles(rider);
+        const attached = await page.evaluate(async () => (await attachedFilePromptText()).text);
+        assert.match(attached, /\[Attached file: rider\.pdf\]\n\[Page 1\]\s+Rider\s+The walrus code is 4417\./);
+        await page.evaluate(() => attachedFilePromptText());
+        assert.deepEqual(reads, ["POST"], "one read serves every use");
+        await page.locator("#fileStatus button").click();
+        await page.locator("#fileInput").setInputFiles({ ...rider, name: "cut.pdf", buffer: rider.buffer.subarray(0, 40) });
+        await page.locator("#fileStatus").filter({ hasText: "cut.pdf: This document could not be read." }).waitFor();
+        await page.locator("#fileStatus button").click();
+        assert.equal(await page.locator("#fileStatus").textContent(), "");
         const draft = page.locator("#promptInput");
         await draft.fill("Compare the schedule and the photos.");
         await page.locator("#fileInput").setInputFiles(["one", "two"].map(name => ({
@@ -64,12 +81,15 @@ const auth = { "X-API-Key": "project-files-fixture" };
         await page.locator("#projectHomeStatus").filter({ hasText: "All four project components are loaded." }).waitFor();
         await focusSettled();
         await page.locator('[data-open-part="files"]').click();
-        await page.locator("#projectFileInput").setInputFiles({ ...pdf, name: "draft.docx", mimeType: "application/octet-stream" });
+        await page.locator("#projectFileInput").setInputFiles({ ...old, name: "draft.doc", mimeType: "application/octet-stream" });
         await page.locator("#projectFilesStatus").filter({ hasText: warning }).waitFor();
         await page.locator("#uploadProjectFile").click();
         assert.match(await page.locator("#projectFilesStatus").textContent(), warning);
         await page.locator("#projectFileInput").setInputFiles([]);
         assert.equal(await page.locator("#projectFilesStatus").textContent(), "");
+        await page.locator("#projectFileInput").setInputFiles(rider);
+        await page.locator("#uploadProjectFile").click();
+        await page.locator("#projectFilesStatus").filter({ hasText: "rider.pdf indexed for project context." }).waitFor();
         await page.locator('[data-open-part="instructions"]').click();
         await page.locator("#projectOutputDirectory").fill("/tmp/project-output");
         await page.locator("#saveProjectInstructions").click();

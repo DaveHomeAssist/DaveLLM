@@ -2,19 +2,55 @@
 // Classic script loaded after app.js (see index.html); it shares app.js globals and
 // runs no code that app.js needs before init(). DLQ-18 split it out of app.js.
 
+const documentReads = new WeakMap();
+
 // ---------------------------------------------
 // MESSAGE FLOW
 // ---------------------------------------------
+// DLQ-97: the router reads the text of a PDF or Word file (`davellm_documents.py`), for a chat attachment
+// and for a project reference alike.
+function isDocument(file) {
+    const type = (file.type || "").split(";")[0].trim().toLowerCase();
+    return /\.(pdf|docx|docm)$/i.test(file.name.trim()) || [
+        "application/pdf", "application/vnd.ms-word.document.macroenabled.12",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ].includes(type);
+}
+
 function documentWarning(file) {
     if (!file) return "";
+    if (isDocument(file)) {
+        return file.size > 10 * 1024 * 1024 ? `${file.name} is too large. PDF and Word files can be up to 10 MB each.` : "";
+    }
     const type = (file.type || "").split(";")[0].trim().toLowerCase();
-    if (/\.(pdf|docx?|docm)$/i.test(file.name.trim()) || [
-        "application/pdf", "application/msword", "application/vnd.ms-word.document.macroenabled.12",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    ].includes(type)) {
-        return "DaveLLM can’t read PDF or Word files yet. Choose a text file instead.";
+    if (/\.doc$/i.test(file.name.trim()) || type === "application/msword") {
+        return "DaveLLM can’t read old Word files (.doc). Save it as .docx or PDF and choose that instead.";
     }
     return "";
+}
+
+// The size check, the project preview and Send ask for the same attachment again and again, so a
+// document is read once. A read that failed on the way is not kept, and the next one asks again.
+function documentRead(file) {
+    if (documentReads.has(file)) return documentReads.get(file);
+    const read = { waiting: true };
+    documentReads.set(file, read);
+    read.result = (async () => {
+        const form = new FormData();
+        form.append("file", file);
+        try {
+            const res = await fetch(routerEndpoint("/documents/text"), { method: "POST", headers: authHeaders(), body: form });
+            if (res.ok) return { text: (await res.json()).text };
+            if (res.status !== 422) documentReads.delete(file);
+            return { warning: `${file.name}: ${httpErrorMessage(res.status, await res.text())}` };
+        } catch {
+            documentReads.delete(file);
+            return { warning: `Could not read ${file.name}, because the router did not answer. Try again.` };
+        } finally {
+            read.waiting = false;
+        }
+    })();
+    return read;
 }
 
 // check_chat_images counts the entire data URL. Three such URLs also fit the
@@ -51,7 +87,7 @@ async function attachedFilePromptText() {
     for (const file of files) {
         const warning = documentWarning(file);
         if (warning) return { text: "", warning };
-        if (file.size > 1024 * 1024) return { text: "", tooLarge: true };
+        if (!isDocument(file) && file.size > 1024 * 1024) return { text: "", tooLarge: true };
     }
     const stale = { text: "", warning: "Attachments changed. Check the draft and try again." };
     await Promise.all(images.map(image => image.reading));
@@ -61,9 +97,11 @@ async function attachedFilePromptText() {
     let text = "";
     for (const file of files) {
         try {
-            const bytes = await file.arrayBuffer();
+            const read = isDocument(file) ? await documentRead(file).result : null;
+            const bytes = read ? null : await file.arrayBuffer();
             if (revision !== state.attachmentRevision) return stale;
-            const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            if (read?.warning) return { text: "", warning: read.warning };
+            const content = read ? read.text : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
             if (/[\x00-\x08\x0e-\x1f\x7f]/.test(content)) {
                 return { text: "", warning: `${file.name} contains binary data. Remove it or choose a UTF-8 text file.` };
             }
@@ -1379,10 +1417,11 @@ function renderComposerAttachments() {
     files.forEach((file, index) => addButton(file.name, () => files.splice(index, 1)));
     images.forEach((image, index) => addButton(image.file?.name || `Image ${index + 1}`, () => images.splice(index, 1)));
     const warning = state.attachmentWarning || images.find(image => image.warning)?.warning;
-    if (warning) {
+    const reading = Array.from(fileInput?.files || []).some((file) => documentReads.get(file)?.waiting);
+    if (warning || reading) {
         const note = document.createElement("span");
-        note.className = "attachment-warning";
-        note.textContent = warning;
+        if (warning) note.className = "attachment-warning";
+        note.textContent = warning || "Reading the document...";
         fileStatus.append(note);
     }
 }
@@ -1416,13 +1455,15 @@ function addComposerAttachments(files) {
     const images = [];
     // Check the whole selection first. Never silently send a subset of a batch.
     for (const file of files) {
-        if (!file) return reject("Could not read that selection. Choose text files or images.");
+        if (!file) return reject("Could not read that selection. Choose text, PDF or Word files, or images.");
         const warning = documentWarning(file);
         if (warning) return reject(warning);
-        if (/^image\//i.test(file.type)) {
+        if (isDocument(file)) {
+            texts.push(file);
+        } else if (/^image\//i.test(file.type)) {
             images.push({ file });
         } else if (/^(?:audio|video|font)\/|^application\/(?:zip|gzip|x-7z-compressed|x-rar-compressed)(?:;|$)/i.test(file.type)) {
-            return reject(`Cannot attach ${file.name}. Choose text files or images.`);
+            return reject(`Cannot attach ${file.name}. Choose text, PDF or Word files, or images.`);
         } else {
             // Many plain files have no MIME type or a generic binary one.
             // Strict UTF-8 decoding in attachedFilePromptText decides those.
@@ -1439,6 +1480,20 @@ function addComposerAttachments(files) {
     for (const image of images) image.reading = readComposerImage(image);
     composerAttachmentsChanged();
     maybePrefillForAttachment(detectAttachmentKind());
+    readAttachedDocuments();
+}
+
+// A scan or a locked file is named as soon as it is attached, not when the message is sent.
+async function readAttachedDocuments() {
+    const reads = Array.from(fileInput.files).filter(isDocument).map(documentRead);
+    if (!reads.length) return;
+    renderComposerAttachments();
+    const revision = state.attachmentRevision;
+    const results = await Promise.all(reads.map((read) => read.result));
+    if (revision === state.attachmentRevision) {
+        state.attachmentWarning = results.find((result) => result.warning)?.warning || "";
+    }
+    renderComposerAttachments();
 }
 
 function receiveComposerFiles(event) {

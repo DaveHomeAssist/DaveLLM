@@ -86,6 +86,7 @@ from davellm_computer_use import (
     configure_runtime, encode_result as encode_computer_result, run_computer_tool,
 )
 from davellm_contained_io import ContainedFileTooLarge, contained_read_text, contained_write_text
+from davellm_documents import PROBLEMS, document_kind, document_text
 from davellm_edit import EDIT_DEFAULT_REPLACEMENTS, EDIT_MAX_REPLACEMENTS, EDIT_MAX_TEXT_CHARS, edit_file, check_edit
 from davellm_files import (
     LIST_DEFAULT_DEPTH, LIST_DEFAULT_ENTRIES, LIST_MAX_DEPTH, LIST_MAX_ENTRIES, READ_DEFAULT_LINES, READ_MAX_LINES,
@@ -4420,13 +4421,14 @@ async def upload_project_file(
     file: UploadFile = File(...),
     user_id: str = Depends(get_current_user),
 ):
-    """Store a project reference and index supported UTF-8 text locally."""
+    """Store a project reference and index the text of a UTF-8, PDF or Word file locally."""
     get_project(project_id, user_id)
     content = await file.read(MAX_FILE_SIZE + 1)
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(413, f"Project file exceeds {MAX_FILE_SIZE // 1024 // 1024}MB")
     try:
-        return PROJECT_CONTEXT.add_file(
+        return await asyncio.to_thread(
+            PROJECT_CONTEXT.add_file,
             project_id,
             display_name=file.filename or "reference",
             media_type=file.content_type,
@@ -4434,6 +4436,21 @@ async def upload_project_file(
         )
     except ProjectContextError as exc:
         raise context_http_error(exc)
+
+
+@app.post("/documents/text")
+async def read_document(file: UploadFile = File(...), user_id: str = Depends(get_current_user)):
+    """The text of a PDF or Word file, for a chat attachment (DLQ-97). Nothing of the file is kept."""
+    kind = document_kind(file.filename or "", file.content_type)
+    if not kind:
+        raise HTTPException(422, "This is not a PDF or Word file (.pdf, .docx or .docm).")
+    content = await file.read(MAX_FILE_SIZE + 1)
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(413, f"The document exceeds {MAX_FILE_SIZE // 1024 // 1024}MB")
+    text, status = await asyncio.to_thread(document_text, kind, content)
+    if not text:
+        raise HTTPException(422, PROBLEMS[status])
+    return {"text": text}
 
 
 @app.get("/projects/{project_id}/files")

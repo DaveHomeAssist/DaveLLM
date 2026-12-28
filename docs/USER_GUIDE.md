@@ -50,7 +50,7 @@ To ask about a photo, choose a vision model and use **Image**. You can also drop
 
 ## Limits to know
 
-- Use UTF-8 text for references. Convert PDF and Word documents to text first. The chat and project pickers warn about unsupported documents. Project references have a 10 MB limit. Each inline file can be up to 1 MiB. The message and all included text must fit within 100,000 characters.
+- Use text, PDF or Word (`.docx`) files, in a chat and as project references. A scanned PDF holds only pictures, so it has no text to read, and a file with a password has to be saved without one first. Save an old `.doc` file as `.docx` or PDF. Text in headers, footers, notes and pictures of a Word file is left out. Project references, and PDF and Word files in a chat, can be up to 10 MB. Other files in a chat can be up to 1 MiB each. The message and all included text must fit within 100,000 characters.
 - A message can include up to three photos in the composer. Resize a photo if its encoded copy exceeds 5 MiB. Attachments use plain chat. A selected model may lack vision, tools or both.
 - An API key belongs to the current browser tab. The desktop login and the browser login are separate. Never paste credentials into a conversation.
 - A long chat can exceed the selected model’s context. Check the context preview, and keep durable instructions in the project. Pending approvals expire and do not survive router restarts.

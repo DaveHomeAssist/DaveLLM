@@ -2628,7 +2628,7 @@ async function uploadProjectReference(event) {
         projectFilesStatus.textContent = warning;
         return;
     }
-    projectFilesStatus.textContent = `Uploading ${file.name}...`;
+    projectFilesStatus.textContent = `Uploading and reading ${file.name}...`;
     const form = new FormData();
     form.append("file", file);
     try {

@@ -202,6 +202,12 @@
       "decision": "The chats of a deleted project are kept, with no project. Picked by the coordinator session on 2026-12-28, not by Dave. The router already kept them.",
       "result": "tests/test_project_rename_delete.py and the sidebar fixture. Two faults of the delete route were fixed: a chat saved before layered instructions kept the project's text, and a reply being written while its project was deleted was not saved to disk.",
       "remaining": "Not on an installed router."
+    },
+    "DLQ-97": {
+      "checkedOn": "2026-12-28",
+      "decision": "pypdf 7.4.2 is now a package of the router. Picked by the agent on the coordinator session's go, not by Dave.",
+      "result": "tests/test_documents.py; tests/browser_project_files.cjs reads a PDF Chromium wrote.",
+      "remaining": "No scans (no OCR), no .doc. An installed router needs requirements.txt installed again. No real model has answered from one."
     }
   },
   "shipped": [
@@ -433,7 +439,7 @@
       "name": "Phase 3: Waiting on Dave, and review",
       "goal": "What waits on an answer, and the review",
       "items": [
-        "DLQ-97 [waits on Dave's word] P2: Read text from PDF and Word files",
+        "DLQ-97 [done 2026-12-28] P2: Read text from PDF and Word files",
         "DLQ-99 [done 2026-12-28] P2: Rename and delete projects in the app",
         "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",

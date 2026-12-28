@@ -22,7 +22,7 @@ Start with the [user guide](USER_GUIDE.md). J01 to J24 identify interface featur
 | J14 | Edit and restore BRAIN | API | [project_context.py](../project_context.py) | [test_project_context.py](../tests/test_project_context.py) Restoring a revision preserves protected tiers. |
 | J15 | Review generated artifacts | API | [project_context.py](../project_context.py) | [test_project_context.py](../tests/test_project_context.py) An eligible reply appears in project artifacts. |
 | J16 | Save project notes | API | [static/app.js](../static/app.js) | [test_api_contracts.py](../tests/test_api_contracts.py) Reopening loads notes for that project only. |
-| J17 | Attach text and photos | UI | [static/composer.js](../static/composer.js) | [test_composer.mjs](../tests/test_composer.mjs) Text and images share a draft. Unsupported documents produce a warning. |
+| J17 | Attach text and photos | UI | [static/composer.js](../static/composer.js) | [test_composer.mjs](../tests/test_composer.mjs) Text, documents and images share a draft. A document that cannot be read produces a warning. |
 | J18 | Transcribe audio | Configured router | [static/app.js](../static/app.js) | [test_security_and_frontend.py](../tests/test_security_and_frontend.py) A configured speech runtime returns text. Setup errors explain the fallback. |
 | J19 | Choose read tools | Browser | [static/tool-routing.js](../static/tool-routing.js) | [browser_tool_picker.cjs](../tests/browser_tool_picker.cjs) Auto suggests read tools and Custom honors explicit selection. |
 | J20 | Review a proposed edit | UI | [static/run-ledger.js](../static/run-ledger.js) | [test_approval_preview.mjs](../tests/test_approval_preview.mjs) The preview identifies the file, old text and replacement. |
@@ -44,7 +44,7 @@ The audit at `cf4c100` combined a browser walkthrough using a stand-in model, ea
 | 5 | Edit a question | Completed | J04. [Edit and resend](../tests/test_edit_resend.py) opens a copy and keeps the original. |
 | 6 | Long conversation | Misleading | J04. Check the memory boundary and [summary failure notice](../tests/test_long_chat_memory.py). |
 | 7 | Text or CSV file | Completed | J17. [Attach a CSV](USER_GUIDE.md#attach-material-to-just-one-question) and check a value found only in the file. |
-| 8 | PDF or Word file | Misleading | J17. Expect a warning before send. Extraction remains open. |
+| 8 | PDF or Word file | Completed | J17. Attach a PDF and ask for a value found only in it. A scan, a locked file and an old `.doc` file each say why they cannot be used. |
 | 9 | Ask about a photo | Partial | J17. Check the size warning before sending. A real answer requires vision. |
 | 10 | Audio file | Setup missing | J18. With speech enabled, check the transcript in the message box. |
 | 11 | Project with documents | Completed | J09, J11, J12. [Upload a schedule](USER_GUIDE.md#give-the-model-project-material) and check the file name in the reply’s Sources. |
@@ -64,4 +64,4 @@ The audit at `cf4c100` combined a browser walkthrough using a stand-in model, ea
 
 ## Outstanding workflows
 
-PDF and Word extraction (DLQ-97) and backup and restore (DLQ-100) remain separate work. The user study in DLQ-102 is pending. Test new releases against the [specification](../PROJECT_SPEC.md) and the guide’s [known limits](USER_GUIDE.md#limits-to-know).
+Backup and restore (DLQ-100) remains separate work. The user study in DLQ-102 is pending. Test new releases against the [specification](../PROJECT_SPEC.md) and the guide’s [known limits](USER_GUIDE.md#limits-to-know).

@@ -12,12 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-83 added, 57 changed, 89 fixed, 9 removed.
+84 added, 57 changed, 89 fixed, 9 removed.
 
 ### Added
 
 #### Chat
 
+- PDF and Word files are read. Attach one to a message or add it to a project, and the model answers from its text; a reply in a project names the file it used. A scan, a damaged file, a file with a password and an old `.doc` file say why they cannot be used. This adds the package `pypdf`, so an installed router needs `requirements.txt` installed again. DLQ-97 2026-12-28
 - Project Home renames a project and deletes one. Delete asks first. It removes the instructions, BRAIN, files, artifacts and notepad for good and keeps the chats, which then have no project. A chat that was attached no longer carries the instructions of a deleted project, and a reply that was being written while its project was deleted is saved. DLQ-99 2026-12-28
 - Attach several text files and up to three images together by picker, paste or drop. Remove individual files before sending. DLQ-98 2026-12-26
 

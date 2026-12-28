@@ -147,6 +147,10 @@ Pre-send size check (DL-ROUTE-05). The composer calls it about 600 ms after typi
 
 `prompt_token_limit` is `null` when the node has no profile limit for the model, and `over_limit` is then `false`. `reads_new_message_only` is `true` when the node still holds the conversation's cached prefix (the same rule as the stream's waiting status below), and `prompt_tokens` then counts only the draft. The check is read-only: it creates or changes no conversation, calls no model, and does not count as in flight. When the stream would write a new summary of the earlier messages (DLQ-91), a short note counts in its place, which can be some hundred tokens shorter. It probes `GET /api/ps` (2 s limit) only when the cached prefix could apply. Errors match the stream: a failed inventory refresh returns `409`, an unavailable model `400`, an unknown node `404`, and a different project on an attached conversation `409`. The limit stays advisory: sending is never blocked or rerouted.
 
+### `POST /documents/text`
+
+The text of one PDF or Word file (`.pdf`, `.docx`, `.docm`) for a chat attachment (DLQ-97). Send the file as the form field `file`. The answer is `{"text": "..."}`; each page of a PDF starts with a line such as `[Page 3]`. Nothing is kept. A file over 10 MB returns `413`. A document that gives no text, and any other kind of file, returns `422` with one sentence that says why. The composer asks once for each attached document and puts the text into the message as it does for a text file.
+
 ### `POST /eval/chat`
 
 ```json
@@ -297,7 +301,7 @@ A router that starts without `DAVE_NODES` now lists no nodes and says so in its 
 
 `GET /projects/{project_id}/homepage` returns the project record, attached conversation IDs, exact baseline quotas, usage, and four independently owned components: Project Instructions, File Context Uploads, Artifact History, and BRAIN.
 
-- `POST /projects/{project_id}/files`, plus file `PUT`, `reindex`, and `DELETE` routes, own local upload, status, attach/detach, reindex, and deletion. Only attached, successfully indexed UTF-8 text chunks are eligible for requests.
+- `POST /projects/{project_id}/files`, plus file `PUT`, `reindex`, and `DELETE` routes, own local upload, status, attach/detach, reindex, and deletion. Only attached, successfully indexed text chunks are eligible for requests. The text of a PDF or Word file is indexed too (DLQ-97), and its upload is answered when the reading ended, after at most 30 seconds. A file's `status` is `indexed`, `empty`, `decode_failed`, `stored_unindexed` (a kind the router does not read), or for a document `no_text_found`, `could_not_be_read`, `needs_a_password`, `too_much_text` or `pdf_reader_not_installed`. `reindex` reads a document that was stored before the router could.
 - Artifact list/get/update/delete routes own retained assistant outputs. Attached-chat responses are captured automatically; pinning affects retrieval priority and archiving removes an artifact from request context.
 - BRAIN get/update/delete, compact, revisions, and restore routes own tiered durable context. Updates use optimistic revision checks; deletion is soft until the configured recovery window expires.
 - `PUT /projects/{project_id}` changes the fields it names; `name` cannot be blank (422). `DELETE /projects/{project_id}` removes the project with its instructions, BRAIN, files, artifacts and notepad for good. Its chats stay, with `project_id` `null` and without the project's instructions.

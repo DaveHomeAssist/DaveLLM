@@ -120,7 +120,7 @@ J21 through J24 cover Cluster status, image generation, supervised desktop actio
 | FR-11 | Instruction inspection | The UI shows editable available layers, precedence, character/token estimates, and a scrollable exact-effective preview. |
 | FR-12 | Project Home | Each project owns Instructions, File Context Uploads, Artifact History, and BRAIN as separate components with independent lifecycle controls. Unsaved text in one is never changed by an action on another, and closing asks before it is lost. A project can be renamed there, and deleted after a question; its chats stay, with no project. |
 | FR-13 | Context preview | An authenticated preview returns exact next-request messages and budget use without calling a model or mutating the conversation. |
-| FR-14 | File context | Project files are bounded to 10 MB. Only attached, successfully indexed UTF-8 text chunks are eligible for request context. The chat and project pickers flag PDF and Word documents before reading or uploading them and suggest a text file. |
+| FR-14 | File context | Project files are bounded to 10 MB. Only attached, successfully indexed text chunks are eligible for request context. The router reads UTF-8 text files and the text of PDF and Word files (`.pdf`, `.docx`, `.docm`), with the page numbers of a PDF, for a project reference and for a chat attachment (DLQ-97). A document that gives no text says why: a scan, a damaged file, a password, or too much text. Old Word files (`.doc`) are refused before they are read. |
 | FR-15 | Artifacts | Eligible assistant outputs from attached chats are captured; artifacts may be inspected, pinned, archived, edited, or deleted. |
 | FR-16 | BRAIN | BRAIN stores pinned, active, and compactable recent text with optimistic revisions, explicit/threshold compaction, immutable snapshots, restore, and recoverable delete. |
 | FR-17 | Notepad | Every project has a bounded plain-text notepad with autosave, message-to-notepad, and send-full-note behavior. |
@@ -233,6 +233,7 @@ There is no `/api` prefix.
 - Chat and routing: `/chat`, `/chat/stream` (`node_policy: "auto"` opts into the Auto node, DLQ-17; the legacy `/route/decision` routes were removed), `/chat/redo` (Regenerate, Continue and Ask again); all three take an optional `think` that must be a value the model lists (DLQ-33), `/chat/size-check`, and the stateless `/eval/chat`
 - Conversations and instructions: `/conversations/...` (including `fork`, `images`, `memories` and `export`), `/instructions/global`
 - Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad; `/tool-folders` lists the folders an output folder can be
+- Text of an attached PDF or Word file: `/documents/text`
 - Local transcription: `/audio/transcribe`
 - Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI; an address on another host is refused at start unless `DAVE_COMFY_ALLOW_REMOTE` is set
 - Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record)
@@ -498,7 +499,7 @@ Updated 2026-09-23; the 2026-09-02 observations below remain historical:
 
 ## 15. Known limits and open decisions
 
-The [user guide](docs/USER_GUIDE.md#limits-to-know) covers current workarounds. PDF and Word extraction, project rename and deletion, and a complete in-app backup and restore workflow remain outstanding. One-time attachments use chat. The composer accepts up to three photos. Tool runs with a project need an assigned output folder for file access. Auto does not grant permission to edit.
+The [user guide](docs/USER_GUIDE.md#limits-to-know) covers current workarounds. A complete in-app backup and restore workflow remains outstanding. The text in the pictures of a scanned document is not read. One-time attachments use chat. The composer accepts up to three photos. Tool runs with a project need an assigned output folder for file access. Auto does not grant permission to edit.
 
 1. **Runtime proof:** repository tests cannot prove current node reachability, installed model inventory, inference quality, Whisper accuracy, or hardware performance.
 2. **Harness distribution:** `daveharness` is intentionally importable only inside this repository; no publishable distribution, separate service, repository, CLI, or remote protocol exists.

@@ -338,18 +338,17 @@ test("the size check renders only the latest draft's answer", async () => {
 });
 
 
-test("PDF and Word selections stop before reading, sending or uploading", async () => {
-    for (const [name, type] of [
-        ["notes.PDF", ""], ["draft.docx", "application/octet-stream"], ["old.Doc", ""],
-        ["no-extension", "application/pdf"], ["renamed.txt", "application/msword"],
-        ["notes", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
+test("an old Word file and a document over 10 MB stop before reading, sending or uploading", async () => {
+    for (const [name, type, size, wanted] of [
+        ["old.Doc", "", 123, /\.doc.*\.docx/], ["renamed.txt", "application/msword", 123, /\.doc.*\.docx/],
+        ["notes.PDF", "", 10 * 1024 * 1024 + 1, /10 MB/],
     ]) {
         let reads = 0;
         let requests = 0;
-        const file = { name, type, size: 123, arrayBuffer() { reads++; return new ArrayBuffer(0); } };
+        const file = { name, type, size, arrayBuffer() { reads++; return new ArrayBuffer(0); } };
         const notices = [];
         const context = load(["attachedFilePromptText", "uploadProjectReference", "sendPreparedMessage",
-            "runPromptSizeCheck", "previewProjectRequestContext", "documentWarning"], {
+            "runPromptSizeCheck", "previewProjectRequestContext", "documentWarning", "isDocument"], {
             fileInput: { files: [file] }, projectFileInput: { files: [file] },
             promptInput: { value: "Keep my question" }, projectHomeProjectId: "p1", supportFlag: null,
             templateSelect: null, selectedProjectId: null,
@@ -359,7 +358,7 @@ test("PDF and Word selections stop before reading, sending or uploading", async 
             AbortController, renderPromptSize() {}, fetch() { requests++; throw new Error("unexpected request"); }
         });
         const warning = context.documentWarning(file);
-        assert.match(warning, /PDF.*Word.*text/);
+        assert.match(warning, wanted);
         await context.sendPreparedMessage();
         assert.deepEqual(notices, [warning]);
         assert.equal(context.promptInput.value, "Keep my question");
@@ -373,9 +372,52 @@ test("PDF and Word selections stop before reading, sending or uploading", async 
     }
 });
 
+test("DLQ-97: the text of a document is read once and used by the size check, the preview and Send", async () => {
+    const made = attachmentContext();
+    const { context, promptInput, pick, requests, chatRequests, documents } = made;
+    promptInput.value = "What is the code?";
+    pick(context.fileInput, new File(["%PDF"], "rider.PDF", { type: "" }), note("b.txt", "two"));
+    assert.equal(context.fileStatus.children.at(-1).textContent, "Reading the document...");
+    await context.runPromptSizeCheck();
+    await context.previewProjectRequestContext();
+    await context.sendMessage();
+    const expected = "What is the code?\n\n[Attached file: rider.PDF]\n[Page 1]\n4417\n\n[Attached file: b.txt]\ntwo";
+    assert.deepEqual([requests[0]?.prompt, requests[1]?.query, chatRequests[0]?.prompt], Array(3).fill(expected));
+    assert.deepEqual(documents, ["rider.PDF"]);
+});
+
+test("DLQ-97: a document without text is named when it is attached and never sent", async () => {
+    const { context, pick, notices, chatRequests, documents } = attachmentContext(undefined, {
+        ok: false, status: 422, text: async () => JSON.stringify({ detail: "This document holds no text." }) });
+    pick(context.fileInput, new File(["%PDF"], "scan.pdf", { type: "application/pdf" }));
+    await settled();
+    assert.equal(context.fileStatus.children.at(-1).textContent, "scan.pdf: This document holds no text.");
+    await context.sendMessage();
+    assert.equal(notices.at(-1), "scan.pdf: This document holds no text.");
+    assert.equal(chatRequests.length, 0);
+    assert.equal(documents.length, 1);
+    pick(context.fileInput, note("b.txt", "two"));
+    context.fileStatus.children[0].listeners.click();
+    await settled();
+    assert.equal(context.fileStatus.children.length, 1, "the warning goes with the file");
+});
+
+test("DLQ-97: a router that did not answer is asked again", async () => {
+    let answers = 0;
+    const { context, pick, documents } = attachmentContext(undefined, () => {
+        if (!answers++) throw new TypeError("Failed to fetch");
+        return { ok: true, json: async () => ({ text: "late" }) };
+    });
+    pick(context.fileInput, new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
+    await settled();
+    assert.match(context.fileStatus.children.at(-1).textContent, /router did not answer/);
+    assert.equal((await context.attachedFilePromptText()).text, "\n\n[Attached file: a.pdf]\nlate");
+    assert.equal(documents.length, 2);
+});
+
 test("a text file mentioning a document extension still attaches normally", async () => {
     const file = new File(["OK"], "notes.pdf.md", { type: "text/markdown" });
-    const context = load(["documentWarning", "composerImageWarning", "composerPromptWarning", "attachedFilePromptText"], {
+    const context = load(["documentWarning", "isDocument", "composerImageWarning", "composerPromptWarning", "attachedFilePromptText"], {
         fileInput: { files: [file] }, state: { pendingImages: [] }, TextDecoder,
     });
     assert.equal((await context.attachedFilePromptText()).text, "\n\n[Attached file: notes.pdf.md]\nOK");
@@ -514,13 +556,14 @@ function doneStream() {
 }
 
 // Use the real picker, paste and drop listeners with controllable FileReader completions.
-function attachmentContext(streamFetch = doneStream) {
+function attachmentContext(streamFetch = doneStream, documentAnswer = { ok: true, json: async () => ({ text: "[Page 1]\n4417" }) }) {
     const made = sendContext({ streamFetch, modelMeta: { vision: true } });
     const { context, state, promptInput } = made;
     state.sessionId = "c1";
     state.conversations.c1 = { title: "Chat", messages: [], project_id: "p1" };
     const readers = [];
     const requests = [];
+    const documents = [];
     const fetch = context.fetch;
     const control = () => ({
         ...element(), children: [], files: [], listeners: {},
@@ -552,7 +595,12 @@ function attachmentContext(streamFetch = doneStream) {
                 readers.push({ file, finish: (data) => { this.result = data; this.onload(); }, fail: () => this.onerror() });
             }
         },
+        documentReads: new WeakMap(), FormData,
         async fetch(url, init) {
+            if (url.endsWith("/documents/text")) {
+                documents.push(init.body.get("file").name);
+                return typeof documentAnswer === "function" ? documentAnswer() : documentAnswer;
+            }
             if (url.endsWith("/context-preview") || url.endsWith("/chat/size-check")) {
                 requests.push(JSON.parse(init.body));
                 return { ok: true, json: async () => ({ messages: [] }) };
@@ -560,7 +608,7 @@ function attachmentContext(streamFetch = doneStream) {
             return fetch(url, init);
         },
     });
-    load(["documentWarning", "attachedFilePromptText", "draftHasAttachments", "detectAttachmentKind",
+    load(["documentWarning", "isDocument", "documentRead", "readAttachedDocuments", "attachedFilePromptText", "draftHasAttachments", "detectAttachmentKind",
         "unsentTurn", "editUnsentQuestion", "httpErrorMessage", "readComposerImage", "renderComposerImageStatus",
         "renderComposerAttachments", "syncComposerFiles", "composerAttachmentsChanged", "addComposerAttachments",
         "receiveComposerFiles", "bindComposerAttachments", "schedulePromptSizeCheck", "runPromptSizeCheck",
@@ -577,7 +625,7 @@ function attachmentContext(streamFetch = doneStream) {
         target.listeners[type]({ [property]: data, preventDefault() { prevented = true; } });
         return prevented;
     }
-    return { ...made, readers, requests, pick, transfer };
+    return { ...made, readers, requests, documents, pick, transfer };
 }
 
 const note = (name, text) => new File([text], name, { type: "text/plain" });
@@ -649,8 +697,8 @@ test("DLQ-92 and DLQ-98: reject a bad batch before any read and keep earlier fil
     const first = note("keep.txt", "OK");
     pick(context.fileInput, first);
     for (const [bad, warning] of [
-        [{ name: "a.docx", type: "image/png" }, /PDF.*Word/],
-        [{ name: "a.txt", type: "application/pdf" }, /PDF.*Word/],
+        [{ name: "a.doc", type: "image/png" }, /\.doc/],
+        [{ name: "a.txt", type: "application/msword" }, /\.doc/],
         [{ name: "sound.mp3", type: "audio/mpeg" }, /text.*image/i],
         [{ name: "archive.zip", type: "application/zip" }, /text.*image/i],
         [{ name: "big.txt", type: "text/plain", size: 1024 * 1024 + 1 }, /1\s*M/i],
@@ -658,8 +706,8 @@ test("DLQ-92 and DLQ-98: reject a bad batch before any read and keep earlier fil
         assert.equal(transfer("drop", { files: [photo("ignored.png"), bad] }), true);
         assert.match(notices.at(-1), warning);
     }
-    pick(context.fileInput, note("discard.txt", "no"), { name: "a.pdf", type: "" });
-    assert.match(notices.at(-1), /PDF.*Word/);
+    pick(context.fileInput, note("discard.txt", "no"), { name: "a.doc", type: "" });
+    assert.match(notices.at(-1), /\.doc/);
     assert.equal(readers.length, 0);
     assert.equal((await context.attachedFilePromptText()).text, "\n\n[Attached file: keep.txt]\nOK");
     assert.equal(promptInput.value, "Hello there");

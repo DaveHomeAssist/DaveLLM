@@ -13,9 +13,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from davellm_documents import document_kind, document_text
+
 
 DEFAULT_CONTEXT_BUDGET = 16_384
 DEFAULT_BRAIN_COMPACT_TOKENS = 3_072
+
 TEXT_EXTENSIONS = {
     ".c",
     ".cc",
@@ -714,6 +717,19 @@ class ProjectContextStore:
     def _is_text_upload(self, display_name: str, media_type: str) -> bool:
         return media_type.startswith("text/") or Path(display_name).suffix.lower() in TEXT_EXTENSIONS
 
+    def _read_upload(self, display_name: str, media_type: str, content: bytes) -> tuple[str, str]:
+        """The text a reference holds and its status. A PDF or Word file can take many seconds (DLQ-97)."""
+        kind = document_kind(display_name, media_type)
+        if kind:
+            return document_text(kind, content)
+        if not self._is_text_upload(display_name, media_type):
+            return "", "stored_unindexed"
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            return "", "decode_failed"
+        return text, "indexed" if text.strip() else "empty"
+
     @staticmethod
     def _chunks(text: str, size: int = 6_000) -> list[str]:
         if not text:
@@ -732,14 +748,7 @@ class ProjectContextStore:
         if not safe_name:
             raise ProjectContextError("Upload filename is required")
         detected_type = media_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
-        extracted = ""
-        status = "stored_unindexed"
-        if self._is_text_upload(safe_name, detected_type):
-            try:
-                extracted = content.decode("utf-8")
-                status = "indexed" if extracted.strip() else "empty"
-            except UnicodeDecodeError:
-                status = "decode_failed"
+        extracted, status = self._read_upload(safe_name, detected_type, content)
         file_id = f"file_{uuid.uuid4().hex}"
         suffix = Path(safe_name).suffix[:16]
         stored_name = f"{file_id}{suffix}"
@@ -787,6 +796,9 @@ class ProjectContextStore:
                         for index, chunk in enumerate(chunks)
                     ],
                 )
+        except sqlite3.IntegrityError as exc:  # the project was deleted while its file was read
+            destination.unlink(missing_ok=True)
+            raise ProjectContextError(f"Project '{project_id}' was not found") from exc
         except Exception:
             destination.unlink(missing_ok=True)
             raise
@@ -870,45 +882,41 @@ class ProjectContextStore:
             content = source.read_bytes()
         except OSError as exc:
             raise ProjectContextError(f"Stored project file cannot be read: {exc}") from exc
-        extracted = ""
-        status = "stored_unindexed"
-        if self._is_text_upload(row["display_name"], row["media_type"]):
-            try:
-                extracted = content.decode("utf-8")
-                status = "indexed" if extracted.strip() else "empty"
-            except UnicodeDecodeError:
-                status = "decode_failed"
+        extracted, status = self._read_upload(row["display_name"], row["media_type"], content)
         chunks = self._chunks(extracted)
-        with self._connect() as connection:
-            connection.execute(
-                """
-                UPDATE project_files
-                SET status = ?, extracted_text = ?, token_count = ?, updated_at = ?
-                WHERE project_id = ? AND file_id = ?
-                """,
-                (
-                    status,
-                    extracted,
-                    estimate_tokens(extracted),
-                    _timestamp(),
-                    project_id,
-                    file_id,
-                ),
-            )
-            connection.execute(
-                "DELETE FROM project_file_chunks WHERE file_id = ?",
-                (file_id,),
-            )
-            connection.executemany(
-                """
-                INSERT INTO project_file_chunks (file_id, chunk_index, content, token_count)
-                VALUES (?, ?, ?, ?)
-                """,
-                [
-                    (file_id, index, chunk, estimate_tokens(chunk))
-                    for index, chunk in enumerate(chunks)
-                ],
-            )
+        try:
+            with self._connect() as connection:
+                connection.execute(
+                    """
+                    UPDATE project_files
+                    SET status = ?, extracted_text = ?, token_count = ?, updated_at = ?
+                    WHERE project_id = ? AND file_id = ?
+                    """,
+                    (
+                        status,
+                        extracted,
+                        estimate_tokens(extracted),
+                        _timestamp(),
+                        project_id,
+                        file_id,
+                    ),
+                )
+                connection.execute(
+                    "DELETE FROM project_file_chunks WHERE file_id = ?",
+                    (file_id,),
+                )
+                connection.executemany(
+                    """
+                    INSERT INTO project_file_chunks (file_id, chunk_index, content, token_count)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    [
+                        (file_id, index, chunk, estimate_tokens(chunk))
+                        for index, chunk in enumerate(chunks)
+                    ],
+                )
+        except sqlite3.IntegrityError as exc:  # the file was deleted while it was read
+            raise ProjectContextError(f"Project file '{file_id}' was not found") from exc
         return self.get_file(project_id, file_id)
 
     def add_artifact(
