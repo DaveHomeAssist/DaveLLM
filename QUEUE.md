@@ -109,15 +109,16 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
 
 - [ ] **DLQ-122**: Release test router folder locks at fixture teardown
-  - `status:` `claimed`
+  - `status:` `open`
   - `priority:` `P1`
-  - `claimed_by:` `codex:mickey`
-  - `claimed_at:` `2026-12-28T01:00:20-05:00`
-  - `lease_until:` `2026-12-28T03:00:20-05:00`
-  - `branch_or_pr:` `codex/router-lock-teardown-20261228`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [119c90e](https://github.com/DaveHomeAssist/DaveLLM/commit/119c90e32a41b650e282e3b6b30feba238fc6d21)
   - `source:` Dave's direct Errno 24 follow-up, 2026-12-28
   - `depends_on:` none
   - `done_when:` Test routers release only their own locks after clients close, including failed imports. Verify by serial regression and preserve production exclusion.
+  - `notes:` 2026-12-28. Tested on codex/router-lock-teardown-20261228. Single Linux process, Python 3.12.3, 1024 file limit, 3182 passed and 24 skipped before #147. After #147, 125 focused checks passed with the same fixture code. Main CI 52238134262 is active at handoff. No time for another full main gate before 06:27 UTC. Reclaim this row, rebase the existing branch after the coordinated fixture lanes, recheck and integrate when main is green. Preserve production locks.
 
 - [x] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
   - `status:` `done`
@@ -242,31 +243,31 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` The version, the dated changelog and the tag exist and agree, and CI is green on the tagged commit.
   - `notes:` The recommendation on record is to cut one after the plan phase 1 gate. That gate also needs DLQ-13.
 
-- [ ] **DLQ-68**: Slim the roadmap file
-  - `status:` `claimed`
+- [x] **DLQ-68**: Slim the roadmap file
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T05:30:16+00:00`
-  - `lease_until:` `2026-12-28T07:30:16+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `05e38a9`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding P8 of the plan phase 1 log; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-26. A. Archive completed evidence unchanged in a linked dated file and verify nextsteps.read.
   - `done_when:` As Dave chooses. With A: evidence of work finished before this window moves unchanged into a dated archive file, the roadmap file links it, and `nextsteps.read` returns the roadmap file.
-  - `notes:` `docs/NEXT_STEPS.json` is 341 KB since the review of 2026-12-23. The project's own `nextsteps.read` tool refuses it, and every agent that follows the claim file reads it first. Its evidence section alone is 152 KB. Files: `docs/NEXT_STEPS.json`, a new dated archive file beside it, the tests that read the roadmap. Verify: The documentation contract tests and one `nextsteps.read` call in a test.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 1cc56ad. The roadmap went from 488 KB to about 60 KB, a test holds it under the limit of nextsteps.read, and the rest is unchanged in the archive file. [CI 52238134262](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262), six jobs passed.
 
-- [ ] **DLQ-69**: Check the dependencies for advisories each week
-  - `status:` `claimed`
+- [x] **DLQ-69**: Check the dependencies for advisories each week
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T05:25:09+00:00`
-  - `lease_until:` `2026-12-28T07:25:09+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `a7e5f2f`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); findings R2 and Q7; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-26. A. Add a weekly advisory check that fails on high findings without modifying dependencies.
   - `done_when:` As Dave chooses. With A: one scheduled workflow runs `pip-audit` on the three requirement files and `npm audit`, fails on a high finding, and changes nothing by itself.
-  - `notes:` Advisories are checked only when someone pushes. GitHub's own alerts cannot be read by an agent session, and one alert of 12-22 is still unread. Files: A new workflow file under `.github/workflows/`, `docs/OPERATIONS.md`. Verify: One manual run of the workflow, read back.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 1cc56ad. advisories.yml checks both package sets each Monday and fails on a high finding. The manual run passed: [run 52238231790](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238231790). [CI 52238134262](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262), six jobs passed.
 
 - [ ] **DLQ-70**: Second round of interface fixes
   - `status:` `blocked`
@@ -280,18 +281,18 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` Each point Dave picks is built with a test that failed first; each point he drops is closed in the roadmap file.
   - `notes:` Thirteen interface points are recorded and not decided, and Dave's own test will add to them: titles cut at 30 characters on the router; the approval card leads with permission and call IDs; the avatar looks like a control; "Model is text-only" reads as no tools; Warm model and Auto node sit apart from the model picker; nothing outside the Cluster view shows that a model has failures; tool runs send no Thinking setting; the output limit has no control; an ultrawide window leaves about 3,500 px unused; the starting mode cards are cut at 320 px; and three in the image dialog, added by the review of 2026-12-24: the Clear mask button is stretched tall in its row, the button that opens the dialog is two presses away at every width, and at the first opening the notes on what is off push the form down once. Files: `static/`, `app.py` for the title length, the browser fixtures. Verify: The browser fixtures at 390, 1440 and 5120 px.
 
-- [ ] **DL-FP-01**: End the line rule for the pinned tool handlers
-  - `status:` `claimed`
+- [x] **DL-FP-01**: End the line rule for the pinned tool handlers
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T05:31:02+00:00`
-  - `lease_until:` `2026-12-28T07:31:02+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `f91d839`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision DL-FP-01, [brief](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/briefs/DL-FP-01-tool-handler-module.md); carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-26. B. Omit source position and filename from the fingerprint within 1.0.0-rc.1. Preserve handler content checks.
   - `done_when:` The chosen option is on `main` with its tests, the records it touches are updated, and CI is green.
-  - `notes:` Recommended on record: B, within 1.0.0-rc.1.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 1cc56ad. A definition fingerprint leaves out the file name and line numbers. No handler changed. [CI 52238134262](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262), six jobs passed.
 
 - [x] **R7**: Close FastAPI's own documentation routes
   - `status:` `done`
@@ -306,31 +307,31 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` The three routes behave as Dave chose, and a contract test holds it.
   - `notes:` Done 2026-12-28, option A, approved by Dave the same day. The four addresses (/docs, /docs/oauth2-redirect, /redoc, /openapi.json) answer 404 with and without the key; tests/test_documentation_routes.py holds it (9 of 14 cases failed before the change). An independent review found no defect. CI: [the change](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52229498483) green; on main, 60cf795 failed one Computer Use timing test that R7 does not touch, and [c21b511](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52232530562), which contains R7, is green. Not on an installed router.
 
-- [ ] **L18**: Decide what the router Mac does when required peers are missing at a start
-  - `status:` `claimed`
+- [x] **L18**: Decide what the router Mac does when required peers are missing at a start
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T05:19:05+00:00`
-  - `lease_until:` `2026-12-28T07:19:05+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `4800de3`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision L18; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-26. A. Keep startup retries and add a peer check before restart.
   - `done_when:` The chosen behavior is built with launcher tests, and docs/OPERATIONS.md matches it.
-  - `notes:` Recommended on record: A.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 1cc56ad. The launcher has a check mode that names every missing required peer and starts nothing. Not run on an installed router Mac. [CI 52238134262](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262), six jobs passed.
 
-- [ ] **DLQ-45**: Retire the old run and download routes and the old node names
-  - `status:` `claimed`
+- [x] **DLQ-45**: Retire the old run and download routes and the old node names
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-28T05:42:21+00:00`
-  - `lease_until:` `2026-12-28T07:42:21+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `4612b95`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D7; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-26. Retire the legacy run and download routes and old node names with migration notes and compatibility tests.
   - `done_when:` The routes and names are gone with their tests and documents, the changelog says so, and CI is green.
-  - `notes:` Recommended on record: retire them.
+  - `notes:` Done 2026-12-28 by claude:cloud, on main in 1cc56ad. The old run and download routes, the made up nodes and the per node setup scripts are gone. INTEGRATION.md names what replaces each. [CI 52238134262](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262), six jobs passed.
 
 - [ ] **DLQ-46**: Prune the side branches
   - `status:` `blocked`
