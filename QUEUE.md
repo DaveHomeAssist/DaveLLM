@@ -495,14 +495,14 @@ The audit of 2026-12-24 proposed eighteen tasks. DLQ-91 and DLQ-105 are done. Da
   - `notes:` Done 2026-12-26 by codex:air. Auto points to Custom and file.edit. The exact call still needs approval. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-97**: Read text from PDF and Word files
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:59:25+00:00`
+  - `lease_until:` `2026-12-28T08:59:25+00:00`
   - `branch_or_pr:` `none`
   - `source:` user journey audit, UJ-07
-  - `depends_on:` Dave's word to start
+  - `depends_on:` `none. The coordinator session gave the go on 2026-12-28 and the choice of the package (pypdf) is the agent's; Dave has not chosen it`
   - `done_when:` A text PDF is answered from its contents, with the source shown. It also needs from Dave: a new dependency.
 
 - [x] **DLQ-98**: Paste, drag and attach several files
