@@ -87,12 +87,12 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` `choose_model_for_prompt`, `RoutePreferences` and `RouteDecisionResponse` are gone, and no comment or import in `app.py` explains its place with the pinned handlers. Every definition fingerprint in the catalog fixture is unchanged.
 
 - [ ] **DLQ-127**: Drop a chat that was deleted in another window
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:26:51+00:00`
+  - `lease_until:` `2026-12-28T08:26:51+00:00`
+  - `branch_or_pr:` `[PR 148](https://github.com/DaveHomeAssist/DaveLLM/pull/148)`
   - `source:` read in the code on 2026-12-26, not run
   - `depends_on:` none
   - `done_when:` First shown in a browser fixture with two windows. After that the list of a window loses a chat another window deleted, without a reload of the page. If the fixture shows no fault, the task closes with that evidence.
