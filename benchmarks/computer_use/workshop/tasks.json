@@ -59,6 +59,19 @@
           "R41": {"kit": "K14", "name": "Ada Wren", "pickup": "Birch hut", "note": "Fog survey", "pinned": false}
         }
       }
+    },
+    {
+      "id": "transfer-identifier", "group": "transfer",
+      "prompt": "Read the equipment ID on the Dispatch slip. Type it exactly into the reservation named on that slip. Save the identifier once and choose Finish. Leave all other data unchanged.",
+      "goal": {
+        "view": "booking", "bookingId": "R17", "slipCode": "NF-0472-K", "transferDone": true,
+        "pendingCancellation": null, "draft": null, "reservation": null,
+        "events": [{"op": "identifier", "id": "R17", "value": "NF-0472-K"}],
+        "bookings": {
+          "R17": {"kit": "K18", "name": "Tess Pine", "pickup": "West pier", "pinned": false, "identifier": "NF-0472-K"},
+          "R28": {"kit": "K38", "name": "Ivo Moss", "pickup": "East gate", "pinned": false}
+        }
+      }
     }
   ]
 }
