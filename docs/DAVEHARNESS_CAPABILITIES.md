@@ -1521,17 +1521,17 @@ Body of `POST /tools/agent/runs/{run_id}/decisions`.
 
 ### Run budget
 
-Lifecycle runs start from these defaults, with `model_steps` and `errors` taken from the request's `step_limit` and `error_budget`. The legacy `/tools/agent/run` and `/tools/agent/resume` routes keep their original step and error limits only. `null` means no limit.
+Lifecycle runs start from these defaults, with `model_steps` and `errors` taken from the request's `step_limit` and `error_budget`. `null` means no limit.
 
-| Limit | Lifecycle runs | Legacy routes |
-|---|---|---|
-| `model_steps` | `8` | `8` |
-| `errors` | `2` | `2` |
-| `tool_calls` | `32` | `null` |
-| `total_wall_seconds` | `300.0` | `null` |
-| `tool_output_bytes` | `65536` | `null` |
-| `transcript_bytes` | `2097152` | `null` |
-| `event_count` | `1000` | `null` |
+| Limit | Value |
+|---|---|
+| `model_steps` | `8` |
+| `errors` | `2` |
+| `tool_calls` | `32` |
+| `total_wall_seconds` | `300.0` |
+| `tool_output_bytes` | `65536` |
+| `transcript_bytes` | `2097152` |
+| `event_count` | `1000` |
 
 ### Payload limits
 
@@ -1562,8 +1562,6 @@ DaveHarness's default ceiling for any JSON payload it admits.
 | Method | Path | Authentication | Endpoint |
 |---|---|---|---|
 | GET | `/tools` | X-API-Key | `list_available_tools` |
-| POST | `/tools/agent/resume` | X-API-Key | `resume_agent_endpoint` |
-| POST | `/tools/agent/run` | X-API-Key | `run_agent_endpoint` |
 | POST | `/tools/agent/runs` | X-API-Key | `create_agent_run` |
 | GET | `/tools/agent/runs/{run_id}` | X-API-Key | `get_agent_run` |
 | POST | `/tools/agent/runs/{run_id}/cancel` | X-API-Key | `cancel_agent_run` |

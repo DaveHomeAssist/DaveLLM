@@ -39,12 +39,6 @@ def described_inventory(client, mock):
     return {model["id"]: model["capabilities"] for model in listed.json()["models"]}
 
 
-def legacy_run(client, model):
-    return client.post("/tools/agent/run", headers=AUTH, json={
-        "messages": [{"role": "user", "content": "Say done"}], "node_id": "node-test", "model": model,
-    })
-
-
 @pytest.fixture
 def tool_router(router_factory):
     router, client, _ = router_factory(tools=True)
@@ -67,15 +61,6 @@ def test_a_run_on_a_model_without_tools_is_refused_before_any_node_call(tool_rou
     assert not router.HOST_RUN_BINDINGS
 
 
-def test_the_legacy_run_route_refuses_the_same_way(tool_router):
-    router, client, mock = tool_router
-    chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=DONE)
-    refused = legacy_run(client, PLAIN_MODEL)
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == router.MODEL_WITHOUT_TOOLS
-    assert chat.call_count == 0
-
-
 def test_the_refusal_says_what_to_do_and_names_no_model_or_node(tool_router):
     router, _, _ = tool_router
     message = router.MODEL_WITHOUT_TOOLS
@@ -90,8 +75,7 @@ def test_a_model_that_lists_tools_runs(tool_router):
     created = new_run(client, model=TOOLS_MODEL)
     assert created.status_code == 200, created.text
     assert settled(client, created.json()["run_id"])["status"] == "completed"
-    assert legacy_run(client, TOOLS_MODEL).json()["status"] == "completed"
-    assert chat.call_count == 2
+    assert chat.call_count == 1
 
 
 def test_a_model_the_node_did_not_describe_runs_as_before(tool_router):
@@ -102,8 +86,7 @@ def test_a_model_the_node_did_not_describe_runs_as_before(tool_router):
     final = settled(client, created.json()["run_id"])
     assert final["status"] == "completed"
     assert final["terminal_explanation"] is None
-    assert legacy_run(client, UNDESCRIBED_MODEL).json()["status"] == "completed"
-    assert chat.call_count == 2
+    assert chat.call_count == 1
 
 
 def test_a_node_refusal_for_missing_tool_support_reads_the_same_message(tool_router):
@@ -158,25 +141,19 @@ def test_the_refusal_the_app_tests_read_is_what_the_routes_return(tool_router):
     assert fixture["saved_activity"]["message"] == router.MODEL_WITHOUT_TOOLS
 
 
-def test_the_legacy_route_maps_a_node_refusal_to_the_same_422(tool_router):
-    router, client, mock = tool_router
-    chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=REFUSAL)
-    refused = legacy_run(client, UNDESCRIBED_MODEL)
-    assert refused.status_code == 422
-    assert refused.json()["detail"] == router.MODEL_WITHOUT_TOOLS
-    assert chat.call_count == 1
-
-
-def test_a_refusal_after_a_tool_ran_keeps_the_transcript_on_the_legacy_route(tool_router):
-    """A 422 would hide work already done, so only a refusal of the first request becomes one."""
+def test_a_refusal_after_a_tool_ran_keeps_the_transcript(tool_router):
+    """The run ends with the cause and still shows the work that was done."""
     router, client, mock = tool_router
     chat = mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
         reply(tool_calls=[call("call_info", "system.info", {})]), REFUSAL,
     ])
-    ended = legacy_run(client, UNDESCRIBED_MODEL)
-    assert ended.status_code == 200, ended.text
-    assert ended.json()["status"] == "model_error"
-    ran = [message for message in ended.json()["transcript"] if message["role"] == "tool"]
+    with client:  # one event loop for all of the run's steps
+        created = new_run(client, model=UNDESCRIBED_MODEL)
+        assert created.status_code == 200, created.text
+        ended = settled(client, created.json()["run_id"])
+    assert ended["status"] == "model_error"
+    assert ended["terminal_explanation"]["reason_code"] == "model_without_tools"
+    ran = [message for message in ended["snapshot"]["transcript"] if message["role"] == "tool"]
     assert [json.loads(message["content"])["status"] for message in ran] == ["success"]
     assert chat.call_count == 2
 
@@ -195,8 +172,6 @@ def test_any_other_node_error_stays_a_plain_model_error(tool_router, answer):
     assert final["status"] == "model_error"
     assert final["terminal_explanation"] is None
     assert final["model_usage"][-1]["status"] == "error"
-    legacy = legacy_run(client, UNDESCRIBED_MODEL)
-    assert legacy.status_code == 200 and legacy.json()["status"] == "model_error"
 
 
 def test_a_later_inventory_that_lists_tools_lifts_the_refusal(tool_router, monkeypatch):

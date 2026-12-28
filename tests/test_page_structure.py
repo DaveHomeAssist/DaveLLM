@@ -153,7 +153,7 @@ def test_text_is_readable_on_every_surface_and_on_the_main_button():
 
 # DLQ-37: four controls did nothing and were removed. The cost and quality inputs only wrote to browser
 # storage, Router Stats and the monitoring badge were hidden, and the download form saved a file where no
-# node reads it. The router's /models/download route is a separate decision.
+# node reads it. The router's /models/download route went with DLQ-45.
 REMOVED_CONTROL_IDS = (
     "routeCost", "routeQuality", "routeStatus",
     "statsContainer", "statDecisions", "statTokens", "statTokensPerMsg", "statConfidence", "statLastRoute",

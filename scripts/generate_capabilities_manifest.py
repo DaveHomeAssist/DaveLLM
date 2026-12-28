@@ -238,7 +238,6 @@ def build_manifest() -> dict[str, Any]:
                 "lifecycle_request": request_fields(full.LifecycleRunRequest),
                 "decision_request": request_fields(full.LifecycleDecisionRequest),
                 "budget": dataclasses.asdict(RunBudget()),
-                "legacy_budget": dataclasses.asdict(RunBudget.legacy()),
                 "payload_limits": dataclasses.asdict(PayloadLimits()),
             },
             "host": {
@@ -384,11 +383,10 @@ def render_markdown(manifest: dict[str, Any]) -> str:
     lines += [
         "### Run budget", "",
         "Lifecycle runs start from these defaults, with `model_steps` and `errors` taken from the request's "
-        "`step_limit` and `error_budget`. The legacy `/tools/agent/run` and `/tools/agent/resume` routes keep "
-        "their original step and error limits only. `null` means no limit.", "",
+        "`step_limit` and `error_budget`. `null` means no limit.", "",
     ]
-    lines += _table(["Limit", "Lifecycle runs", "Legacy routes"], [
-        [f"`{key}`", _code(value), _code(runs["legacy_budget"][key])] for key, value in runs["budget"].items()
+    lines += _table(["Limit", "Value"], [
+        [f"`{key}`", _code(value)] for key, value in runs["budget"].items()
     ])
     lines += ["### Payload limits", "", "DaveHarness's default ceiling for any JSON payload it admits.", ""]
     lines += _table(["Limit", "Value"], [[f"`{key}`", _code(value)] for key, value in runs["payload_limits"].items()])

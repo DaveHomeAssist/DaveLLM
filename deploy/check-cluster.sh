@@ -1,56 +1,37 @@
 #!/bin/bash
-# DaveLLM Cluster Health Check — run from Mac
-# Usage: ./check-cluster.sh
+# Ask every node in DAVE_NODES, and the router on this computer, whether it answers.
+# Usage: DAVE_NODES='[{"id":"<node-id>","name":"<display-name>","url":"http://<ollama-host>:11434"}]' ./deploy/check-cluster.sh
+# It reads only. It names nodes by their ID, never by their address, and ends with 1 when one does not answer.
 
-echo "=== DaveLLM Cluster Health Check ==="
-echo ""
+if ! nodes=$(python3 -c '
+import json, os
+for node in json.loads(os.environ["DAVE_NODES"]):
+    print(node["id"], node["url"].rstrip("/"), sep="\t")
+' 2>/dev/null) || [ -z "$nodes" ]; then
+    echo "DAVE_NODES is not set or names no node. See deploy/README.md." >&2
+    exit 2
+fi
 
-# Update these with your actual LAN IPs
-NODES=(
-    "node-gp66|PLACEHOLDER_GP66_IP"
-    "node-katana-1|PLACEHOLDER_KATANA1_IP"
-    "node-katana-2|PLACEHOLDER_KATANA2_IP"
-    "node-duncan|PLACEHOLDER_DUNCAN_IP"
-)
-
-HEALTHY=0
-TOTAL=${#NODES[@]}
-
-for entry in "${NODES[@]}"; do
-    IFS='|' read -r name ip <<< "$entry"
-    printf "%-20s %s  " "$name" "$ip"
-
-    # Check if Ollama is responding
-    response=$(curl -s --connect-timeout 3 "http://$ip:11434/api/tags" 2>/dev/null)
-    if [ $? -eq 0 ] && [ -n "$response" ]; then
-        models=$(echo "$response" | python3 -c "import sys,json; d=json.load(sys.stdin); print(', '.join(m['name'] for m in d.get('models',[])))" 2>/dev/null)
-        echo "ONLINE  [$models]"
-        HEALTHY=$((HEALTHY + 1))
+total=0
+healthy=0
+while IFS=$'\t' read -r name url; do
+    total=$((total + 1))
+    if models=$(curl --noproxy '*' -fsS --connect-timeout 3 --max-time 10 "$url/api/tags" 2>/dev/null | python3 -c '
+import json, sys
+print(", ".join(model["name"] for model in json.load(sys.stdin)["models"]))
+' 2>/dev/null); then
+        healthy=$((healthy + 1))
+        printf '%-20s ONLINE   [%s]\n' "$name" "$models"
     else
-        echo "OFFLINE"
+        printf '%-20s OFFLINE\n' "$name"
     fi
-done
+done <<< "$nodes"
 
-echo ""
-echo "=== $HEALTHY/$TOTAL nodes healthy ==="
-
-# Check local Ollama fallback
-printf "%-20s %s  " "mac-fallback" "127.0.0.1"
-local_resp=$(curl -s --connect-timeout 2 "http://127.0.0.1:11434/api/tags" 2>/dev/null)
-if [ $? -eq 0 ] && [ -n "$local_resp" ]; then
-    local_models=$(echo "$local_resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(', '.join(m['name'] for m in d.get('models',[])))" 2>/dev/null)
-    echo "ONLINE  [$local_models]"
+if curl --noproxy '*' -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:8000/health >/dev/null 2>&1; then
+    printf '%-20s ONLINE\n' "router (port 8000)"
 else
-    echo "OFFLINE"
+    printf '%-20s OFFLINE\n' "router (port 8000)"
 fi
 
-echo ""
-
-# Check DaveLLM router
-printf "%-20s %s  " "davellm-router" "127.0.0.1:8000"
-router_resp=$(curl -s --connect-timeout 2 "http://127.0.0.1:8000/health" 2>/dev/null)
-if [ $? -eq 0 ] && [ -n "$router_resp" ]; then
-    echo "ONLINE"
-else
-    echo "OFFLINE"
-fi
+echo "$healthy of $total nodes answered"
+[ "$healthy" -eq "$total" ]

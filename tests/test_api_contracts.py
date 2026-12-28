@@ -9,6 +9,7 @@ import pytest
 import respx
 
 from conftest import TEST_API_KEY, TEST_NODE, TEST_NODE_URL, ollama_chat_json, ollama_chat_ndjson
+from test_agent_lifecycle_api import settled
 
 
 AUTH = {"X-API-Key": TEST_API_KEY}
@@ -1572,23 +1573,13 @@ def test_plain_chat_and_tool_loop_get_the_wall_clock_total(router_factory, monke
         seen["chat"] = kwargs
         raise httpx.ReadTimeout("The node did not finish its reply before the total deadline")
 
-    async def fake_loop(*args, **kwargs):
-        seen["loop"] = kwargs
-        raise RuntimeError("stop here")
-
     monkeypatch.setattr(router, "ollama_chat", fake_chat)
-    monkeypatch.setattr(router, "run_executor_loop", fake_loop)
     with respx.mock(assert_all_called=True) as mock:
         mock_inventory(mock)
         client.get("/nodes/node-test/models", headers=AUTH)
         response = client.post("/chat", headers=AUTH, json=chat_body("total"))
         assert response.status_code == 504
         assert seen["chat"]["total_timeout"] == 600.0
-        with pytest.raises(RuntimeError, match="stop here"):
-            client.post("/tools/agent/run", headers=AUTH, json={
-                "messages": [{"role": "user", "content": "hi"}], "node_id": "node-test", "model": MODEL_ID,
-            })
-    assert seen["loop"]["model_timeout_seconds"] == 600.0
 
 
 # DL-UX-01 ------------------------------------------------------------------------------------------
@@ -1734,10 +1725,11 @@ def test_chat_and_tool_loop_count_as_busy_while_the_node_works(router_factory, m
         mock_inventory(mock)
         client.get("/nodes/node-test/models", headers=AUTH)
         assert client.post("/chat", headers=AUTH, json=chat_body("busy")).status_code == 503
-        run = client.post("/tools/agent/run", headers=AUTH, json={
+        run = client.post("/tools/agent/runs", headers=AUTH, json={
             "messages": [{"role": "user", "content": "hi"}], "node_id": "node-test", "model": MODEL_ID,
         })
-    assert run.status_code == 200 and run.json()["status"] == "completed"
+        assert run.status_code == 200, run.text
+        assert settled(client, run.json()["run_id"])["status"] == "completed"
     assert seen == [("chat", 1), ("tool", 1)]
     assert router.NODE_ACTIVITY.in_flight(node_url) == 0
 

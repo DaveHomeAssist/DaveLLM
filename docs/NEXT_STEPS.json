@@ -10,6 +10,12 @@
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
+    "DLQ-45": {
+      "checkedOn": "2026-12-28",
+      "scope": "The old run and download routes, the made up nodes and the setup scripts written for one node each are gone (D7).",
+      "result": "/tools/agent/run, /tools/agent/resume and /models/download are no longer served, and INTEGRATION.md (Retired routes) names what replaces each. A router without DAVE_NODES lists no nodes. One Windows setup script takes the models as an argument, and the cluster check reads its nodes from DAVE_NODES. Tests hold the routes gone and the replacements present, and run the cluster check with a stand-in for the network.",
+      "remaining": "No node was set up with the new script and no installed router was changed. The parser of Windows PowerShell reads the script in CI."
+    },
     "DL-FP-01": {
       "checkedOn": "2026-12-28",
       "scope": "The line rule for the pinned tool handlers in app.py is gone (option B).",
@@ -2817,7 +2823,7 @@
         "DL-FP-01 [decision accepted 2026-12-26] End the line rule for the pinned tool handlers (takes R27, R28 and R29 with it)",
         "R7 [decision accepted 2026-12-26] Close FastAPI's own documentation routes",
         "L18 [decision accepted 2026-12-26] Decide what the router Mac does when required peers are missing at a start",
-        "DLQ-45 [decision accepted 2026-12-26] Retire the old run and download routes and the old node names (takes R9 with it)",
+        "DLQ-45 [done 2026-12-28] Retire the old run and download routes and the old node names (takes R9 with it)",
         "DLQ-46 [waits on Dave] Prune the side branches",
         "DLQ-47 [waits on Dave] Run the first Prompt Lab Library Test on Walter",
         "DLQ-26 [waits on Dave] Bring the private project records up to date",
@@ -3096,7 +3102,7 @@
   ],
   "decisionsForDave": [
     "D4 / DL-14 [Open, carried from 2026-10-02]: version, changelog and release policy. A cut the next release with a dated changelog and a tag after the plan phase 1 gate (recommended; 2.2.0 if the removed /route/decision routes count as internal, 3.0.0 if they count as public); B stay on 2.1.0 and keep the changelog as unreleased. The draft is CHANGELOG.md (DLQ-28), and it stays marked unreleased until a version is cut. No release is authorized here.",
-    "D7 [Accepted 2026-12-26, see decisionHistory]: the legacy routes /tools/agent/run, /tools/agent/resume and /models/download, and the old node names left in the cluster scripts (DLQ-45). Recommended: retire them.",
+    "D7 [Accepted 2026-12-26, built 2026-12-28, see evidence.DLQ-45]: the legacy routes /tools/agent/run, /tools/agent/resume and /models/download, and the old node names left in the cluster scripts (DLQ-45). Recommended: retire them.",
     "D8 / DL-14 [Open, carried from 2026-10-02]: side branches. Counted again on 2026-12-24: fourteen beside main and no open pull request (seven on 2026-12-22, down from 38; the Computer Use work added the others). Seven are merged into main and hold nothing of their own: claude/computer-use-macos-port, claude/computer-use-no-progress, claude/project-thread-cr8ya6, claude/project-thread-gwsj7e, claude/project-thread-hxswv5, claude/project-thread-m2grkb and cursor/computer-use-live-agent-f09a. The claude/project-thread ones are working branches of sessions, and each can go once its session is done. Seven hold commits main does not have: claude/computer-use-macos-driver (2), claude/tool-preflight (1), codex/improve-fastapi-router-for-llama.cpp (2), codex/wallboard-publisher-1030 (4), codex/wallboard-server-1030 (6), davellm/self-edit (1) and fix/vision-thinking-budget (1). Recommended for those seven: tag each tip as archive/<name>, then delete the branch (DLQ-46). No branch is deleted without an answer. Branch protection stays a separate question: main is protected but lists no required status checks.",
     "D9 [Open, 2026-12-22]: first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3, DLQ-47). Recommended: yes, with a dry run first.",
     "D10 [Open, 2026-12-22]: bring the private project records up to date with main (the Notion part of DLQ-26). They are written and read back only after Dave says to use Notion.",

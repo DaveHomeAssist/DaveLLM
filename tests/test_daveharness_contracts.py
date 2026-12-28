@@ -18,12 +18,8 @@ from daveharness import (
     run_tool,
 )
 from daveharness import contracts, executor
-import httpx
 import pytest
-import respx
 import tool_executor
-
-from conftest import TEST_API_KEY, TEST_NODE_URL
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "daveharness" / "v1"
@@ -230,26 +226,3 @@ async def test_legacy_empty_tool_name_still_returns_revoked():
     assert error is None
     assert len(calls) == 1
     assert calls[0].name == " "
-
-
-def test_agent_endpoint_keeps_legacy_response_fields(router_factory):
-    _, client, _ = router_factory(tools=True)
-    with respx.mock(assert_all_called=True) as mock:
-        mock.get(f"{TEST_NODE_URL}/api/tags").mock(
-            return_value=httpx.Response(200, json={"models": [{"name": "model:latest"}]})
-        )
-        assert client.get("/nodes/node-test/models", headers={"X-API-Key": TEST_API_KEY}).status_code == 200
-        mock.post(f"{TEST_NODE_URL}/api/chat").mock(
-            return_value=httpx.Response(
-                200, json={"message": {"role": "assistant", "content": "done"}, "done": True}
-            )
-        )
-        response = client.post(
-            "/tools/agent/run",
-            headers={"X-API-Key": TEST_API_KEY},
-            json={"messages": [{"role": "user", "content": "go"}], "node_id": "node-test", "model": "model:latest"},
-        )
-    assert response.status_code == 200
-    assert set(response.json()) == {
-        "status", "transcript", "final_answer", "steps", "errors", "status_message", "pending_tool_call", "run_id"
-    }

@@ -7,22 +7,17 @@ either computer can still use the corresponding loopback port, so use trusted ho
 
 ## Set up Windows
 
-Choose one standalone script per node. The two columns use different installers and
-model selections. Check the pulls in your chosen script before running it.
-
-| Node | Ollama installer | WinGet | Router port |
-| --- | --- | --- | --- |
-| GP66 | [GP66](setup-node-gp66.ps1) | [GP66](../scripts/setup-node-gp66.ps1) | 11435 |
-| Katana 1 | [Katana 1](setup-node-katana-1.ps1) | [Katana 1](../scripts/setup-node-katana1.ps1) | 11436 |
-| Katana 2 | [Katana 2](setup-node-katana-2.ps1) | [Katana 2](../scripts/setup-node-katana2.ps1) | 11437 |
-| Duncan | [Duncan](setup-node-duncan.ps1) | [Duncan](../scripts/setup-node-duncan.ps1) | 11438 |
+One script, [setup-node.ps1](setup-node.ps1), sets up any node. You name the models it
+downloads, so check that each one fits the graphics memory of that computer.
 
 From the repository root, use PowerShell as the Windows user who runs Ollama.
-For example, to set up GP66, run
 
 ```powershell
-.\deploy\setup-node-gp66.ps1
+.\deploy\setup-node.ps1 -Models "llama3.2:latest", "llama3.1:8b"
 ```
+
+It takes Ollama's own installer. Add `-WinGet` to install through WinGet instead.
+To move from one of the older scripts, see [the table below](#from-the-older-setup-scripts).
 
 Setup sets `OLLAMA_HOST` for this process and future sessions before installation.
 After a new install, start Ollama, open a fresh PowerShell window and run the same
@@ -59,24 +54,17 @@ before connecting. Stop on an unknown or changed key. Keep the private key on th
 router host.
 
 On macOS or Linux, replace `nodeuser`, the example DNS names and the identity path
-with your approved SSH details. Run each needed command in its own terminal.
+with your approved SSH details. The example has two nodes; give each further node a
+port of its own. Run each command in its own terminal.
 The SSH process stays in the foreground. If a local port is already taken, choose
 another free loopback port and change its inventory URL and check below to match.
 
 ```bash
-ssh -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" -L 127.0.0.1:11435:127.0.0.1:11434 nodeuser@gp66.example.org
+ssh -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" -L 127.0.0.1:11435:127.0.0.1:11434 nodeuser@node-1.example.org
 ```
 
 ```bash
-ssh -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" -L 127.0.0.1:11436:127.0.0.1:11434 nodeuser@katana-1.example.org
-```
-
-```bash
-ssh -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" -L 127.0.0.1:11437:127.0.0.1:11434 nodeuser@katana-2.example.org
-```
-
-```bash
-ssh -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" -L 127.0.0.1:11438:127.0.0.1:11434 nodeuser@duncan.example.org
+ssh -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" -L 127.0.0.1:11436:127.0.0.1:11434 nodeuser@node-2.example.org
 ```
 
 ## Verify and start the router
@@ -85,7 +73,7 @@ In another terminal check each active tunnel. A successful SSH login alone canno
 verify the remote listener. Compare each response with that node's local inventory.
 
 ```bash
-for port in 11435 11436 11437 11438; do
+for port in 11435 11436; do
   echo "$port"
   curl --noproxy '*' -fsS "http://127.0.0.1:$port/api/tags"
 done
@@ -101,10 +89,32 @@ merge them with any existing entries and profiles you still need.
 ```bash
 export NO_PROXY="${NO_PROXY:+$NO_PROXY,}${no_proxy:+$no_proxy,}127.0.0.1,localhost"
 export no_proxy="$NO_PROXY"
-export DAVE_NODES='[{"id":"node-gp66","name":"GP66","url":"http://127.0.0.1:11435"},{"id":"node-katana-1","name":"Katana 1","url":"http://127.0.0.1:11436"},{"id":"node-katana-2","name":"Katana 2","url":"http://127.0.0.1:11437"},{"id":"node-duncan","name":"Duncan","url":"http://127.0.0.1:11438"}]'
+export DAVE_NODES='[{"id":"node-1","name":"Node 1","url":"http://127.0.0.1:11435"},{"id":"node-2","name":"Node 2","url":"http://127.0.0.1:11436"}]'
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
+
+In a shell with the same `DAVE_NODES`, `./deploy/check-cluster.sh` asks every node in it, and the
+router on port 8000, whether it answers. It reads only and shows no address.
 
 [Check node status through the authenticated router](../docs/OPERATIONS.md#verify-configured-nodes).
 If a tunnel drops, reconnect and verify its inventory again. When finished, stop the
 manual router and then press Ctrl+C in each tunnel terminal.
+
+## From the older setup scripts
+
+Until 2026-12-28 each node had two scripts of its own, one in `deploy/` that used Ollama's
+installer and one in `scripts/` that used WinGet. The one script above replaces all eight.
+Nothing changes on a node that is already set up. To repeat what an older script did, pass
+the models it downloaded.
+
+| Older script | Now |
+| --- | --- |
+| `deploy/setup-node-gp66.ps1` | `-Models "llama3.2:latest", "llama3.1:8b"` |
+| `deploy/setup-node-katana-1.ps1` | `-Models "deepseek-coder-v2:16b", "codellama:7b"` |
+| `deploy/setup-node-katana-2.ps1` | `-Models "llava:13b", "llava:7b"` |
+| `deploy/setup-node-duncan.ps1` | `-Models "llama3.1:70b", "llama3.2:latest"` |
+| `scripts/setup-node-gp66.ps1` | `-WinGet -Models "llama3.2:7b"` |
+| `scripts/setup-node-katana1.ps1` | `-WinGet -Models "deepseek-coder-v2:16b"` |
+| `scripts/setup-node-katana2.ps1` | `-WinGet -Models "llava:13b"` |
+| `scripts/setup-node-duncan.ps1` | `-WinGet -Models "llama3.1:70b-instruct-q4_K_M"` |
+| `scripts/verify-cluster.sh` | [`deploy/check-cluster.sh`](check-cluster.sh), which now takes its nodes from `DAVE_NODES` |
