@@ -1492,7 +1492,7 @@ def tool_file_edit(params: Dict) -> ToolResult:
 
 
 from davellm_web import (  # web search and readable pages, kept below the PR-06 handler
-    WEB_SEARCH_DEFAULT_RESULTS, WEB_SEARCH_MAX_QUERY_CHARS, WEB_SEARCH_MAX_RESULTS,
+    WEB_READ_MAX_PART, WEB_SEARCH_DEFAULT_RESULTS, WEB_SEARCH_MAX_QUERY_CHARS, WEB_SEARCH_MAX_RESULTS,
     WebToolError, normalize_search_url, read_page, search_web,
 )
 
@@ -1998,7 +1998,9 @@ def extended_tool_definitions() -> List[ToolDefinition]:
             name="web.read",
             description=(
                 "Read a public web page as plain text, with scripts, styles and markup removed; for example a "
-                "web.search result. Private and local addresses are refused."
+                "web.search result. A line that starts with # is a heading or very large type, so on a news "
+                "front page the main story is that line, not the first link. A long page comes in parts, "
+                "and the last line says how to get the next one. Private and local addresses are refused."
             ),
             parameters={
                 "type": "object",
@@ -2007,6 +2009,10 @@ def extended_tool_definitions() -> List[ToolDefinition]:
                         "type": "string", "minLength": 1, "maxLength": 4096,
                         "description": "An http or https URL.",
                     },
+                    "part": _optional({
+                        "type": "integer", "minimum": 1, "maximum": WEB_READ_MAX_PART, "default": 1,
+                        "description": "Which part of a long page to return.",
+                    }),
                 },
                 "required": ["url"],
                 "additionalProperties": False,

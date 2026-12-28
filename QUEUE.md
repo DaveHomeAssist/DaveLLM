@@ -42,6 +42,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
+- [ ] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:mickey`
+  - `claimed_at:` `2026-12-28T00:35:19-05:00`
+  - `lease_until:` `2026-12-28T02:35:19-05:00`
+  - `branch_or_pr:` `codex/cu-evidence-20261228`
+  - `source:` Dave's direct Computer Use request, 2026-12-28, superseding the historical exclusion below for this task only
+  - `depends_on:` none
+  - `done_when:` Phased plan in docs and offline regression tests for scripts/benchmark_computer_use.py compare. No desktop or model operation. Keep launcher, API, pause tests and roadmap restructuring with their owners.
+
 - [x] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
   - `status:` `done`
   - `priority:` `P1`
@@ -154,11 +165,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` The recommendation on record is to cut one after the plan phase 1 gate. That gate also needs DLQ-13.
 
 - [ ] **DLQ-68**: Slim the roadmap file
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T05:30:16+00:00`
+  - `lease_until:` `2026-12-28T07:30:16+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); finding P8 of the plan phase 1 log; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
@@ -192,11 +203,11 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Thirteen interface points are recorded and not decided, and Dave's own test will add to them: titles cut at 30 characters on the router; the approval card leads with permission and call IDs; the avatar looks like a control; "Model is text-only" reads as no tools; Warm model and Auto node sit apart from the model picker; nothing outside the Cluster view shows that a model has failures; tool runs send no Thinking setting; the output limit has no control; an ultrawide window leaves about 3,500 px unused; the starting mode cards are cut at 320 px; and three in the image dialog, added by the review of 2026-12-24: the Clear mask button is stretched tall in its row, the button that opens the dialog is two presses away at every width, and at the first opening the notes on what is off push the form down once. Files: `static/`, `app.py` for the title length, the browser fixtures. Verify: The browser fixtures at 390, 1440 and 5120 px.
 
 - [ ] **DL-FP-01**: End the line rule for the pinned tool handlers
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T05:31:02+00:00`
+  - `lease_until:` `2026-12-28T07:31:02+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision DL-FP-01, [brief](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/briefs/DL-FP-01-tool-handler-module.md); carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none

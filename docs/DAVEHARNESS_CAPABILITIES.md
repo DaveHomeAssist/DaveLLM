@@ -171,7 +171,7 @@ DaveLLM `2.1.0` · DaveHarness `1.0.0-rc.1` · manifest version 1
 | [`video.gap_find`](#videogap_find) | `DAVE_ENABLE_TOOLPACK` | `read` | — | `60` | `bounded` | async | **`takes`** |
 | [`video.probe`](#videoprobe) | `DAVE_ENABLE_TOOLPACK` | `execute_process` | exact call, preflight | `60` | `bounded` | async | **`runner`**, **`path`** |
 | [`web.fetch`](#webfetch) | `DAVE_ENABLE_TOOLS` | `public_network` | — | `10.0` | `bounded` | async | **`url`** |
-| [`web.read`](#webread) | `DAVE_ENABLE_EXTENDED_TOOLS` | `public_network` | — | `10.0` | `bounded` | async | **`url`** |
+| [`web.read`](#webread) | `DAVE_ENABLE_EXTENDED_TOOLS` | `public_network` | — | `10.0` | `bounded` | async | **`url`**, `part` |
 | [`web.search`](#websearch) | `DAVE_ENABLE_EXTENDED_TOOLS` | `public_network` | — | `10.0` | `bounded` | async | **`query`**, `max_results` |
 
 Required arguments are in bold. Every tool also needs `DAVE_ENABLE_TOOLS` to run.
@@ -1469,11 +1469,12 @@ Fetch a bounded public HTTP or HTTPS text response.
 
 ### web.read
 
-Read a public web page as plain text, with scripts, styles and markup removed; for example a web.search result. Private and local addresses are refused.
+Read a public web page as plain text, with scripts, styles and markup removed; for example a web.search result. A line that starts with # is a heading or very large type, so on a news front page the main story is that line, not the first link. A long page comes in parts, and the last line says how to get the next one. Private and local addresses are refused.
 
 | Argument | Type | Required | Constraints | Description |
 |---|---|---|---|---|
 | `url` | string | yes | maxLength `4096`, minLength `1` | An http or https URL. |
+| `part` | integer or null | no | default `1`, maximum `1000`, minimum `1` | Which part of a long page to return. |
 
 ### web.search
 
@@ -1773,8 +1774,12 @@ Public constants each module defines, including the fixed refusal messages.
 | Name | Value |
 |---|---|
 | `HTML_TYPES` | `["text/html", "application/xhtml+xml"]` |
+| `LARGE` | `-1` |
+| `LARGE_FONT_SIZE` | `6` |
 | `REDIRECT_CODES` | `[301, 302, 303, 307, 308]` |
 | `TEXT_TYPES` | `["text/plain", "application/json", "text/markdown", "text/csv"]` |
+| `WEB_READ_MAX_PART` | `1000` |
+| `WEB_READ_NOTE_CHARS` | `200` |
 | `WEB_SEARCH_DEFAULT_RESULTS` | `5` |
 | `WEB_SEARCH_MAX_QUERY_CHARS` | `500` |
 | `WEB_SEARCH_MAX_RESULTS` | `10` |

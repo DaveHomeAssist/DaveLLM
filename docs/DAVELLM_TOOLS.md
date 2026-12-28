@@ -352,6 +352,8 @@ The approval card lives in the browser and desktop UI for runs started with `POS
 
 `web.search` and `web.read` let a tool run look something up and read the source. Both are read-only, need no approval, use permission `public_network`, run as asynchronous handlers with bounded cancellation, and time out after 10 seconds. Their registration does not change `web.fetch`; the separately delivered public-connection repair and its qualification boundary are described above.
 
+**Auto and the web tools.** In the app's Auto tool mode a draft that asks for the news or a site's top story, for example "whats the top story on drudge report today", gets `web.search` and `web.read`. A draft that asks to write a story, or that is about your own work ("this project", "my files", "the sprint backlog"), does not.
+
 ### `web.search`
 
 Searches through the SearXNG instance at `DAVE_SEARCH_URL` and returns numbered results: title, URL, and a snippet of at most 300 characters. Duplicate URLs and non-web links are dropped.
@@ -365,11 +367,12 @@ The search address is chosen by the operator, never by the model, so it may be a
 
 ### `web.read`
 
-Fetches one public page and returns its visible text: scripts, styles, and markup are removed, and each block becomes a line. It applies `web.fetch`'s rules: the address must be public on every redirect hop, at most five redirects, and at most 1 MiB of response. It accepts HTML, plain text, Markdown, CSV, and JSON; other content types are refused. The result is capped at the tool output limit and ends with `[truncated: showing N of M characters]` when cut. After a redirect, the first line names the final URL.
+Fetches one public page and returns its visible text: scripts, styles, and markup are removed, and each block becomes a line. A line that is a heading, or is set in very large type (`<font size>` 6 or 7), starts with `#` marks, so a model can tell the main story of a front page from the links above it. Type made large only by a style sheet is not marked. It applies `web.fetch`'s rules: the address must be public on every redirect hop, at most five redirects, and at most 1 MiB of response. It accepts HTML, plain text, Markdown, CSV, and JSON; other content types are refused. A page longer than the tool output limit (5,000 characters) comes in parts: the last line says which part it is, and `part` asks for another. Each part is a new request for the page, so a page that changes in between can shift a line from one part to the next. After a redirect, the first line of part 1 names the final URL.
 
 | Argument | Type | Limit |
 |---|---|---|
 | `url` | string | an `http` or `https` URL, at most 4096 characters |
+| `part` | integer or `null` | 1 to 1000, default 1 |
 
 | Error | Cause |
 |---|---|
@@ -378,6 +381,7 @@ Fetches one public page and returns its visible text: scripts, styles, and marku
 | `Resolved address is not public: …` and other address refusals | `web.read` was given, or redirected to, a private or local address |
 | `The page returned HTTP N` / `The page timed out` / `The page could not be reached` | The page failed |
 | `Unsupported content type: T` | Not HTML or text |
+| `The page has N parts; there is no part M` | `part` is past the end of the page |
 | `Response exceeds N byte limit` / `Too many redirects` | Transport limits |
 | `web.search failed` / `web.read failed` | Any other failure; details stay out of the model's view |
 
