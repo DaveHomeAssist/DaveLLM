@@ -1,0 +1,42 @@
+name: Advisories
+
+# DLQ-69: CI checks for advisories only when someone pushes. This asks once a week, fails on a high
+# finding and changes nothing. What to do then: docs/OPERATIONS.md, "The weekly advisory check".
+on:
+  schedule:
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # pip-audit ends with 1 for a finding of any severity and for an error of its own. The next step
+      # decides: it fails when there is no readable report.
+      - name: Read the advisories of the Python packages
+        run: |
+          python -m pip install pip-audit==2.10.1 requests==2.34.2
+          pip-audit -f json -o "$RUNNER_TEMP/python-advisories.json" --progress-spinner off -r requirements.txt -r requirements-dev.txt -r requirements-toolrunner.txt || true
+
+      - name: Python packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check_advisories.py "$RUNNER_TEMP/python-advisories.json"
+
+      - name: Node packages
+        if: ${{ !cancelled() }}
+        run: npm audit --package-lock-only --audit-level=high
