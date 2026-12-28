@@ -188,14 +188,14 @@
                     <div id="toolPreview" class="tool-preview" role="status" hidden></div>
                     <div id="attachmentTools" class="tool-row">
                         <label for="imageInput" class="image-upload-btn"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#image"></use></svg>Image</label>
-                        <input id="imageInput" type="file" accept="image/*" hidden />
+                        <input id="imageInput" type="file" accept="image/*" multiple hidden />
                         <button id="generateImageBtn" class="composer-tool-btn" type="button" title="Generate an image on the local GPU host" aria-haspopup="dialog"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#image"></use></svg>Generate</button>
                         <label for="audioInput" class="image-upload-btn"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#file-audio"></use></svg>Audio</label>
                         <input id="audioInput" type="file" accept="audio/*" hidden />
                         <button id="transcribeBtn" class="composer-tool-btn" title="Transcribe audio file to text"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#captions"></use></svg>Transcribe</button>
                         <button id="dictateBtn" class="icon-btn" title="Dictate via mic" aria-label="Dictate using microphone"><svg aria-hidden="true"><use href="vendor/lucide/lucide.svg#mic"></use></svg></button>
                         <label for="fileInput" class="image-upload-btn"><svg class="inline-icon" aria-hidden="true"><use href="vendor/lucide/lucide.svg#paperclip"></use></svg>File</label>
-                        <input id="fileInput" type="file" hidden />
+                        <input id="fileInput" type="file" multiple hidden />
                         <label class="support-flag">
                             <input type="checkbox" id="supportFlag" />
                             <span>Support</span>
@@ -784,7 +784,8 @@
     <h2 id="credentialDialogHeading">Connect to DaveLLM</h2>
     <p>The API key is kept in this browser tab only. It is never saved in persistent browser storage.</p>
     <label for="credentialInput">API key</label>
-    <input id="credentialInput" type="password" autocomplete="off" required>
+    <input id="credentialInput" type="password" autocomplete="off" aria-describedby="credentialStatus" required>
+    <p id="credentialStatus" role="status"></p>
     <div class="dialog-actions">
     <button value="cancel" formnovalidate>Cancel</button>
     <button value="save" class="primary">Connect</button>

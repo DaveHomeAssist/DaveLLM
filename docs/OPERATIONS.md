@@ -123,6 +123,18 @@ The installer creates or preserves the `com.davellm.api-key` generic-password it
 
 Double-click **DaveLLM Launcher** for normal operation. Review `~/Library/Logs/DaveLLM/launcher.log` if startup fails. The launcher stops before starting a second backend when TCP port `8000` is already occupied.
 
+### Mickey on the MacBook Air
+
+The Air uses a per user LaunchAgent at `~/Library/LaunchAgents/com.davellm.mickey-ollama-tunnel.plist`. It runs SSH with the existing `mickey` alias over Tailscale. The forward binds only to the Air's loopback interface and reaches Ollama on Mickey's loopback interface. Mickey keeps using its own port 11434. No change to Tailscale Serve is needed.
+
+To reproduce the setup, verify the alias points to Mickey on the tailnet, verify its host key and use the following arguments for the agent named `com.davellm.mickey-ollama-tunnel`. Set RunAtLoad and KeepAlive to true and ThrottleInterval to 10 seconds.
+
+```sh
+/usr/bin/ssh -N -T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:21434:127.0.0.1:11434 mickey
+```
+
+The launcher checks that the agent's SSH process owns the listener before probing Ollama. If the tunnel or inventory is unavailable at startup, DaveLLM skips Mickey. Once the tunnel recovers, follow the restart checks below to rebuild the list. For a connection lost after startup, launchd retries SSH and the existing node can recover without a router restart.
+
 ### Before restarting the backend service on macOS
 
 The backend service resolves its Tailscale peers each time it starts, so a restart needs what the first start needed. Before you restart it on purpose, for example after an update:
@@ -209,7 +221,7 @@ After health, node status, and inventory checks pass:
 
 When `DAVE_DATA_DIR` is unset, persistence defaults to the process working directory. When set, these artifacts resolve beneath it:
 
-- `dave_conversations.json`
+- `dave_conversations.json`: also holds the inputs and outputs of finished tool runs, so parts of files and web pages a tool read. Treat a copy or a backup of it like those files
 - `dave_projects.json`
 - `dave_settings.json`
 - `dave_project_context.db`
@@ -323,7 +335,7 @@ A pin change is a commit of its own and never part of another change, so a red r
 
 ### Actions in the CI workflow
 
-`.github/workflows/ci.yml` uses four GitHub actions: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one in all three jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
+`.github/workflows/ci.yml` uses four GitHub actions: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one across all jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
 
 Each version of an action names the Node release it runs on. When GitHub retires that release, the runner forces the action onto a newer one and every job log gains deprecation notices. That is the sign to raise it:
 
@@ -334,7 +346,7 @@ Each version of an action names the Node release it runs on. When GitHub retires
 
 The same test file holds the browser install to a step and a time limit of its own. The install fetches system packages and the browser from other hosts, about half a minute on a usual day. A fixture step that also installed the browser once failed on a slow download before any fixture had started, so keep new fixture steps behind the install step and under its condition. A failed install is tried once more in the same step, inside the same limit.
 
-Each of the three jobs has a time limit of its own, so a hang ends the job by name instead of running to GitHub's limit of six hours: 35 minutes for `checks` (the slowest of the last 20 green runs on `main` took 18, measured on 2026-12-24) and 15 for each desktop job. Raise a limit when green runs come near it.
+Each Python matrix job and the separate browser job have 35 minutes each. Each desktop job has 15 minutes. The Python jobs split the same collection across four local workers per version, verify case counts by node ID and combine all four coverage files before the package gate. If a worker fails, inspect its group in the Tests step. The browser job runs independently on Python 3.14 with both fonts.
 
 ## Completion evidence
 

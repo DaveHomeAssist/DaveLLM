@@ -137,6 +137,54 @@ def test_a_tool_run_is_summarized_by_its_model_with_the_messages_the_app_did_not
     assert router.CONVERSATIONS["long"]["memory"]["covers"] == 31
 
 
+# DLQ-112: older routers saved a reply without a word, which a model reads back and repeats.
+
+@pytest.mark.parametrize("count", [6, 40], ids=["short chat", "long chat"])
+@pytest.mark.parametrize("route", ["/chat", "/chat/stream", "/chat/redo"])
+def test_a_saved_reply_without_text_reaches_no_model(setup, route, count):
+    """The chat is read as if that reply were not in it, word for word and in a summary."""
+    router, client, nodes = setup
+
+    def sent_for(messages):
+        nodes.sent.clear()
+        router.CONVERSATIONS["long"] = {**chat(0), "messages": list(messages)}
+        send(client, route)
+        return [payload["messages"] for _, payload in nodes.sent]
+
+    kept = turns(count)
+    kept[1]["content"], kept[-1]["content"] = "", "  \n"
+    seen = sent_for(kept)
+    assert all(message["content"].strip() for messages in seen for message in messages)
+    # Regenerate acts on the last reply, which it never sends.
+    assert seen == sent_for([kept[0], *kept[2:-1], *(kept[-1:] if route == "/chat/redo" else [])])
+
+
+def test_a_tool_run_finds_its_chat_when_the_page_sends_a_reply_without_text(router_factory, tmp_path):
+    with respx.mock(assert_all_called=False) as mock:
+        router, client, _ = router_factory(nodes=[OTHER, OWN], tools=True, tool_roots=[str(tmp_path)])
+        nodes = Nodes(mock)
+        client.get("/nodes/own/models", headers=AUTH)
+        kept = turns(40)
+        kept[37]["content"] = ""
+        router.CONVERSATIONS["long"] = {**chat(0), "messages": kept}
+        started = client.post("/tools/agent/runs", headers=AUTH, json={
+            "messages": [*kept[-24:], {"role": "user", "content": "List the files"}],
+            "node_id": "own", "model": OWN_MODEL, "conversation_id": "long", "selected_tools": ["file.read"],
+        })
+        assert started.status_code == 200, started.text
+        [(_, request)] = nodes.summaries()
+    assert "turn 0\n" in request["messages"][1]["content"]  # the page did not send it
+    assert router.CONVERSATIONS["long"]["memory"]["covers"] == 30  # 39 with text, the question, and 10 word for word
+
+
+def test_a_tool_call_without_text_stays_with_its_result(setup):
+    """A client may send a run the transcript of an earlier one. The call is no empty reply."""
+    router, _, _ = setup
+    call = {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "file.read", "arguments": {}}}]}
+    sent = [{"role": "user", "content": "read it"}, call, {"role": "tool", "content": "text"}, {"role": "user", "content": "and now?"}]
+    assert router.prepare_history_for_prompt(sent) == sent
+
+
 def test_a_client_that_sends_other_messages_with_a_run_keeps_them(setup):
     router, _, _ = setup
     own = [{"role": "user", "content": "something else"}, {"role": "user", "content": "question"}]
@@ -377,6 +425,7 @@ def test_the_line_is_where_the_next_send_starts_and_counts_places_of_the_saved_c
     router, client, nodes = setup
     kept = turns(30)
     kept.insert(4, {"role": "assistant", "type": router.IMAGE_REF_TYPE, "content": "", "image_id": "x"})
+    kept[21]["content"] = ""  # DLQ-112: no model reads it, so it is no turn to count
     router.CONVERSATIONS["long"] = {**chat(0), "messages": [{"role": "system", "content": "Legacy."}, *kept]}
     for index in range(6):
         place = client.get("/conversations/long", headers=AUTH).json()["memory"]["from_index"]

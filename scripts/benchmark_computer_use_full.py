@@ -270,6 +270,11 @@ class KeptMacApi:
     def window_rows(self) -> list[dict[str, Any]]:
         return [row for row in self.real.window_rows() if row["pid"] == self.keeper.pid]
 
+    def focused_elements(self) -> tuple[int, list[dict[str, Any]]]:
+        self.keeper.require_clear()
+        pid, elements = self.real.focused_elements()
+        return (pid, elements) if pid == self.keeper.pid else (0, [])
+
     def screenshot(self, box: Sequence[int], width: int, height: int) -> bytes:
         left, top, across, down = box
         a, b, c, d = self.keeper.rect

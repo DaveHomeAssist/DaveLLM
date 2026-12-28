@@ -14,7 +14,7 @@ import davellm_files
 from daveharness import ToolDefinition, ToolRegistry
 from davellm_files import (
     PATH_NOT_ALLOWED, SECRET_DIR_NAMES, SECRET_NAME_PATTERNS, PathNotAllowed,
-    display_path, has_secret_component, is_secret_name, looks_binary, walk_tree,
+    display_path, is_secret_name, looks_binary, walk_tree,
 )
 from hostile_fs import (
     BINARY_FILE, CHAIN_LINK, IGNORED_FILES, INTERNAL_LINK, LOOP_LINK, NORMAL_FILES,
@@ -123,9 +123,10 @@ def test_every_denylisted_directory_is_blocked(extended, hostile_tree, directory
 def test_walks_omit_secrets_and_never_enter_secret_directories(hostile_tree, monkeypatch):
     scanned = []
     real_scandir = os.scandir
+    protected = [hostile_tree.at(name).stat() for name in SECRET_DIRS]
 
     def spy(path):
-        scanned.append(Path(path))
+        scanned.append(os.fstat(path) if isinstance(path, int) else os.stat(path))
         return real_scandir(path)
 
     monkeypatch.setattr(davellm_files.os, "scandir", spy)
@@ -137,7 +138,7 @@ def test_walks_omit_secrets_and_never_enter_secret_directories(hostile_tree, mon
         BINARY_FILE, OVERSIZED_FILE, "docs/guide.md", "docs/nested", "docs/nested/deep",
         "docs/nested/deep/note.txt", "keys/README.txt", INTERNAL_LINK, "src/app.py",
     }
-    assert scanned and not [path for path in scanned if has_secret_component(path)]
+    assert scanned and not any(os.path.samestat(folder, secret) for folder in scanned for secret in protected)
     assert (result.truncated, result.depth_limited, result.unreadable_dirs) == (False, False, 0)
     assert result.ignored_dirs == len(IGNORED_FILES)
 

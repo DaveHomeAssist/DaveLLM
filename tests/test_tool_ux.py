@@ -293,7 +293,7 @@ def test_activity_roundtrip_clear_and_retry(router_factory, monkeypatch):
     assert activity == saved["tool_activity"]
     step = activity["0"]["calls"][0]
     assert step["name"] == "system.info" and step["status"] == "success"
-    assert set(step) <= {"name", "status", "duration_ms"}
+    assert set(step) <= {"name", "status", "duration_ms", "input", "output"}
     assert "system.info" not in json.dumps(saved["messages"])
     client.post(f"/conversations/{cid}/clear", headers=AUTH)
     assert not router.load_conversations()[cid].get("tool_activity")

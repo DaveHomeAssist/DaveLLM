@@ -337,6 +337,118 @@ def linked_worktree(hostile_git):
     return main, hostile_git.at("wt-linked")
 
 
+@pytest.mark.parametrize("linked", [False, True], ids=["direct", "linked"])
+def test_discovery_ignores_includes_and_keeps_checked_settings(hostile_git, linked):
+    """DLQ-119: neither common nor worktree settings can consult another file."""
+    main, other = linked_worktree(hostile_git)
+    top = other if linked else main
+    common = main / ".git"
+    git_dir = next((common / "worktrees").iterdir()) if linked else common
+    branch = "wt-linked" if linked else "main"
+    outside = hostile_git.outside / "extra.config"
+    with (common / "config").open("a") as config:
+        config.write("[extensions]\n\tworktreeConfig = true\n[core]\n\tabbrev = 10\n")
+        config.write(f'[include]\n\tpath = "{outside.as_posix()}"\n')
+    (git_dir / "config.worktree").write_text(
+        '[core]\n\tabbrev = 12\n[filter "unused"]\n\trequired = true\n'
+        f'[includeIf "onbranch:{branch}"]\n\tpath = "{outside.as_posix()}"\n')
+    (common / "info" / "attributes").write_text("README.md filter=unused\n")
+    (top / "README.md").write_text("checked working tree\n")
+    nested = top / "docs"
+    nested.mkdir()
+    where = {"resolve": lambda _: nested, "roots": [hostile_git.root]}
+
+    def reads():
+        return (davellm_git.git_status({}, **where), davellm_git.git_diff({}, **where),
+                davellm_git.git_log({}, **where), davellm_git.git_show({"revision": "HEAD"}, **where))
+
+    missing = reads()
+    status, diff, log, shown = missing
+    assert (status["path"], status["branch"]) == (top.name, branch)
+    assert status["unstaged"] == [{"path": "README.md", "change": "modified"}]
+    assert "+checked working tree" in diff["diff"]
+    assert log["commits"][0]["commit"] == shown["commit"] == status["commit"]
+    outside.write_text("[core]\n\tabbrev = 7\n")
+    assert reads() == missing
+    outside.write_text("[invalid config\n")
+    assert reads() == missing
+
+
+def test_discovery_runs_git_only_in_isolation(hostile_git, monkeypatch):
+    """Even a config parser can discover a repository before reading its options."""
+    root = hostile_git.root
+    real_run = davellm_git.run_git
+    calls = []
+
+    def isolated(args, **kwargs):
+        if args != ("--version",):
+            env = kwargs["env"]
+            assert "GIT_DIR" in env and not Path(env["GIT_DIR"]).is_relative_to(root)
+            if args[0] == "config":
+                assert "--no-includes" in args and "--file" in args
+                assert not kwargs["cwd"].is_relative_to(root)
+                assert not Path(args[args.index("--file") + 1]).is_relative_to(root)
+            calls.append(args[0])
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(davellm_git, "run_git", isolated)
+    status = davellm_git.git_status({}, resolve=lambda _: root / "tracking", roots=[root])
+    assert status["upstream"] == "origin/main"
+    assert "status" in calls
+
+
+def test_discovery_checks_layout_before_dropping_overrides(tmp_path):
+    root = tmp_path.resolve()
+    builder = _Builder(root)
+    separate = root / "metadata"
+    top = builder.init(root / "checkout", "--separate-git-dir", str(separate))
+    (top / ".git").write_text("gitdir: ../metadata\n")
+    (separate / "config.worktree").write_text("[invalid config\n")  # disabled
+    config = separate / "config"
+    original = config.read_bytes()
+    where = {"resolve": lambda _: top, "roots": [root]}
+    config.write_bytes(original + b"[core]\n\tworktree = ../checkout\n")
+    assert davellm_git.git_status({}, **where)["branch"] == "main"
+    for settings in (b"[core]\n\tbare = yes\n", b"[core]\n\tworktree = ../elsewhere\n",
+                     b"[extensions]\n\tworktreeConfig = on\n", b"[invalid config\n"):
+        config.write_bytes(original + settings)
+        with pytest.raises(davellm_git.FileToolError, match=NOT_A_WORK_TREE):
+            davellm_git.git_status({}, **where)
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="POSIX ownership")
+def test_discovery_checks_original_ownership_before_git(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    top = _Builder(root).init(root / "repo")
+    other_uid = top.stat().st_uid + 1
+    monkeypatch.setattr(os, "geteuid", lambda: other_uid)
+    monkeypatch.setattr(davellm_git, "run_git", lambda *a, **kw: pytest.fail("unexpected Git call"))
+    with pytest.raises(davellm_git.FileToolError, match=UNTRUSTED_REPOSITORY):
+        davellm_git.open_repository({}, lambda _: top, [root])
+
+
+@pytest.mark.parametrize("options", [(), ("--ref-format=reftable",)], ids=["default", "reftable"])
+def test_worktree_listing_does_not_reopen_the_original_config(tmp_path, options):
+    root = tmp_path.resolve()
+    builder = _Builder(root)
+    try:
+        main = builder.init(root / "main", *options)
+    except subprocess.CalledProcessError as exc:
+        if options and b"unknown option" in exc.stderr and b"ref-format" in exc.stderr:
+            pytest.skip("This Git predates reftable")
+        raise
+    builder.commit(main, "Initial", {"file": "text"})
+    linked = root / "other"
+    builder.git(main, "worktree", "add", "-q", str(linked))
+    builder.git(main, "worktree", "lock", "--reason", "fixture", str(linked))
+    expected = builder.git(main, "worktree", "list", "--porcelain").encode()
+    repo = davellm_git.open_repository({}, lambda _: linked, [root])
+    with (main / ".git" / "config").open("a") as config:
+        config.write("[include]\n\tpath = extra.config\n")
+    (main / ".git" / "extra.config").write_text("[invalid config\n")
+    assert repo.live("worktree", "list", "--porcelain").stdout == expected
+
+
 def test_linked_worktree_with_special_file_alternates_is_refused_without_blocking(router, hostile_git):
     main, _ = linked_worktree(hostile_git)
     assert run(router, "git.status", path="wt-linked").status == "success"  # admitted before the FIFO

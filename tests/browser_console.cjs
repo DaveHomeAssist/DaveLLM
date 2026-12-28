@@ -46,6 +46,12 @@ let failReply = false;  // DLQ-55: the node fails before it writes a word, so th
 // a model that lists levels and was asked at High (tests/test_vision_thinking_budget.py holds the route to them).
 let limitReply = false;
 const limitEvents = require('./fixtures/davellm/output_limit.json').cases.levels.events;
+// DLQ-112, DLQ-113: a chat an older router saved a reply without a word in, a send the model ends without a
+// word, and an Ask again whose chat was cleared in another window. The events are the router's own
+// (tests/test_stream_persistence.py and tests/test_reply_redo.py hold the routes to these files).
+const wordless = [{ role: 'user', content: 'Is the desk patched?' }, { role: 'assistant', content: '' }];
+const wordlessEvents = require('./fixtures/davellm/reply_empty.json').events;
+const notKeptEvents = require('./fixtures/davellm/reply_not_kept.json').events;
 let forked = null;  // DLQ-55: what Edit asked the router to copy
 // DLQ-55: the router answers a question with the place it keeps it at (the header of tests/test_edit_resend.py),
 // so this router counts what it keeps for each chat: a question and, when the reply ends whole, the reply.
@@ -115,6 +121,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             if (path === '/conversations') return json(conversations);
             if (/^\/conversations\/design_\d$/.test(path)) return json(conversations.find((c) => path.endsWith(c.conversation_id)));
             if (path === '/conversations/long_chat') return json({ conversation_id: 'long_chat', title: 'Spring show', project_id: null, tool_activity: {}, ...longChat });
+            if (path === '/conversations/wordless') return json({ conversation_id: 'wordless', title: 'Desk check', project_id: null, tool_activity: {}, messages: wordless });
             if (path.endsWith('/memories')) return json({ memories: [] });
             if (titleStep && path === '/conversations/from_template') return json({ conversation_id: 'conv_title', template: 'general', project_id: null, system_prompt: '', session_override: '' });
             // The router's copy after the failed reply: the saved message and the title made from it.
@@ -125,8 +132,10 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 if (holdReply) return;  // never answered: the page waits until the reader presses Stop
                 const place = keptCount[sent.conversation_id] ?? 0;
                 const headers = { 'X-Dave-Message-Index': String(place), 'Access-Control-Expose-Headers': 'X-Dave-Message-Index' };
+                const stream = (events) => route.fulfill({ contentType: 'text/event-stream', headers, body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
                 keptCount[sent.conversation_id] = place + (titleStep || failReply || limitReply ? 1 : 2);
-                if (limitReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: limitEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
+                if (limitReply) return stream(limitEvents);
+                if (sent.conversation_id === 'wordless') return stream(wordlessEvents);
                 if (titleStep || failReply) return route.fulfill({ contentType: 'text/event-stream', headers, body: `data: {"error":"Node timed out","done":true}\n\ndata: {"token":"","done":true,"message_count":${place + 1}}\n\n` });
                 return route.fulfill({ contentType: 'text/event-stream', headers, body: 'data: {"token":"Fixture reply","done":false}\n\ndata: {"done":true}\n\n' });
             }
@@ -141,6 +150,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             }
             if (path === '/chat/redo') {
                 askedAgain = route.request().postDataJSON();
+                if (askedAgain.conversation_id === 'wordless') return route.fulfill({ contentType: 'text/event-stream', body: notKeptEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
                 // The router's copy afterwards: both exchanges, with the question asked once.
                 conversations[0].messages.push(
                     { role: 'user', content: 'Review the next edit.' }, { role: 'assistant', content: 'Fixture reply' },
@@ -611,15 +621,15 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.deepEqual(await page.locator('#responseBox .message-user, #responseBox .message-assistant').evaluateAll(
             (bubbles) => bubbles.map((bubble) => bubble.classList.contains('message-user') ? 'user' : 'assistant')), ['user', 'assistant']);
         // Under the question stays the record this tab made of the run while it watched it, with the
-        // run's steps. The router's shorter summary is for a tab that did not watch the run.
+        // run's steps. The router's saved copy is for a tab that did not watch the run.
         assert.equal(await page.locator('#responseBox details.tool-activity').count(), 1);
         assert.equal(await page.evaluate(() => inlineRuns.get(JSON.stringify([state.sessionId, 0]))?.details
             === document.querySelector('#responseBox .message-user + details.tool-activity')), true);
         assert.equal(await page.locator('#responseBox .activity-hint').count(), 0);
         // Another tab that opens the chat has only what the router saved. Its list of chats is this
         // fixture's, with the chat as the router behind it lists it, under the title the save gave it.
-        // Under the question it draws the router's summary of the run: one call, what it was and how it
-        // ended. It names the tool and never the text the call changed.
+        // Under the question it draws the steps the router saved: one call, what it was asked, what it
+        // gave and how it ended.
         const second = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         await second.addInitScript(() => sessionStorage.setItem('dave_api_key_session', 'console-fixture-key'));
         const secondPolicy = await watchPolicy(second);
@@ -644,11 +654,13 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         assert.equal(await tab.locator('#responseBox details.tool-activity').count(), 1);
         assert.equal(await activity.locator(':scope > summary').innerText(), '1 tool call');
         await activity.locator(':scope > summary').click();
-        assert.equal(await activity.locator('.run-step > summary').innerText(), `${savedCall.name} · ${savedCall.status}`);
+        assert.equal(await activity.locator('.run-step > summary').innerText(), '✓ Edit notes.txt · done');
         await activity.locator('.run-step > summary').click();
         assert.equal(await activity.locator('.run-step > p').innerText(), `Duration: ${savedCall.duration_ms} ms`);
-        assert.equal(await activity.locator('.activity-hint').innerText(), 'Saved summary only. Raw inputs and outputs stay in the original tab.');
-        assert.equal(/before|after|example\.txt/.test(await activity.innerText()), false);
+        // What the call was asked and what it gave are saved with the chat, so they are there in any tab.
+        const savedText = await activity.locator('.run-step > pre').innerText();
+        assert.ok(savedText.includes('"new_text": "after"') && savedText.includes(savedCall.output), savedText);
+        assert.equal(await activity.locator('.activity-hint').innerText(), 'Saved with the chat. Long text is shortened, and secrets the router recognized are hidden.');
         await secondPolicy.check(tab, 'console fixture, second tab');
         await second.close();
         // DLQ-36: no view overflows the page itself, at phone width, on an ultrawide screen and in a wide
@@ -745,6 +757,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         // chips and the message box below it. At a fixed distance from the panel edge it covered the Node chip.
         await phone.setViewportSize({ width: 390, height: 600 });
         await frames();
+        const panelHeight = await phone.locator('#chatView').evaluate(el => el.getBoundingClientRect().height);
+        assert.ok(panelHeight >= 600 - 48 - 62, `Phone chat has only ${panelHeight}px between the rails`);
         await phone.evaluate(() => { const list = document.getElementById('responseBox'); list.scrollTop = 0; list.dispatchEvent(new Event('scroll')); });
         await phone.locator('#scrollBottomBtn.visible').waitFor();
         const jump = await phone.evaluate(() => {
@@ -790,6 +804,36 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         }
         await phone.setViewportSize({ width: 390, height: 844 });
         await frames();
+        // DLQ-112: a reply an older router saved without a word says so inside its bubble. A send the model
+        // ends without a word says it too, leaves no bubble, and its question offers Ask again.
+        await phone.evaluate(async () => { await loadConversationHistory('wordless'); await switchConversation('wordless'); });
+        const wordlessNote = phone.locator('.message-assistant .message-empty-note');
+        await wordlessNote.waitFor();
+        assert.equal((await wordlessNote.innerText()).trim(), 'The model returned no text.');
+        assert.equal(await wordlessNote.evaluate((element) => {
+            const [own, bubble] = [element, element.closest('.message')].map((item) => item.getBoundingClientRect());
+            return own.height > 0 && own.left >= bubble.left && own.right <= bubble.right && bubble.right <= window.innerWidth;
+        }), true, 'the note of a reply without a word stays inside its bubble at phone width');
+        await phone.locator('#promptInput').fill('And the racks?');
+        await phone.locator('#sendBtn').click();
+        const wordlessLine = phone.locator('.message-error').filter({ hasText: 'returned no text' });
+        await wordlessLine.waitFor();
+        assert.equal((await wordlessLine.innerText()).trim(), `❌ Error: ${wordlessEvents.find((event) => event.error).error}`);
+        assert.equal(await phone.locator('.message-assistant').count(), 1, 'a reply without a word leaves no bubble');
+        const actionsOf = async (message) => (await message.locator('.message-action').allInnerTexts()).map((text) => text.trim());
+        const racks = phone.locator('.message-user').filter({ hasText: 'And the racks?' });
+        assert.deepEqual(await actionsOf(racks), ['Copy', 'Add to notepad', 'Edit', 'Ask again']);
+        await phone.screenshot({ path: `${output}/reply-without-a-word-390.png` });
+        // DLQ-113: that chat is cleared in another window while Ask again writes. The text stays with the
+        // router's sentence that it was not kept, and nothing offers to continue it or to write it again.
+        await racks.locator('.message-action', { hasText: 'Ask again' }).click();
+        const unkept = phone.locator('.message-assistant').filter({ hasText: 'Late answer' });
+        await unkept.locator('.message-incomplete').waitFor();
+        assert.equal(askedAgain.mode, 'answer');
+        assert.equal((await unkept.locator('.message-incomplete').innerText()).trim(), notKeptEvents.find((event) => event.error).error);
+        assert.deepEqual(await actionsOf(unkept), ['Copy', 'Add to notepad']);
+        assert.equal(await phone.locator('.message-action', { hasText: /Regenerate|Continue|Ask again/ }).count(), 0, 'an action the router would refuse');
+        await phone.screenshot({ path: `${output}/reply-not-kept-390.png` });
         await phone.locator('[data-view="cluster"]').click();
         await phone.locator('#clusterChecked').filter({ hasText: 'checked' }).waitFor();
         assert.deepEqual(await shortControls(), [], 'the Cluster view on a touch screen');
@@ -839,12 +883,24 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await auth.goto(base, { waitUntil: 'domcontentloaded' });
         await auth.locator('#credentialDialog').waitFor({ state: 'visible' });
         assert.equal(await auth.locator('#credentialInput').getAttribute('type'), 'password');
+        await auth.locator('#credentialInput').fill('invalid-fixture-key');
+        await auth.locator('#credentialDialog button[value="save"]').click();
+        await auth.locator('#credentialStatus').filter({ hasText: /key was rejected/i }).waitFor({ timeout: 5000 });
+        assert.ok(await auth.locator('#credentialDialog').isVisible());
+        assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
         await auth.locator('#credentialDialog button[value="cancel"]').click();
         assert.equal(await auth.evaluate(() => sessionStorage.getItem('dave_api_key_session')), null);
         // DLQ-37: the reason the page stays empty is shown as a notice. It used to go to a line nobody could see.
         await auth.locator('#consoleNotice').waitFor({ state: 'visible', timeout: 5000 });
         assert.equal(await auth.locator('#consoleNotice span').innerText(), 'A session API key is required to load DaveLLM.');
+        await auth.locator('#credentialBtn').click();
+        await auth.locator('#credentialInput').fill('console-fixture-key');
+        await Promise.all([
+            auth.waitForEvent('load'),
+            auth.locator('#credentialDialog button[value="save"]').click(),
+        ]);
+        await auth.waitForFunction(() => sessionStorage.getItem('dave_api_key_session') === 'console-fixture-key');
         await freshPolicy.check(auth, 'console fixture, sign-in page');
-        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, a run that saved to its chat and the saved summary of it in a second tab, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, credential cancellation with its notice, 0 content security policy violations on five pages.');
+        console.log('PASS: seven widths, themes, age groups, safe Markdown, runtime picker, inspector, cluster, project creation, exact approval rejection, the queued edit list, an approval answered while the run works, a run that saved to its chat and the saved summary of it in a second tab, streaming, Stop before the first word and Ask again, whole question actions at phone width, the Thinking choice on Send and Ask again, the Thinking settings named when a reply uses its whole limit for thinking, a title after a failed first reply, Sources that keep the actions of the reply in view, a phone notice off the composer that closes by itself, Send again on a refused message, no page overflow in four views at three sizes, 44 px controls on a touch screen, an empty chat on three small touch screens, Jump to latest on the edge of the message list, no control that does nothing and no monitoring request before Cluster opens, Edit that names a question by its place in the saved chat past an error line, a reply without a word and a reply that was not kept each named in words with no action that cannot work, credential cancellation with its notice, 0 content security policy violations on five pages.');
     } finally { await browser.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });

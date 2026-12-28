@@ -25,7 +25,7 @@ import respx
 
 from conftest import TEST_NODE_URL
 from test_api_contracts import AUTH, MODEL_ID, chat_body, mock_inventory
-from test_stream_persistence import broken_reply, events, line
+from test_stream_persistence import NOT_KEPT, NOT_KEPT_FIXTURE, broken_reply, events, line
 
 
 def thought(text):
@@ -240,9 +240,7 @@ def test_ask_again_adds_nothing_when_the_question_was_answered_meanwhile(router_
             "conversation_id": cid, "mode": "answer", "node_id": "node-test", "model": MODEL_ID,
         })
     sent = events(response.text)
-    assert [e for e in sent if "error" in e] == [
-        {"error": "The conversation changed during the reply; nothing was saved", "done": True},
-    ]
+    assert [e for e in sent if "error" in e] == [{"error": NOT_KEPT, "reason": "not_kept", "done": True}]
     assert router.CONVERSATIONS[cid]["messages"] == [ASKED, elsewhere]
 
 
@@ -495,10 +493,11 @@ REDO_CASES = [
     ("continue", [ASKED, PARTIAL]),
     ("answer", [ASKED]),
 ]
+NOT_REPLACED = {"error": "The conversation changed during the reply; nothing was replaced", "done": True}
 CHANGED = {
-    "regenerate": "The conversation changed during the reply; nothing was replaced",
-    "continue": "The conversation changed during the reply; nothing was replaced",
-    "answer": "The conversation changed during the reply; nothing was saved",
+    "regenerate": NOT_REPLACED,
+    "continue": NOT_REPLACED,
+    "answer": {"error": NOT_KEPT, "reason": "not_kept", "done": True},  # DLQ-113: as after a first send
 }
 
 
@@ -562,14 +561,14 @@ def test_a_redo_that_saves_nothing_writes_no_cost_row_and_no_performance_row(rou
     assert cost_rows(router) == [] and performance_rows(router) == []
 
 
-def _redo_while(router, client, monkeypatch, cid, mode, meanwhile):
+def _redo_while(router, client, monkeypatch, cid, mode, meanwhile, reply=None):
     """A redo during which `meanwhile` happens, before the node's reply ends. Returns the events and what was stored for search."""
     stored = []
     monkeypatch.setattr(router, "store_message_embedding", lambda *args: stored.append(args))
 
     def node(request):
         meanwhile()
-        return ndjson(line("Late answer"), line("", done=True))
+        return reply or ndjson(line("Late "), line("answer", done=True))
 
     with respx.mock(assert_all_called=True) as mock:
         mock_inventory(mock)
@@ -589,7 +588,7 @@ def test_a_redo_whose_chat_is_cleared_meanwhile_saves_nothing_and_says_so(router
     cid = _conversation(router, client, history)
     owner = router.CONVERSATIONS[cid]["user_id"]
     sent, stored = _redo_while(router, client, monkeypatch, cid, mode, lambda: router.clear_conversation(cid, user_id=owner))
-    assert [e for e in sent if "error" in e] == [{"error": CHANGED[mode], "done": True}]
+    assert [e for e in sent if "error" in e] == [CHANGED[mode]]
     assert not any("stats" in e or "sources" in e for e in sent)
     assert sent[-1] == {"token": "", "done": True, "message_count": 0}
     assert router.CONVERSATIONS[cid]["messages"] == [] and saved(router, cid) == []
@@ -602,11 +601,48 @@ def test_a_redo_whose_chat_is_deleted_meanwhile_saves_nothing_and_says_so(router
     cid = _conversation(router, client, history)
     owner = router.CONVERSATIONS[cid]["user_id"]
     sent, stored = _redo_while(router, client, monkeypatch, cid, mode, lambda: router.delete_conversation(cid, user_id=owner))
-    assert [e for e in sent if "error" in e] == [{"error": CHANGED[mode], "done": True}]
+    assert [e for e in sent if "error" in e] == [CHANGED[mode]]
     assert not any("stats" in e or "sources" in e for e in sent)
     assert sent[-1] == {"token": "", "done": True, "message_count": 0}
     assert cid not in router.CONVERSATIONS and cid not in json.loads(router.DATA_FILE.read_text())
     assert stored == [] and cost_rows(router) == []
+
+
+# DLQ-113: Ask again ends the way a first send does when its chat changed ---------------------------
+
+def _cleared_during_ask_again(router, client, monkeypatch, reply=None):
+    cid = _conversation(router, client, [ASKED])
+    owner = router.CONVERSATIONS[cid]["user_id"]
+    sent, stored = _redo_while(router, client, monkeypatch, cid, "answer",
+                               lambda: router.clear_conversation(cid, user_id=owner), reply)
+    assert router.CONVERSATIONS[cid]["messages"] == [] and saved(router, cid) == []
+    assert stored == [] and cost_rows(router) == [] and performance_rows(router) == []
+    return sent
+
+
+def test_ask_again_sends_what_a_first_send_sends_when_the_chat_changed(router_factory, monkeypatch):
+    """tests/test_reply_redo.mjs feeds these events to the app."""
+    router, client, _ = router_factory()
+    sent = _cleared_during_ask_again(router, client, monkeypatch)
+    assert [e for e in sent if "status" not in e] == json.loads(NOT_KEPT_FIXTURE.read_text(encoding="utf-8"))["events"]
+
+
+@pytest.mark.parametrize("reply", [ndjson(line("Half ")), broken_reply(httpx.ReadError("reset by peer"), line("Half "))],
+                         ids=["cut short", "broken"])
+def test_the_text_of_an_ask_again_that_failed_is_not_kept_in_a_chat_that_changed(router_factory, monkeypatch, reply):
+    router, client, _ = router_factory()
+    sent = _cleared_during_ask_again(router, client, monkeypatch, reply)
+    assert [e for e in sent if "error" in e] == [{"error": NOT_KEPT, "reason": "not_kept", "done": True}]
+
+
+@pytest.mark.parametrize("reply, message", [
+    (broken_reply(httpx.ReadTimeout("idle")), "Node timed out"),
+    (ndjson(line("", done=True)), "The model returned no text; no reply was saved"),
+], ids=["timed out", "no text"])
+def test_an_ask_again_with_nothing_to_keep_reads_as_before_in_a_chat_that_changed(router_factory, monkeypatch, reply, message):
+    router, client, _ = router_factory()
+    sent = _cleared_during_ask_again(router, client, monkeypatch, reply)
+    assert [e for e in sent if "error" in e] == [{"error": message, "done": True}]
 
 
 # The image case: the router keeps no image, so it marks the question and the page says so before a press.

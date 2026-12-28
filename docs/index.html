@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DaveLLM — Local Ollama Desktop Client</title>
-<meta name="description" content="Run authenticated local chat through a FastAPI router, Electron desktop client, and configured Ollama nodes.">
+<meta name="description" content="Chat with local models, organize project references and review tool calls before they change your files.">
 <meta name="theme-color" content="#08090d">
 <link rel="canonical" href="https://davehomeassist.github.io/DaveLLM/">
 <meta property="og:title" content="DaveLLM — Local Ollama Desktop Client">
@@ -623,10 +623,10 @@
       <span class="tag">Alpha</span>
     </div>
     <h1>Choose a node.<br>Pick a model.<br>Start chatting.</h1>
-    <p class="hero-sub">An authenticated Electron and browser client backed by a FastAPI router. DaveLLM discovers models from configured Ollama nodes and keeps conversations on the router host.</p>
+    <p class="hero-sub">Keep conversations and references together in projects. Ask a local model to read a file, then review the exact change before you approve an edit.</p>
     <div class="hero-actions">
       <a href="#quickstart" class="btn btn-primary">Get started</a>
-      <a href="https://github.com/DaveHomeAssist/DaveLLM" target="_blank" class="btn btn-ghost">View source</a>
+      <a href="https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/USER_GUIDE.md" class="btn btn-ghost">Read the user guide</a>
     </div>
   </section>
 
@@ -670,13 +670,13 @@
       </div>
       <div class="feature">
         <div class="feature-icon">◎</div>
-        <h3>Inventory-bound models</h3>
-        <p>Model IDs come from Ollama's <code>/api/tags</code> response. Unknown nodes, unloaded inventories, and unavailable models fail explicitly.</p>
+        <h3>Project context</h3>
+        <p>Give each project its own instructions, reference files and notes. Preview the context for your next question before sending it.</p>
       </div>
       <div class="feature">
         <div class="feature-icon">▶</div>
-        <h3>Desktop and browser UI</h3>
-        <p>Use the Electron desktop client or open <code style="color:var(--amber);background:var(--amber-dim);padding:1px 6px;border-radius:3px;font-size:12px;">http://127.0.0.1:8000/</code> after starting uvicorn for browser mode.</p>
+        <h3>Tools and approval</h3>
+        <p>Auto suggests read tools. In Custom, select a tool and inspect the proposed path and replacement text. Approve once or reject the edit.</p>
       </div>
     </div>
   </section>

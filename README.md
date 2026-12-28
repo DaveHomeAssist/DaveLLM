@@ -4,6 +4,8 @@ DaveLLM is an Electron desktop client backed by a FastAPI router. The router dis
 
 ## Documentation
 
+Already installed? Open the [user guide](docs/USER_GUIDE.md) or follow the [journey map](docs/JOURNEYS.md).
+
 | Document | Authority |
 |---|---|
 | [README.md](README.md) | Primary setup, configuration, feature, and validation guide. |
@@ -67,7 +69,7 @@ Install a Keychain-backed launcher after completing the normal Python and npm se
 npm run install:macos
 ```
 
-The installer creates a strong `DAVE_API_KEY` in macOS Keychain when the `com.davellm.api-key` item does not already exist, preserves an existing item, installs `~/Applications/DaveLLM Launcher.app`, and writes the per-user `~/Library/LaunchAgents/com.davellm.backend.plist`. The plist contains no secret or node address: its service script reads the key from Keychain and resolves live Tailscale peers at each service start. The service requires the peers named `dominic` and `walter`, then adds `duncan` only when that peer is online and its Ollama `/api/tags` endpoint responds within four seconds. An unavailable Duncan is logged and skipped without blocking startup. On the Mac whose local host name is `Mickey`, the service also adds that Mac's own Ollama as the node `mickey` at the loopback address `http://127.0.0.1:11434` when its `/api/tags` endpoint responds within four seconds; an unavailable local Ollama is logged and skipped the same way, and no other Mac gets that node. It constructs `DAVE_NODES` in memory, with a capability profile for each node (DL-ROUTE-01, below), uses `~/Library/Application Support/DaveLLM` for persistence, and enables the existing tool defaults and optional SearXNG discovery. It does not enable `shell.exec` or set `DAVE_TOOL_ROOTS`, so file tools stay contained until you configure roots. It does not write the key, live node addresses, or generated node JSON to the repository or service plist.
+The installer creates a strong `DAVE_API_KEY` in macOS Keychain when the `com.davellm.api-key` item does not already exist, preserves an existing item, installs `~/Applications/DaveLLM Launcher.app`, and writes the per-user `~/Library/LaunchAgents/com.davellm.backend.plist`. The plist contains no secret or node address: its service script reads the key from Keychain and resolves live Tailscale peers at each service start. The service requires the peers named `dominic` and `walter`, then adds `duncan` only when that peer is online and its Ollama `/api/tags` endpoint responds within four seconds. An unavailable Duncan is logged and skipped without blocking startup. On the Mac whose local host name is `Mickey`, the service also adds that Mac's own Ollama as the node `mickey` at the loopback address `http://127.0.0.1:11434` when its `/api/tags` endpoint responds within four seconds; an unavailable local Ollama is logged and skipped the same way. On another Mac the optional [Mickey SSH tunnel](docs/OPERATIONS.md#mickey-on-the-macbook-air) provides the same node after the launcher verifies the tunnel listener and Ollama inventory. It constructs `DAVE_NODES` in memory, with a capability profile for each node (DL-ROUTE-01, below), uses `~/Library/Application Support/DaveLLM` for persistence, and enables the existing tool defaults and optional SearXNG discovery. It does not enable `shell.exec` or set `DAVE_TOOL_ROOTS`, so file tools stay contained until you configure roots. It does not write the key, live node addresses, or generated node JSON to the repository or service plist.
 
 Double-click **DaveLLM Launcher** in `~/Applications` for subsequent launches. The launcher loads or wakes `com.davellm.backend`, requires an HTTP 2xx `/health` response whose JSON status is `ok`, and then opens the Electron UI. Startup failures are written to `~/Library/Logs/DaveLLM/launcher.log`; backend output and errors are written to `backend.log` and `backend.error.log` in the same folder. If another process owns TCP port `8000`, startup fails without killing or replacing it.
 
@@ -144,6 +146,8 @@ A model that lists thinking settings gets a Thinking control under the model pic
 
 A reply that a node cuts off part way is kept and marked incomplete with the reason, whether the node timed out, the connection dropped, the model stopped with an error, or the node closed the reply without finishing it. Continue then asks the model to finish it, and Regenerate asks again. When the question came with an image, both read "without image": attached images are not kept, so the model then gets only the text of the message.
 
+A reply that ends without any text is not saved. The app says so, and Ask again asks the same question once more. When a chat is cleared or deleted in another window while a reply is being written, the text stays on screen with a line that says it was not kept.
+
 The repository intentionally contains no real node addresses or verified model inventory. Cluster reachability and installed models remain runtime-dependent.
 
 ## Local image generation
@@ -204,7 +208,7 @@ Computer Use is off by default. On a Windows PC or a Mac, set `DAVE_ENABLE_TOOLS
 
 - `error: null` with an empty `models` list means the node answered `/api/tags` and has nothing pulled. Run `ollama pull <model>` on that node.
 - `error` set means the node was not reached. The message names the cause: connection refused, an HTTP status, or a timeout.
-- A node that answers `curl http://127.0.0.1:11434/api/tags` locally but refuses the router is bound to loopback only. Start it with `OLLAMA_HOST=0.0.0.0:11434`.
+- If a node answers locally but refuses the router, keep Ollama on loopback. Check the authenticated SSH forward and match the local port to `DAVE_NODES` using [private node setup](deploy/README.md).
 - A malformed `DAVE_NODES` value registers zero nodes. The router now prints the parse error and the expected JSON shape at startup instead of failing silently.
 
 `DAVE_NODE_TIMEOUT` sets the per-node `/api/tags` timeout in seconds and defaults to `10`. Raise it for nodes that are slow to answer while loading a large model.

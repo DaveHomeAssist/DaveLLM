@@ -974,24 +974,27 @@ def test_r6_a_live_approval_is_not_touched_by_reads(lifecycle):
     assert lifecycle.decide(run_id, pending).json()["status"] == "completed"
 
 
-def test_r6_time_spent_waiting_on_approval_does_not_use_the_run_deadline(lifecycle):
-    """DLQ-14: the wall budget stops while the approval waits, so a 1 s run survives a longer review.
+def test_r6_time_spent_waiting_on_approval_does_not_use_the_run_deadline(lifecycle, monkeypatch):
+    """DLQ-14: the wall budget stops while the approval waits, so a 30 s run survives a 60 s review.
+
+    The review passes on the harness clock, not in real time: a busy machine must not use up the budget.
 
     The pending call's own 300 s expiry still bounds the wait (test_r6_an_expired_approval_writes_nothing),
     and the write still happens exactly once, after the exact-call approval.
     """
-    run_id = lifecycle.start(APPEND_CALL, (None, "done"), total_wall_seconds=1.0)
+    run_id = lifecycle.start(APPEND_CALL, (None, "done"), total_wall_seconds=30.0)
     snapshot = lifecycle.settle(run_id)["snapshot"]
-    assert snapshot["budget"]["total_wall_seconds"] == 1.0
+    assert snapshot["budget"]["total_wall_seconds"] == 30.0
     pending = snapshot["pending_call"]
     assert pending is not None
-    _time.sleep(1.2)
+    monkeypatch.setattr(
+        lifecycle.router.HARNESS, "clock", lambda: _datetime.now(_timezone.utc) + _timedelta(seconds=60))
     assert lifecycle.fake.writes() == []
     response = lifecycle.decide(run_id, pending)
     assert response.status_code == 200, response.text
     run = lifecycle.client.get(f"/tools/agent/runs/{run_id}", headers=LIFECYCLE_AUTH).json()
     assert run["status"] == "completed"
-    assert run["snapshot"]["paused_seconds"] >= 1.2
+    assert run["snapshot"]["paused_seconds"] >= 60
     assert len(lifecycle.fake.writes()) == 1
 
 

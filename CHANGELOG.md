@@ -12,12 +12,15 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-76 added, 53 changed, 78 fixed, 7 removed.
+79 added, 56 changed, 85 fixed, 7 removed.
 
 ### Added
 
 #### Chat
 
+- Attach several text files and up to three images together by picker, paste or drop. Remove individual files before sending. DLQ-98 2026-12-26
+
+- The steps of a finished tool run are saved with its chat, with what each call was asked and what it gave, so they are still there after DaveLLM restarts. Long text is shortened, and secrets the router recognizes are hidden. Runs saved before this change keep showing their short summary. [#142][pr142] 2026-12-26
 - A line in a long chat that shows where the model's word for word memory starts. The model gets the messages above it as a short summary. The line says so when that summary could not be written. DLQ-91 2026-12-25
 - Right click menus on chats, projects, messages, project files, artifacts and nodes, also on the Menu key and Shift F10. An entry does what the item's own visible button does, with the same questions. Text fields, links and selected text keep the system's menu, which the desktop app now has too. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
 - A list of the keyboard shortcuts in Settings and in the command palette, and a shortcut for a new chat in the desktop app. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
@@ -77,6 +80,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Nodes and models
 
+- The MacBook Air can use Mickey through a private SSH tunnel over Tailscale. DLQ-120 2026-12-27
 - What each model can do, beside its name. The model picker lists vision, tools and thinking, chat only, or unknown for each model, and the Send to dialog and the Cluster view add the model's largest context and its quantization. `GET /nodes/{node_id}/models` returns `capabilities`, `thinking`, `context_length` and `quantization` as Ollama reports them, each `null` when the router could not read it. [`eea0811`][eea0811] DLQ-31 2026-12-22
 - On the Mac named Mickey, the launcher adds that Mac's own Ollama as the optional node `mickey` when it answers. An unavailable local Ollama is skipped and does not block startup. [`ccd3ebd`][ccd3ebd] 2026-12-22
 - The opt-in Auto node (`node_policy: "auto"`). The router may send a reply to another node that lists the selected model, and it does not change the model. Manual stays the default. [`a119351`][a119351] DLQ-17 2026-12-22
@@ -117,6 +121,9 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- The [first project guide](docs/USER_GUIDE.md) walks through model choice, a streamed reply, a CSV question, project sources and a file edit that waits for approval. The [journey map](docs/JOURNEYS.md) connects all 24 audit cases to the current screens and checks. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
+
+- Chat and project file pickers now explain that PDF and Word files cannot be read and ask for a text file before sending or uploading. DLQ-92, 2026-12-26.
 - A new look. The dark theme is Midnight Signal, with cyan main buttons and gold budget bars, and the light theme is Arctic. The page has a font of its own, headings use sentence case, and the colors of chat ages fade from the accent color to gray. The message box is lit while it has the focus, and a line runs along its top edge while the model answers, unless the system asks for less motion. [`389a037`][389a037] 2026-12-25
 - Project Home shows one part at a time beside a menu that is the budget: Instructions, BRAIN, Files and Artifacts with what each holds and its share, and Next request with the preview. Each part's Save button stays in view, on a phone too. [`feb64e9`][feb64e9] [#133][pr133] 2026-12-25
 - Keyboard shortcuts use Cmd on a Mac and Ctrl elsewhere, and do nothing behind an open dialog. [`505fc91`][505fc91] [#133][pr133] 2026-12-25
@@ -135,6 +142,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- A tool run may take 15 minutes, up from five, and answers before its time is up. When about four minutes are left, a run that has tool results stops using tools and the model answers from what it found. A slow model's run used to end with no answer. `total_wall_seconds` accepts up to 900. DLQ-114 2026-12-26
 - A Computer Use run keeps why a model's answer held no action: how the answer ended, its token counts and the length of its reasoning, never the words. The run's reason says so when the model ran into its output limit. After a single click on a text field that changes nothing on the screen, the model is told that the field may already be active and to type. Not tested with a real model yet. [`4069edd`][4069edd] [#129][pr129] 2026-12-24
 - In the Auto tool mode a draft that asks for the outline or a section of a Markdown file without naming its path also gets `file.search` and `file.list`, so the model can find the file first. Such a draft used to get the Markdown tool alone, which needs a path. A draft that names a path, or holds a web address, gets what it got before, and Auto still sends at most four tools. [`395d0d9`][395d0d9] DLQ-61 2026-12-23
 - An approval is answered while the approved work goes on. `POST /tools/agent/runs/{run_id}/decisions` used to stay open until the run ended or paused again. It now answers within about a second with the run as it is, which is `running` while the work goes on, and the run's events and state show how it ends. Work that ends or pauses again inside that second is in the answer as before, so the next edit of a step still shows at once. Approved work goes on when the page that approved it goes away. The run card follows the run after an approval, never goes back to an older state than the one it shows, and keeps one watch on a run. [`9170363`][9170363] DLQ-42 2026-12-23
@@ -187,6 +195,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- Search checks literal matches in titles and messages across chats. Invalid browser keys keep the connection dialog open. PDF and Word files get an explanation in chats and projects. DLQ-92, DLQ-93, DLQ-94 2026-12-26
+- The app confirms saved feedback, checks photo size, explains transcription failures, hides empty cost figures and gives messages more room on phones. Dialogs wrap long names. DLQ-101, DLQ-109 2026-12-26
+
+- A reply the model ends without any text is no longer saved as an empty bubble, counted, or sent back to the model with the next message, which could make it answer with nothing again. The app says that the model returned no text, and Ask again asks once more. An empty reply saved before this change says so in its bubble and reaches no model. For other clients, `/chat` answers 422 and the stream sends an error event. DLQ-112 2026-12-26
+- Ask again no longer offers Regenerate or Continue on a reply that was not kept because its chat was cleared, deleted or changed while the model wrote. The text stays on screen with a line that says so, as after a first send, and the stream's error event carries `reason` `not_kept`. DLQ-113 2026-12-26
 - A damaged chats, projects or settings file no longer costs what is in it. The router stops at its start, names the file and leaves it as it is. Before, it started with nothing and saved over the file. 2026-12-25
 - Two changes saved at the same moment no longer make one of them fail or leave a file that cannot be read. 2026-12-25
 - A second router on the same data folder stops at its start. Before, the two saved over each other's chats and projects. 2026-12-25
@@ -229,9 +242,11 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- File readers and directory listings verify the items they open. Repository discovery avoids configuration includes. Computer Use rechecks the target of reviewed input. DLQ-116 through DLQ-119 2026-12-26
+- The Computer Use model is told that typed text is added to what a field already holds, and to select the old text first when it should not stay. On a made up form with a real model, notes joined together in 3 of 13 tries with this text and in 5 of 5 without it. All three notes came out right in 1 of 13, so several notes in a row still mostly fail. Not tested in a real window yet. [`d60b025`][d60b025] [#144][pr144] 2026-12-26
 - Web lookups that named the first link of a news page as its top story. `web.read` now marks headings and very large type with `#`, and returns a page longer than 5,000 characters in parts the model can ask for instead of cutting it off. In the Auto tool mode a question such as "whats the top story on drudge report today" now gets `web.search` and `web.read`; before, it got no tools. 2026-12-25
 - A tool that is not selected for a message no longer runs when the model writes the call as text. The run stops and says why, as it did for the usual form of a call. [`81be6aa`][81be6aa] 2026-12-25
-- Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. Not tested with a real model yet. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
+- Computer Use always asks before a control named Clear all, Go live, Fire, Take, Black out, Record, Stop show or similar, or only Go or Cut. Before, Live Auto pressed them without asking when the model called the click routine. When a Computer Use answer used up its output limit on thinking, the second try goes out with thinking off, or at the lowest level the model lists. The second try was seen to work four times with a real model on a Mac on 2026-12-26. [`cf4c100`][cf4c100] [#131][pr131] 2026-12-24
 - The activity of a tool run stays under its own question when an unsent message or an error line sits above it, and no longer shows under a later question with the same words. A run saved while another chat is open takes its Return to active tool run button away at once. [`bf5a167`][bf5a167] DLQ-76 2026-12-24
 - A tool run whose own task in the router fails now ends at once and says so, in the run, the chat and the saved summary, with one fixed message and the reason code `run_task_failed`. It used to stay `running` until the router dropped it an hour later, and the start of a run left no trace. The error's type name goes to the recent errors, never its text. [`a928f12`][a928f12] DLQ-56 2026-12-24
 - A run whose approval nobody answers ends when the 300 seconds are over. It used to end when something next read it. [`f5c866d`][f5c866d] L15 2026-12-23
@@ -272,6 +287,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 - Reading the image library no longer deletes files. Retention runs only through `POST /image/prune`. [`c7ebb51`][c7ebb51] DLQ-09 2026-12-20
 
 #### Launcher and operations
+
+- Windows node setup binds Ollama to the local machine. The [node guide](deploy/README.md) explains how to reach it through authenticated SSH. DLQ-115 2026-12-26
 
 - Stored pictures, exports and Computer Use frames are sent with nosniff and a fixed type, and the wallboard's own server sends the referrer and permissions headers. [`ecf14ce`][ecf14ce] DLQ-80 2026-12-24
 - The Node lockfile moves the transitive package `semver` to 7.8.6, which clears the one finding `npm audit` reported (moderate, a slow regular expression in range parsing). [`89ae3fb`][89ae3fb] 2026-12-23
@@ -469,7 +486,10 @@ All user visible changes to DaveLLM since version 2.1.0.
 [b2fb797]: https://github.com/DaveHomeAssist/DaveLLM/commit/b2fb7978fb5316dd02819bd0bb47a1a21d22edce
 [b40b918]: https://github.com/DaveHomeAssist/DaveLLM/commit/b40b91855629c24b39ec3987eb19f67ccf85ac6a
 [48928b2]: https://github.com/DaveHomeAssist/DaveLLM/commit/48928b2d7c58d3b2996a5b5f59c45e5b4d902799
+[d60b025]: https://github.com/DaveHomeAssist/DaveLLM/commit/d60b0252ac1ac506927ded49de5e4514581b1693
 [4069edd]: https://github.com/DaveHomeAssist/DaveLLM/commit/4069edd4202ca54ee3bcc5dedb760b919feb2c4f
+[pr144]: https://github.com/DaveHomeAssist/DaveLLM/pull/144
+[pr142]: https://github.com/DaveHomeAssist/DaveLLM/pull/142
 [pr133]: https://github.com/DaveHomeAssist/DaveLLM/pull/133
 [pr131]: https://github.com/DaveHomeAssist/DaveLLM/pull/131
 [pr130]: https://github.com/DaveHomeAssist/DaveLLM/pull/130

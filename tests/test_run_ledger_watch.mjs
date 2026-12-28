@@ -118,6 +118,7 @@ function toolModeHarness({ mode = "auto", prompt = "Calculate 7 * 6", meta = PLA
         toolMode: { value: mode, classList: classes(false) },
         promptInput: { value: prompt },
         availableTools: catalog, selectedToolNames: new Set(["calc.eval"]),
+        projects: [], selectedProjectId: "", currentConversation: () => null,
         fileInput: null, imageInput: null, supportFlag: null, state: { pendingImages: [] },
         toolPreview: { hidden: true, textContent: "" },
         selectedToolsBox: { replaceChildren() {} },
@@ -136,6 +137,23 @@ function toolModeHarness({ mode = "auto", prompt = "Calculate 7 * 6", meta = PLA
     ].join("\n"), context);
     return context;
 }
+
+test("file hints explain the missing folder and preserve approval in Auto", () => {
+    const ui = toolModeHarness({ meta: ABLE, prompt: "Edit notes.md and replace the heading" });
+    ui.availableTools["file.edit"] = { approval_required: true, permission: "write" };
+    ui.projects = [{ project_id: "p", output_directory: "" }];
+    ui.currentConversation = () => ({ project_id: "p" });
+    assert.ok(!ui.previewTools().includes("file.edit"));
+    assert.match(ui.toolPreview.textContent, /output folder/i);
+    ui.projects[0].output_directory = "/docs";
+    assert.ok(!ui.previewTools().includes("file.edit"));
+    assert.match(ui.toolPreview.textContent, /file\.edit.*approval/i);
+    ui.toolMode.value = "custom";
+    ui.projects[0].output_directory = "";
+    ui.selectedToolNames.add("file.edit");
+    ui.previewTools();
+    assert.match(ui.toolPreview.textContent, /Project Home/);
+});
 
 test("DLQ-32: every tool mode is off for a model that cannot call tools, with a plain reason", () => {
     const note = "This model cannot use tools. Your message goes as plain chat.";
@@ -499,4 +517,35 @@ test("DLQ-42: a second watch on a run ends the first, so one decision and one Re
     assert.deepEqual(signals.map((signal) => signal.aborted), [true, false]);
     context.toolRunStreamAbort.abort();
     await second;
+});
+
+test("the steps the router saved read as they did on the run's card, and older runs as before", () => {
+    const context = ledgerHarness();
+    const source = appSource();
+    const start = source.indexOf("function savedStepText(call) {");
+    vm.runInContext(source.slice(start, source.indexOf("\nfunction archiveToolActivity", start)), context);
+    context.addRunRecovery = () => {};
+    const calls = [
+        { name: "file.read_lines", status: "success", duration_ms: 3, input: '{"path":"a.md"}',
+            output: '{"start_line":1,"line_count":2,"total_lines":9,"text":"<b>one</b>"}' },
+        { name: "md.outline", status: "failed", input: '{"path":"x.md"}', error: "File not found" },
+        { name: "file.write", status: "not run", input: '{"path":"b.txt","content":"new"}' },
+        { name: "file.list", status: "success", summary: "Entries: 80", input: "{}", output: '{"entries": [… [9 more characters not saved]' },
+        { name: "git.log", status: "success", summary: "Commits returned: 2", dropped: true },
+    ];
+    const view = context.savedActivity({ status: "completed", calls }, "look");
+    const rows = view.children.slice(1, 1 + calls.length);
+    assert.deepEqual(rows.map((row) => row.children[0].textContent), [
+        "✓ Read a.md · lines 1–2 of 9", "✗ Outlined x.md · File not found", "– Write b.txt · not run",
+        "✓ Listed the tool root · Entries: 80", "git.log · success · Commits returned: 2",
+    ]);
+    assert.equal(rows[1].className, "run-step run-step-failed");
+    assert.match(rows[0].children[2].textContent, /"path": "a.md"[\s\S]*<b>one<\/b>/);  // text, never markup
+    assert.match(rows[1].children[2].textContent, /File not found$/);
+    assert.equal(rows[4].children.length, 2, "a step without saved details has no block for them");
+    assert.match(view.children.at(-1).textContent, /size limit/);
+    const note = (steps) => context.savedActivity({ status: "completed", calls: steps }, "look").children.at(-1).textContent;
+    assert.match(note(calls.slice(0, 1)), /^Saved with the chat/);
+    assert.match(note([{ name: "file.read", status: "success" }]), /^Saved summary only/);
+    assert.equal(note([]), "Model answered without tools");
 });

@@ -719,6 +719,8 @@ def test_node_status_reports_offline_reason(router_factory):
 
     assert statuses[0]["status"] == "offline"
     assert "OLLAMA_HOST" in statuses[0]["error"]
+    assert "0.0.0.0" not in statuses[0]["error"]
+    assert "SSH" in statuses[0]["error"]
 
 
 def test_vision_detection_requires_token_boundaries(router_factory):
@@ -1888,6 +1890,32 @@ def test_size_check_requires_a_loaded_inventory_and_a_known_model(router_factory
         client.get("/nodes/node-test/models", headers=AUTH)
         assert _size_check(client, None, "hi", model="missing:latest").status_code == 400
     assert client.post("/chat/size-check", json={"prompt": "hi", "node_id": "node-test", "model": MODEL_ID}).status_code == 401
+
+
+def test_feedback_refuses_to_confirm_a_failed_save(router_factory, tmp_path, monkeypatch):
+    router, client, _ = router_factory()
+    payload = {"model_id": "test-feedback", "score": 1}
+    assert client.post("/feedback", headers=AUTH, json=payload).status_code == 200
+    before = list(router.MODEL_FEEDBACK["test-feedback"])
+    monkeypatch.setattr(router, "FEEDBACK_DB", tmp_path)  # a directory, not a database
+    assert client.post("/feedback", headers=AUTH, json=payload).status_code == 503
+    assert router.MODEL_FEEDBACK["test-feedback"] == before
+
+
+def test_global_search_keeps_title_and_literal_hits_ahead_of_semantic_results(router_factory):
+    router, client, _ = router_factory()
+    for cid, owner, title, body in [
+        ("a", "default", "First", "NEEDLE in a haystack"),
+        ("b", "default", "Second", "Find a needle"),
+        ("c", "default", "Needle", ""),
+        ("d", "other", "Needle", "Needle"),
+    ]:
+        router.CONVERSATIONS[cid] = dict(user_id=owner, title=title,
+                                        messages=[dict(role="user", content=body)] if body else [])
+    router.store_message_embedding("a", 0, "user", "NEEDLE in a haystack")
+    hits = client.post("/search", headers=AUTH, json={"query": "needle", "top_k": 3}).json()
+    assert sorted(row["conversation_id"] for row in hits) == ["a", "b", "c"]
+    assert next(row for row in hits if row["conversation_id"] == "c")["role"] == "title"
 
 
 def test_conversation_search_takes_the_query_in_the_body_never_the_url(router_factory):
