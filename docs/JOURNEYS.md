@@ -29,6 +29,7 @@ Start with the [user guide](USER_GUIDE.md). J01 to J24 identify interface featur
 | J21 | Check the cluster | Browser | [static/console.js](../static/console.js) | [browser_console.cjs](../tests/browser_console.cjs) Opening Cluster requests status. Chat does not poll it. |
 | J22 | Use the image generator | Configured router | [static/image-dialog.js](../static/image-dialog.js) | [browser_image_dialog.cjs](../tests/browser_image_dialog.cjs) The dialog reports disabled features or shows a generated draft. |
 | J23 | Supervise Computer Use | Configured desktop | [static/computer-use.js](../static/computer-use.js) | [browser_computer_use.cjs](../tests/browser_computer_use.cjs) The Live view shows the proposed action and operator controls. |
+| J25 | Back up and restore | Browser | [davellm_backup.py](../davellm_backup.py) | [browser_backup.cjs](../tests/browser_backup.cjs) A backup of one router brings its chats and projects back on an empty one. |
 | J24 | Change settings and notifications | UI | [static/notifications.js](../static/notifications.js) | [test_notifications.mjs](../tests/test_notifications.mjs) The preference controls background notices. Physical delivery needs a device check. |
 
 ## December 24 audit
@@ -64,4 +65,4 @@ The audit at `cf4c100` combined a browser walkthrough using a stand-in model, ea
 
 ## Outstanding workflows
 
-Backup and restore (DLQ-100) remains separate work. The user study in DLQ-102 is pending. Test new releases against the [specification](../PROJECT_SPEC.md) and the guide’s [known limits](USER_GUIDE.md#limits-to-know).
+The user study in DLQ-102 is pending. Test new releases against the [specification](../PROJECT_SPEC.md) and the guide’s [known limits](USER_GUIDE.md#limits-to-know).

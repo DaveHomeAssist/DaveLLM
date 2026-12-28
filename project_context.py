@@ -19,6 +19,10 @@ from davellm_documents import document_kind, document_text
 DEFAULT_CONTEXT_BUDGET = 16_384
 DEFAULT_BRAIN_COMPACT_TOKENS = 3_072
 
+# In the order a restore fills them: a row comes after the one it belongs to.
+BACKUP_TABLES = ("project_profiles", "brain_states", "brain_revisions", "project_files", "project_file_chunks",
+                 "project_artifacts")
+
 TEXT_EXTENSIONS = {
     ".c",
     ".cc",
@@ -313,6 +317,30 @@ class ProjectContextStore:
             project_root.rmdir()
         except OSError:
             pass
+
+    def export_rows(self, project_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+        """Every row of these projects, by table, for a backup (DLQ-100)."""
+        wanted = set(project_ids)
+        with self._connect() as connection:
+            connection.execute("BEGIN")  # one read, so the tables fit together
+            rows = {table: [dict(row) for row in connection.execute(f"SELECT * FROM {table}")] for table in BACKUP_TABLES}
+        kept = {table: [row for row in found if row.get("project_id") in wanted]
+                for table, found in rows.items() if table != "project_file_chunks"}
+        files = {row["file_id"] for row in kept["project_files"]}
+        kept["project_file_chunks"] = [row for row in rows["project_file_chunks"] if row["file_id"] in files]
+        return kept
+
+    def import_rows(self, rows: dict[str, list[dict[str, Any]]]) -> None:
+        """Add the rows of a backup, all or none. A column this version does not know is left out."""
+        with self._connect() as connection:
+            for table in BACKUP_TABLES:
+                known = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+                for row in rows.get(table, []):
+                    names = [name for name in row if name in known]
+                    connection.execute(
+                        f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
+                        [row[name] for name in names],
+                    )
 
     def get_profile(self, project_id: str) -> dict[str, Any]:
         with self._connect() as connection:

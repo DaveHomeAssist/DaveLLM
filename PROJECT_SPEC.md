@@ -179,7 +179,7 @@ Compaction writes a recoverable immutable revision before promotion. Soft-delete
 | Projects | Create projects, browse project cards and open Project Home, where a project is renamed or deleted. |
 | Cluster | Node health, monitoring, on-call history, model scorecard and cost estimates. |
 | Live | Supervise Computer Use runs, review actions and stop input. |
-| Settings | Theme, browser session key and background notifications. |
+| Settings | Theme, browser session key, background notifications, and backup and restore. |
 | Conversations sidebar | Search titles and messages, sort and filter chats. |
 | Send to dialog | Select a node and a model from its live inventory. |
 | Project Home | Project metadata and the four request-context components. |
@@ -234,6 +234,7 @@ There is no `/api` prefix.
 - Conversations and instructions: `/conversations/...` (including `fork`, `images`, `memories` and `export`), `/instructions/global`
 - Projects and context: `/projects/...`, including homepage, preview, files, artifacts, BRAIN, and notepad; `/tool-folders` lists the folders an output folder can be
 - Text of an attached PDF or Word file: `/documents/text`
+- Backup: `GET /backup` and `POST /backup/restore`
 - Local transcription: `/audio/transcribe`
 - Image generation: `/image/...` (status, generate, jobs, library, presets, export, prune and purge) against a loopback ComfyUI; an address on another host is refused at start unless `DAVE_COMFY_ALLOW_REMOTE` is set
 - Tools and agent loop: `/tools`, `/tools/execute`, the lifecycle routes under `/tools/agent/runs` (start, read, events, decisions, cancel and record)
@@ -381,7 +382,7 @@ In the desktop app the two stores are kept in the app's own user data folder, no
 | Agent input messages | 1 to 200; serialized request up to 1 MB |
 | Agent loop | 8 steps and 2 errors by default; configurable request bounds are 1-32 steps and 1-8 errors |
 | Tool timeout | 10 seconds by default |
-| Request body | 32 MiB; more answers `413`. A request without the key is answered without taking in its body |
+| Request body | 32 MiB, and 512 MiB for a backup that is restored; more answers `413`. A request without the key is answered without taking in its body |
 | Images in one chat message | 8, each at most 5 MiB as base64, 20 MiB together; more answers `400` |
 | Reply of a node | 16 MiB for a complete reply; 4 MiB for one line and 64 MiB in all for a streamed one |
 | Answer of the image generator | 8 MiB, 64 MiB for a picture and 4 MiB for its thumbnail. A redirect is refused |
@@ -438,7 +439,7 @@ A DaveLLM release is acceptable only when all applicable checks below pass:
 7. For cluster claims, live node status, live model inventory, a visible model response, and persistence reload are verified separately from router health.
 8. The exact commit is pushed, required GitHub Actions complete, and the Pages artifact is verified when documentation changes.
 
-Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the DaveHarness package line coverage minimum (`.coveragerc`), the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and ten browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
+Repository verification commands: the maintained list is in [CLAUDE.md](CLAUDE.md) under "Running and verification"; a test keeps its compile list equal to the one in `.github/workflows/ci.yml`. CI is the gate: it runs the checks on Python 3.12, 3.13 and 3.14 and adds the DaveHarness package line coverage minimum (`.coveragerc`), the Notion adapter branch coverage gate, the DaveHarness offline qualification and load reports, and eleven browser fixtures on Python 3.14. This specification keeps no second copy of the commands.
 
 ## 14. Current implementation snapshot
 
@@ -499,7 +500,7 @@ Updated 2026-09-23; the 2026-09-02 observations below remain historical:
 
 ## 15. Known limits and open decisions
 
-The [user guide](docs/USER_GUIDE.md#limits-to-know) covers current workarounds. A complete in-app backup and restore workflow remains outstanding. The text in the pictures of a scanned document is not read. One-time attachments use chat. The composer accepts up to three photos. Tool runs with a project need an assigned output folder for file access. Auto does not grant permission to edit.
+The [user guide](docs/USER_GUIDE.md#limits-to-know) covers current workarounds. The text in the pictures of a scanned document is not read. One-time attachments use chat. The composer accepts up to three photos. Tool runs with a project need an assigned output folder for file access. Auto does not grant permission to edit.
 
 1. **Runtime proof:** repository tests cannot prove current node reachability, installed model inventory, inference quality, Whisper accuracy, or hardware performance.
 2. **Harness distribution:** `daveharness` is intentionally importable only inside this repository; no publishable distribution, separate service, repository, CLI, or remote protocol exists.

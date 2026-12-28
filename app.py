@@ -15,6 +15,7 @@ import sqlite3
 import socket
 import threading
 import shutil
+import tempfile
 import numpy as np
 from itertools import chain, cycle
 from typing import Dict, List, Literal, Optional, Sequence
@@ -23,9 +24,9 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 import re
-from fastapi import FastAPI, HTTPException, Depends, Header, UploadFile, File, Request
+from fastapi import FastAPI, HTTPException, Depends, Header, UploadFile, File, Request, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 import httpx
@@ -74,6 +75,7 @@ import davellm_image_export as image_export
 import davellm_image_policy as image_policy
 import davellm_image_presets as image_presets
 from daveharness.parser import parse_tool_calls, reply_message
+from davellm_backup import NOT_FITTING, Backup, BackupError, read_backup, write_backup
 from davellm_comfy import (
     ComfyCancelled, ComfyError, ImageSpec, QualityPass, SUPPORTED_SAMPLERS, SUPPORTED_SCHEDULERS,
     data_url as image_data_url, generate as comfy_generate, is_loopback_url as comfy_is_loopback_url,
@@ -7450,10 +7452,11 @@ def continuation_gap(partial: str, continuation: str, reasoned: bool) -> str:
     return " " if reasoned or (left in words and right in words) else ""
 
 
-def file_answer(content: bytes | str, media_type: str, headers: dict[str, str] | None = None) -> Response:
+def file_answer(content: bytes | str | Path, media_type: str, headers: dict[str, str] | None = None) -> Response:
     """DLQ-80: an answer of raw bytes names its type and tells the browser not to guess another."""
-    return Response(content, media_type=media_type,
-                    headers={**(headers or {}), "X-Content-Type-Options": STATIC_CONTENT_TYPE_OPTIONS})
+    kind = FileResponse if isinstance(content, Path) else Response
+    return kind(content, media_type=media_type,
+                headers={**(headers or {}), "X-Content-Type-Options": STATIC_CONTENT_TYPE_OPTIONS})
 
 
 @app.post("/chat/redo")
@@ -7724,6 +7727,102 @@ def export_conversation(conversation_id: str, format: str = "markdown", user_id:
         filename = re.sub(r"[^A-Za-z0-9._-]+", "-", convo.get("title", "conversation")).strip("-") or "conversation"
         return file_answer(md, "text/markdown", {"Content-Disposition": f'attachment; filename="{filename}.md"'})
     raise HTTPException(400, "Unsupported format")
+
+# Backup and restore (DLQ-100) -------------------------------------------------------------------
+
+# The largest backup the page can bring back, as the body of one request (RequestBodyGuard).
+MAX_BACKUP_BYTES = 512 * 1024 * 1024
+BACKUP_TOO_LARGE = (f"The chats and projects are more than {MAX_BACKUP_BYTES // 1024 // 1024} MB, too much for one backup file. "
+                    "Stop the router and copy its data folder instead.")
+BACKUP_TOO_LARGE_TO_RESTORE = f"A backup can be up to {MAX_BACKUP_BYTES // 1024 // 1024} MB. Nothing was changed."
+RESTORE_NEEDS_EMPTY = ("A backup is only restored to a DaveLLM with no chats and no projects, so that nothing is overwritten. "
+                       "Nothing was changed.")
+
+
+def _make_backup(folder: Path) -> Path:
+    # json.dumps runs in one piece, so no other request can change a chat halfway through.
+    chats, projects, settings = json.loads(json.dumps([CONVERSATIONS, PROJECTS, SETTINGS]))
+    for chat in chats.values():
+        if chat.get("project_id") not in projects:
+            chat["project_id"] = None
+    target = folder / "backup.zip"
+    write_backup(target, Backup(chats, projects, settings, PROJECT_CONTEXT.export_rows(list(projects))),
+                 PROJECT_UPLOADS_DIR, product_version=PRODUCT_VERSION, created_at=datetime.now().isoformat())
+    return target
+
+
+@app.get("/backup")
+def download_backup(background: BackgroundTasks, _auth=Depends(require_api_key)):
+    """Every chat and project in one file. It holds no key, node address, image, rating or statistic."""
+    folder = Path(tempfile.mkdtemp(prefix="davellm-backup-"))
+    background.add_task(shutil.rmtree, folder, ignore_errors=True)
+    try:
+        target = _make_backup(folder)
+        if target.stat().st_size > MAX_BACKUP_BYTES:
+            raise HTTPException(413, BACKUP_TOO_LARGE)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    name = f"davellm-backup-{datetime.now():%Y-%m-%d}.zip"
+    return file_answer(target, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def _restore(backup: Backup, files: Path) -> dict[str, Any]:
+    """Put a checked backup in place. A failure takes back what was done and leaves the router empty as before."""
+    left_out = 0
+    for project in backup.projects.values():
+        try:
+            project["output_directory"] = validate_project_directory(project.get("output_directory"))
+        except HTTPException:  # a folder of the other computer, or one outside this router's tool roots
+            project["output_directory"] = ""
+            left_out += 1
+    kept = any(key in SETTINGS for key in backup.settings)
+    with SAVING:
+        if PROJECTS or any(chat.get("messages") for chat in CONVERSATIONS.values()):
+            raise HTTPException(409, RESTORE_NEEDS_EMPTY)
+        before = dict(CONVERSATIONS), dict(SETTINGS)
+        try:
+            for source in [path for path in files.rglob("*") if path.is_file()]:
+                target = PROJECT_UPLOADS_DIR / source.relative_to(files)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(source, target)
+            PROJECT_CONTEXT.import_rows(backup.context)
+            for project_id, project in backup.projects.items():
+                PROJECT_CONTEXT.ensure_project(project_id, instructions=str(project.get("system_prompt") or ""),
+                                               context_budget_tokens=project.get("context_budget_tokens"))
+            PROJECTS.update(backup.projects)
+            CONVERSATIONS.update(backup.chats)
+            SETTINGS.update({key: value for key, value in backup.settings.items() if key not in SETTINGS})
+            save_projects(PROJECTS)
+            save_conversations(CONVERSATIONS)
+            save_settings(SETTINGS)
+        except BaseException as exc:
+            for store, old in ((PROJECTS, {}), (CONVERSATIONS, before[0]), (SETTINGS, before[1])):
+                store.clear()
+                store.update(old)
+            for project_id in backup.projects:
+                PROJECT_CONTEXT.delete_project(project_id)
+                shutil.rmtree(PROJECT_UPLOADS_DIR / project_id, ignore_errors=True)
+            save_projects(PROJECTS)
+            save_conversations(CONVERSATIONS)
+            save_settings(SETTINGS)
+            if isinstance(exc, (sqlite3.Error, TypeError, ValueError, OverflowError)):  # rows no backup of ours holds
+                raise HTTPException(422, NOT_FITTING) from None
+            raise
+    return {"chats": len(backup.chats), "projects": len(backup.projects), "files": len(backup.context["project_files"]),
+            "folders_left_out": left_out, "instructions_kept": kept}
+
+
+@app.post("/backup/restore")
+def restore_backup(file: UploadFile = File(...), _auth=Depends(require_api_key)):
+    """Bring the chats and projects of a backup back on a router that has none. All of it or nothing."""
+    with tempfile.TemporaryDirectory(prefix="davellm-restore-") as folder:
+        try:
+            backup = read_backup(file.file, Path(folder))
+        except BackupError as exc:
+            raise HTTPException(422, str(exc))
+        return _restore(backup, Path(folder))
+
 
 # ============================================================
 # STATIC FILES
@@ -8371,7 +8470,8 @@ async def decide_computer_run(run_id: str, req: LifecycleDecisionRequest, user_i
 # Request bodies ---------------------------------------------------------------------------------
 # FastAPI reads a whole body before it asks require_api_key, so without this any caller that reaches
 # the router could make it take in an upload of any size. The largest legitimate bodies are two source
-# images for image editing, a chat with images and an audio file, all as base64 or multipart.
+# images for image editing, a chat with images and an audio file, all as base64 or multipart. A backup that
+# is brought back is the one larger body (DLQ-100); it goes to a temporary file and not into memory.
 MAX_REQUEST_BODY = 32 * 1024 * 1024
 REQUEST_BODY_TOO_LARGE = f"Request too large (max {MAX_REQUEST_BODY // 1024 // 1024}MB)"
 
@@ -8395,9 +8495,12 @@ class RequestBodyGuard:
             admitted = True
         except HTTPException:
             admitted = False
+        limit, words = MAX_REQUEST_BODY, REQUEST_BODY_TOO_LARGE
+        if scope["path"] == "/backup/restore":
+            limit, words = MAX_BACKUP_BYTES, BACKUP_TOO_LARGE_TO_RESTORE
         declared = headers.get("content-length", "")
-        if admitted and declared.isascii() and declared.isdigit() and int(declared[:20]) > MAX_REQUEST_BODY:
-            return await JSONResponse({"detail": REQUEST_BODY_TOO_LARGE}, 413)(scope, receive, send)
+        if admitted and declared.isascii() and declared.isdigit() and int(declared[:20]) > limit:
+            return await JSONResponse({"detail": words}, 413)(scope, receive, send)
         taken, ended = 0, False
 
         async def guarded():
@@ -8411,8 +8514,8 @@ class RequestBodyGuard:
                     message = await receive()
                 return message
             taken += len(message.get("body", b""))
-            if taken > MAX_REQUEST_BODY:
-                raise HTTPException(413, REQUEST_BODY_TOO_LARGE)
+            if taken > limit:
+                raise HTTPException(413, words)
             return message
 
         await self.app(scope, guarded, send)

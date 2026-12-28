@@ -329,6 +329,10 @@ const projectHomeInstructions = document.getElementById("projectHomeInstructions
 const projectHomeInstructionsCount = document.getElementById("projectHomeInstructionsCount");
 const projectHomeName = document.getElementById("projectHomeName");
 const deleteProjectBtn = document.getElementById("deleteProject");
+const downloadBackupBtn = document.getElementById("downloadBackup");
+const restoreBackupBtn = document.getElementById("restoreBackup");
+const backupFile = document.getElementById("backupFile");
+const backupStatus = document.getElementById("backupStatus");
 const saveProjectInstructionsBtn = document.getElementById("saveProjectInstructions");
 const projectFileForm = document.getElementById("projectFileForm");
 const projectFileInput = document.getElementById("projectFileInput");
@@ -1419,6 +1423,57 @@ async function clearConversationOnBackend(cid) {
     } catch (err) {
         console.error("Failed to clear conversation on backend:", err);
         return false;
+    }
+}
+
+// DLQ-100: the router makes the file and checks one that comes back. Nothing is kept in the browser.
+async function downloadBackup() {
+    downloadBackupBtn.disabled = true;
+    backupStatus.textContent = "Making the backup...";
+    try {
+        const response = await fetch(routerEndpoint("/backup"), { headers: authHeaders() });
+        if (!response.ok) throw new Error(await apiError(response));
+        const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || "davellm-backup.zip";
+        const url = URL.createObjectURL(await response.blob());
+        const link = Object.assign(document.createElement("a"), { href: url, download: name });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        backupStatus.textContent = `${name} was handed to your downloads. Keep a copy on another disk.`;
+    } catch (error) {
+        backupStatus.textContent = `No backup was made: ${error instanceof TypeError ? "the router did not answer." : error.message}`;
+    } finally {
+        downloadBackupBtn.disabled = false;
+    }
+}
+
+async function restoreBackup() {
+    const file = backupFile.files?.[0];
+    backupFile.value = "";
+    if (!file) return;
+    restoreBackupBtn.disabled = true;
+    backupStatus.textContent = `Restoring ${file.name}...`;
+    try {
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch(routerEndpoint("/backup/restore"), { method: "POST", headers: authHeaders(), body: form });
+        if (!response.ok) throw new Error(await apiError(response));
+        const done = await response.json();
+        const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
+        const notes = [`Restored ${count(done.chats, "chat")} and ${count(done.projects, "project")}.`];
+        if (done.folders_left_out) notes.push(`Choose the output folder again for ${count(done.folders_left_out, "project")}, because it is not allowed here.`);
+        if (done.instructions_kept) notes.push("The global instructions of this DaveLLM were kept.");
+        const open = state.conversations[state.sessionId];
+        await loadProjects();
+        await loadConversationsFromBackend();
+        if (open) state.conversations[state.sessionId] ??= open;  // an empty chat the router does not hold yet
+        drawProjects();
+        backupStatus.textContent = notes.join(" ");
+    } catch (error) {
+        backupStatus.textContent = `Not restored: ${error instanceof TypeError ? "the connection to the router ended. Look at the chat list before you try again." : error.message}`;
+    } finally {
+        restoreBackupBtn.disabled = false;
     }
 }
 
@@ -3670,6 +3725,9 @@ projectHomeDialog.addEventListener("cancel", (event) => {
 });
 
 if (deleteProjectBtn) deleteProjectBtn.addEventListener("click", deleteProject);
+downloadBackupBtn.addEventListener("click", downloadBackup);
+restoreBackupBtn.addEventListener("click", () => backupFile.click());
+backupFile.addEventListener("change", restoreBackup);
 if (saveProjectInstructionsBtn) {
     saveProjectInstructionsBtn.addEventListener("click", saveProjectInstructions);
 }

@@ -222,6 +222,7 @@ After health, node status, and inventory checks pass:
 
 When `DAVE_DATA_DIR` is unset, persistence defaults to the process working directory. When set, these artifacts resolve beneath it:
 
+- A backup from Settings (DLQ-100): holds the text of every chat, project and project file, unencrypted. The router keeps no copy of it
 - `dave_conversations.json`: also holds the inputs and outputs of finished tool runs, so parts of files and web pages a tool read. Treat a copy or a backup of it like those files
 - `dave_projects.json`
 - `dave_settings.json`

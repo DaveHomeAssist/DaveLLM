@@ -28,63 +28,14 @@
 // image and a mask. A layout check has to hold with any default font.
 // Run: node tests/browser_image_dialog.cjs (FIXTURE_PYTHON names the Python that has the router's packages).
 const { chromium } = require("playwright");
-const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
-const net = require("node:net");
-const os = require("node:os");
-const path = require("node:path");
 const assert = require("node:assert/strict");
 const { watchPolicy } = require("./policy_watch.cjs");
 const { launchHeld } = require("./held_browser.cjs");
+const { freePort, startRouter, stopRouters, printLogs, key, auth } = require("./own_router.cjs");
 
-const root = path.resolve(__dirname, "..");
-const key = "image-dialog-fixture-key";
-const auth = { "X-API-Key": key };
 const prompt = "A road case on a loading dock";
-const routers = [];
-
-const freePort = () => new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-});
-
-// A router of the fixture's own. A shell's own router settings must not reach it, so every DAVE_ name
-// is left out first.
-function startRouter(name, port, settings) {
-    const data = fs.mkdtempSync(path.join(os.tmpdir(), "image-dialog-"));
-    const base = `http://127.0.0.1:${port}`;
-    const log = [];
-    const env = Object.fromEntries(Object.entries(process.env).filter(([variable]) => !variable.startsWith("DAVE_")));
-    Object.assign(env, { DAVE_DATA_DIR: data, DAVE_API_KEY: key, DAVE_NODES: "[]", ...settings });
-    const server = spawn(process.env.FIXTURE_PYTHON || "python3",
-        ["-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", String(port)],
-        { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
-    for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) => log.push(String(chunk)));
-    const failed = new Promise((_, reject) => {
-        server.once("error", reject);
-        server.once("exit", (code) => reject(new Error(`The ${name} router ended with code ${code}`)));
-    });
-    failed.catch(() => {});  // looked at only while the fixture waits for the router
-    const listening = async () => {
-        for (let waited = 0; waited < 60000; waited += 250) {
-            try { if ((await fetch(`${base}/health`)).ok) return; } catch (_error) { /* not listening yet */ }
-            await new Promise((resolve) => setTimeout(resolve, 250));
-        }
-        throw new Error(`The ${name} router did not answer /health within a minute`);
-    };
-    const stop = async () => {
-        if (server.pid && server.exitCode === null && server.signalCode === null) {
-            await new Promise((resolve) => { server.once("exit", resolve); server.kill("SIGTERM"); });
-        }
-        fs.rmSync(data, { recursive: true, force: true });
-    };
-    const router = { name, base, log, stop, ready: Promise.race([listening(), failed]) };
-    router.ready.catch(() => {});  // awaited by the part that uses the router
-    routers.push(router);
-    return router;
-}
 
 // One page on one router, with what both parts ask of the dialog.
 async function openPage(browser, base) {
@@ -323,7 +274,7 @@ async function bothOff(browser, router) {
     // DLQ-74: a 422 with one sentence shows that sentence. "Add to chat" is the dialog's request that
     // words a refusal as the composer and the model picker do; the answer is one a real image route
     // gave (held by tests/test_refusal_words.py).
-    const refused = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/davellm/refused_422.json"), "utf8")).answers.image_without_mask;
+    const refused = JSON.parse(fs.readFileSync(`${__dirname}/fixtures/davellm/refused_422.json`, "utf8")).answers.image_without_mask;
     await page.route("**/conversations/*/images", (route) => route.fulfill({ status: refused.status, json: refused.body }));
     await page.evaluate(() => {
         imageState.current = { id: "fixture-image", seed: 1 };
@@ -529,13 +480,11 @@ function standInGenerator(port) {
         await nothingOff(browser, on, generator);
         console.log("PASS: the image dialog asks the router once at each opening what is off and says it before a press, in the router's words, at its top: in view at six sizes, and still at its top on a screen too short for its prompt field. With image generation off and no Enhance model, Generate and Enhance prompt each show the router's own refusal, at desktop width and at three phone sizes, where the dialog never scrolls sideways and none of its controls overlap. An older answer never replaces a newer one, a router that cannot be asked leaves no note, a long word stays inside its note, nothing is queued, no request leaves a router, and 0 content security policy violations.");
     } catch (error) {
-        for (const router of routers) {
-            if (router.log.length) console.error(`Output of the ${router.name} router:\n${router.log.join("").split("\n").slice(-30).join("\n")}`);
-        }
+        printLogs();
         throw error;
     } finally {
         if (browser) await browser.close();
-        for (const router of routers) await router.stop();
+        await stopRouters();
         if (generator) await generator.silence();
     }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

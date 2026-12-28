@@ -54,6 +54,6 @@ To ask about a photo, choose a vision model and use **Image**. You can also drop
 - A message can include up to three photos in the composer. Resize a photo if its encoded copy exceeds 5 MiB. Attachments use plain chat. A selected model may lack vision, tools or both.
 - An API key belongs to the current browser tab. The desktop login and the browser login are separate. Never paste credentials into a conversation.
 - A long chat can exceed the selected model’s context. Check the context preview, and keep durable instructions in the project. Pending approvals expire and do not survive router restarts.
-- There is no complete backup and restore workflow in the app, and a deleted project cannot be brought back. Exporting a conversation is not a backup of its project.
+- A backup is made only when you ask for one: open **Settings** and choose **Download backup**. The file holds every chat and project, the project files and your instructions, and anyone who has it can read it. It leaves out generated images, ratings and statistics. **Restore a backup** works only on a DaveLLM with no chats and no projects, so it cannot bring one deleted project back into the others. A backup can be up to 512 MB. Exporting a conversation is not a backup of its project.
 
 See the [journey map](JOURNEYS.md) for coverage and the [operator guide](OPERATIONS.md) for setup.

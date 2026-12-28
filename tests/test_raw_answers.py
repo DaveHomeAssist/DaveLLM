@@ -44,6 +44,7 @@ RAW_ROUTES = {
     "POST /image/export": "application/zip",
     "GET /conversations/{conversation_id}/export": "text/markdown; charset=utf-8",
     "GET /computer/runs/{run_id}/frame": "image/png",
+    "GET /backup": "application/zip",
 }
 
 
@@ -86,3 +87,7 @@ def test_the_computer_use_frame_sends_nosniff(live):  # noqa: F811
     session.wait(run_id, "waiting_approval", "completed", "paused", "stopped", "failed")
     for query in ("", "?thumb=true"):
         said(session.client.get(f"/computer/runs/{run_id}/frame{query}", headers=AUTH), "GET /computer/runs/{run_id}/frame")
+
+
+def test_a_backup_sends_nosniff_and_a_fixed_type(router_factory):
+    said(router_factory()[1].get("/backup", headers=AUTH), "GET /backup")

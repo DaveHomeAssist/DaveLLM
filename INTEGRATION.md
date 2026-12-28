@@ -151,6 +151,12 @@ Pre-send size check (DL-ROUTE-05). The composer calls it about 600 ms after typi
 
 The text of one PDF or Word file (`.pdf`, `.docx`, `.docm`) for a chat attachment (DLQ-97). Send the file as the form field `file`. The answer is `{"text": "..."}`; each page of a PDF starts with a line such as `[Page 3]`. Nothing is kept. A file over 10 MB returns `413`. A document that gives no text, and any other kind of file, returns `422` with one sentence that says why. The composer asks once for each attached document and puts the text into the message as it does for a text file.
 
+### `GET /backup` and `POST /backup/restore`
+
+`GET /backup` returns one zip with every chat and project, the project files, the BRAIN with its revisions, artifacts, notepads and the global instructions (DLQ-100). It holds no key, node address, image, rating, search memory or statistic. A backup over 512 MB returns `413`.
+
+`POST /backup/restore` takes that file as the form field `file` and puts all of it in place, or nothing. It returns `409` on a router that has a project or a chat with messages, `422` with one sentence for a file that is damaged, does not fit together or was made by a newer DaveLLM, and `413` over 512 MB. The answer counts `chats`, `projects` and `files`. `folders_left_out` counts the projects whose output folder this router does not allow, which come back without one, and `instructions_kept` says that this router's own global instructions stayed.
+
 ### `POST /eval/chat`
 
 ```json

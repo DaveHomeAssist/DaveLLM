@@ -208,6 +208,12 @@
       "decision": "pypdf 7.4.2 is now a package of the router. Picked by the agent on the coordinator session's go, not by Dave.",
       "result": "tests/test_documents.py; tests/browser_project_files.cjs reads a PDF Chromium wrote.",
       "remaining": "No scans (no OCR), no .doc. An installed router needs requirements.txt installed again. No real model has answered from one."
+    },
+    "DLQ-100": {
+      "checkedOn": "2026-12-28",
+      "decision": "A backup is a download in the browser and is restored only on an empty router. Picked by the agent on the coordinator session's go, not by Dave.",
+      "result": "tests/test_backup.py, tests/browser_backup.cjs.",
+      "remaining": "Not automatic and not encrypted. No images. Not tried with real data."
     }
   },
   "shipped": [
@@ -441,7 +447,7 @@
       "items": [
         "DLQ-97 [done 2026-12-28] P2: Read text from PDF and Word files",
         "DLQ-99 [done 2026-12-28] P2: Rename and delete projects in the app",
-        "DLQ-100 [waits on Dave's word] P2: Add backup and restore",
+        "DLQ-100 [done 2026-12-28] P2: Add backup and restore",
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
         "DLQ-70 [waits on Dave] Second round of interface fixes",
         "DLQ-46 [waits on Dave] Prune the side branches",

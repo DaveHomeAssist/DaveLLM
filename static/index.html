@@ -606,6 +606,16 @@
     <p id="notifyStatus" class="settings-note" role="status"></p>
     </article>
     <article class="card">
+    <h3>Backup</h3>
+    <p>One file with every chat and project, their files and your instructions. Generated images, ratings and statistics are not in it. Anyone who has the file can read it.</p>
+    <div class="dialog-actions">
+    <button id="downloadBackup">Download backup</button>
+    <button id="restoreBackup">Restore a backup</button>
+    </div>
+    <input id="backupFile" type="file" accept=".zip,application/zip" aria-label="Backup file" hidden>
+    <p id="backupStatus" class="settings-note" role="status">Restore works on a DaveLLM with no chats and no projects.</p>
+    </article>
+    <article class="card">
     <h3>Suggestions</h3>
     <p>Suggestions never send a message automatically.</p>
     <div id="suggestionSettings">
