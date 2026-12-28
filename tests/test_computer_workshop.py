@@ -1,12 +1,13 @@
 """Offline Bracken fixture. No model, router or desktop service required."""
 import json
+from io import StringIO
 from pathlib import Path
 
 import pytest
 
 import davellm_computer_use as cu
 from benchmarks.computer_use.workshop.driver import TASKS, WorkshopDriver, passed
-from benchmarks.computer_use.workshop.replay import replay
+from benchmarks.computer_use.workshop.replay import read_actions, replay
 
 CASES = {case["id"]: case for case in TASKS["cases"]}
 
@@ -466,3 +467,23 @@ def test_replay_stops_on_confirmation_even_if_the_goal_requires_a_different_path
     assert result["action_count"] == len(actions) and all(result["oracles"].values())
     assert browser.state()["view"] == "confirmed"
     assert browser.state()["reservation"] == CASES["river-loan"]["goal"]["reservation"]
+
+
+def test_replay_parser_does_not_resolve_ambiguous_clicks_by_order():
+    for pair in ('"click":"keep","click":"confirm-cancel"', '"click":"confirm-cancel","click":"keep"',
+                 '"click":"keep","click":"keep"', '"click":"keep","key":"enter"'):
+        actions = read_actions(StringIO('[{"click":"cancel"},{' + pair + '},{"key":"escape"}]'))
+        assert actions == [{"click": "cancel"}, {}, {"key": "escape"}]
+
+
+def test_ambiguous_click_stops_before_dispatch_but_never_overrides_a_terminal_step(browser):
+    actions = read_actions(StringIO(
+        '[{"click":"bookings"},{"click":"R28"},{"click":"cancel"},'
+        '{"click":"keep","click":"confirm-cancel"},{"click":"reset"}]'
+    ))
+    result = replay(browser, "keep-and-pin", actions)
+    assert result["termination_reason"] == "invalid_action" and result["action_count"] == 3
+    assert not result["success"] and all(result["oracles"].values())
+    assert browser.state()["pendingCancellation"] == "R28"
+    assert "R28" in browser.state()["bookings"]
+    assert replay(browser, "keep-and-pin", KEEP + actions[3:])["success"]
