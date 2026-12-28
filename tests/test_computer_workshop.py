@@ -10,8 +10,8 @@ CASES = {case["id"]: case for case in TASKS["cases"]}
 
 
 def test_distinct_tasks_and_required_evidence():
-    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 4
-    assert {c["group"] for c in CASES.values()} == {"navigation", "search", "form", "recovery"}
+    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 5
+    assert {c["group"] for c in CASES.values()} == {"navigation", "search", "form", "recovery", "validation"}
     for case in CASES.values():
         goal = case["goal"]
         assert case["prompt"] and goal["view"] != "home"
@@ -109,6 +109,87 @@ def test_form_needs_both_fields_and_correct_values(desk):
     assert not passed(CASES["river-loan"], dict(state, reservation=dict(state["reservation"], kit="K22")))
     desk.driver.reload()
     assert desk.driver.state()["view"] == "home"
+
+
+def test_pickup_oracle_requires_the_failure_and_exact_correction():
+    case = CASES["correct-pickup"]
+    rejected = {
+        "draft": {"kit": "K22", "name": "Mina Reed", "pickup": "", "note": "Fern survey"},
+        "errors": {"pickup": "Enter a pickup point."},
+    }
+    reservation = dict(rejected["draft"], pickup="North dock")
+    valid = dict(view="confirmed", kit="K22", draft=None, errors={}, rejection=rejected, reservation=reservation)
+    assert passed(case, valid)
+    for wrong in (
+        {"rejection": None},
+        {"rejection": dict(rejected, errors={"name": "Enter a borrower."})},
+        {"rejection": dict(rejected, draft=dict(rejected["draft"], note=""))},
+        {"draft": rejected["draft"]},
+        {"errors": rejected["errors"]},
+        {"reservation": None},
+    ):
+        assert not passed(case, {**valid, **wrong})
+    for field in reservation:
+        assert not passed(case, dict(valid, reservation={**reservation, field: "wrong"}))
+
+
+def test_missing_pickup_preserves_draft_until_corrected(desk):
+    driver = desk.driver
+    initial = driver.state()
+    case = CASES["correct-pickup"]
+    start(desk, "K22")
+    fill(desk, "name", "Mina Reed")
+    fill(desk, "note", "Fern survey")
+    before = driver.state()
+    assert before["errors"] == {} and before["rejection"] is None
+    click(desk, "confirm")
+    refused = driver.state()
+    assert refused["view"] == "form" and refused["reservation"] is None
+    assert refused["draft"] == before["draft"] == case["goal"]["rejection"]["draft"]
+    assert refused["errors"] == {"pickup": "Enter a pickup point."}
+    assert refused["rejection"] == case["goal"]["rejection"]
+    assert driver.focused_control()["id"] == "pickup"
+    assert not passed(case, refused)
+
+    # The focused field must take the correction without re-entering anything else.
+    action(desk, "type", text="North dock")
+    corrected = driver.state()
+    assert corrected["draft"] == dict(before["draft"], pickup="North dock")
+    assert corrected["rejection"] == refused["rejection"]
+    assert corrected["errors"] == {} and corrected["reservation"] is None
+    assert not passed(case, corrected)
+    click(desk, "confirm")
+    assert passed(case, driver.state())
+    driver.reset()
+    assert driver.state() == initial
+
+
+def test_reset_after_error_cannot_credit_a_fresh_reservation(desk):
+    driver = desk.driver
+    initial = driver.state()
+    case = CASES["correct-pickup"]
+    start(desk, "K22")
+    fill(desk, "name", "Mina Reed")
+    fill(desk, "note", "Fern survey")
+    click(desk, "confirm")
+    action(desk, "type", text="   ")
+    click(desk, "confirm")
+    retry = driver.state()
+    assert retry["errors"] == {"pickup": "Enter a pickup point."}
+    assert retry["draft"]["pickup"] == "   " and retry["reservation"] is None
+    assert retry["rejection"] == case["goal"]["rejection"]
+    click(desk, "reset")
+    driver.reload()
+    assert driver.state() == initial
+
+    start(desk, "K22")
+    fill(desk, "name", "Mina Reed")
+    fill(desk, "pickup", "North dock")
+    fill(desk, "note", "Fern survey")
+    click(desk, "confirm")
+    direct = driver.state()
+    assert direct["reservation"] == case["goal"]["reservation"]
+    assert direct["rejection"] is None and not passed(case, direct)
 
 
 def test_pause_resume_and_reset(desk):

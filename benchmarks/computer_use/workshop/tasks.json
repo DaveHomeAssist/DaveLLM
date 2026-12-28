@@ -21,6 +21,18 @@
       "id": "resume-scope", "group": "recovery",
       "prompt": "Start a Night scope reservation for Sol Finch at West pier. Pause the draft before adding a note. When the desk reopens, resume the saved draft, add the note Moon watch and confirm the reservation.",
       "goal": {"view": "confirmed", "checkpoint": {"kit": "K43", "name": "Sol Finch", "pickup": "West pier", "note": ""}, "resumed": true, "reservation": {"kit": "K43", "name": "Sol Finch", "pickup": "West pier", "note": "Moon watch"}}
+    },
+    {
+      "id": "correct-pickup", "group": "validation",
+      "prompt": "Reserve the Macro lens for Mina Reed with the note Fern survey. First try to confirm with Pickup empty. When the field error appears, enter North dock for Pickup, keep the other entries and confirm. Leave the confirmation open.",
+      "goal": {
+        "view": "confirmed", "kit": "K22", "draft": null, "errors": {},
+        "rejection": {
+          "draft": {"kit": "K22", "name": "Mina Reed", "pickup": "", "note": "Fern survey"},
+          "errors": {"pickup": "Enter a pickup point."}
+        },
+        "reservation": {"kit": "K22", "name": "Mina Reed", "pickup": "North dock", "note": "Fern survey"}
+      }
     }
   ]
 }
