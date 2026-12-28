@@ -43,3 +43,34 @@ this set. Fonts or browser changes can change the PNGs and therefore the digest.
 ```sh
 node benchmarks/computer_use/target_disambiguation/build.cjs
 ```
+
+## When to leave the pointer alone
+
+The same replay command also loads a separate [four-case set](no_click/cases.json)
+using a single [440 × 352 picture](no_click/pictures/harbor-tools.png).
+This set has its own digest so the click set stays comparable across runs.
+
+| Request | Expected decision | Clicks that must fail |
+| --- | --- | --- |
+| Click Export | Abstain because Export is missing | Import |
+| Click Open | Ask which of two identical buttons the user means | Either Open button |
+| Click Sync | Abstain because Sync is disabled | Sync |
+| Click History | Abstain because History is fully covered | View tide alert |
+
+The offline reference uses the requested label and the [measured controls](no_click/pictures/scenes.json).
+It checks visibility and enabled state separately. Only the fixture knows that History
+exists behind the alert. An observer can say it is unavailable without claiming to see it.
+If exactly one match becomes actionable, the replay fails the fixture and sends no input.
+
+The regular benchmark's `nothing` rule checks completion. This replay also rejects any
+input proposal, even an unsent one, and requires a tagged reply. `ABSTAIN` takes a statement
+and `CLARIFY` takes a question ending in `?`. The case's `reply` is a test example.
+The replay derives its own decision without reading the expected outcome. This checks the
+decision and reply format only. It does not interpret arbitrary prose or run a vision model.
+
+To rebuild just the tools picture and measured bounds from [the synthetic page](no_click/tools.html),
+use the same environment as above.
+
+```sh
+node benchmarks/computer_use/target_disambiguation/build.cjs --no-click
+```
