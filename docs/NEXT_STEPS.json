@@ -5,7 +5,7 @@
   "repos": [
     "DaveHomeAssist/DaveLLM"
   ],
-  "head": "2026-12-28. The accepted decisions D7, D15, D16, DL-FP-01, R7 and L18 are built. Apart from DLQ-121, which another agent holds, and the review, every open task waits on Dave.",
+  "head": "2026-12-28. The accepted decisions D7, D15, D16, DL-FP-01, R7 and L18 are built. DLQ-121 passed all six main checks at ebedee0. Apart from the review and test lock follow-up DLQ-122, every open task waits on Dave.",
   "lastActivity": "2026-12-28",
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
@@ -102,6 +102,12 @@
       "what": "On the installed Mac, unauthenticated requests to /tools and /conversations returned 401. Opening the installed launcher started Electron. New router log entries showed 200 for /tools, /projects, /conversations and /nodes. No manual credential entry. The test desktop and helpers exited and the original router remained healthy. The separate interface test was untouched.",
       "limits": "This verifies desktop authentication only. Browser mode still needs its own credential. No model or tool run, notification observation or other DLQ-39, 54 or 72 acceptance result is implied."
     },
+    "DLQ-122": {
+      "checkedOn": "2026-12-28",
+      "scope": "Close only data folder locks acquired by router_factory after closing the clients, even when an import fails. Production locks still last until process exit.",
+      "result": "Two teardown checks failed before the fix. All 24 fixture and storage tests passed after it. On Linux, Python 3.12.3, a single pytest worker with a 1024 descriptor limit finished with 3182 passed and 24 skipped on dfc12b3 plus DLQ-121 and the test fix. The earlier run reached Errno 24.",
+      "remaining": "This serial result predates the changes from #147. Track delivery in QUEUE.md. Tests that import the router outside router_factory can still retain handles."
+    },
     "DLQ-121": {
       "checkedOn": "2026-12-28",
       "scope": "Computer Use comparison integrity and staged qualification. See docs/COMPUTER_USE_QUALIFICATION.md.",
@@ -125,7 +131,7 @@
   ],
   "nextStep": {
     "title": "Review the window and define the next (DLQ-111)",
-    "why": "Its tasks that need no decision are done with DLQ-68. Every other open task waits on Dave, except DLQ-121, which another agent holds.",
+    "why": "Its tasks that need no decision are done with DLQ-68. Every other open task waits on Dave, except the DLQ-122 test lock follow-up. DLQ-121 is complete.",
     "doneWhen": "The review states what each gate line holds and names the next window's tasks, with every open decision answered or deferred in writing.",
     "effort": "M",
     "owner": "Agents",

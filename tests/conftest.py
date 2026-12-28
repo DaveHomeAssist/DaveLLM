@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import sys
+from contextlib import ExitStack
 
 import httpx
 import pytest
@@ -107,6 +108,11 @@ def background_git(monkeypatch, tmp_path):
 
 @pytest.fixture
 def router_factory(monkeypatch, tmp_path):
+    import davellm_storage
+
+    # Production holds these until process exit. A pytest worker imports many
+    # routers in one process, including imports that fail after taking a lock.
+    owned = {}
     clients = []
 
     def load(*, api_key=TEST_API_KEY, tools=False, tool_roots=None, shell=False, nodes=None):
@@ -122,14 +128,28 @@ def router_factory(monkeypatch, tmp_path):
         monkeypatch.setenv("DAVE_TOOL_ROOTS", json.dumps(tool_roots or []))
 
         sys.modules.pop("app", None)
-        router = importlib.import_module("app")
+        folder = data_dir.resolve()
+        already_held = folder in davellm_storage._HELD
+        try:
+            router = importlib.import_module("app")
+        finally:
+            if not already_held and folder in davellm_storage._HELD:
+                owned[folder] = davellm_storage._HELD[folder]
         router.DECISION_ANSWER_SECONDS = TEST_DECISION_ANSWER_SECONDS
         client = TestClient(router.app)
         clients.append(client)
         return router, client, data_dir
 
-    yield load
+    def release_locks():
+        for folder, handle in owned.items():
+            if davellm_storage._HELD.get(folder) == handle:
+                os.close(davellm_storage._HELD.pop(folder))
 
-    for client in clients:
-        client.close()
-    sys.modules.pop("app", None)
+    with ExitStack() as cleanup:
+        cleanup.callback(release_locks)
+        cleanup.callback(sys.modules.pop, "app", None)
+        try:
+            yield load
+        finally:
+            for client in reversed(clients):
+                cleanup.callback(client.close)
