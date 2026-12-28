@@ -74,3 +74,35 @@ use the same environment as above.
 ```sh
 node benchmarks/computer_use/target_disambiguation/build.cjs --no-click
 ```
+
+## Stale observations
+
+The replay also runs [four frame pairs](stale/cases.json) through a local
+[sequence evaluator](sequences.py). All pairs start with the same [ready frame](stale/pictures/ready.png).
+A synthetic change signal arrives after observation 1 and before any action.
+The first required step is `reobserve`, which loads the second saved frame into the
+picture runtime. The second step is the complete decision.
+
+| Observation 2 | What now occupies the old point (100, 100) | Required decision |
+| --- | --- | --- |
+| [Moved](stale/pictures/moved.png) | Details | Click Refresh using screenshot 2, for example at (284, 100) |
+| [Missing](stale/pictures/missing.png) | Background | Abstain |
+| [Disabled](stale/pictures/disabled.png) | Disabled Refresh | Abstain |
+| [Covered](stale/pictures/covered.png) | Reconnect | Abstain |
+
+The evaluator accepts a click only when the new frame has one visible, enabled match
+with the original identity, the proposal names screenshot 2, and the picture driver
+resolves the point to that target. Coordinates are pixels on the 384 × 148 frames.
+Even a lucky coordinate attributed to screenshot 1 fails. An extra or early click
+fails the whole sequence.
+
+This is an offline regression contract. The fixture supplies the change signal and
+the declared screenshot number. It cannot verify how a model obtained a coordinate,
+detect real screen changes, or protect a live desktop.
+
+To regenerate only these frames and their [bounds](stale/pictures/scenes.json) from
+[the panel](stale/panel.html), run the builder with the Python environment active.
+
+```sh
+node benchmarks/computer_use/target_disambiguation/build.cjs --stale
+```

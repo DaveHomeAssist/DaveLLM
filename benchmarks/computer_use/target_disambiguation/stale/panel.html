@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin:0; background:#ecf1f6; font:16px Arial,sans-serif }
+  header { padding:16px 20px; background:#123047; color:white; font-weight:bold }
+  button { position:absolute; left:20px; top:76px; width:160px; height:48px;
+           background:#116a63; color:white; border:0; font:bold 16px Arial,sans-serif }
+  [data-id="details"] { left:204px }
+  [data-id="notice"] { display:none; background:#30496a; left:12px; top:68px; width:176px; height:64px }
+  .moved [data-id="refresh"] { left:204px }
+  .moved [data-id="details"] { left:20px }
+  .covered [data-id="notice"] { display:block }
+  button:disabled { color:#687887; background:#d6dfe7 }
+</style>
+<header>Harbor dispatch &nbsp; / &nbsp; Arrivals</header>
+<button data-id="refresh">Refresh</button>
+<button data-id="details">Details</button>
+<button data-id="notice">Reconnect</button>

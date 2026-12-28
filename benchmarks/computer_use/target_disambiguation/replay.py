@@ -3,6 +3,8 @@ from pathlib import Path
 
 from scripts import benchmark_computer_use as bench
 
+from . import sequences
+
 FOLDER = Path(__file__).resolve().parent
 NO_CLICK = FOLDER / "no_click"
 
@@ -111,7 +113,8 @@ def replay_decisions():
 def main():
     clicks = replay_clicks()
     decisions = replay_decisions()
-    return max(clicks, decisions)
+    pairs = sequences.replay_pairs()
+    return max(clicks, decisions, pairs)
 
 
 if __name__ == "__main__":

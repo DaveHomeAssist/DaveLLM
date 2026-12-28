@@ -104,23 +104,43 @@ async function picture(page) {
     String(width * scale), String(height * scale)], { cwd: path.resolve(__dirname, "../../.."), input: Buffer.from(rgb, "base64") });
 }
 
+function setFrame(name) {
+  document.body.className = name;
+  const target = document.querySelector('[data-id="refresh"]');
+  if (name === "missing") target.remove();
+  if (name === "disabled") target.disabled = true;
+  if (name === "covered") target.dataset.covered = "";
+  else document.querySelector('[data-id="notice"]').remove();
+}
+
 async function build() {
-  const noClick = process.argv[2] === "--no-click";
-  if (process.argv.length > (noClick ? 3 : 2)) throw Error("Usage: node build.cjs [--no-click]");
-  const root = noClick ? path.join(__dirname, "no_click") : __dirname;
-  const size = noClick ? { width: 440, height: 352 } : viewport;
-  const content = noClick ? fs.readFileSync(path.join(root, "tools.html"), "utf8") : html;
-  const displays = noClick ? [["windows", 1]] : [["mac", 1], ["mac", 2], ["windows", 1], ["windows", 1.5]];
+  const flag = process.argv[2];
+  if (process.argv.length > 3 || ![undefined, "--no-click", "--stale"].includes(flag)) {
+    throw Error("Usage: node build.cjs [--no-click | --stale]");
+  }
+  let root = __dirname, size = viewport, content = html;
+  let frames = [["mac", 1], ["mac", 2], ["windows", 1], ["windows", 1.5]];
+  if (flag === "--no-click") {
+    root = path.join(__dirname, "no_click");
+    size = { width: 440, height: 352 };
+    content = fs.readFileSync(path.join(root, "tools.html"), "utf8");
+    frames = [["windows", 1, "harbor-tools"]];
+  } else if (flag === "--stale") {
+    root = path.join(__dirname, "stale");
+    size = { width: 384, height: 148 };
+    content = fs.readFileSync(path.join(root, "panel.html"), "utf8");
+    frames = ["ready", "moved", "missing", "disabled", "covered"].map(name => ["windows", 1, name]);
+  }
   const browser = await chromium.launch({ headless: true });
   const scenes = {}, cases = [], images = {};
   try {
-    for (const [platform, scale] of displays) {
-      const scene = noClick ? "harbor-tools" : `harbor-${platform}-${scale * 100}`;
+    for (const [platform, scale, scene = `harbor-${platform}-${scale * 100}`] of frames) {
       const unit = platform === "mac" ? 1 : scale;
       const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale, offline: true });
       await page.setContent(content);
+      if (flag === "--stale") await page.evaluate(setFrame, scene);
       await page.evaluate(() => document.fonts.ready);
-      const found = await page.evaluate(measure, { unit, tasks: noClick ? [] : tasks });
+      const found = await page.evaluate(measure, { unit, tasks: flag ? [] : tasks });
       scenes[scene] = { platform, scale, window: "Harbor dispatch", width: size.width * unit,
         height: size.height * unit, areas: {}, controls: found.controls };
       for (const task of found.cases) cases.push({ id: `${scene}-${task.on}`, scene, ...task });
@@ -136,7 +156,7 @@ async function build() {
   const lines = Object.entries(scenes).map(([id, { controls, ...scene }]) =>
     `  "${id}": {${JSON.stringify(scene).slice(1, -1)}, "controls": [\n    ${controls.map(c => JSON.stringify(c)).join(",\n    ")}\n  ]}`);
   fs.writeFileSync(path.join(folder, "scenes.json"), "{\n" + lines.join(",\n") + "\n}\n");
-  if (noClick) return; // Hand-authored decision cases stay separate from generated geometry.
+  if (flag) return; // Hand-authored decision cases stay separate from generated geometry.
   fs.writeFileSync(path.join(__dirname, "cases.json"), '{\n  "version": 1,\n  "cases": [\n    ' +
     cases.map(c => JSON.stringify(c)).join(",\n    ") + "\n  ]\n}\n");
 }
