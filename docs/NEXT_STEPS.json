@@ -10,6 +10,12 @@
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
+    "DLQ-69": {
+      "checkedOn": "2026-12-28",
+      "scope": "A weekly advisory check that fails on a high finding and changes nothing (D16, option A).",
+      "result": "advisories.yml runs pip-audit on the three requirement files and npm audit on the lockfile each Monday. On 2026-12-28 pip-audit 2.10.1 found nothing in 41 Python packages and npm audit found nothing.",
+      "remaining": "No real finding has met the severity lookup yet; it ran against made-up answers in tests. One that cannot be read fails the check."
+    },
     "L18": {
       "checkedOn": "2026-12-28",
       "scope": "A check mode in the macOS launcher that an update runs before a restart (option A).",
