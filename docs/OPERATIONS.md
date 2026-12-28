@@ -139,12 +139,12 @@ The launcher checks that the agent's SSH process owns the listener before probin
 
 The backend service resolves its Tailscale peers each time it starts, so a restart needs what the first start needed. Before you restart it on purpose, for example after an update:
 
-1. Confirm Tailscale is connected to the tailnet that lists both required peers, `dominic` and `walter` (`tailscale status` lists them). A healthy `GET /health` does not show this, because a running backend keeps the node list it built when it started.
+1. From the repository, run `zsh scripts/macos/launch-davellm.sh --check`. It looks for what a start needs: the Python and Node packages, the key in the Keychain, Tailscale, and both required peers, `dominic` and `walter`. It starts and changes nothing, and it prints no key and no address. Restart only when it ends with `check passed` (exit status 0). On `check failed`, or any other message that ends it, leave the running backend alone and fix what it names first. A peer whose Ollama does not answer is named too, but does not fail the check, because the backend starts without it. A healthy `GET /health` shows none of this, because a running backend keeps the node list it built when it started. Launchers from before this option ignore it and open the app, so update the checkout first.
 2. Confirm no reply or tool run is in progress. A restart can cut a streaming reply short, and a tool run does not survive it, because run state is kept in memory only.
 
 If the app says that the program on the port did not prove that it is this DaveLLM router, the router is older than the app, or the two hold different keys. Restart the router after an update, before you open the app. If the message stays, look at what listens on the port.
 
-If the service does not answer `GET /health` after a restart, read `~/Library/Logs/DaveLLM/backend.error.log`. The service script writes its reason there, for example `DaveLLM launcher: Tailscale peer not found: dominic`. launchd runs the script again about every 10 seconds, so the backend starts without another restart once the cause is gone. Until then the app is unavailable, including the local node on the Mac named `Mickey`.
+If the service does not answer `GET /health` after a restart, read `~/Library/Logs/DaveLLM/backend.error.log`. The service script writes its reason there, for example `DaveLLM launcher: Tailscale peer not found: dominic`. launchd runs the script again about every 10 seconds, so the backend starts without another restart once the cause is gone. This is how it stays: the backend does not start with only some of the required peers. Until then the app is unavailable, including the local node on the Mac named `Mickey`.
 
 ### Install local dictation on macOS
 

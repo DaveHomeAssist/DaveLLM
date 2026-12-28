@@ -287,6 +287,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Launcher and operations
 
+- The macOS launcher has a check to run before a restart, `zsh scripts/macos/launch-davellm.sh --check`. It names each required node that Tailscale does not list, and starts nothing. An unknown option is refused, where it used to open the app. L18 2026-12-28
 - Windows node setup binds Ollama to the local machine. The [node guide](deploy/README.md) explains how to reach it through authenticated SSH. DLQ-115 2026-12-26
 
 - Stored pictures, exports and Computer Use frames are sent with nosniff and a fixed type, and the wallboard's own server sends the referrer and permissions headers. [`ecf14ce`][ecf14ce] DLQ-80 2026-12-24

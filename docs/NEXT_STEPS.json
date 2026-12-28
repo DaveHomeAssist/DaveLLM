@@ -6,10 +6,16 @@
     "DaveHomeAssist/DaveLLM"
   ],
   "head": "2026-12-26. All 14 routine tasks and five additional fixes verified on main. The five original guide exercises passed.",
-  "lastActivity": "2026-12-27",
+  "lastActivity": "2026-12-28",
   "status": "amber",
   "statusReason": "The guide and all six CI jobs passed. Installed app and human acceptance checks remain separate.",
   "evidence": {
+    "L18": {
+      "checkedOn": "2026-12-28",
+      "scope": "A check mode in the macOS launcher that an update runs before a restart (option A).",
+      "result": "launch-davellm.sh --check runs the preconditions of a start in the same code, names every missing required peer and starts nothing. A start still ends without a required peer and launchd retries. Tests run the whole launcher in zsh with stand-ins for the programs it calls.",
+      "remaining": "Not run on an installed router Mac. It is there after that checkout is next updated."
+    },
     "DLQ-120": {
       "checkedOn": "2026-12-27",
       "scope": "Enable Mickey on the MacBook Air through a dedicated loopback SSH forward over Tailscale.",
@@ -2673,9 +2679,9 @@
       ],
       "evidence": "observed",
       "history": [],
-      "status": "open",
-      "evidenceNote": "Observed once on the installed router Mac on 2026-12-22, at the restart before the DLQ-49 recheck (evidence.liveRecheckDlq49_20261222). docs/OPERATIONS.md now says what to check before a restart; the launcher is unchanged",
-      "next": "Not scheduled. Needs Dave's word; DLQ-48 reviews it for the next window."
+      "status": "implemented",
+      "evidenceNote": "Observed once on the installed router Mac on 2026-12-22, at the restart before the DLQ-49 recheck (evidence.liveRecheckDlq49_20261222). docs/OPERATIONS.md now says what to check before a restart; the launcher is unchanged. Since 2026-12-28 it has the check mode of option A (evidence.L18)",
+      "next": "Run --check before the next authorized restart of an installed router Mac."
     },
     {
       "id": "L21",

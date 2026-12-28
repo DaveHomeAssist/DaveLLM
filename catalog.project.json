@@ -280,7 +280,7 @@
   "knownIssues": [
     {
       "summary": "The macOS backend stays down while dominic or walter is missing from Tailscale. launchd keeps retrying, and the reason appears only in the service error log (L18).",
-      "workaround": "Check Tailscale before restarting; docs/OPERATIONS.md describes the check.",
+      "workaround": "Run the launcher with --check before a restart; docs/OPERATIONS.md describes it.",
       "severity": "TBD"
     },
     {

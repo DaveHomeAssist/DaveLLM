@@ -131,6 +131,128 @@ def test_macos_launcher_uses_keychain_and_live_tailscale_inventory():
     assert "sessionStorage" not in launcher
 
 
+def run_launcher(
+    tmp_path: Path, *arguments: str, peers: tuple[str, ...] = ("dominic", "walter"),
+    ollama: bool = True, tailscale: bool = True, key: bool = True,
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    """Run the whole launcher in zsh, with stand-ins for every program that reaches outside.
+
+    Returns the result and the list of stand-ins that ran, which shows whether anything was started.
+    """
+    zsh, jq = shutil.which("zsh"), shutil.which("jq")
+    if zsh is None or jq is None:
+        pytest.skip("running the launcher needs zsh and jq")
+    repo, tools, calls = tmp_path / "repo", tmp_path / "tools", tmp_path / "calls"
+    for folder in (repo / "scripts/macos", repo / "node_modules/electron", repo / "venv/bin", tools):
+        folder.mkdir(parents=True)
+    (repo / "package.json").write_text("{}")
+    calls.write_text("")
+    status = {"Peer": {name: {
+        "HostName": name.title(), "Online": True, "TailscaleIPs": ["fd00::1", f"192.0.2.{number}"],
+    } for number, name in enumerate(peers, 1)}}
+    (tmp_path / "status.json").write_text(json.dumps(status))
+    stand_ins = {
+        "uname": "echo Darwin",
+        "security": "echo the-secret-key" if key else "exit 44",
+        "tailscale": f"cat '{tmp_path}/status.json'" if tailscale else "exit 1",
+        "curl": "exit 0" if ollama else "exit 28",
+        **dict.fromkeys(("npm", "launchctl", "lsof", "scutil", "sleep"), "exit 1"),
+    }
+    for path, body in [*((tools / name, body) for name, body in stand_ins.items()),
+                       (repo / "venv/bin/python", "exit 0")]:
+        path.write_text(f"#!/bin/sh\necho {path.name} >> '{calls}'\n{body}\n")
+        path.chmod(0o755)
+    (tools / "jq").symlink_to(jq)
+    launcher = LAUNCHER.read_text()
+    path_line = next(line for line in launcher.splitlines() if line.startswith("export PATH="))
+    launcher = launcher.replace(path_line, f"export PATH='{tools}:/usr/bin:/bin'")
+    launcher = re.sub(r"/(?:usr/)?s?bin/(uname|curl|launchctl|lsof|scutil|sleep)\b", rf"{tools}/\1", launcher)
+    script = repo / "scripts/macos/launch-davellm.sh"
+    script.write_text(launcher)
+    result = subprocess.run(
+        [zsh, "-f", str(script), *arguments], capture_output=True, text=True, timeout=20,
+        env={"HOME": str(tmp_path / "home"), "USER": "tester"},
+    )
+    return result, calls.read_text()
+
+
+def nothing_started(tmp_path: Path, calls: str) -> bool:
+    started = {"npm", "launchctl", "python"} & set(calls.split())
+    return not started and not (tmp_path / "home").exists()
+
+
+def test_check_passes_without_starting_anything(tmp_path: Path) -> None:
+    result, calls = run_launcher(tmp_path, "--check")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "DaveLLM launcher: dominic is on the tailnet and its Ollama answers",
+        "DaveLLM launcher: walter is on the tailnet and its Ollama answers",
+        "DaveLLM launcher: check passed; the backend has what it needs to start. Nothing was started",
+    ]
+    assert not result.stderr
+    assert nothing_started(tmp_path, calls)
+
+
+@pytest.mark.parametrize("peers", [(), ("dominic",), ("walter",), ("duncan",)])
+def test_check_names_every_missing_required_peer(tmp_path: Path, peers: tuple[str, ...]) -> None:
+    result, calls = run_launcher(tmp_path, "--check", peers=peers)
+    assert result.returncode == 1
+    for name in ("dominic", "walter"):
+        assert (f"Tailscale peer not found: {name}\n" in result.stderr) == (name not in peers)
+    assert result.stderr.endswith("check failed; do not restart the backend yet\n")
+    assert "check passed" not in result.stdout
+    assert nothing_started(tmp_path, calls)
+
+
+def test_check_reports_a_silent_ollama_which_does_not_stop_a_start(tmp_path: Path) -> None:
+    result, calls = run_launcher(tmp_path, "--check", ollama=False)
+    assert result.returncode == 0
+    assert result.stderr.splitlines() == [
+        f"DaveLLM launcher: {name} is on the tailnet, but its Ollama does not answer. "
+        "The backend starts anyway, and chats on that node fail" for name in ("dominic", "walter")
+    ]
+    assert nothing_started(tmp_path, calls)
+
+
+@pytest.mark.parametrize(("missing", "reason"), [
+    ({"tailscale": False}, "Tailscale status is unavailable"),
+    ({"key": False}, "Keychain item com.davellm.api-key was not found"),
+])
+def test_check_stops_at_what_would_stop_a_start(
+    tmp_path: Path, missing: dict[str, bool], reason: str,
+) -> None:
+    result, calls = run_launcher(tmp_path, "--check", **missing)
+    assert result.returncode == 1
+    assert reason in result.stderr
+    assert nothing_started(tmp_path, calls)
+
+
+def test_check_shows_neither_the_key_nor_an_address(tmp_path: Path) -> None:
+    result, _ = run_launcher(tmp_path, "--check", ollama=False)
+    assert not re.search(r"the-secret-key|\d+\.\d+\.\d+\.\d+|fd00", result.stdout + result.stderr)
+
+
+def test_an_unknown_option_starts_nothing(tmp_path: Path) -> None:
+    # A misspelled --check must not open the app or start the backend.
+    result, calls = run_launcher(tmp_path, "--chek")
+    assert result.returncode == 1
+    assert "unknown option: --chek" in result.stderr
+    assert not calls
+
+
+def test_a_backend_start_still_ends_while_a_required_peer_is_missing(tmp_path: Path) -> None:
+    result, calls = run_launcher(tmp_path, "--backend-only", peers=("dominic",))
+    assert result.returncode == 1
+    assert result.stderr == "DaveLLM launcher: Tailscale peer not found: walter\n"
+    assert nothing_started(tmp_path, calls)
+
+
+def test_a_backend_start_runs_the_router_when_the_check_passes(tmp_path: Path) -> None:
+    result, calls = run_launcher(tmp_path, "--backend-only")
+    assert result.returncode == 0, result.stderr
+    assert calls.split()[-1] == "python"
+
+
 def test_macos_launcher_adds_only_a_healthy_optional_duncan_node():
     launcher = LAUNCHER.read_text()
 
