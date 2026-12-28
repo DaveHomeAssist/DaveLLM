@@ -42,6 +42,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
+- [ ] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `codex:mickey`
+  - `claimed_at:` `2026-12-28T00:35:19-05:00`
+  - `lease_until:` `2026-12-28T02:35:19-05:00`
+  - `branch_or_pr:` `codex/cu-evidence-20261228`
+  - `source:` Dave's direct Computer Use request, 2026-12-28, superseding the historical exclusion below for this task only
+  - `depends_on:` none
+  - `done_when:` Phased plan in docs and offline regression tests for scripts/benchmark_computer_use.py compare. No desktop or model operation. Keep launcher, API, pause tests and roadmap restructuring with their owners.
+
 - [x] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
   - `status:` `done`
   - `priority:` `P1`
