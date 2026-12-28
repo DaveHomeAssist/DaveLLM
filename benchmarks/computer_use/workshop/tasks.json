@@ -33,6 +33,18 @@
         },
         "reservation": {"kit": "K22", "name": "Mina Reed", "pickup": "North dock", "note": "Fern survey"}
       }
+    },
+    {
+      "id": "keep-and-pin", "group": "preservation",
+      "prompt": "In Reservations, open R28 (Wind gauge). Review its cancellation confirmation, then back out without cancelling. Only then pin R28 and leave its details open. Keep R17 unchanged.",
+      "goal": {
+        "view": "booking", "bookingId": "R28", "pendingCancellation": null,
+        "kept": {"id": "R28", "pinned": false},
+        "bookings": {
+          "R17": {"kit": "K18", "name": "Tess Pine", "pickup": "West pier", "pinned": false},
+          "R28": {"kit": "K38", "name": "Ivo Moss", "pickup": "East gate", "pinned": true}
+        }
+      }
     }
   ]
 }
