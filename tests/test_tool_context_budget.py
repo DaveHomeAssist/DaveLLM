@@ -63,7 +63,7 @@ def test_reply_reserve_must_be_positive(router_factory):
     with respx.mock(assert_all_called=False) as mock:
         inventory(client, mock)
         chat = mock.post(f"{TEST_NODE_URL}/api/chat")
-        for endpoint in ("/tools/agent/run", "/tools/agent/runs"):
+        for endpoint in ("/tools/agent/runs",):
             for max_tokens in (0, -1_000_000):
                 response = client.post(endpoint, headers=AUTH, json=body(max_tokens=max_tokens))
                 assert response.status_code == 422, (endpoint, max_tokens, response.text)
@@ -78,7 +78,7 @@ def test_oversized_runs_are_refused_before_any_model_call(router_factory):
         chat = mock.post(f"{TEST_NODE_URL}/api/chat")
         call = {"id": "call-1", "function": {"name": "calc.eval", "arguments": {"expression": "1+" * (window * 2)}}}
         transcript = [{"role": "user", "content": "Add"}, {"role": "assistant", "content": "", "tool_calls": [call]}]
-        for endpoint in ("/tools/agent/runs", "/tools/agent/run"):
+        for endpoint in ("/tools/agent/runs",):
             for request in (body(max_tokens=window), body(messages=transcript)):
                 response = client.post(endpoint, headers=AUTH, json=request)
                 assert response.status_code == 413, (endpoint, response.text)
@@ -94,7 +94,6 @@ def test_runs_that_fit_still_start(router_factory):
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=httpx.Response(
             200, json={"message": {"role": "assistant", "content": "Done."}, "done": True},
         ))
-        assert client.post("/tools/agent/run", headers=AUTH, json=body()).status_code == 200
         assert client.post("/tools/agent/runs", headers=AUTH, json=body()).status_code == 200
 
 

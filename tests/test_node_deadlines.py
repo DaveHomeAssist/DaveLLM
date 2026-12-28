@@ -148,7 +148,7 @@ def test_complete_deadline_interrupts_real_http_reads(slow_node, mode, status):
             assert sent == [REPLY]  # Even a complete JSON value must finish its HTTP body in time.
 
 
-@pytest.mark.parametrize("endpoint", ["/chat", "/tools/agent/run", "/tools/agent/runs"])
+@pytest.mark.parametrize("endpoint", ["/chat", "/tools/agent/runs"])
 def test_slow_drip_preserves_route_timeout_contracts(slow_node, router_factory, monkeypatch, endpoint):
     # Agent payloads include the full tool catalog. Allow their serialization and
     # client setup under coverage, but expire before the >2 s dripped reply ends.

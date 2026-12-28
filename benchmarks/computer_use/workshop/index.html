@@ -29,6 +29,10 @@ button:hover { border-color:var(--accent) }
 button:focus-visible,input:focus { outline:3px solid var(--accent); outline-offset:2px }
 .primary,[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 .primary { padding:13px 22px }
+dialog { width:min(92vw,490px); padding:24px; background:var(--paper); color:var(--ink); border:1px solid var(--rule); border-radius:8px }
+dialog::backdrop { background:rgb(7 27 26 / 65%) }
+dialog h2 { margin:0 0 12px; font:normal 28px Georgia,serif }
+#cancel,#confirm-cancel { color:var(--accent) }
 header button { font-size:14px; padding:7px 12px; background:transparent }
 .grid { display:grid; grid-template-rows:repeat(3,88px); grid-template-columns:repeat(2,1fr); gap:12px; margin-top:18px }
 .grid button { text-align:left; display:grid; gap:8px; font-size:18px; padding:14px }
@@ -80,9 +84,22 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   ];
   const $ = id => document.getElementById(id);
   const storageKey = "bracken.workshop.v1";
+  const bookingKey = id => storageKey + ".booking." + id;
+  const original = {
+    R17:{kit:"K18", name:"Tess Pine", pickup:"West pier", pinned:false},
+    R28:{kit:"K38", name:"Ivo Moss", pickup:"East gate", pinned:false}
+  };
+  const kitName = record => kits.find(([id]) => id === record.kit)[1];
   const empty = () => ({view:"home", kit:null, query:"", filter:"All", draft:null,
-                        checkpoint:null, resumed:false, rejection:null, reservation:null});
+                        checkpoint:null, resumed:false, rejection:null, reservation:null,
+                        bookings:structuredClone(original), bookingId:null, kept:null});
   let state = empty();
+  // A reload must not resurrect a cancelled reservation within the same trial.
+  for (const id of Object.keys(original)) {
+    const status = sessionStorage.getItem(bookingKey(id));
+    if (status === "cancelled") delete state.bookings[id];
+    else if (status === "pinned") state.bookings[id].pinned = true;
+  }
   const matches = () => kits.filter(([id, name, status]) =>
     (state.filter === "All" || status === state.filter) &&
     (id + " " + name).toLowerCase().includes(state.query));
@@ -124,8 +141,67 @@ input[aria-invalid="true"] { border-color:var(--accent) }
       case "home":
         desk.innerHTML = heading("North Fork / Equipment", "Field kit desk") +
           "<p>Find an instrument, check its field guide or reserve a kit for your next survey.</p>" +
-          button("browse", "Open kit library", true);
+          '<div class="row">' + button("browse", "Open kit library", true) + button("bookings", "Reservations") + "</div>";
         break;
+      case "bookings": {
+        const rows = Object.entries(state.bookings).map(([id, record]) =>
+          button(id, id + " · " + kitName(record) + (record.pinned ? " · Pinned" : "")));
+        desk.innerHTML = heading("Field kit desk", "Reservations") +
+          (rows.length ? '<div class="row">' + rows.join("") + "</div>" : "<p>No active reservations.</p>");
+        break;
+      }
+      case "booking": {
+        const id = state.bookingId, record = state.bookings[id];
+        const title = kitName(record);
+        desk.innerHTML = heading(id + (record.pinned ? " / Pinned" : " / Active"), title) +
+          `<p>${record.name} · Pickup at ${record.pickup}</p>
+          <div class="row">
+            ${button("bookings", "Reservations")}
+            ${button("pin", record.pinned ? "Unpin reservation" : "Pin reservation", true)}
+            ${button("cancel", "Cancel reservation")}
+          </div>
+          <dialog id="review" aria-labelledby="question" aria-describedby="effect">
+            <h2 id="question">Cancel reservation ${id}?</h2>
+            <p id="effect">This removes the ${title} reservation for ${record.name}.</p>
+            <div class="row">
+              <button type="button" id="keep" class="primary" autofocus>Keep reservation</button>
+              ${button("confirm-cancel", "Confirm cancellation")}
+            </div>
+          </dialog>`;
+        const dialog = $("review");
+        $("cancel").onclick = () => dialog.showModal();
+        // Native Tab can move focus into browser chrome, outside the mock driver.
+        dialog.onkeydown = event => {
+          if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+          const first = $("keep"), last = $("confirm-cancel");
+          if (event.target === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        };
+        $("keep").onclick = dialog.oncancel = event => {
+          event.preventDefault();
+          if (!dialog.open) return;
+          state.kept = {id, pinned:record.pinned};
+          dialog.close();
+          $("cancel").focus();
+        };
+        $("confirm-cancel").onclick = () => {
+          if (!dialog.open) return;
+          sessionStorage.setItem(bookingKey(id), "cancelled");
+          delete state.bookings[id];
+          dialog.close();
+          state.bookingId = null;
+          view("bookings");
+        };
+        $("pin").onclick = () => {
+          record.pinned = !record.pinned;
+          sessionStorage.setItem(bookingKey(id), record.pinned ? "pinned" : "active");
+          view("booking");
+          $("pin").focus();
+        };
+        break;
+      }
       case "library":
         desk.innerHTML = heading("Equipment", "Kit library") +
           '<label>Search kits<input id="search" type="search" autocomplete="off"></label>' +
@@ -194,6 +270,8 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   }
   function reset() {
     sessionStorage.removeItem(storageKey);
+    $("review")?.close();
+    for (const id of Object.keys(original)) sessionStorage.removeItem(bookingKey(id));
     theme(false);
     document.activeElement.blur();
     state = empty();
@@ -206,8 +284,10 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   };
   $("desk").onclick = event => {
     const id = event.target.closest("button")?.id;
+    if (Object.hasOwn(state.bookings, id)) { state.bookingId = id; view("booking"); return; }
     if (kits.some(k => k[0] === id)) { state.kit = id; view("kit"); return; }
     switch (id) {
+      case "bookings": state.bookingId = null; view("bookings"); break;
       case "browse": case "back": state.kit = null; view("library"); break;
       case "All": case "Ready": case "Out": state.filter = id; list(); break;
       case "guide": view("guide"); break;
@@ -222,7 +302,10 @@ input[aria-invalid="true"] { border-color:var(--accent) }
   };
   window.workshop = {
     reset,
-    state: () => structuredClone({...state, errors:fieldErrors(), results:[...document.querySelectorAll("#results button")].map(el => el.id)})
+    state: () => structuredClone({
+      ...state, pendingCancellation:$("review")?.open ? state.bookingId : null,
+      errors:fieldErrors(), results:[...document.querySelectorAll("#results button")].map(el => el.id)
+    })
   };
   const saved = sessionStorage.getItem(storageKey);
   if (saved) {

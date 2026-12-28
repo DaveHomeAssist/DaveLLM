@@ -1230,22 +1230,6 @@
     },
     {
       "authentication": "X-API-Key",
-      "endpoint": "resume_agent_endpoint",
-      "methods": [
-        "POST"
-      ],
-      "path": "/tools/agent/resume"
-    },
-    {
-      "authentication": "X-API-Key",
-      "endpoint": "run_agent_endpoint",
-      "methods": [
-        "POST"
-      ],
-      "path": "/tools/agent/run"
-    },
-    {
-      "authentication": "X-API-Key",
       "endpoint": "create_agent_run",
       "methods": [
         "POST"
@@ -1350,15 +1334,6 @@
         "min_length": 1,
         "required": true
       }
-    },
-    "legacy_budget": {
-      "errors": 2,
-      "event_count": null,
-      "model_steps": 8,
-      "tool_calls": null,
-      "tool_output_bytes": null,
-      "total_wall_seconds": null,
-      "transcript_bytes": null
     },
     "lifecycle_request": {
       "conversation_id": {

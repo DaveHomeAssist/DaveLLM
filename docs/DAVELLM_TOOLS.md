@@ -54,6 +54,8 @@ The macOS launcher reads `DAVE_TOOL_ROOTS` and the Tools100 settings from owner-
 
 The [October 18 source review](TOOLS100_READINESS.md#reconciliation--october-18-2026) records existing connection/provenance fixtures and exact-source CI. That closes the reviewed source-evidence question, not live-model qualification; no additional handler change or H9 run follows merely from the intentional fingerprint change.
 
+On 2026-12-28 every definition fingerprint changed once, because it no longer covers the file name and line numbers of the handler (DL-FP-01). No handler changed, so this alone makes no earlier evidence historical.
+
 These tools are unchanged by the extended tools. `file.read` still returns at most 5,000 characters and does not apply the protected-path rules below.
 
 ## Extended file tools
@@ -281,7 +283,7 @@ A tool run records who started it, which project it belongs to, and the BRAIN re
 - **Project tools need a project run.** Without one they fail with "This tool requires a project-scoped run". They never fall back to a recent or default project.
 - **Chat search needs a run.** Without one, `chat.search` fails with "This tool requires a DaveLLM run".
 - **Same ownership check as the routes.** Every project read repeats the check the HTTP routes use. A project the run's user does not own, or one that no longer exists, gives "The project for this run is not available".
-- **Where they work.** Runs started with `POST /tools/agent/runs` carry this record. The legacy `POST /tools/agent/run` loop and `POST /tools/execute` do not, so there only `cluster.status` works.
+- **Where they work.** Runs started with `POST /tools/agent/runs` carry this record. `POST /tools/execute` does not, so there only `cluster.status` works.
 
 ### `project.notepad.read`
 
@@ -346,7 +348,7 @@ Approving runs exactly the arguments shown. The count is checked again when the 
 - **One name only.** A file with more than one hard link is refused, because replacing one name would leave the others unchanged.
 - **Size.** The file must be at most 10 MiB before and after the edit.
 
-The approval card lives in the browser and desktop UI for runs started with `POST /tools/agent/runs`. As with `file.write`, the legacy `POST /tools/agent/run` loop pauses on `file.edit` unless the request lists it in `approved_tools`, and the authenticated `POST /tools/execute` route runs it directly.
+The approval card lives in the browser and desktop UI for runs started with `POST /tools/agent/runs`. As with `file.write`, the authenticated `POST /tools/execute` route runs it directly.
 
 ## Web tools
 
@@ -395,7 +397,7 @@ The Notion tools let a tool run read a Notion page and change it after you appro
 | `notion.page.append` | `write` | Yes, every call | 60 s |
 | `notion.block.update` | `write` | Yes, every call | 60 s |
 
-All three are asynchronous handlers with bounded cancellation, and they work only inside runs started with `POST /tools/agent/runs` (the Run tools button). Called through `POST /tools/execute` or the legacy `POST /tools/agent/run`, they answer `Notion tools work only inside a tool run started from DaveLLM` and contact nothing, so the legacy `approved_tools` list cannot pre-approve a Notion write.
+All three are asynchronous handlers with bounded cancellation, and they work only inside runs started with `POST /tools/agent/runs` (the Run tools button). Called through `POST /tools/execute`, they answer `Notion tools work only inside a tool run started from DaveLLM` and contact nothing.
 
 ### Setup
 

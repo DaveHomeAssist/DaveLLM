@@ -1,5 +1,11 @@
 """H2 policy and budget boundaries, including the legacy compatibility seam."""
 
+import inspect
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from functools import wraps
 from functools import partial
@@ -64,6 +70,85 @@ def test_definition_fingerprint_is_canonical_and_security_sensitive():
 
     assert definition(handler=partial(prefixed, "one")).fingerprint() != definition(handler=partial(prefixed, "two")).fingerprint()
     assert definition(handler=len).fingerprint() != definition(handler=sorted).fingerprint()
+
+
+HANDLER_SOURCE = '''def read(_args, limit=3):
+    """Read it."""
+    def inner(value):
+        return value[1:3] + "tail"
+    if _args in ("a", "b") or _args in {"c", "d"}:
+        return inner("text")
+    return ("kept", 12345678901234567890, 1.5, b"raw", None)
+'''
+
+
+def handler_from(source=HANDLER_SOURCE, *, folder="/one", module="tools"):
+    namespace = {"__name__": module}
+    exec(compile(source, f"{folder}/tools.py", "exec"), namespace)
+    return next(value for value in namespace.values() if inspect.isfunction(value))
+
+
+def test_fingerprint_ignores_where_the_code_sits():
+    first = definition(handler=handler_from()).fingerprint()
+    for name, same in {
+        "lines above": handler_from("# a comment\n\nimport os\n" + HANDLER_SOURCE),
+        "another folder": handler_from(folder="/two/deeper"),
+        "a comment inside": handler_from(HANDLER_SOURCE.replace("    if _args", "    # why\n\n    if _args")),
+    }.items():
+        assert definition(handler=same).fingerprint() == first, name
+
+
+def test_fingerprint_ignores_what_else_holds_a_constant():
+    handler = handler_from()
+    first = definition(handler=handler).fingerprint()
+    kept = [handler("z"), *handler("z"), *handler.__code__.co_consts]
+    assert definition(handler=handler).fingerprint() == first
+    assert kept
+
+
+@pytest.mark.parametrize("old, new", [
+    ('"kept"', '"other"'), ("1.5", "2.5"), ("12345678901234567890, 1.5", "12345678901234567890.0, 1.5"),
+    ("None)", "False)"), ('"tail"', '"tale"'), ("[1:3]", "[1:4]"), ('{"c", "d"}', '{"c", "e"}'),
+    ("Read it.", "Read all."), ("limit=3", "limit=4"), ("def read", "def fetch"), (" or ", " and "),
+    ("inner(\"text\")", "inner(_args)"), ("def inner(value):", "def inner(value, more=None):"),
+])
+def test_fingerprint_changes_with_the_code(old, new):
+    changed = HANDLER_SOURCE.replace(old, new)
+    assert changed != HANDLER_SOURCE
+    assert definition(handler=handler_from(changed)).fingerprint() != definition(handler=handler_from()).fingerprint()
+
+
+def test_fingerprint_changes_with_the_module():
+    assert (definition(handler=handler_from(module="other")).fingerprint()
+            != definition(handler=handler_from()).fingerprint())
+
+
+def test_fingerprint_is_the_same_in_another_process():
+    # Python orders a set of strings differently in each process, and the code holds one.
+    program = (
+        "import sys; sys.path[:0] = ['tests', '.']\n"
+        "from test_daveharness_policy_budgets import definition, handler_from\n"
+        "print(definition(handler=handler_from()).fingerprint())"
+    )
+    values = {
+        subprocess.run([sys.executable, "-c", program], cwd=Path(__file__).parents[1], check=True,
+                       capture_output=True, text=True, timeout=60,
+                       env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip()
+        for seed in ("1", "2", "3")
+    }
+    assert values == {definition(handler=handler_from()).fingerprint()}
+
+
+def test_a_moved_preflight_keeps_the_fingerprint_and_a_changed_one_does_not():
+    def with_preflight(source, folder="/one"):
+        return ToolDefinition(
+            name="write", description="one", parameters={"type": "object"}, handler=handler_from(),
+            permission="write", approval_required=True, cancellation="bounded",
+            preflight=handler_from(source, folder=folder)).fingerprint()
+
+    check = "def check(_args, _context):\n    return None\n"
+    assert with_preflight(check) == with_preflight("\n\n" + check, "/two")
+    assert with_preflight(check) != with_preflight(check.replace("None", "'no'"))
 
 
 @pytest.mark.parametrize("permission", sorted(KNOWN_PERMISSIONS))

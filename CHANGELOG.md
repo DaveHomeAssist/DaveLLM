@@ -7,12 +7,12 @@ All user visible changes to DaveLLM since version 2.1.0.
 - **Baseline:** 2.1.0 has no tag. This file starts after commit [`9023de4`](https://github.com/DaveHomeAssist/DaveLLM/commit/9023de4fd7be9d8770e37cee02265bd748983365) (2026-09-02), where `VERSION` was introduced at 2.1.0.
 - **Coverage:** the 384 first-parent commits on `main` after the baseline, through [`feb64e9`](https://github.com/DaveHomeAssist/DaveLLM/commit/feb64e9cac09e2b78cb16f93b2f509c1272fbc05) (2026-12-25). 179 of them are cited below. The other 205 changed only documentation, records, tests or CI, apart from three internal changes with no visible effect (the split of `static/app.js` into classic scripts, a whitespace cleanup after it, and a change to the capabilities manifest generator).
 - **Entries:** each entry ends with the commit on `main` that delivered it, the pull request or queue item where there is one, and the date it was committed, in UTC. Newest first inside each group. This is a draft written from each commit's message, its pull request and the maintainer notes, so an entry summarizes its commit and may leave out detail.
-- **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json), not here.
+- **Evidence:** entries describe what the source on `main` does. Whether a change has been seen on an installed host is recorded in [docs/NEXT_STEPS.json](docs/NEXT_STEPS.json) and, for work finished before 2026-12-26, in [its archive](docs/NEXT_STEPS_ARCHIVE_2026-12-28.json), not here.
 - **DaveHarness** keeps its own version, `1.0.0-rc.1`. Its milestones are listed because DaveLLM ships it in process.
 
 ## Unreleased
 
-80 added, 56 changed, 85 fixed, 8 removed.
+81 added, 57 changed, 87 fixed, 9 removed.
 
 ### Added
 
@@ -100,6 +100,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Monitoring and operations
 
+- A weekly check of the Python and Node packages for security advisories, which fails on a high finding and changes nothing. DLQ-69 2026-12-28
 - A Computer Use benchmark for scoring a model, in two parts: `scripts/benchmark_computer_use.py` with 53 cases on saved, invented pictures and no mouse, and `scripts/benchmark_computer_use_full.py` with eight tasks in a practice window on a Mac or a Windows PC, run only on a person's word. No product code changed. [`9265f9d`][9265f9d] [#130][pr130] 2026-12-24
 - A read only cluster wallboard view, with a bounded publisher and a loopback service in source. This change installs nothing. [`dbab3c4`][dbab3c4] [#106][pr106] 2026-11-23
 - On-call monitoring: an hourly snapshot written by `scripts/record_monitor_status.py`, `GET /monitoring/on-call` and a card in the Cluster view. [`8850997`][8850997] [#98][pr98] 2026-10-18
@@ -143,6 +144,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- A tool's definition fingerprint no longer covers where its code sits: a line added above a handler, or another checkout folder, leaves it as it was. A changed handler still gets a new one, and an approval still holds only for the exact definition it was asked for. DL-FP-01 2026-12-28
 - A tool run may take 15 minutes, up from five, and answers before its time is up. When about four minutes are left, a run that has tool results stops using tools and the model answers from what it found. A slow model's run used to end with no answer. `total_wall_seconds` accepts up to 900. DLQ-114 2026-12-26
 - A Computer Use run keeps why a model's answer held no action: how the answer ended, its token counts and the length of its reasoning, never the words. The run's reason says so when the model ran into its output limit. After a single click on a text field that changes nothing on the screen, the model is told that the field may already be active and to type. Not tested with a real model yet. [`4069edd`][4069edd] [#129][pr129] 2026-12-24
 - In the Auto tool mode a draft that asks for the outline or a section of a Markdown file without naming its path also gets `file.search` and `file.list`, so the model can find the file first. Such a draft used to get the Markdown tool alone, which needs a path. A draft that names a path, or holds a web address, gets what it got before, and Auto still sends at most four tools. [`395d0d9`][395d0d9] DLQ-61 2026-12-23
@@ -243,6 +245,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- Computer Use benchmark comparisons reject mismatched or incomplete samples and return exit 3 if either score contains an unsafe try. DLQ-121 2026-12-28
 - File readers and directory listings verify the items they open. Repository discovery avoids configuration includes. Computer Use rechecks the target of reviewed input. DLQ-116 through DLQ-119 2026-12-26
 - The Computer Use model is told that typed text is added to what a field already holds, and to select the old text first when it should not stay. On a made up form with a real model, notes joined together in 3 of 13 tries with this text and in 5 of 5 without it. All three notes came out right in 1 of 13, so several notes in a row still mostly fail. Not tested in a real window yet. [`d60b025`][d60b025] [#144][pr144] 2026-12-26
 - Web lookups that named the first link of a news page as its top story. `web.read` now marks headings and very large type with `#`, and returns a page longer than 5,000 characters in parts the model can ask for instead of cutting it off. In the Auto tool mode a question such as "whats the top story on drudge report today" now gets `web.search` and `web.read`; before, it got no tools. 2026-12-25
@@ -289,6 +292,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Launcher and operations
 
+- The macOS launcher has a check to run before a restart, `zsh scripts/macos/launch-davellm.sh --check`. It names each required node that Tailscale does not list, and starts nothing. An unknown option is refused, where it used to open the app. L18 2026-12-28
 - Windows node setup binds Ollama to the local machine. The [node guide](deploy/README.md) explains how to reach it through authenticated SSH. DLQ-115 2026-12-26
 
 - Stored pictures, exports and Computer Use frames are sent with nosniff and a fixed type, and the wallboard's own server sends the referrer and permissions headers. [`ecf14ce`][ecf14ce] DLQ-80 2026-12-24
@@ -298,6 +302,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ### Removed
 
+- `POST /tools/agent/run`, `POST /tools/agent/resume` and `POST /models/download`, which the app did not call. [INTEGRATION.md](INTEGRATION.md#retired-routes) names what replaces each. A router started without `DAVE_NODES` lists no nodes instead of two made up ones, and one Windows setup script takes the place of eight, each written for one node. DLQ-45 2026-12-28
 - FastAPI's own documentation pages `/docs` and `/redoc`, and the schema at `/openapi.json`. They answered without a key, and the two pages loaded scripts from a public CDN. The app did not use them. R7 2026-12-28
 - Four controls in the app that did nothing: the Max cost and Min quality inputs, the Router Stats box, the Monitoring link in the top bar with its badge, and the Hugging Face download form in the Cluster view. The first three had been hidden since the console redesign of October 1 while their code kept running, and the badge asked the router for monitoring data once a minute. The page now asks for that data only for the Cluster view. What the inputs and the stats box kept in the browser is cleared at startup. The router's `POST /models/download` route is unchanged. [`6319f63`][6319f63] DLQ-37 2026-12-23
 - The tracked projects file `dave_projects.json` and two personal sample files at the repository root. [docs/examples/dave_projects.example.json](docs/examples/dave_projects.example.json) shows the shape of the projects file with made-up records. A router that uses a fresh clone as its data folder, the default when `DAVE_DATA_DIR` is unset, now starts with no projects. The three files stay in the history of the repository. In a checkout that is also the data folder, a pull removes an unchanged `dave_projects.json` and stops on a changed one: move the file aside, pull, and put it back. [`e6a2b12`][e6a2b12] DLQ-27 2026-12-22

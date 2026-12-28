@@ -2,6 +2,8 @@
 
 Written 2026-12-23 against `main` at `efa45ca` (queue task DLQ-44). This is a brief. It changes no code, and none of its options starts without Dave's word.
 
+**Outcome, 2026-12-28: option B is built.** One thing differs from the trial below. The digest is not made with `marshal` at all, because the older format the last probe names refuses a constant slice such as `value[1:3]`, which Python 3.14 keeps among a function's constants. The code is written out by type and value instead, which also gives the same value in every process. The rest of this page is the brief as it was written.
+
 ## Problem
 
 An approval is tied to the tool's definition as it was when the call paused. DaveHarness keeps that definition as a fingerprint: one SHA-256 over the tool's name, description, schema, permission, approval flag, timeout, cancellation mode, its two handler flags, and the provenance of its handler and of its approval preflight (`ToolDefinition.fingerprint` in `daveharness/registry.py`). The provenance holds the module, the qualified name, the captured state, and a digest of the compiled code, taken as `marshal.dumps(code)`.

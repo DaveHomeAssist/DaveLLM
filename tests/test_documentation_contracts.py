@@ -212,7 +212,7 @@ def test_daveharness_execution_semantics_are_documented_consistently():
         assert "0.8.0" in content
         assert "0.9.0" in content
     for name in ("project_spec", "maintainer", "readme", "integration", "decision"):
-        assert "/tools/agent/resume" in documents[name]
+        assert "/tools/agent/runs" in documents[name]
         assert "deadline_abandoned" in documents[name]
         assert "300" in documents[name]
 

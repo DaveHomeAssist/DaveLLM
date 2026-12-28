@@ -63,12 +63,16 @@ class Live:
     def __init__(self, client, mock, replies, delay=0.0):
         self.client, self.mock, self.requests, self.replies, self.delay = client, mock, [], list(replies), delay
         self.answered = 0
+        self.may_answer = threading.Event()  # clear it to hold the model's reply back
+        self.may_answer.set()
         inventory(mock)
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=self.answer)
 
     async def answer(self, request):
         self.requests.append(json.loads(request.content))
         await asyncio.sleep(self.delay)
+        while not self.may_answer.is_set():
+            await asyncio.sleep(0.01)
         self.answered += 1
         return self.replies.pop(0) if self.replies else ollama_chat_json("All done.")
 
@@ -535,11 +539,13 @@ def test_a_lapsed_approval_ends_the_run_and_stop_and_approve_still_answer(live, 
 
 def test_a_pause_longer_than_the_time_limit_does_not_end_the_run(live):
     # Whatever was chosen before the pause is looked at again: you may have used the PC meanwhile.
-    session = live([reply(call("computer.click", CLICK)), reply(call("computer.click", CLICK))], delay=0.1)
+    session = live([reply(call("computer.click", CLICK)), reply(call("computer.click", CLICK))])
+    session.may_answer.clear()  # the reply comes after the pause, however slow the machine is
     run_id = session.start(total_wall_seconds=5.0)  # room for a busy machine
     while not session.requests:  # a pause before this holds the question itself
         time.sleep(0.01)
     session.post(f"/computer/runs/{run_id}/pause")
+    session.may_answer.set()
     time.sleep(5.4)
     assert session.get(run_id)["status"] == "paused"
     assert session.actions == []

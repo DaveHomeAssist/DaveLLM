@@ -139,12 +139,12 @@ The launcher checks that the agent's SSH process owns the listener before probin
 
 The backend service resolves its Tailscale peers each time it starts, so a restart needs what the first start needed. Before you restart it on purpose, for example after an update:
 
-1. Confirm Tailscale is connected to the tailnet that lists both required peers, `dominic` and `walter` (`tailscale status` lists them). A healthy `GET /health` does not show this, because a running backend keeps the node list it built when it started.
+1. From the repository, run `zsh scripts/macos/launch-davellm.sh --check`. It looks for what a start needs: the Python and Node packages, the key in the Keychain, Tailscale, and both required peers, `dominic` and `walter`. It starts and changes nothing, and it prints no key and no address. Restart only when it ends with `check passed` (exit status 0). On `check failed`, or any other message that ends it, leave the running backend alone and fix what it names first. A peer whose Ollama does not answer is named too, but does not fail the check, because the backend starts without it. A healthy `GET /health` shows none of this, because a running backend keeps the node list it built when it started. Launchers from before this option ignore it and open the app, so update the checkout first.
 2. Confirm no reply or tool run is in progress. A restart can cut a streaming reply short, and a tool run does not survive it, because run state is kept in memory only.
 
 If the app says that the program on the port did not prove that it is this DaveLLM router, the router is older than the app, or the two hold different keys. Restart the router after an update, before you open the app. If the message stays, look at what listens on the port.
 
-If the service does not answer `GET /health` after a restart, read `~/Library/Logs/DaveLLM/backend.error.log`. The service script writes its reason there, for example `DaveLLM launcher: Tailscale peer not found: dominic`. launchd runs the script again about every 10 seconds, so the backend starts without another restart once the cause is gone. Until then the app is unavailable, including the local node on the Mac named `Mickey`.
+If the service does not answer `GET /health` after a restart, read `~/Library/Logs/DaveLLM/backend.error.log`. The service script writes its reason there, for example `DaveLLM launcher: Tailscale peer not found: dominic`. launchd runs the script again about every 10 seconds, so the backend starts without another restart once the cause is gone. This is how it stays: the backend does not start with only some of the required peers. Until then the app is unavailable, including the local node on the Mac named `Mickey`.
 
 ### Install local dictation on macOS
 
@@ -319,6 +319,12 @@ What the pins do not cover: packages that the pinned ones bring with them, for e
 
 A pin change is a commit of its own and never part of another change, so a red run points at it.
 
+### The weekly advisory check
+
+The workflow `.github/workflows/advisories.yml` asks for advisories every Monday, also in a week without a push. `pip-audit` reads the three requirement files with the packages they bring along, and `npm audit` reads the lockfile. It fails on a high or critical finding and changes nothing. A Python advisory whose severity GitHub's advisory database does not give fails too, marked `[unknown]`, so that a person looks at it. Lower findings are printed in the step "Python packages" and do not fail it. GitHub mails a failed scheduled run to the person who last changed its schedule, and it turns a schedule off in a public repository that saw no activity for 60 days.
+
+When it fails, read the line that names the package. For a pinned package follow the steps below. For a package a pinned one brings along, raise the pinned one, or wait for its release and write down why the finding does not reach this project. Start it by hand from the Actions page or with `gh api -X POST repos/<owner>/<repository>/actions/workflows/advisories.yml/dispatches -f ref=main`.
+
 ### How to raise a pin
 
 1. Read the release notes of every version between the pin and the target. FastAPI, Starlette and Pydantic move together, because FastAPI states the Starlette and Pydantic ranges it accepts.
@@ -329,19 +335,19 @@ A pin change is a commit of its own and never part of another change, so a red r
 
 ### Notes on single pins
 
-- `httpx2` is a test tool only. Starlette's test client runs on it and warns when it has to fall back to `httpx`. The router's own calls to Ollama and the web use `httpx`, and the tests mock those with `respx`. The image client (ComfyUI) and the model download route use `requests`.
+- `httpx2` is a test tool only. Starlette's test client runs on it and warns when it has to fall back to `httpx`. The router's own calls to Ollama and the web use `httpx`, and the tests mock those with `respx`. The image client (ComfyUI) uses `requests`.
 - `pypdf` is on its 7 line because the fix for CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w, memory use on oversized cmap entries) was released in 7.2.0 and not for the 6 line.
 - `pytest.ini` sets `asyncio_default_fixture_loop_scope = function`, which `pytest-asyncio` asks for. Without it every run starts with a deprecation warning.
 
 ### Actions in the CI workflow
 
-`.github/workflows/ci.yml` uses four GitHub actions: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one across all jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
+The workflows use four GitHub actions, `.github/workflows/ci.yml` all of them: `actions/checkout`, `actions/setup-python`, `actions/setup-node` and `actions/upload-artifact`. Each is named by its major version, the same one across all jobs, and `tests/test_ci_workflow.py` holds that version in its `ACTIONS` table. A `uses:` line with another version, or with an action the table does not name, fails the tests.
 
 Each version of an action names the Node release it runs on. When GitHub retires that release, the runner forces the action onto a newer one and every job log gains deprecation notices. That is the sign to raise it:
 
 1. Search the job logs of a run on `main` for `deprecat`. A notice that begins `Node.js <version> is deprecated` names the actions it is about. The logs come from `gh api repos/<owner>/<repository>/actions/jobs/<job id>/logs`.
 2. Read the release notes of every major version between the one in use and the newest. These actions follow semantic versioning, so an input is removed or a default changed at a major version: check each input the workflow sets (`python-version`, `cache`, `node-version`, `name`, `path`, `if-no-files-found`).
-3. Change the version in `ACTIONS` and in every job of the workflow in one commit, with nothing else in it.
+3. Change the version in `ACTIONS` and in every job of `ci.yml` and `advisories.yml` in one commit, with nothing else in it.
 4. Deliver as usual, then search the job logs of the run on `main` again. The step "Set up job" of each job names every action it downloaded, with the commit the version stood for at that time.
 
 The same test file holds the browser install to a step and a time limit of its own. The install fetches system packages and the browser from other hosts, about half a minute on a usual day. A fixture step that also installed the browser once failed on a slow download before any fixture had started, so keep new fixture steps behind the install step and under its condition. A failed install is tried once more in the same step, inside the same limit.

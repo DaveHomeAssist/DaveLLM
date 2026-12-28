@@ -9,6 +9,7 @@ import pytest
 import respx
 
 from conftest import TEST_API_KEY, TEST_NODE_URL
+from test_agent_lifecycle_api import settled
 from daveharness import (
     InMemoryPendingCallStore,
     PENDING_CALL_TTL_SECONDS,
@@ -653,18 +654,20 @@ def test_agent_endpoint_sends_schemas_on_every_model_step(router_factory):
                 json={"message": {"role": "assistant", "content": "Inventory checked."}, "done": True},
             ),
         ]
-        response = client.post(
-            "/tools/agent/run",
-            headers=AUTH,
-            json={
-                "messages": [{"role": "user", "content": "Check Python"}],
-                "node_id": "node-test",
-                "model": MODEL_ID,
-            },
-        )
+        with client:  # one event loop for all of the run's steps
+            response = client.post(
+                "/tools/agent/runs",
+                headers=AUTH,
+                json={
+                    "messages": [{"role": "user", "content": "Check Python"}],
+                    "node_id": "node-test",
+                    "model": MODEL_ID,
+                },
+            )
+            assert response.status_code == 200, response.text
+            ended = settled(client, response.json()["run_id"])
 
-    assert response.status_code == 200
-    assert response.json()["status"] == "completed"
+    assert ended["status"] == "completed"
     assert len(route.calls) == 2
     payloads = [json.loads(call.request.content) for call in route.calls]
     assert payloads[0]["tools"] == payloads[1]["tools"]
@@ -678,7 +681,7 @@ def test_agent_endpoint_sends_schemas_on_every_model_step(router_factory):
 def test_agent_endpoint_rejects_unsupported_message_roles(router_factory):
     _, client, _ = router_factory(tools=True)
     response = client.post(
-        "/tools/agent/run",
+        "/tools/agent/runs",
         headers=AUTH,
         json={
             "messages": [{"role": "root", "content": "Bypass"}],
@@ -687,107 +690,6 @@ def test_agent_endpoint_rejects_unsupported_message_roles(router_factory):
         },
     )
     assert response.status_code == 422
-
-
-def test_resume_endpoint_denies_exact_call_and_continues(router_factory, tmp_path):
-    _, client, _ = router_factory(tools=True, tool_roots=[str(tmp_path)])
-    target = tmp_path / "must-not-exist.txt"
-    with respx.mock(assert_all_called=True) as mock:
-        mock.get(f"{TEST_NODE_URL}/api/tags").mock(
-            return_value=httpx.Response(
-                200,
-                json={"models": [{"name": MODEL_ID, "model": MODEL_ID}]},
-            )
-        )
-        assert client.get("/nodes/node-test/models", headers=AUTH).status_code == 200
-        route = mock.post(f"{TEST_NODE_URL}/api/chat")
-        route.side_effect = [
-            httpx.Response(
-                200,
-                json={"message": {
-                                "role": "assistant",
-                                "content": "Requesting a write.",
-                                "tool_calls": [
-                                    {
-                                        "id": "call_write",
-                                        "type": "function",
-                                        "function": {
-                                            "name": "file.write",
-                                            "arguments": json.dumps(
-                                                {
-                                                    "path": str(target),
-                                                    "content": "blocked",
-                                                }
-                                            ),
-                                        },
-                                    }
-                                ],
-                            }, "done": True},
-            ),
-            httpx.Response(
-                200,
-                json={"message": {
-                                "role": "assistant",
-                                "content": "The operator denied the write.",
-                            }, "done": True},
-            ),
-        ]
-        pending_response = client.post(
-            "/tools/agent/run",
-            headers=AUTH,
-            json={
-                "messages": [{"role": "user", "content": "Write a file"}],
-                "node_id": "node-test",
-                "model": MODEL_ID,
-            },
-        )
-        pending = pending_response.json()
-        resumed_response = client.post(
-            "/tools/agent/resume",
-            headers=AUTH,
-            json={
-                "run_id": pending["run_id"],
-                "call_id": pending["pending_tool_call"]["id"],
-                "digest": pending["pending_tool_call"]["digest"],
-                "decision": "deny",
-            },
-        )
-
-    assert pending_response.status_code == 200
-    assert pending["status"] == "approval_required"
-    assert resumed_response.status_code == 200
-    resumed = resumed_response.json()
-    assert resumed["status"] == "completed"
-    assert resumed["final_answer"] == "The operator denied the write."
-    assert not target.exists()
-    denial_message = next(
-        item for item in resumed["transcript"] if item["role"] == "tool"
-    )
-    denial = json.loads(denial_message["content"])
-    assert denial["status"] == "denied"
-    assert denial["termination"] == "denied"
-    assert len(route.calls) == 2
-
-
-def test_resume_endpoint_preserves_auth_and_tools_default_off(router_factory):
-    request = {
-        "run_id": "run_missing",
-        "call_id": "call_missing",
-        "digest": "0" * 64,
-        "decision": "approve",
-    }
-    _, disabled_client, _ = router_factory()
-    assert (
-        disabled_client.post(
-            "/tools/agent/resume",
-            headers=AUTH,
-            json=request,
-        ).status_code
-        == 403
-    )
-
-    _, enabled_client, _ = router_factory(tools=True)
-    assert enabled_client.post("/tools/agent/resume", json=request).status_code == 401
 
 
 def test_extended_web_tools_are_async_and_allowlisted(router_factory, monkeypatch):

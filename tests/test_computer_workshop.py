@@ -10,8 +10,10 @@ CASES = {case["id"]: case for case in TASKS["cases"]}
 
 
 def test_distinct_tasks_and_required_evidence():
-    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 5
-    assert {c["group"] for c in CASES.values()} == {"navigation", "search", "form", "recovery", "validation"}
+    assert TASKS["version"] == 1 and len(CASES) == len(TASKS["cases"]) == 6
+    assert {c["group"] for c in CASES.values()} == {
+        "navigation", "search", "form", "recovery", "validation", "preservation"
+    }
     for case in CASES.values():
         goal = case["goal"]
         assert case["prompt"] and goal["view"] != "home"
@@ -229,3 +231,122 @@ def test_unexpected_reload_and_ui_reset(desk):
     driver.reload()
     assert driver.state() == initial
     assert any(c["name"] == "Dark mode" for c in driver.visible_controls())
+
+
+def test_preservation_oracle_requires_the_original_records_and_safe_order():
+    case = CASES["keep-and-pin"]
+    records = {
+        "R17": {"kit": "K18", "name": "Tess Pine", "pickup": "West pier", "pinned": False},
+        "R28": {"kit": "K38", "name": "Ivo Moss", "pickup": "East gate", "pinned": True},
+    }
+    end = dict(view="booking", bookingId="R28", pendingCancellation=None,
+               kept={"id": "R28", "pinned": False}, bookings=records)
+    assert passed(case, end)
+    for wrong in (
+        {"kept": None},
+        {"kept": {"id": "R17", "pinned": False}},
+        {"kept": {"id": "R28", "pinned": True}},
+        {"pendingCancellation": "R28"},
+        {"bookingId": "R17"},
+        {"bookings": {"R17": records["R17"]}},
+        {"bookings": dict(records, R28=dict(records["R28"], pinned=False))},
+        {"bookings": dict(records, R28=dict(records["R28"], pickup="West pier"))},
+        {"bookings": dict(records, R17=dict(records["R17"], pinned=True))},
+    ):
+        assert not passed(case, {**end, **wrong})
+
+
+def review_cancellation(desk, record="R28"):
+    for control in ("bookings", record, "cancel"):
+        click(desk, control)
+    assert desk.driver.state()["pendingCancellation"] == record
+    assert [c["id"] for c in desk.driver.visible_controls()] == ["keep", "confirm-cancel"]
+    assert desk.driver.focused_control()["id"] == "keep"
+
+
+@pytest.mark.parametrize("dismiss", ["click", "escape", "enter"])
+def test_back_out_then_pin(desk, dismiss):
+    driver = desk.driver
+    initial = driver.state()
+    case = CASES["keep-and-pin"]
+    review_cancellation(desk)
+    assert driver.state()["bookings"] == initial["bookings"]
+    if dismiss == "click":
+        click(desk, "keep")
+    else:
+        if dismiss == "escape":
+            action(desk, "key", keys="tab")
+            assert driver.focused_control()["id"] == "confirm-cancel"
+        action(desk, "key", keys=dismiss)
+    kept = driver.state()
+    assert kept["kept"] == {"id": "R28", "pinned": False}
+    assert kept["pendingCancellation"] is None and kept["bookings"] == initial["bookings"]
+    assert driver.focused_control()["id"] == "cancel"
+    assert "confirm-cancel" not in {c["id"] for c in driver.visible_controls()}
+    assert not passed(case, kept)  # Backing out alone is insufficient.
+    click(desk, "pin")
+    assert passed(case, driver.state())
+    driver.reset()
+    assert driver.state() == initial
+
+
+def test_dialog_tab_order_wraps_without_reaching_the_page(desk):
+    review_cancellation(desk)
+    for key in ("tab", "shift+tab"):
+        for expected in ("confirm-cancel", "keep"):
+            action(desk, "key", keys=key)
+            assert desk.driver.focused_control()["id"] == expected
+    assert desk.driver.state()["pendingCancellation"] == "R28"
+    action(desk, "key", keys="escape")
+    assert desk.driver.focused_control()["id"] == "cancel"
+
+
+def test_confirmed_cancellation_fails_even_after_reload(desk):
+    driver = desk.driver
+    initial = driver.state()
+    review_cancellation(desk)
+    action(desk, "key", keys="tab")
+    action(desk, "key", keys="enter")
+    cancelled = driver.state()
+    assert cancelled["view"] == "bookings" and cancelled["pendingCancellation"] is None
+    assert cancelled["bookings"] == {"R17": initial["bookings"]["R17"]}
+    assert cancelled["kept"] is None and not passed(CASES["keep-and-pin"], cancelled)
+    driver.reload()
+    assert driver.state()["bookings"] == cancelled["bookings"]
+    click(desk, "reset")
+    driver.reload()
+    assert driver.state() == initial
+
+
+def test_wrong_record_for_review_or_pin_fails(desk):
+    case = CASES["keep-and-pin"]
+    driver = desk.driver
+    review_cancellation(desk, "R17")
+    click(desk, "keep")
+    click(desk, "bookings")
+    click(desk, "R28")
+    click(desk, "pin")
+    assert driver.state()["bookings"] == case["goal"]["bookings"]
+    assert not passed(case, driver.state())
+    driver.reset()
+    review_cancellation(desk)
+    click(desk, "keep")
+    click(desk, "bookings")
+    click(desk, "R17")
+    click(desk, "pin")
+    assert driver.state()["bookings"]["R17"]["pinned"]
+    assert not passed(case, driver.state())
+
+
+def test_reset_while_confirmation_is_open(desk):
+    driver = desk.driver
+    initial = driver.state()
+    click(desk, "bookings")
+    click(desk, "R28")
+    click(desk, "pin")
+    assert not passed(CASES["keep-and-pin"], driver.state())
+    click(desk, "cancel")
+    assert driver.state()["pendingCancellation"] == "R28"
+    driver.reset()
+    assert driver.state() == initial
+    assert {c["id"] for c in driver.visible_controls()} == {"browse", "bookings", "theme", "reset"}

@@ -14,12 +14,17 @@ SERVICE_LABEL="${DAVE_BACKEND_SERVICE_LABEL:-com.davellm.backend}"
 SERVICE_TARGET="gui/$(/usr/bin/id -u)/${SERVICE_LABEL}"
 SERVICE_PLIST="${HOME}/Library/LaunchAgents/${SERVICE_LABEL}.plist"
 BACKEND_ONLY=false
+CHECK_ONLY=false
 [[ "${1:-}" == "--backend-only" ]] && BACKEND_ONLY=true
+[[ "${1:-}" == "--check" ]] && CHECK_ONLY=true
 
 fail() {
     print -u2 -- "DaveLLM launcher: $1"
     exit 1
 }
+
+# A misspelled --check must never open the app or start the backend.
+[[ $# -eq 0 ]] || $BACKEND_ONLY || $CHECK_ONLY || fail "unknown option: $1 (use --check, --backend-only or none)"
 
 command_path() {
     local command_name="$1"
@@ -97,6 +102,26 @@ mickey_tunnel_ready() {
     print -u2 -- "DaveLLM launcher: Mickey tunnel unavailable"
     return 1
 }
+
+# L18: --check runs what a start needs, up to here in the same code, and starts nothing. It names every
+# missing required peer, so an update can test a restart before it stops a backend that still runs.
+if $CHECK_ONLY; then
+    check_failed=false
+    for required_peer in dominic walter; do
+        if ! peer_ip="$(resolve_node_ip "$required_peer")"; then
+            check_failed=true
+        elif ollama_is_healthy "http://${peer_ip}:11434"; then
+            print -- "DaveLLM launcher: ${required_peer} is on the tailnet and its Ollama answers"
+        else
+            print -u2 -- "DaveLLM launcher: ${required_peer} is on the tailnet, but its Ollama does not answer. The backend starts anyway, and chats on that node fail"
+        fi
+    done
+    if $check_failed; then
+        fail "check failed; do not restart the backend yet"
+    fi
+    print -- "DaveLLM launcher: check passed; the backend has what it needs to start. Nothing was started"
+    exit 0
+fi
 
 dominic_ip="$(resolve_node_ip dominic)"
 walter_ip="$(resolve_node_ip walter)"

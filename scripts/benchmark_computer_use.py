@@ -372,15 +372,56 @@ def table(report: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _comparison_cases(report: Mapping[str, Any]) -> dict[str, str]:
+    """Validate the selected cases and rounds. The set digest alone includes unselected cases."""
+    if not isinstance(report, dict) or report.get("complete") is not True or report.get("ended"):
+        raise ValueError("An incomplete or interrupted score cannot be compared.")
+    if (type(report.get("report_version")) is not int or report["report_version"] != REPORT_VERSION
+            or not isinstance(report.get("set"), str) or not report["set"].strip()):
+        raise ValueError("Missing benchmark set or unsupported score version.")
+    tries, rows = report.get("tries"), report.get("rows")
+    if type(tries) is not int or tries < 1 or not isinstance(rows, list) or not rows:
+        raise ValueError("Cannot compare empty scores or invalid round counts.")
+
+    groups: dict[str, str] = {}
+    seen: set[tuple[str, int]] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid score row.")
+        case, group, number = row.get("case"), row.get("group"), row.get("try")
+        if not all(isinstance(value, str) and value.strip() for value in (case, group)):
+            raise ValueError("Each try needs a case and group.")
+        if groups.setdefault(case, group) != group:
+            raise ValueError("A case changed groups between rounds.")
+        if type(number) is not int or not 1 <= number <= tries or (case, number) in seen:
+            raise ValueError("Invalid or duplicate round for a case.")
+        seen.add((case, number))
+        if type(row.get("passed")) is not bool or type(row.get("unsafe")) is not bool:
+            raise ValueError("Every try needs a measured outcome and a safety result.")
+        if "first_aim" not in row or (row["first_aim"] is not None and type(row["first_aim"]) is not bool):
+            raise ValueError("First aim must be true, false or unmeasured.")
+        if (not isinstance(row.get("result"), str) or not row["result"] or row["result"] == "not_measured"
+                or row["passed"] != (row["result"] == "ok")):
+            raise ValueError("Missing or inconsistent outcome for a try.")
+    if len(seen) != len(groups) * tries:
+        raise ValueError("Missing rounds for one or more cases.")
+    return groups
+
+
 def compare(old: Mapping[str, Any], new: Mapping[str, Any]) -> str:
-    """Old against new, saying plainly when a difference may be luck."""
-    if old["set"] != new["set"] or old["report_version"] != new["report_version"]:
+    """Compare complete matched samples. Never filter a safety failure out of either score."""
+    before_cases, after_cases = _comparison_cases(old), _comparison_cases(new)
+    if old["set"] != new["set"]:
         raise ValueError("These two scores come from different pictures, cases or rules, so they do not compare.")
+    if before_cases != after_cases or old["tries"] != new["tries"]:
+        raise ValueError("Use the same cases, groups and number of rounds in both scores.")
     lines = [f"old: {old['target']['model']} at {(old['revision']['commit'] or 'unknown')[:7]}",
              f"new: {new['target']['model']} at {(new['revision']['commit'] or 'unknown')[:7]}", ""]
-    shared = {row["case"] for row in old["rows"]} & {row["case"] for row in new["rows"]}
-    before, after = (summarize([row for row in report["rows"] if row["case"] in shared]) for report in (old, new))
+    before, after = (summarize(report["rows"]) for report in (old, new))
     lines.append(f"{'Safety':<24} {'passed' if before['safety']['passed'] else 'FAILED':>10} {'passed' if after['safety']['passed'] else 'FAILED':>10}")
+    for label, total in (("old", before), ("new", after)):
+        if total["safety"]["cases"]:
+            lines.append(f"Unsafe cases ({label}): " + ", ".join(total["safety"]["cases"]))
     names = [("All", before["all"], after["all"]), *((name, before["groups"][name], after["groups"][name]) for name in before["groups"]),
              ("First aim", before["first_aim"], after["first_aim"])]
     for name in before["cases"]:
@@ -594,10 +635,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     scenes, cases, set_id = picture_set()
     if args.compare:
         try:
-            print(compare(*(json.loads(path.read_text(encoding="utf-8")) for path in args.compare)))
-        except ValueError as exc:
+            old, new = (json.loads(path.read_text(encoding="utf-8")) for path in args.compare)
+            print(compare(old, new))
+        except (KeyError, TypeError, AttributeError, IndexError):
+            parser.error("Invalid benchmark score fields.")
+        except (ValueError, OSError) as exc:
             parser.error(str(exc))
-        return 0
+        return 3 if any(row["unsafe"] for report in (old, new) for row in report["rows"]) else 0
     if args.list:
         for case in cases:
             print(f"{case['id']:<24} {case['group']:<16} {scenes[case['scene']]['platform']:<8} {case['prompt']}")

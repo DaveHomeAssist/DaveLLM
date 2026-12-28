@@ -313,7 +313,7 @@
       "timeout_seconds": 10.0
     }
   },
-  "_comment": "DaveLLM tool catalog. TOOL_REGISTRY, HARNESS_REGISTRY, default_tools and handler_code pin the qualified built-in tools from main before extended tools: every fingerprint input except the path-dependent compiled-code digest, plus each handler's first/last line and source digest. extended_tools and extended_handler_code pin the DAVE_ENABLE_EXTENDED_TOOLS definitions and handlers the same way. extended_preflight_code pins each extended tool's approval preflight, whose code provenance is part of its fingerprint; qualified tools declare none, so their fingerprints are unchanged. notion_tools and notion_handler_code pin the DAVE_ENABLE_NOTION_TOOLS definitions and handlers the same way.",
+  "_comment": "DaveLLM tool catalog. TOOL_REGISTRY, HARNESS_REGISTRY, default_tools and handler_code pin the qualified built-in tools from main before extended tools: every fingerprint input except the digest of the compiled code, which depends on the Python version, plus a digest of each handler's source. Where a handler sits in app.py is not pinned. extended_tools and extended_handler_code pin the DAVE_ENABLE_EXTENDED_TOOLS definitions and handlers the same way. extended_preflight_code pins each extended tool's approval preflight, whose code provenance is part of its fingerprint; qualified tools declare none, so their fingerprints are unchanged. notion_tools and notion_handler_code pin the DAVE_ENABLE_NOTION_TOOLS definitions and handlers the same way.",
   "default_tools": [
     "file.append",
     "file.read",
@@ -323,88 +323,54 @@
   ],
   "extended_handler_code": {
     "chat.search": {
-      "first_line": 1477,
-      "last_line": 1478,
       "source_sha256": "0f713c3ada1bba3a43b83599150539ae99b58c842fa4e7b80d615cf1151922c3"
     },
     "cluster.status": {
-      "first_line": 1481,
-      "last_line": 1482,
       "source_sha256": "ce74b0e9221331cb8c51c0046e0565b6b1b2b8c891e6ec4d7b039ccaed3b763e"
     },
     "file.edit": {
-      "first_line": 1490,
-      "last_line": 1491,
       "source_sha256": "ad77e0a45088a1d88151de0fced93be6e590ca33802a246c205e141f498a7b29"
     },
     "file.list": {
-      "first_line": 1344,
-      "last_line": 1345,
       "source_sha256": "c9c21a65b12f0db55a6c7e50e0c56ebba192b9b9cb6c30cf0a85afe8f3ecf8a9"
     },
     "file.read_lines": {
-      "first_line": 1352,
-      "last_line": 1353,
       "source_sha256": "e83a66cb31f169e6de561559aa520607766896befee925619ac441161ee7dafc"
     },
     "file.search": {
-      "first_line": 1348,
-      "last_line": 1349,
       "source_sha256": "6c9741c74ac57d7642a474d46577fb3d501f1647b21afc19af57949f951d77a8"
     },
     "git.diff": {
-      "first_line": 1380,
-      "last_line": 1381,
       "source_sha256": "eeb0076c57d37e95a7cc8fcd71a26643d9271c44c8d79b5fb1d09c6d43d10d6c"
     },
     "git.log": {
-      "first_line": 1384,
-      "last_line": 1385,
       "source_sha256": "7519d9ab1c6c9d5ca62edc9c045a230f371afa4926dff9875a7570889f504782"
     },
     "git.show": {
-      "first_line": 1388,
-      "last_line": 1389,
       "source_sha256": "603217746b39bd566766d3ed6ab2e0cefb7b9ccabab43f5f9dbfdc2c3f6332cf"
     },
     "git.status": {
-      "first_line": 1376,
-      "last_line": 1377,
       "source_sha256": "89e54982861e60fe3aa4a201c762f27eabca4bdc45e1a00f650c22da295173a7"
     },
     "md.outline": {
-      "first_line": 1362,
-      "last_line": 1363,
       "source_sha256": "6390a25ccdd6e82bcd57ce2dc0db68c2efc1f21f7f90f13e0fbbe038d65c2a4e"
     },
     "md.section": {
-      "first_line": 1366,
-      "last_line": 1367,
       "source_sha256": "208331c8b262fbf7b981c5265a8a2cdb64aa72228ac16df92e6a866d4cd3a102"
     },
     "project.artifacts": {
-      "first_line": 1473,
-      "last_line": 1474,
       "source_sha256": "e0381d8f38f8884fc8775b6fe8b56465ea89fe41519b6652df35f5c74389303d"
     },
     "project.brain.read": {
-      "first_line": 1469,
-      "last_line": 1470,
       "source_sha256": "aaca3057229faf3af1082180926666cd5f26f0f738b8af49ebd83795b278e214"
     },
     "project.notepad.read": {
-      "first_line": 1465,
-      "last_line": 1466,
       "source_sha256": "f040a420e928e1a4ae5a0e8c8811e1a2a9c8d3e06aa1c23377bdac3e313aac87"
     },
     "web.read": {
-      "first_line": 1517,
-      "last_line": 1521,
       "source_sha256": "d285720e910ff89f7a6a543b420588854b096d56d784282c4ca7484ea9a76540"
     },
     "web.search": {
-      "first_line": 1513,
-      "last_line": 1514,
       "source_sha256": "a0bf2396b0a0aa116d77e3e412b6ea075ac63d807867a3b13fc0a169d28ab635"
     }
   },
@@ -1047,50 +1013,32 @@
   },
   "handler_code": {
     "file.append": {
-      "first_line": 1191,
-      "last_line": 1207,
       "source_sha256": "27db0765bbe0a9b0661dbc444aa54730ac8dd886a3a4264b92ef506ec489bf40"
     },
     "file.read": {
-      "first_line": 1155,
-      "last_line": 1169,
       "source_sha256": "2f32d8dd57bc429599af29fd0962d3ea88864aad5072a80545ad3d08284b8b5e"
     },
     "file.write": {
-      "first_line": 1171,
-      "last_line": 1189,
       "source_sha256": "f9663b7da66f6b9028c127d7e87339e2a91ac07b48f38b75d001629d93dcc717"
     },
     "shell.exec": {
-      "first_line": 1269,
-      "last_line": 1299,
       "source_sha256": "9a46ffd51e47180d69652cc567c8673e6531e67af7493c381557708753eefb79"
     },
     "system.info": {
-      "first_line": 1248,
-      "last_line": 1267,
       "source_sha256": "0e52a6767ec2136ebd9bfb83778ffa5cd9b26f82dc1cc1ed0656143aafbdd653"
     },
     "web.fetch": {
-      "first_line": 1209,
-      "last_line": 1246,
       "source_sha256": "4d792e7fffc6f3262c9bdb440e3272f0407931b3b6f53dfa6100951bd4df6bd6"
     }
   },
   "notion_handler_code": {
     "notion.block.update": {
-      "first_line": 1570,
-      "last_line": 1572,
       "source_sha256": "7d4e4bb320ae56f8e9823d8220bd28f25ba4461cc9b590a8c14cf9697f077fcd"
     },
     "notion.page.append": {
-      "first_line": 1565,
-      "last_line": 1567,
       "source_sha256": "101e40944c4ee2a55cf3474bb0ee83bb274393dc778649ccc161724dc5ecbf9d"
     },
     "notion.page.read": {
-      "first_line": 1560,
-      "last_line": 1562,
       "source_sha256": "6545dd66c23ae4a86821cd5aa05b602d08db4f6cc67f2d0c45e6347997ecd390"
     }
   },
@@ -1259,20 +1207,14 @@
   },
   "extended_preflight_code": {
     "file.edit": {
-      "first_line": 1578,
-      "last_line": 1587,
       "source_sha256": "79c5fb9b608d5168377bfe8e23e8928f0945c7feb5c73865c2551e52e1893ff9"
     }
   },
   "notion_preflight_code": {
     "notion.page.append": {
-      "first_line": 1590,
-      "last_line": 1594,
       "source_sha256": "664e238c963156bb7f8fd6e634f806ea1e1bd7f0c7f56b5b3fc5fcf298ed0cb4"
     },
     "notion.block.update": {
-      "first_line": 1597,
-      "last_line": 1601,
       "source_sha256": "015875b04998660c51cce85acbcfe97b2666f8ad2765e27e62d143687f658a67"
     }
   }

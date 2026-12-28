@@ -998,16 +998,6 @@ def test_r6_time_spent_waiting_on_approval_does_not_use_the_run_deadline(lifecyc
     assert len(lifecycle.fake.writes()) == 1
 
 
-def test_r6_the_legacy_loop_cannot_pre_approve_a_notion_write(lifecycle):
-    lifecycle.chat.side_effect = _model_turns(APPEND_CALL, (None, "done"))
-    response = lifecycle.client.post("/tools/agent/run", headers=LIFECYCLE_AUTH, json={
-        "messages": [{"role": "user", "content": "go"}], "node_id": "node-test", "model": MODEL_NAME,
-        "approved_tools": ["notion.page.append"]})
-    assert response.status_code == 200, response.text
-    assert notion.NOT_IN_RUN in response.text
-    assert lifecycle.fake.requests == []
-
-
 def test_r6_an_edit_made_while_the_approval_waits_is_never_overwritten(lifecycle):
     block = lifecycle.fake.add_block(lifecycle.page, "paragraph", [rt("draft wording")])
     run_id = lifecycle.start(("notion.page.read", {"page": "adapter-test"}),

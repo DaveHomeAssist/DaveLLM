@@ -22,7 +22,6 @@ from urllib.parse import urljoin, urlparse
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-import requests
 import re
 from fastapi import FastAPI, HTTPException, Depends, Header, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,9 +35,6 @@ from dataclasses import dataclass, field, replace
 
 from daveharness import (
     ApprovalDecision,
-    DEFAULT_ERROR_BUDGET,
-    DEFAULT_STEP_LIMIT,
-    InMemoryPendingCallStore,
     InMemoryRunStore,
     Harness,
     NoopEventSink,
@@ -47,8 +43,6 @@ from daveharness import (
     TERMINAL_RUN_STATUSES,
     ToolDefinition,
     ToolRegistry,
-    resume_executor_loop,
-    run_executor_loop,
     run_tool,
 )
 from project_context import (
@@ -518,8 +512,7 @@ class NodeConfig(BaseModel):
     def normalize(cls, v: str) -> str:
         return _validate_url(v)
 
-# Node config — update IPs to match your LAN
-# Env override: DAVE_NODES='[{"id":"gp66","name":"GP66","url":"http://x.x.x.x:9001"}]'
+# The nodes come from DAVE_NODES alone: '[{"id":"<node-id>","name":"<display-name>","url":"http://<ollama-host>:11434"}]'
 _env_nodes = os.getenv("DAVE_NODES")
 if _env_nodes:
     try:
@@ -537,28 +530,8 @@ if _env_nodes:
         )
         DEFAULT_NODES = []
 else:
-    DEFAULT_NODES = [
-        NodeConfig(
-            id="node-gp66",
-            name="GP66 Leopard — Llama 3.2 7B (fast general)",
-            url="http://PLACEHOLDER_GP66_IP:11434",
-        ),
-        NodeConfig(
-            id="node-katana-1",
-            name="Katana 1 — Code Model (code gen)",
-            url="http://PLACEHOLDER_KATANA1_IP:11434",
-        ),
-        NodeConfig(
-            id="node-katana-2",
-            name="Katana 2 — Qwen VL 7B (vision)",
-            url="http://PLACEHOLDER_KATANA2_IP:11434",
-        ),
-        NodeConfig(
-            id="node-duncan",
-            name="Duncan — Llama 3.1 70B (quality)",
-            url="http://PLACEHOLDER_DUNCAN_IP:11434",
-        ),
-    ]
+    print("❌ DAVE_NODES is not set, so no nodes are registered. See README.md for its format.")
+    DEFAULT_NODES = []
 
 NODE_CONFIGS: List[NodeConfig] = DEFAULT_NODES
 NODE_CYCLE = cycle(NODE_CONFIGS)
@@ -1306,7 +1279,6 @@ TOOL_REGISTRY = ToolRegistry(
 HARNESS_REGISTRY = ToolRegistry(
     async_handler_allowlist=ASYNC_TOOL_HANDLER_ALLOWLIST,
 )
-PENDING_CALL_STORE = InMemoryPendingCallStore()
 # Honored only with DAVE_ENABLE_TOOLS. Kept below the tool handlers: their code
 # provenance, and therefore their definition fingerprints, includes line numbers.
 EXTENDED_TOOLS_ENABLED = TOOLS_ENABLED and _env_flag("DAVE_ENABLE_EXTENDED_TOOLS")
@@ -3863,10 +3835,6 @@ class TemplateConversationRequest(BaseModel):
     template_name: str
     project_id: Optional[str] = None
 
-class ModelDownloadRequest(BaseModel):
-    url: str
-    dest_path: Optional[str] = None
-
 class ProjectCreate(BaseModel):
     output_directory: Optional[str] = None
     name: str
@@ -3983,57 +3951,6 @@ class MemorySearchRequest(BaseModel):
     query: str = Field(default="", max_length=100_000)
 
 
-class AgentRunRequest(BaseModel):
-    messages: List[Dict]
-    node_id: str
-    model: str
-    max_tokens: int = Field(default=2048, ge=1)
-    temperature: float = 0.7
-    step_limit: int = DEFAULT_STEP_LIMIT
-    error_budget: int = DEFAULT_ERROR_BUDGET
-    approved_tools: List[str] = Field(default_factory=list)
-
-    @field_validator("messages")
-    @classmethod
-    def validate_messages(cls, value: List[Dict]) -> List[Dict]:
-        if not value:
-            raise ValueError("At least one message is required")
-        if len(value) > 200:
-            raise ValueError("Message array exceeds 200 entries")
-        if len(json.dumps(value, ensure_ascii=False)) > 1_000_000:
-            raise ValueError("Message payload exceeds 1,000,000 characters")
-        allowed_roles = {"system", "user", "assistant", "tool"}
-        for index, message in enumerate(value):
-            if message.get("role") not in allowed_roles:
-                raise ValueError(f"messages[{index}] has an unsupported role")
-            if "content" not in message and "tool_calls" not in message:
-                raise ValueError(
-                    f"messages[{index}] requires content or tool_calls"
-                )
-        return value
-
-    @field_validator("step_limit")
-    @classmethod
-    def validate_step_limit(cls, value: int) -> int:
-        if not 1 <= value <= 32:
-            raise ValueError("step_limit must be between 1 and 32")
-        return value
-
-    @field_validator("error_budget")
-    @classmethod
-    def validate_error_budget(cls, value: int) -> int:
-        if not 1 <= value <= 8:
-            raise ValueError("error_budget must be between 1 and 8")
-        return value
-
-
-class AgentResumeRequest(BaseModel):
-    run_id: str = Field(min_length=1, max_length=128)
-    call_id: str = Field(min_length=1, max_length=256)
-    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    decision: Literal["approve", "deny"]
-
-
 # DL-TOOLUX-01 A3: DaveHarness counts every failed call; a guessed path or node alias that the
 # model can correct should not end a UI run at the second miss, so the product default is 4.
 LIFECYCLE_ERROR_BUDGET = 4
@@ -4056,7 +3973,21 @@ class LifecycleRunRequest(BaseModel):
     @field_validator("messages")
     @classmethod
     def validate_messages(cls, value: List[Dict]) -> List[Dict]:
-        return AgentRunRequest.validate_messages(value)
+        if not value:
+            raise ValueError("At least one message is required")
+        if len(value) > 200:
+            raise ValueError("Message array exceeds 200 entries")
+        if len(json.dumps(value, ensure_ascii=False)) > 1_000_000:
+            raise ValueError("Message payload exceeds 1,000,000 characters")
+        allowed_roles = {"system", "user", "assistant", "tool"}
+        for index, message in enumerate(value):
+            if message.get("role") not in allowed_roles:
+                raise ValueError(f"messages[{index}] has an unsupported role")
+            if "content" not in message and "tool_calls" not in message:
+                raise ValueError(
+                    f"messages[{index}] requires content or tool_calls"
+                )
+        return value
 
 
 class LifecycleDecisionRequest(BaseModel):
@@ -4224,105 +4155,6 @@ async def get_node_models_endpoint(node_id: str, _auth=Depends(require_api_key))
         "node_name": node.name,
         "models": models,
         "error": error,
-    }
-
-ALLOWED_MODEL_DOWNLOAD_HOSTS = ("huggingface.co", "hf.co")
-MAX_MODEL_DOWNLOAD_REDIRECTS = 5
-
-def _validate_model_download_url(url: str) -> str:
-    """
-    Allow only credential-free URLs whose exact host is Hugging Face (or a
-    subdomain, such as the cdn-lfs endpoints large files redirect to).
-    Substring checks on the netloc are bypassable with userinfo tricks like
-    http://huggingface.co@127.0.0.1:8000/, which is an SSRF against loopback
-    services, so match the parsed hostname exactly.
-    """
-    if not url.startswith(("http://", "https://")):
-        raise HTTPException(400, "Only http/https URLs are supported")
-    parsed = urlparse(url)
-    if parsed.username is not None or parsed.password is not None:
-        raise HTTPException(400, "URLs with embedded credentials are not allowed")
-    host = (parsed.hostname or "").lower()
-    if not any(
-        host == allowed or host.endswith("." + allowed)
-        for allowed in ALLOWED_MODEL_DOWNLOAD_HOSTS
-    ):
-        raise HTTPException(400, "Only Hugging Face URLs are allowed for safety")
-    return url
-
-@app.api_route("/models/download", methods=["POST", "OPTIONS"])
-def download_model(req: ModelDownloadRequest, request: Request, _auth=Depends(require_api_key)):
-    """
-    Download a model file from Hugging Face (or HTTP/HTTPS) into the local models directory.
-    """
-    if request.method == "OPTIONS":
-        return {"status": "ok"}
-    url = _validate_model_download_url(req.url.strip())
-    parsed = urlparse(url)
-
-    dest_root = Path("models")
-    dest_root.mkdir(parents=True, exist_ok=True)
-
-    filename = Path(parsed.path).name or "download.bin"
-    dest_path = Path(req.dest_path).expanduser() if req.dest_path else dest_root / filename
-    if dest_path.is_dir():
-        dest_path = dest_path / filename
-
-    # Safety: keep within repo/models
-    try:
-        dest_path = dest_path.resolve()
-        if dest_root.resolve() not in dest_path.parents and dest_path != dest_root.resolve():
-            raise HTTPException(400, "Destination must be inside the models directory")
-    except Exception:
-        raise HTTPException(400, "Invalid destination path")
-
-    max_bytes = 10 * 1024 * 1024 * 1024  # 10GB cap
-    total = 0
-    wrote_file = False
-    try:
-        # Follow redirects manually so every hop is revalidated against the
-        # Hugging Face allowlist instead of trusting wherever the first
-        # response points.
-        redirects = 0
-        while True:
-            r = requests.get(url, stream=True, timeout=30, allow_redirects=False)
-            if r.status_code in (301, 302, 303, 307, 308):
-                location = r.headers.get("Location", "")
-                r.close()
-                redirects += 1
-                if redirects > MAX_MODEL_DOWNLOAD_REDIRECTS:
-                    raise HTTPException(400, "Too many redirects")
-                if not location:
-                    raise HTTPException(502, "Redirect response missing a Location header")
-                url = _validate_model_download_url(urljoin(url, location).strip())
-                continue
-            break
-        with r:
-            r.raise_for_status()
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(dest_path, "wb") as f:
-                wrote_file = True
-                for chunk in r.iter_content(chunk_size=8 * 1024 * 1024):
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise HTTPException(400, "File too large (over 10GB limit)")
-                    f.write(chunk)
-    except HTTPException:
-        if wrote_file:
-            dest_path.unlink(missing_ok=True)
-        raise
-    except Exception as e:
-        if wrote_file:
-            dest_path.unlink(missing_ok=True)
-        raise HTTPException(500, f"Download failed: {e}")
-
-    return {
-        "status": "downloaded",
-        "url": url,
-        "saved_to": str(dest_path),
-        "size_bytes": total
     }
 
 @app.post("/conversations/{conversation_id}/memories")
@@ -5002,8 +4834,8 @@ def require_model_available_sync(node: NodeConfig, model_id: str) -> None:
 
 
 # DLQ-32: Ollama checks a request that carries tools against the model's capability list and
-# answers HTTP 400 when it has no "tools" entry. The router holds the same list (DLQ-31), so both
-# tool run routes refuse first. One fixed message: it names no model, node or registry path.
+# answers HTTP 400 when it has no "tools" entry. The router holds the same list (DLQ-31), so the
+# tool run route refuses first. One fixed message: it names no model, node or registry path.
 MODEL_WITHOUT_TOOLS = (
     "This model cannot use tools. Choose a model that lists tools, or send the message as plain chat."
 )
@@ -5024,77 +4856,6 @@ def require_tool_capable_model(node: NodeConfig, model_id: str) -> None:
     """Refuse a tool run on a model that cannot call tools, before any node call."""
     if model_lacks_tools(node, model_id):
         raise HTTPException(422, MODEL_WITHOUT_TOOLS)
-
-
-@app.post("/tools/agent/run")
-async def run_agent_endpoint(req: AgentRunRequest, _auth=Depends(require_api_key)):
-    """Run the bounded Ollama executor loop and return its complete transcript."""
-    if not TOOLS_ENABLED:
-        raise HTTPException(403, "Tools are disabled")
-    node = get_node_by_id(req.node_id)
-    await require_model_available(node, req.model)
-    require_tool_capable_model(node, req.model)
-    fit_error = tool_run_fit_error(req.model, req.messages, tool_schema_tokens(TOOL_REGISTRY), req.max_tokens)
-    if fit_error:
-        raise HTTPException(413, fit_error)
-
-    unknown_approvals = sorted(set(req.approved_tools) - set(TOOL_REGISTRY.public_catalog()))
-    if unknown_approvals:
-        raise HTTPException(
-            400,
-            f"Cannot approve unregistered tool(s): {', '.join(unknown_approvals)}",
-        )
-
-    model_requests = 0
-    node_refused_tools = False
-
-    async def invoke_model(messages: List[Dict], schemas: List[Dict]):
-        nonlocal model_requests, node_refused_tools
-        model_requests += 1
-        with NODE_ACTIVITY.track(node.url):  # DL-ROUTE-04
-            try:
-                return await ollama_chat_bounded(
-                    node.url, req.model, messages, tools=schemas, timeout=node_complete_timeout(),
-                    max_bytes=MAX_HARNESS_MODEL_RESPONSE_BYTES, num_predict=req.max_tokens,
-                    temperature=chat_temperature(req.temperature),
-                    options={"num_ctx": chat_num_ctx(req.model)}, keep_alive=CHAT_KEEP_ALIVE,
-                )
-            except OllamaToolsUnsupported:
-                node_refused_tools = model_requests == 1  # a later refusal ends the run with its transcript
-                raise
-
-    outcome = await run_executor_loop(
-        req.messages,
-        invoke_model,
-        registry=TOOL_REGISTRY,
-        step_limit=req.step_limit,
-        error_budget=req.error_budget,
-        approved_tools=set(req.approved_tools),
-        model_timeout_seconds=NODE_TOTAL_TIMEOUT,
-        pending_store=PENDING_CALL_STORE,
-    )
-    if node_refused_tools:
-        # DLQ-32: the node refused the first request, so no tool ran. Same answer as the check above.
-        raise HTTPException(422, MODEL_WITHOUT_TOOLS)
-    return outcome.to_dict()
-
-
-@app.post("/tools/agent/resume")
-async def resume_agent_endpoint(
-    req: AgentResumeRequest,
-    _auth=Depends(require_api_key),
-):
-    """Apply one exact pending decision and continue the bounded loop."""
-    if not TOOLS_ENABLED:
-        raise HTTPException(403, "Tools are disabled")
-    outcome = await resume_executor_loop(
-        run_id=req.run_id,
-        call_id=req.call_id,
-        digest=req.digest,
-        decision=req.decision,
-        pending_store=PENDING_CALL_STORE,
-    )
-    return outcome.to_dict()
 
 
 def _lifecycle_run(run_id: str, user_id: str):

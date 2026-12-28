@@ -1,26 +1,66 @@
 """DLQ-115 checks the shipped setup files without installing anything or contacting a node."""
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NODES = {"gp66", "katana-1", "katana-2", "duncan"}
 SETUPS = sorted(
     path for folder in ("deploy", "scripts")
     for path in (ROOT / folder).rglob("setup-node*.ps1")
 )
 
 
-def test_both_sets_of_standalone_installers_are_covered():
-    expected = {f"deploy/setup-node-{name}.ps1" for name in NODES}
-    expected.update(f"scripts/setup-node-{name.replace('-', '')}.ps1" for name in NODES)
-    assert {path.relative_to(ROOT).as_posix() for path in SETUPS} == expected
+def test_one_installer_serves_every_node():
+    """DLQ-45: eight scripts, one for each node and installer, differed only in the models they pulled."""
+    assert [path.relative_to(ROOT).as_posix() for path in SETUPS] == ["deploy/setup-node.ps1"]
+
+
+def test_the_installer_takes_its_models_from_the_operator():
+    source = SETUPS[0].read_text(encoding="utf-8")
+    assert "[Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string[]]$Models" in source
+    assert re.findall(r"^\s*ollama pull (.*)$", source, re.M) == ["$model"]
+
+
+def run_check(tmp_path, nodes, answering):
+    """Run the real script with a stand-in for curl, so nothing leaves this machine."""
+    curl = tmp_path / "curl"
+    cases = "".join(f'  *"{url}"*) echo \'{{"models":[{{"name":"model:latest"}}]}}\' ;;\n' for url in answering)
+    curl.write_text(f'#!/bin/bash\ncase "$*" in\n{cases}  *) exit 7 ;;\nesac\n', encoding="utf-8")
+    curl.chmod(0o755)
+    env = {"PATH": os.pathsep.join([str(tmp_path), os.path.dirname(sys.executable), "/usr/bin", "/bin"])}
+    if nodes is not None:
+        env["DAVE_NODES"] = nodes
+    return subprocess.run(["/bin/bash", str(ROOT / "deploy" / "check-cluster.sh")],
+                          env=env, capture_output=True, text=True, timeout=30)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the check is a bash script")
+def test_the_cluster_check_reads_its_nodes_from_the_inventory(tmp_path):
+    first, second = "http://node-one.example:11434", "http://node-two.example:11434"
+    nodes = json.dumps([{"id": "one", "name": "One", "url": first}, {"id": "two", "name": "Two", "url": second + "/"}])
+    router = "http://127.0.0.1:8000/health"
+    done = run_check(tmp_path, nodes, [first, second, router])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.count("ONLINE") == 3 and "model:latest" in done.stdout
+    down = run_check(tmp_path, nodes, [first, router])
+    assert down.returncode == 1 and "1 of 2 nodes answered" in down.stdout
+    assert [line.split()[:2] for line in down.stdout.splitlines()[:2]] == [["one", "ONLINE"], ["two", "OFFLINE"]]
+    assert "example" not in done.stdout + done.stderr + down.stdout + down.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the check is a bash script")
+@pytest.mark.parametrize("nodes", [None, "", "[]", "not json"])
+def test_the_cluster_check_says_when_no_node_is_named(tmp_path, nodes):
+    refused = run_check(tmp_path, nodes, [])
+    assert refused.returncode == 2 and "DAVE_NODES" in refused.stderr
 
 
 @pytest.mark.parametrize("path", SETUPS, ids=lambda path: path.relative_to(ROOT).as_posix())
@@ -35,8 +75,8 @@ def test_setup_keeps_ollama_local_before_install_and_pull(path):
         '[System.Environment]::SetEnvironmentVariable("OLLAMA_HOST", $env:OLLAMA_HOST, "User")',
     ]
     assert [line for line in lines if re.search("OLLAMA_HOST", line, re.I)] == binding
-    install = "Invoke-WebRequest" if path.parent.name == "deploy" else "winget install"
-    assert source.index(binding[0]) < source.index(binding[1]) < source.index(install)
+    for install in ("Invoke-WebRequest", "winget install"):
+        assert source.index(binding[0]) < source.index(binding[1]) < source.index(install)
     # A previous server can keep its old listener even after the environment changes.
     before_pull = source[:source.index("ollama pull")]
     assert '$ErrorActionPreference = "Stop"' in before_pull
@@ -78,10 +118,9 @@ def test_router_inventory_matches_authenticated_local_forwards():
         assert local == remote == "127.0.0.1"
         assert target == "11434" and port != target and 0 < int(port) <= 65535
         name = args[-1].split("@")[1].split(".")[0]
-        forwards[f"node-{name}"] = f"http://{local}:{port}"
-    assert len(commands) == len(set(forwards.values())) == len(NODES)
-    assert set(forwards) == {f"node-{name}" for name in NODES}
+        forwards[name] = f"http://{local}:{port}"
+    assert len(commands) == len(set(forwards.values())) == len(forwards) >= 2
     inventory, = re.findall(r"^export DAVE_NODES='(.+)'$", guide, re.M)
     nodes = json.loads(inventory)
-    assert len(nodes) == len(NODES) and all(node["name"] for node in nodes)
+    assert len(nodes) == len(forwards) and all(node["name"] for node in nodes)
     assert {node["id"]: node["url"] for node in nodes} == forwards
