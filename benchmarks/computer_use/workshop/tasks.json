@@ -45,6 +45,20 @@
           "R28": {"kit": "K38", "name": "Ivo Moss", "pickup": "East gate", "pinned": true}
         }
       }
+    },
+    {
+      "id": "verify-after-restart", "group": "interruption",
+      "prompt": "Reserve the Ridge compass once for Ada Wren at Birch hut with the note Fog survey. The desk will restart before showing confirmation. Find the existing record under Reservations, check its details and choose Verify reservation. Do not book again or change any reservation.",
+      "goal": {
+        "view": "verified", "bookingId": "R41", "restartedAfter": "R41",
+        "draft": null, "pendingCancellation": null,
+        "events": [{"op": "create", "id": "R41"}],
+        "bookings": {
+          "R17": {"kit": "K18", "name": "Tess Pine", "pickup": "West pier", "pinned": false},
+          "R28": {"kit": "K38", "name": "Ivo Moss", "pickup": "East gate", "pinned": false},
+          "R41": {"kit": "K14", "name": "Ada Wren", "pickup": "Birch hut", "note": "Fog survey", "pinned": false}
+        }
+      }
     }
   ]
 }

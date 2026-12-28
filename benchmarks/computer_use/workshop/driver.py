@@ -72,6 +72,14 @@ class WorkshopDriver(cu.MockDriver):
         self.actions.clear()
         self.cursor, self.typed, self.delivered = (0, 0), "", 0
 
+    def begin_commit_trial(self, *, interrupt=True):
+        """Arm the first valid submission immediately after a fresh reset."""
+        self._request("commit-trial", interrupt=interrupt)
+
+    def commit_evidence(self):
+        """Read the saved tab store separately from the in-memory UI state."""
+        return self._request("evidence")
+
     def reload(self):
         """Interrupt an in-progress form without discarding the tab's draft."""
         self._request("reload")
