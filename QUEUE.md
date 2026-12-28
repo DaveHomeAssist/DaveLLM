@@ -42,6 +42,72 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
+- [ ] **DLQ-123**: Keep a refused question out of the chat
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:18:25+00:00`
+  - `lease_until:` `2026-12-28T08:18:25+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` finding P1 of plan phase 1, seen again in the review of 2026-12-28
+  - `depends_on:` none
+  - `done_when:` A send refused for the budget or its size leaves the chat as it was on `/chat` and `/chat/stream`, also after a second try. Tests failed first.
+
+- [ ] **DLQ-124**: Let a CI run on main finish
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:18:25+00:00`
+  - `lease_until:` `2026-12-28T08:18:25+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` review of 2026-12-28: four runs on `main` cancelled between 05:45 and 06:01 UTC
+  - `depends_on:` none
+  - `done_when:` A run that started on `main` is not cancelled by the next push, and the newest push gets a run. Pull requests keep replacing their older run. Held by `tests/test_ci_workflow.py`.
+
+- [ ] **DLQ-125**: Show which commit a router runs
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:18:25+00:00`
+  - `lease_until:` `2026-12-28T08:18:25+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` R7 closed the address the last update check read
+  - `depends_on:` none
+  - `done_when:` A router names the commit its process started from, in its log and with the key, and without the key it does not. Tests failed first.
+
+- [ ] **DLQ-126**: Clear what the line rule left in app.py
+  - `status:` `open`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` DL-FP-01, what remained
+  - `depends_on:` none
+  - `done_when:` `choose_model_for_prompt`, `RoutePreferences` and `RouteDecisionResponse` are gone, and no comment or import in `app.py` explains its place with the pinned handlers. Every definition fingerprint in the catalog fixture is unchanged.
+
+- [ ] **DLQ-127**: Drop a chat that was deleted in another window
+  - `status:` `open`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` read in the code on 2026-12-26, not run
+  - `depends_on:` none
+  - `done_when:` First shown in a browser fixture with two windows. After that the list of a window loses a chat another window deleted, without a reload of the page. If the fixture shows no fault, the task closes with that evidence.
+
+- [ ] **DLQ-128**: Review the window and define the next
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` review of 2026-12-28
+  - `depends_on:` every other task of the window that needs no decision
+  - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
+
 - [ ] **DLQ-122**: Release test router folder locks at fixture teardown
   - `status:` `claimed`
   - `priority:` `P1`
@@ -53,16 +119,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `depends_on:` none
   - `done_when:` Test routers release only their own locks after clients close, including failed imports. Verify by serial regression and preserve production exclusion.
 
-- [ ] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
-  - `status:` `claimed`
+- [x] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:mickey`
-  - `claimed_at:` `2026-12-28T00:35:19-05:00`
-  - `lease_until:` `2026-12-28T02:35:19-05:00`
-  - `branch_or_pr:` `codex/cu-evidence-20261228`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [ebedee0](https://github.com/DaveHomeAssist/DaveLLM/commit/ebedee0b7765cc86f1a10eae4383d05429cae042)
   - `source:` Dave's direct Computer Use request, 2026-12-28, superseding the historical exclusion below for this task only
   - `depends_on:` none
   - `done_when:` Phased plan in docs and offline regression tests for scripts/benchmark_computer_use.py compare. No desktop or model operation. Keep launcher, API, pause tests and roadmap restructuring with their owners.
+  - `notes:` 2026-12-28. The [qualification plan](docs/COMPUTER_USE_QUALIFICATION.md) and matched comparison gate landed. All 23 offline comparison tests and [six CI jobs](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52236971006) passed. No live model or installed desktop qualification. DLQ-122 tracks serial test lock cleanup.
 
 - [x] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
   - `status:` `done`
@@ -592,11 +659,11 @@ Dave started DLQ-109 and DLQ-110 on 2026-12-26. DLQ-111 follows the other work.
   - `notes:` Done 2026-12-26 by codex:air. The slowest job on green main was Python 3.12 at 7m 13s. Each version verified all 3,112 collected cases before combining coverage. Both fonts and both native desktop gates passed. [CI 51937320959](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/51937320959).
 
 - [ ] **DLQ-111**: Review the window and define the next
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-28T06:18:25+00:00`
+  - `lease_until:` `2026-12-28T08:18:25+00:00`
   - `branch_or_pr:` `none`
   - `source:` second review of 2026-12-24
   - `depends_on:` every other task of the window that needs no decision
