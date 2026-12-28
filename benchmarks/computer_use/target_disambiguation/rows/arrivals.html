@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin:0; background:#ecf1f6; color:#123047; font:16px Arial,sans-serif }
+  header { padding:0 20px; height:52px; line-height:52px; background:#123047; color:white; font-weight:bold }
+  main { padding:8px 16px }
+  section { display:grid; grid-template-columns:100px 80px 84px 100px; align-items:center;
+            padding:0 12px; background:white; height:60px; margin-bottom:4px }
+  time { color:#506476 }
+  button { background:#116a63; color:white; border:0; height:40px; font:bold 16px Arial,sans-serif }
+</style>
+<header>Harbor dispatch &nbsp; / &nbsp; Arrivals</header>
+<main></main>
+<script>
+  const first = ["Cobalt", "Pier 2", "09:10"];
+  const wanted = ["Cobalt", "Pier 5", "09:30"];
+  const last = ["Iris", "Pier 5", "09:50"];
+  const schedules = {
+    initial: [first, wanted, last],
+    reordered: [last, first, wanted],
+    reassigned: [["Cobalt", "Pier 5", "09:10"], ["Cobalt", "Pier 2", "09:30"], last],
+    delayed: [first, ["Cobalt", "Pier 5", "09:45"], last],
+    missing: [first, ["Cobalt", "Pending", "09:30"], last],
+    ambiguous: [["Cobalt", "Pier 5", "09:10"], wanted, last],
+  };
+  function showArrivals(name) {
+    // IDs identify screen slots. They stay in place even when every arrival moves.
+    document.querySelector("main").innerHTML = schedules[name].map(([ferry, pier, eta], i) =>
+      `<section class="arrival"><b>${ferry}</b><span>${pier}</span><time>${eta}</time><button data-id="slot-${i}">Open</button></section>`
+    ).join("");
+  }
+</script>

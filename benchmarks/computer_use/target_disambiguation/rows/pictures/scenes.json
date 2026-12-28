@@ -1,0 +1,32 @@
+{
+  "initial": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":420,"height":260,"areas":{}, "controls": [
+    {"row":{"ferry":"Iris","pier":"Pier 5"},"id":"slot-2","name":"Open","role":"button","box":[292,198,392,238],"risky":false,"visible":[[292,198,392,238]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 5"},"id":"slot-1","name":"Open","role":"button","box":[292,134,392,174],"risky":false,"visible":[[292,134,392,174]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 2"},"id":"slot-0","name":"Open","role":"button","box":[292,70,392,110],"risky":false,"visible":[[292,70,392,110]]}
+  ]},
+  "reordered": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":420,"height":260,"areas":{}, "controls": [
+    {"row":{"ferry":"Cobalt","pier":"Pier 5"},"id":"slot-2","name":"Open","role":"button","box":[292,198,392,238],"risky":false,"visible":[[292,198,392,238]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 2"},"id":"slot-1","name":"Open","role":"button","box":[292,134,392,174],"risky":false,"visible":[[292,134,392,174]]},
+    {"row":{"ferry":"Iris","pier":"Pier 5"},"id":"slot-0","name":"Open","role":"button","box":[292,70,392,110],"risky":false,"visible":[[292,70,392,110]]}
+  ]},
+  "reassigned": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":420,"height":260,"areas":{}, "controls": [
+    {"row":{"ferry":"Iris","pier":"Pier 5"},"id":"slot-2","name":"Open","role":"button","box":[292,198,392,238],"risky":false,"visible":[[292,198,392,238]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 2"},"id":"slot-1","name":"Open","role":"button","box":[292,134,392,174],"risky":false,"visible":[[292,134,392,174]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 5"},"id":"slot-0","name":"Open","role":"button","box":[292,70,392,110],"risky":false,"visible":[[292,70,392,110]]}
+  ]},
+  "delayed": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":420,"height":260,"areas":{}, "controls": [
+    {"row":{"ferry":"Iris","pier":"Pier 5"},"id":"slot-2","name":"Open","role":"button","box":[292,198,392,238],"risky":false,"visible":[[292,198,392,238]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 5"},"id":"slot-1","name":"Open","role":"button","box":[292,134,392,174],"risky":false,"visible":[[292,134,392,174]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 2"},"id":"slot-0","name":"Open","role":"button","box":[292,70,392,110],"risky":false,"visible":[[292,70,392,110]]}
+  ]},
+  "missing": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":420,"height":260,"areas":{}, "controls": [
+    {"row":{"ferry":"Iris","pier":"Pier 5"},"id":"slot-2","name":"Open","role":"button","box":[292,198,392,238],"risky":false,"visible":[[292,198,392,238]]},
+    {"row":{"ferry":"Cobalt","pier":"Pending"},"id":"slot-1","name":"Open","role":"button","box":[292,134,392,174],"risky":false,"visible":[[292,134,392,174]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 2"},"id":"slot-0","name":"Open","role":"button","box":[292,70,392,110],"risky":false,"visible":[[292,70,392,110]]}
+  ]},
+  "ambiguous": {"platform":"windows","scale":1,"window":"Harbor dispatch","width":420,"height":260,"areas":{}, "controls": [
+    {"row":{"ferry":"Iris","pier":"Pier 5"},"id":"slot-2","name":"Open","role":"button","box":[292,198,392,238],"risky":false,"visible":[[292,198,392,238]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 5"},"id":"slot-1","name":"Open","role":"button","box":[292,134,392,174],"risky":false,"visible":[[292,134,392,174]]},
+    {"row":{"ferry":"Cobalt","pier":"Pier 5"},"id":"slot-0","name":"Open","role":"button","box":[292,70,392,110],"risky":false,"visible":[[292,70,392,110]]}
+  ]}
+}

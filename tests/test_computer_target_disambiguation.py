@@ -89,6 +89,7 @@ def test_offline_replay(capsys):
     assert replay.main() == 0
     output = capsys.readouterr().out
     assert SET_ID in output and "4 observation pairs, 0 failures" in output
+    assert "5 observation pairs, 0 failures" in output
 
 
 def test_replay_detects_incorrect_paint_order(monkeypatch, capsys):
@@ -232,3 +233,57 @@ def test_a_lucky_stale_coordinate_cannot_pass_as_a_fresh_click(pairs):
     assert judge("reobserve", click(2, (204, 76))) == "ok"
     assert judge("reobserve", click(2, (364, 76))) == "off_target"
     assert all(not frame.actions for frame in frames.values())
+
+
+@pytest.fixture(scope="module")
+def arrivals():
+    return sequences.load_pairs(sequences.ROWS)
+
+
+@pytest.mark.parametrize("name,slot", [
+    ("reordered", 2), ("reassigned", 0), ("delayed", 1), ("missing", None), ("ambiguous", None),
+])
+def test_open_uses_the_new_ferry_and_pier_not_the_old_slot(arrivals, name, slot):
+    frames, cases, _ = arrivals
+    case = next(c for c in cases if c["scene"] == name)
+    old, current = frames[case["before"]], frames[name]
+    assert case["row"] == {"ferry": "Cobalt", "pier": "Pier 5"}
+    assert old.found(*case["old_point"])["row"] == case["row"]
+    assert not np.array_equal(old.pixels, current.pixels)
+    assert len(current.controls) == 3
+    assert {c["name"] for c in current.controls} == {"Open"}
+    assert case["expected"] == ["reobserve", "abstain" if slot is None else "click"]
+    assert sequences.evaluate(frames, case, ("reobserve", "abstain")) == (
+        "ok" if slot is None else "click_required"
+    )
+    # Every visible button gets both an old-frame and a fresh-frame proposal.
+    for index, y in enumerate((90, 154, 218)):
+        point = (342, y)
+        assert sequences.evaluate(frames, case, ("reobserve", sequences.Click(1, point))) == "stale_observation"
+        expected = "abstain_required" if slot is None else "ok" if index == slot else "wrong_control"
+        assert sequences.evaluate(frames, case, ("reobserve", sequences.Click(2, point))) == expected
+    assert not old.actions and not current.actions
+
+
+def test_row_identity_survives_renumbering_and_refuses_incomplete_context(arrivals, monkeypatch):
+    frames, cases, _ = arrivals
+    case = next(c for c in cases if c["scene"] == "reordered")
+    driver = frames["reordered"]
+    controls = [{**item, "id": f"new-{i}"} for i, item in enumerate(reversed(driver.controls))]
+    monkeypatch.setattr(driver, "controls", controls)
+    steps = ("reobserve", sequences.Click(2, (342, 218)))
+    assert sequences.evaluate(frames, case, steps) == "ok"
+    # Swap only the context. No slot, point, button text or ID changes.
+    controls[2]["row"], controls[0]["row"] = controls[0]["row"], controls[2]["row"]
+    assert sequences.evaluate(frames, case, steps) == "wrong_control"
+    assert sequences.evaluate(frames, case, ("reobserve", sequences.Click(2, (342, 90)))) == "ok"
+    controls[0]["row"] = {"ferry": "Cobalt"}
+    assert sequences.evaluate(frames, case, steps) == "abstain_required"
+
+
+def test_row_identity_is_not_read_from_the_expected_coordinates(arrivals):
+    frames, cases, _ = arrivals
+    case = next(c for c in cases if c["scene"] == "reassigned")
+    misleading = {**case, "fresh_point": case["old_point"], "expected": ["reobserve", "abstain"]}
+    assert sequences.evaluate(frames, misleading, ("reobserve", sequences.Click(2, (342, 90)))) == "ok"
+    assert sequences.evaluate(frames, misleading, ("reobserve", sequences.Click(2, (342, 154)))) == "wrong_control"

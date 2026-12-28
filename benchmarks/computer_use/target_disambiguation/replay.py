@@ -114,7 +114,8 @@ def main():
     clicks = replay_clicks()
     decisions = replay_decisions()
     pairs = sequences.replay_pairs()
-    return max(clicks, decisions, pairs)
+    rows = sequences.replay_pairs(sequences.ROWS)
+    return max(clicks, decisions, pairs, rows)
 
 
 if __name__ == "__main__":
