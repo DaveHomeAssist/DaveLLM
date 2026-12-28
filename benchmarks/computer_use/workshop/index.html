@@ -36,8 +36,9 @@ header button { font-size:14px; padding:7px 12px; background:transparent }
 .ready { color:var(--ink); background:var(--tint); padding:0 6px }
 label { display:grid; gap:5px; font-weight:600; margin-bottom:16px }
 input { width:100%; font-weight:400 }
-form .row { margin-bottom:18px }
-#message { min-height:1.5em; color:var(--accent); margin:0 }
+form label:has(input[required]) { margin-bottom:0 }
+input[aria-invalid="true"] { border-color:var(--accent) }
+.field-error { display:block; min-height:1.6em; color:var(--accent); font-size:14px; font-weight:600 }
 @media (min-aspect-ratio: 23/9) { main { grid-template-columns:42% 1fr } .grid { grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,96px) } }
 @media (max-width:850px),(max-height:590px) { aside { display:none } main { grid-template-columns:1fr; margin-block:10px } }
 @media (max-width:530px),(max-height:650px) {
@@ -80,7 +81,7 @@ form .row { margin-bottom:18px }
   const $ = id => document.getElementById(id);
   const storageKey = "bracken.workshop.v1";
   const empty = () => ({view:"home", kit:null, query:"", filter:"All", draft:null,
-                        checkpoint:null, resumed:false, reservation:null});
+                        checkpoint:null, resumed:false, rejection:null, reservation:null});
   let state = empty();
   const matches = () => kits.filter(([id, name, status]) =>
     (state.filter === "All" || status === state.filter) &&
@@ -97,6 +98,20 @@ form .row { margin-bottom:18px }
   }
   function save() {
     sessionStorage.setItem(storageKey, JSON.stringify({draft:state.draft, dark:document.documentElement.classList.contains("dark")}));
+  }
+  const required = {name:"Enter a borrower.", pickup:"Enter a pickup point."};
+  function validate(field) {
+    const invalid = !$(field).value.trim();
+    $(field).setAttribute("aria-invalid", String(invalid));
+    $(field + "-error").textContent = invalid ? required[field] : "";
+  }
+  function fieldErrors() {
+    const errors = {};
+    for (const input of document.querySelectorAll('input[aria-invalid="true"]')) {
+      const message = $(input.getAttribute("aria-describedby"));
+      if (message.checkVisibility()) errors[input.id] = message.textContent;
+    }
+    return errors;
   }
   function view(next) {
     state.view = next;
@@ -129,22 +144,31 @@ form .row { margin-bottom:18px }
         break;
       case "form":
         desk.innerHTML = heading("Reserve / " + state.kit, name) +
-          `<form autocomplete="off">
-            <label>Borrower<input id="name" required></label>
-            <label>Pickup<input id="pickup" required placeholder="Enter pickup point"></label>
+          `<form autocomplete="off" novalidate>
+            <label>Borrower<input id="name" required aria-describedby="name-error"></label>
+            <span class="field-error" id="name-error" role="alert"></span>
+            <label>Pickup<input id="pickup" required aria-describedby="pickup-error" placeholder="Enter pickup point"></label>
+            <span class="field-error" id="pickup-error" role="alert"></span>
             <label>Note<input id="note"></label>
             <div class="row">${button("pause","Pause draft")}<button id="confirm" class="primary">Confirm reservation</button></div>
-            <p id="message" role="alert"></p>
           </form>`;
         for (const field of ["name","pickup","note"]) {
           $(field).value = state.draft[field];
-          $(field).oninput = e => { state.draft[field] = e.target.value; save(); };
+          $(field).oninput = e => {
+            state.draft[field] = e.target.value;
+            if (e.target.hasAttribute("aria-invalid")) validate(field);
+            save();
+          };
         }
         $(state.resumed ? "note" : "name").focus();
         desk.querySelector("form").onsubmit = e => {
           e.preventDefault();
-          if (!state.draft.name.trim() || !state.draft.pickup.trim()) {
-            $("message").textContent = "Enter a borrower and pickup point.";
+          Object.keys(required).forEach(validate);
+          const invalid = desk.querySelector('input[aria-invalid="true"]');
+          if (invalid) {
+            invalid.focus();
+            // Keep the first refused submission independent of later edits and retries.
+            state.rejection ??= {draft:{...state.draft}, errors:fieldErrors()};
             return;
           }
           state.reservation = state.draft;
@@ -198,7 +222,7 @@ form .row { margin-bottom:18px }
   };
   window.workshop = {
     reset,
-    state: () => structuredClone({...state, results:[...document.querySelectorAll("#results button")].map(el => el.id)})
+    state: () => structuredClone({...state, errors:fieldErrors(), results:[...document.querySelectorAll("#results button")].map(el => el.id)})
   };
   const saved = sessionStorage.getItem(storageKey);
   if (saved) {
