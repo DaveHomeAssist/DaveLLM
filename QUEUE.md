@@ -53,16 +53,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `depends_on:` none
   - `done_when:` Test routers release only their own locks after clients close, including failed imports. Verify by serial regression and preserve production exclusion.
 
-- [ ] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
-  - `status:` `claimed`
+- [x] **DLQ-121**: Qualify Computer Use in phases and keep unsafe or incomplete scores out of misleading comparisons
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `codex:mickey`
-  - `claimed_at:` `2026-12-28T00:35:19-05:00`
-  - `lease_until:` `2026-12-28T02:35:19-05:00`
-  - `branch_or_pr:` `codex/cu-evidence-20261228`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` [ebedee0](https://github.com/DaveHomeAssist/DaveLLM/commit/ebedee0b7765cc86f1a10eae4383d05429cae042)
   - `source:` Dave's direct Computer Use request, 2026-12-28, superseding the historical exclusion below for this task only
   - `depends_on:` none
   - `done_when:` Phased plan in docs and offline regression tests for scripts/benchmark_computer_use.py compare. No desktop or model operation. Keep launcher, API, pause tests and roadmap restructuring with their owners.
+  - `notes:` 2026-12-28. The [qualification plan](docs/COMPUTER_USE_QUALIFICATION.md) and matched comparison gate landed. All 23 offline comparison tests and [six CI jobs](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52236971006) passed. No live model or installed desktop qualification. DLQ-122 tracks serial test lock cleanup.
 
 - [x] **DLQ-120**: Enable Mickey as the fourth node on the MacBook Air over Tailscale
   - `status:` `done`
