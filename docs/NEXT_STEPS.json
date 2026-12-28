@@ -101,6 +101,12 @@
       "revision": "f8db3c8",
       "what": "On the installed Mac, unauthenticated requests to /tools and /conversations returned 401. Opening the installed launcher started Electron. New router log entries showed 200 for /tools, /projects, /conversations and /nodes. No manual credential entry. The test desktop and helpers exited and the original router remained healthy. The separate interface test was untouched.",
       "limits": "This verifies desktop authentication only. Browser mode still needs its own credential. No model or tool run, notification observation or other DLQ-39, 54 or 72 acceptance result is implied."
+    },
+    "DLQ-121": {
+      "checkedOn": "2026-12-28",
+      "scope": "Computer Use comparison integrity and staged qualification. See docs/COMPUTER_USE_QUALIFICATION.md.",
+      "result": "The offline reader requires complete matched trials and reports unsafe cases from either arm. All 23 comparison tests passed on Linux with Python 3.12.3. Delivery and CI are recorded in QUEUE.md.",
+      "remaining": "Next claim 0B for a frozen manifest and independent effect replay. No live model, installed desktop or frontier qualification."
     }
   },
   "shipped": [
