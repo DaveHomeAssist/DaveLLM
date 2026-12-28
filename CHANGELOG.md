@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-80 added, 57 changed, 86 fixed, 9 removed.
+80 added, 57 changed, 87 fixed, 9 removed.
 
 ### Added
 
@@ -198,6 +198,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A chat that was deleted in another window leaves the list when you come back to this one. The open chat stays. A delete or a clear that the router did not carry out now leaves the chat as it was and says so, where it used to look done. DLQ-127 2026-12-28
 - A send that is refused, because the budget is used up or the message does not fit the model, no longer leaves its question in the chat, where a second try left it twice. DLQ-123 2026-12-28
 - Search checks literal matches in titles and messages across chats. Invalid browser keys keep the connection dialog open. PDF and Word files get an explanation in chats and projects. DLQ-92, DLQ-93, DLQ-94 2026-12-26
 - The app confirms saved feedback, checks photo size, explains transcription failures, hides empty cost figures and gives messages more room on phones. Dialogs wrap long names. DLQ-101, DLQ-109 2026-12-26

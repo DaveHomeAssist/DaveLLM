@@ -549,9 +549,22 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         assert.ok(fit.inside && fit.tall >= 44, JSON.stringify(fit));
         await phone.close();
 
+        // DLQ-127: a chat deleted in one window leaves the list of the other when the reader comes back to it.
+        const other = await context.newPage();
+        await other.route(`${base}/nodes**`, (route) => route.fulfill({ json: [] }));
+        await other.goto(base);
+        await other.waitForFunction((id) => Boolean(state.conversations[id]), chats.b1);
+        const deleted = await other.evaluate((id) => deleteConversationFromBackend(id), chats.b1);
+        assert.equal(deleted, true);
+        assert.equal(await page.evaluate((id) => Boolean(state.conversations[id]), chats.b1), true, "the first window still lists it");
+        await other.close();
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await page.waitForFunction((id) => !state.conversations[id], chats.b1);
+        assert.deepEqual(await page.evaluate((id) => [Boolean(state.conversations[id]), state.sessionId !== null], chats.a1), [true, true]);
+
         assert.deepEqual(errors, []);
         await policy.check(page, "sidebar fixture");
-        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, the right click menu of chats, projects, messages, files and nodes by pointer and keyboard, shortcuts behind a dialog, 6 theme and width checks, 0 content security policy violations.");
+        console.log("PASS: project rows closed and opened by pointer and keyboard, sort, compact view, unread marks and search inside a project, open rows after a reload, sidebar filter, new chat outside and inside the filter, re-apply on the chat's own project, Project Home target, chat project change, reload, palette, a chat row and its action that keep the focus when the list is drawn again, search by Enter and from the palette, list scroll inside its panel, the right click menu of chats, projects, messages, files and nodes by pointer and keyboard, shortcuts behind a dialog, a chat deleted in another window, 6 theme and width checks, 0 content security policy violations.");
     } finally {
         await browser.close();
     }

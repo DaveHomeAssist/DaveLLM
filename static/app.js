@@ -1295,6 +1295,31 @@ async function loadConversationsFromBackend() {
     }
 }
 
+// DLQ-127: a chat another window deleted leaves this window's list when the reader comes back to it. The
+// open chat stays, because its text is still on screen, and a list that cannot be read changes nothing.
+let listCheck = null;
+function dropDeletedConversations() {
+    if (listCheck || document.hidden) return listCheck;
+    const known = Object.keys(state.conversations);
+    if (!known.length) return null;
+    listCheck = (async () => {
+        try {
+            const res = await fetch(routerEndpoint("/conversations"), { headers: authHeaders() });
+            if (!res.ok) return;
+            const kept = new Set((await res.json()).map((c) => c.conversation_id));
+            const gone = known.filter((cid) => !kept.has(cid) && cid !== state.sessionId && cid !== state.streamingConversationId);
+            if (!gone.length) return;
+            for (const cid of gone) delete state.conversations[cid];
+            renderConversationList();
+        } catch (err) {
+            console.error("Failed to check the conversation list:", err);
+        } finally {
+            listCheck = null;
+        }
+    })();
+    return listCheck;
+}
+
 // DLQ-55: the router names a message by its place in the chat it keeps, and the page shows bubbles the
 // router does not keep (an attached image, an error line, a notice). So a message that comes from the
 // router carries that place as `routerIndex`, and a place on the screen is never sent to the router.
@@ -1365,7 +1390,7 @@ async function deleteConversationFromBackend(cid) {
             method: "DELETE",
             headers: authHeaders()
         });
-        
+        if (res.status === 404) return true;  // another window deleted it already
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         
         console.log(`✅ Deleted conversation ${cid} from backend`);
@@ -1867,7 +1892,7 @@ async function deleteConversation(cid, element) {
 
     setTimeout(async () => {
         try {
-            await deleteConversationFromBackend(cid);
+            if (!await deleteConversationFromBackend(cid)) throw new Error("the router did not delete it");
             delete state.conversations[cid];
 
             if (state.sessionId === cid) {
@@ -1884,6 +1909,7 @@ async function deleteConversation(cid, element) {
             console.error("Failed to delete conversation:", err);
             notifyConsole("Failed to delete conversation", { failure: true });
             element.style.opacity = "1";
+            element.style.transform = "";
         }
     }, 300);
 }
@@ -1896,7 +1922,7 @@ async function clearConversation(cid) {
     console.log(`🧹 Clearing conversation ${cid}`);
 
     try {
-        await clearConversationOnBackend(cid);
+        if (!await clearConversationOnBackend(cid)) throw new Error("the router did not clear it");
         const convo = state.conversations[cid];
         convo.messages = [];
         convo.toolActivity = {};
@@ -3482,6 +3508,8 @@ function markVisibleConversationRead() {
 }
 window.addEventListener("focus", markVisibleConversationRead);
 document.addEventListener("visibilitychange", markVisibleConversationRead);
+window.addEventListener("focus", dropDeletedConversations);
+document.addEventListener("visibilitychange", dropDeletedConversations);
 
 if (convoSortSelect) {
     convoSortSelect.value = convoSort;

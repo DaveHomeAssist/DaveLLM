@@ -478,3 +478,61 @@ test("a chat row that has the focus, or an action inside it, has it again when t
     assert.deepEqual(redrawn(fakeElement("textarea")), { toProject: [], toChat: [] });
     assert.deepEqual(redrawn(null), { toProject: [], toChat: [] });
 });
+
+// ---- Chats deleted in another window (DLQ-127) and presses the router did not carry out ----
+
+function listCheck(answer, more = {}) {
+    let draws = 0;
+    const state = { sessionId: "n1", streamingConversationId: null, conversations: chats(), ...more };
+    const context = run(["dropDeletedConversations"], {
+        state, listCheck: null, document: { hidden: false }, routerEndpoint: (path) => path, authHeaders: () => ({}),
+        console: { error() {} }, renderConversationList: () => { draws += 1; }, fetch: () => answer(state),
+    });
+    return { state, context, draws: () => draws };
+}
+const listed = (...kept) => async () => ({ ok: true, json: async () => kept.map((cid) => ({ conversation_id: cid })) });
+
+test("a chat another window deleted leaves the list, the open chat and one with a reply stay", async () => {
+    const page = listCheck(listed("a1", "a3", "g1"), { streamingConversationId: "b1" });
+    await page.context.dropDeletedConversations();
+    assert.deepEqual(Object.keys(page.state.conversations), ["a1", "a3", "b1", "n1", "g1"], "a2 is gone");
+    assert.equal(page.draws(), 1);
+});
+
+test("a chat made while the list was read stays", async () => {
+    const page = listCheck(async (state) => {
+        state.conversations.fresh = { title: "Fresh" };
+        return listed(...Object.keys(chats()))();
+    });
+    await page.context.dropDeletedConversations();
+    assert.ok(page.state.conversations.fresh);
+    assert.equal(page.draws(), 0, "nothing changed, so nothing is drawn");
+});
+
+test("a list that cannot be read changes nothing, and the next look asks again", async () => {
+    for (const answer of [async () => ({ ok: false }), async () => { throw new Error("offline"); }]) {
+        const page = listCheck(answer);
+        await page.context.dropDeletedConversations();
+        assert.deepEqual(local(page.state.conversations), local(chats()));
+        assert.equal(page.context.listCheck, null);
+    }
+});
+
+test("a delete or a clear the router did not carry out leaves the chat as it was and says so", async () => {
+    const notes = [], waits = [];
+    const state = { sessionId: "a1", conversations: chats() };
+    state.conversations.a1.messages = [{ role: "user", content: "hello" }];
+    const context = run(["deleteConversation", "clearConversation"], {
+        state, confirm: () => true, console: { log() {}, error() {} }, setTimeout: (work) => waits.push(work()),
+        deleteConversationFromBackend: async () => false, clearConversationOnBackend: async () => false,
+        notifyConsole: (text, options) => notes.push([text, options.failure]),
+    });
+    const element = { style: {} };
+    await context.deleteConversation("a2", element);
+    await Promise.all(waits);
+    await context.clearConversation("a1");
+    assert.ok(state.conversations.a2);
+    assert.equal(element.style.opacity, "1");
+    assert.equal(state.conversations.a1.messages.length, 1);
+    assert.deepEqual(notes, [["Failed to delete conversation", true], ["Failed to clear conversation", true]]);
+});
