@@ -32,7 +32,7 @@
 | Held by an agent (`claimed`) | none | 0 |
 | Waiting on the end of the window | DLQ-128 | 1 |
 | Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D11, L14 | 8 |
-| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, DLQ-131, D12 | 9 |
+| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, DLQ-131, DLQ-132, D12 | 10 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
@@ -137,7 +137,19 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `source:` test notification on the router Mac, 2026-12-29 8:23 AM Eastern: macOS refused it (`addRequest not allowed`), and the page still said "Test sent"
   - `depends_on:` DLQ-130
   - `done_when:` A notification without a confirmation from the system within 5 seconds is named as failed in the app and in Settings.
-  - `notes:` Done 2026-12-29 by claude:cloud. Electron 44.9.1 hands a refusal to its own process only, so the page gets no event. Two new checks failed first. Not yet seen on the router Mac. The refusal itself stays with DLQ-13: the app there needs a new local signature, which waits on Dave.
+  - `notes:` Done 2026-12-29 by claude:cloud. Electron 44.9.1 hands a refusal to its own process only, so the page gets no event. Two new checks failed first. Not yet seen on the router Mac. The refusal itself is DLQ-132.
+
+- [x] **DLQ-132**: Sign the desktop app locally when the launcher starts it on a Mac
+  - `status:` `done`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` the commit that closes this task
+  - `source:` macOS refused the test notification on the router Mac on 2026-12-29, because the signature of Electron's download is not valid
+  - `depends_on:` DLQ-131
+  - `done_when:` The launcher signs the app when its signature is not valid, keeps the download beside it, never signs a running app, and starts the app also when signing fails. The macOS job signs the real download and starts it.
+  - `notes:` Done 2026-12-29 by claude:cloud. The signature is local: no certificate, no Keychain entry, no system setting. Whether macOS then shows the notification is DLQ-13.
 
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`

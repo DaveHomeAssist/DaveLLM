@@ -9,8 +9,8 @@ const NOTIFY_TEXT = {
     run: "Tool run finished",
     reply: "Reply finished",
 };
-// DLQ-130: the system can refuse a notification without a word. On a Mac it does so for an app that is not code signed.
-const NOTIFY_FAILED = "The system did not show a DaveLLM notification. Check that notifications are allowed for it in the system settings. On a Mac the app also has to be code signed.";
+// DLQ-130: the system can refuse a notification without a word. On a Mac it does so for an app without a valid signature.
+const NOTIFY_FAILED = "The system did not show a DaveLLM notification. Check that notifications are allowed for it in the system settings. On a Mac, close DaveLLM and open it with DaveLLM Launcher, which signs it.";
 const NOTIFY_TEST_SENT = "Test sent. If nothing appears, check that notifications are allowed for DaveLLM in the system settings.";
 const notifiedKeys = new Set();
 // DLQ-131: Electron passes no word of a refusal to the page, so a notification that is not confirmed in time failed.

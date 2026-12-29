@@ -253,6 +253,93 @@ def test_a_backend_start_runs_the_router_when_the_check_passes(tmp_path: Path) -
     assert calls.split()[-1] == "python"
 
 
+def sign_desktop_app(
+    tmp_path: Path, *, works: bool = True, signed: bool = False, running: bool = False,
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run the launcher's signing step in zsh on a made up app, with stand-ins for codesign and pgrep."""
+    zsh = shutil.which("zsh")
+    if zsh is None:
+        pytest.skip("running the launcher needs zsh")
+    dist = tmp_path / "node_modules/electron/dist"
+    app = dist / "Electron.app"
+    app.mkdir(parents=True)
+    (app / "signature").write_text("valid" if signed else "download")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    sign = 'printf valid > "$app/signature"' if works else "exit 1"
+    (tools / "codesign").write_text(
+        '#!/bin/sh\nfor app; do :; done\ncase "$1" in\n'
+        '--verify) grep -q valid "$app/signature" ;;\n'
+        f"*) {sign} ;;\nesac\n"
+    )
+    (tools / "pgrep").write_text(f"#!/bin/sh\nexit {0 if running else 1}\n")
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    section = LAUNCHER.read_text().split("# Sign the desktop app:", 1)[1].split("# End sign the desktop app.", 1)[0]
+    section = re.sub(r"/usr/bin/(codesign|pgrep)\b", rf"{tools}/\1", "#" + section)
+    script = f"set -euo pipefail\nREPO_ROOT='{tmp_path}'\n{section}\nprint -- started\n"
+    result = subprocess.run([zsh, "-f", "-c", script], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.endswith("started\n"), "signing never keeps the app from starting"
+    return result, dist
+
+
+def test_launcher_signs_the_desktop_app_and_keeps_the_download(tmp_path: Path) -> None:
+    result, dist = sign_desktop_app(tmp_path)
+    assert "signed the desktop app" in result.stdout
+    assert (dist / "Electron.app/signature").read_text() == "valid"
+    assert (dist / "Electron.original.app/signature").read_text() == "download"
+    assert not (dist / "Electron.signing.app").exists()
+
+
+@pytest.mark.parametrize("state", [{"signed": True}, {"running": True}])
+def test_launcher_leaves_a_signed_or_running_app_alone(tmp_path: Path, state: dict[str, bool]) -> None:
+    result, dist = sign_desktop_app(tmp_path, **state)
+    assert result.stdout == "started\n"
+    assert [path.name for path in dist.iterdir()] == ["Electron.app"]
+
+
+def test_a_failed_signature_leaves_the_download_in_place(tmp_path: Path) -> None:
+    result, dist = sign_desktop_app(tmp_path, works=False)
+    assert "could not sign the desktop app" in result.stderr
+    assert [path.name for path in dist.iterdir()] == ["Electron.app"]
+    assert (dist / "Electron.app/signature").read_text() == "download"
+
+
+def test_the_signature_is_local_and_changes_nothing_else_on_the_mac() -> None:
+    launcher = LAUNCHER.read_text()
+    assert launcher.count("--sign -") == 1
+    for word in ("spctl", "xattr", "add-trusted-cert", "tccutil", "--entitlements"):
+        assert word not in launcher
+    # Both happen after the backend is healthy and before the app starts.
+    assert launcher.index("$healthy ||") < launcher.index('sign_desktop_app "${REPO_ROOT}') < launcher.index('"$NPM_BIN" start')
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS and the downloaded Electron")
+def test_the_real_electron_download_gets_a_valid_signature(tmp_path: Path) -> None:
+    download = REPO / "node_modules/electron/dist/Electron.app"
+    if not download.is_dir():
+        pytest.skip("Electron is not downloaded")
+    dist = tmp_path / "node_modules/electron/dist"
+    dist.mkdir(parents=True)
+    subprocess.run(["cp", "-Rp", str(download), str(dist)], check=True)
+    check = ["codesign", "--verify", "--deep", "--strict", str(dist / "Electron.app")]
+    assert subprocess.run(check, capture_output=True).returncode != 0, "Electron is signed now: is this step still needed?"
+    section = LAUNCHER.read_text().split("# Sign the desktop app:", 1)[1].split("# End sign the desktop app.", 1)[0]
+    result = subprocess.run(
+        ["zsh", "-f", "-c", f"set -euo pipefail\nREPO_ROOT='{tmp_path}'\n#{section}"],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert "signed the desktop app" in result.stdout, result.stderr
+    subprocess.run(check, check=True)
+    shown = subprocess.run(["codesign", "-dv", str(dist / "Electron.app")], capture_output=True, text=True).stderr
+    assert "Identifier=com.github.Electron" in shown
+    version = subprocess.run(
+        [str(dist / "Electron.app/Contents/MacOS/Electron"), "--version"], capture_output=True, text=True, timeout=60,
+    )
+    assert version.returncode == 0, version.stderr
+
+
 def test_macos_launcher_adds_only_a_healthy_optional_duncan_node():
     launcher = LAUNCHER.read_text()
 

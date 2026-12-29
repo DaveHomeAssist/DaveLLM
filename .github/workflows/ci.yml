@@ -328,6 +328,10 @@ jobs:
         timeout-minutes: 6
         run: npx electron --version
 
+      # DLQ-132: the launcher's signature on the real download, which the launcher step above skips.
+      - name: Sign the downloaded app
+        run: python -m pytest -q -rs tests/test_macos_launcher.py -k real_electron_download
+
       - name: Shell start check
         env:
           SHELL_START_ONLY: "1"

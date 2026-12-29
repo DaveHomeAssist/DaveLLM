@@ -123,6 +123,8 @@ The installer creates or preserves the `com.davellm.api-key` generic-password it
 
 Double-click **DaveLLM Launcher** for normal operation. Review `~/Library/Logs/DaveLLM/launcher.log` if startup fails. The launcher stops before starting a second backend when TCP port `8000` is already occupied.
 
+macOS refuses notifications from an app without a valid signature, and Electron's download has none. So the launcher signs `node_modules/electron/dist/Electron.app` locally before it starts it, when the signature is not valid and the app is not running. It uses no certificate, Keychain entry or system setting. macOS then asks once whether DaveLLM may show notifications. To undo it, quit DaveLLM, move `Electron.app` away, and rename `Electron.original.app` beside it to `Electron.app`; the next start signs it again. `npm ci` brings the download back too.
+
 ### Mickey on the MacBook Air
 
 The Air uses a per user LaunchAgent at `~/Library/LaunchAgents/com.davellm.mickey-ollama-tunnel.plist`. It runs SSH with the existing `mickey` alias over Tailscale. The forward binds only to the Air's loopback interface and reaches Ollama on Mickey's loopback interface. Mickey keeps using its own port 11434. No change to Tailscale Serve is needed.

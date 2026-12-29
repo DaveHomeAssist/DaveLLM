@@ -294,6 +294,36 @@ for _ in {1..12}; do
 done
 $healthy || fail "backend service did not become healthy; see ~/Library/Logs/DaveLLM/backend.error.log"
 
+# Sign the desktop app: macOS refuses notifications from an app without a valid signature, and Electron's download
+# has none (DLQ-132). The signature is local: no certificate, no Keychain entry, no system setting. A copy is signed
+# and checked before it takes the place of the download, which stays beside it as Electron.original.app. npm ci
+# brings the download back, so each start looks. A failure here never keeps the app from starting.
+sign_desktop_app() {
+    local app="$1"
+    local original="${app:h}/Electron.original.app"
+    local signing="${app:h}/Electron.signing.app"
+    [[ -d "$app" ]] || return 0
+    /usr/bin/codesign --verify --deep --strict "$app" 2>/dev/null && return 0
+    /usr/bin/pgrep -f "${app}/Contents/MacOS/" >/dev/null 2>&1 && return 0
+    /bin/rm -rf "$signing"
+    if /bin/cp -Rp "$app" "$signing" \
+        && /usr/bin/codesign --force --deep --sign - "$signing" 2>/dev/null \
+        && /usr/bin/codesign --verify --deep --strict "$signing" 2>/dev/null; then
+        /bin/rm -rf "$original"
+        if /bin/mv "$app" "$original"; then
+            if /bin/mv "$signing" "$app"; then
+                print -- "DaveLLM launcher: signed the desktop app on this Mac"
+                return 0
+            fi
+            /bin/mv "$original" "$app"
+        fi
+    fi
+    /bin/rm -rf "$signing"
+    print -u2 -- "DaveLLM launcher: could not sign the desktop app; macOS may refuse its notifications"
+}
+sign_desktop_app "${REPO_ROOT}/node_modules/electron/dist/Electron.app" || true
+# End sign the desktop app.
+
 exec /usr/bin/env \
     DAVE_API_KEY="$api_key" \
     DAVE_BACKEND_MANAGED=true \
