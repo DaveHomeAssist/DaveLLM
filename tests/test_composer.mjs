@@ -541,7 +541,7 @@ function sendContext({ createConversation, streamFetch, titleReply, modelMeta = 
         STREAM_STOPPED: "Stopped before the reply finished",
     };
     load(["sendMessage", "sendPreparedMessage", "composerImageWarning", "composerPromptWarning", "clearComposerAttachments",
-        "endReplyWithError", "endReplyStopped", "refreshConversationTitle", "refreshModelMemory",
+        "routerFetch", "endReplyWithError", "endReplyStopped", "refreshConversationTitle", "refreshModelMemory",
         "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"], context);
     vm.runInContext(THINKING_STATE, context);
     return { context, notices, chatRequests, state, promptInput, renders, titleRequests, listTitles, headerTitles, reloads, warnings };
@@ -958,7 +958,7 @@ test("a stream request that fails releases the send lock and reports the error",
         },
         streamFetch: async () => {
             attempts += 1;
-            if (attempts === 1) throw new Error("router unreachable");
+            if (attempts === 1) throw new TypeError("Failed to fetch");
             return doneStream();
         },
     });
@@ -970,7 +970,7 @@ test("a stream request that fails releases the send lock and reports the error",
     const messages = state.conversations.c1.messages;
     assert.equal(messages.at(-2).content, "Hello there", "the sent prompt stays in the conversation");
     assert.equal(messages.at(-1).role, "error");
-    assert.match(messages.at(-1).content, /router unreachable/);
+    assert.match(messages.at(-1).content, /router cannot be reached/);
 
     context.promptInput.value = "Retry";
     await context.sendMessage();
@@ -1059,9 +1059,12 @@ test("a message the router refuses or never receives is marked unsent; an accept
     assert.equal(question(refused.state).unsent, true);
     assert.equal(refused.state.conversations.c1.messages.at(-1).role, "error");
 
-    const unreachable = sendContext({ createConversation: newChat, streamFetch: async () => { throw new Error("Failed to fetch"); } });
+    // DLQ-129: a request that reaches no router says so in the app's words, never in the browser's.
+    const unreachable = sendContext({ createConversation: newChat, streamFetch: async () => { throw new TypeError("Failed to fetch"); } });
     await unreachable.context.sendMessage();
     assert.equal(question(unreachable.state).unsent, true);
+    assert.equal(unreachable.state.conversations.c1.messages.at(-1).content,
+        "❌ Error: The router cannot be reached. Check that it is running, then try again.");
 
     // Once the reply stream has started the router holds the question, however the reply ends.
     const failedLater = sendContext({
@@ -1418,7 +1421,7 @@ test("a message the router refused asks for no title, and neither does a chat th
 
 test("a title that cannot be fetched leaves the chat as it is and the composer free", async () => {
     for (const titleReply of [
-        async () => { throw new Error("Failed to fetch"); },
+        async () => { throw new TypeError("Failed to fetch"); },
         async () => ({ ok: false, status: 500, json: async () => ({}) }),
         async () => ({ ok: true, json: async () => ({ title: "" }) }),
     ]) {

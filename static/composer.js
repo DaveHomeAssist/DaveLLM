@@ -295,7 +295,7 @@ async function sendPreparedMessage(resend = null) {
     const answering = getSelectedModelMeta();  // DLQ-58: the model this message goes to, whatever the picker shows later
 
     try {
-        const res = await fetch(routerEndpoint("/chat/stream"), {
+        const res = await routerFetch("/chat/stream", {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
             signal: state.abortController.signal,
@@ -731,7 +731,7 @@ async function redoReply(mode) {
         const target = await redoTarget(previous);
         if (!target.node_id || !target.model) throw new Error("Select a node and one of that node's loaded models first.");
         if (!target.original && previous?.origin) notifyConsole(`${previous.origin.model} is no longer listed, so this uses the selected model.`);
-        const res = await fetch(routerEndpoint("/chat/redo"), {
+        const res = await routerFetch("/chat/redo", {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
             signal: state.abortController.signal,
@@ -792,6 +792,18 @@ async function redoReply(mode) {
     renderConversationList();
     refreshConversationTitle(cid);
     if (!replaced) refreshModelMemory(cid);  // the reload above brought it otherwise
+}
+
+// DLQ-129: a request that reaches no router fails with the browser's own words, such as "Failed to
+// fetch". This says it in the app's words. Stop keeps its own error, and a router that answered, with
+// whatever status, is worded by the caller. The image dialog asks through it too (DLQ-78).
+async function routerFetch(path, options) {
+    try {
+        return await fetch(routerEndpoint(path), options);
+    } catch (error) {
+        if (error.name === "AbortError") throw error;
+        throw new Error("The router cannot be reached. Check that it is running, then try again.");
+    }
 }
 
 // DLQ-05: a refused send shows a plain sentence, never a raw JSON body.

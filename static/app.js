@@ -1724,7 +1724,7 @@ function conversationRow(cid, convo, age) {
 
     const clearBtn = document.createElement("button");
     clearBtn.className = "action-icon";
-    setLucideIcon(clearBtn, "trash-2");
+    setLucideIcon(clearBtn, "eraser");
     clearBtn.title = "Clear messages";
     clearBtn.dataset.action = "clear";
     clearBtn.setAttribute("aria-label", `Clear messages in ${convo.title}`);
@@ -1736,7 +1736,7 @@ function conversationRow(cid, convo, age) {
 
     const deleteBtn = document.createElement("button");
     deleteBtn.className = "action-icon";
-    setLucideIcon(deleteBtn, "x");
+    setLucideIcon(deleteBtn, "trash-2");
     deleteBtn.title = "Delete conversation";
     deleteBtn.dataset.action = "delete";
     deleteBtn.setAttribute("aria-label", `Delete ${convo.title}`);

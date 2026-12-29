@@ -236,12 +236,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Finish the live pass on the router Mac (DLQ-39, DLQ-54 and DLQ-72)",
-    "why": "The interface test is over, its copy is gone and the router Mac runs 7248578 (2026-12-29). The signed in checks hold back the release.",
-    "doneWhen": "The five checks of DLQ-39 and the nine of DLQ-72 each have a recorded result.",
+    "title": "Decide the next release (DLQ-30, decision D4)",
+    "why": "The live checks no longer hold it back: they were done on the router Mac at 7248578 on 2026-12-29, and the four small faults they showed are fixed by DLQ-129.",
+    "doneWhen": "D4 is answered, and Dave has seen a background notification (DLQ-13).",
     "effort": "M",
     "owner": "Dave, then agents",
-    "blockedBy": "Dave's word to use the signed in app on that Mac, by mouse and keyboard or with the key pasted in its browser pane."
+    "blockedBy": "Dave's answer to D4."
   },
   "findings": [
     {
@@ -425,13 +425,13 @@
       "goal": "Finish the live proof on the router Mac, take in Dave's own interface test, and cut the release",
       "items": [
         "DLQ-53 [done 2026-12-29] Close Dave's interface test: take in its findings and remove the test copy",
-        "DLQ-39 [signed in checks wait on Dave's word] Finish the live pass of plan phase 2 on the router Mac (second part)",
+        "DLQ-39 [done 2026-12-29] Finish the live pass of plan phase 2 on the router Mac (second part)",
         "DLQ-13 [waits on Dave] See the background notifications work",
-        "DLQ-54 [signed in checks wait on Dave's word] Live session 3: bring the router Mac to current main and see plan phase 3 there",
-        "DLQ-72 [signed in checks wait on Dave's word] Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there",
+        "DLQ-54 [done 2026-12-29] Live session 3: bring the router Mac to current main and see plan phase 3 there",
+        "DLQ-72 [done 2026-12-29] Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there",
         "DLQ-30 [waits on Dave] Cut the next release"
       ],
-      "gate": "The five signed in checks of DLQ-39 each have a recorded result (0 of 5). Every finding of the interface test has a home. 0 test resources left on the router Mac (0 since 2026-12-29). Each of the nine checks of DLQ-72 has a recorded result (1 of 9; the router Mac runs 7248578 since 2026-12-29). D4 is answered. CI green on 3.12, 3.13 and 3.14"
+      "gate": "The five signed in checks of DLQ-39 each have a recorded result (5 of 5, 2026-12-29). Every finding of the interface test has a home. 0 test resources left on the router Mac (0 since 2026-12-29). Each of the nine checks of DLQ-72 has a recorded result (9 of 9, 2026-12-29). D4 is answered. CI green on 3.12, 3.13 and 3.14"
     },
     {
       "name": "Phase 2: Defects and delivery",
@@ -620,7 +620,7 @@
   ],
   "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. Read evidence for recent results and decisionHistory for the accepted decisions; finished work is in the file that archive names, and only when a task needs it. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. Never push while a CI run is in progress on main: a push cancels it. A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). Do not act on decisions D4, D8 to D12 or D17 to D20, change the packages of an installed router, update or restart one, set the Computer Use switch on one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release without Dave's word. One exception on Notion: claiming, updating and closing your own task in DB | Agent Work Queue is expected. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
   "unknowns": [
-    "2026-12-26: eight of the nine checks of DLQ-72, and everything else behind the key, on the installed router since its update to f8db3c8. It was read without a key only, so DLQ-112, DLQ-113 and DLQ-114 have not been tried there by hand or with a real model.",
+    "2026-12-29: DLQ-114 (an answer before the deadline of a tool run) has not been tried with a real model. The other live checks of DLQ-39, DLQ-54 and DLQ-72 have their results in QUEUE.md.",
     "2026-12-23: what Dave's own interface test finds (DLQ-53). It runs on a second router beside the installed one, at the commit of 2026-12-22 evening, so it sees plan phases 1 and 2 and none of phase 3. Until he reports, the ten recorded interface points (D19) are the only input for a second round of interface fixes.",
     "2026-12-23: DL-FP-01 option B outside a trial. The change that makes a fingerprint leave out where the code sits was tried on a throwaway copy only: the existing suite, the offline qualification, the load measure and the type check passed with it, but its own tests are not written and package coverage was not measured. Option A was measured by reading the source, not by trying the move.",
     "2026-12-23: DLQ-43 on a real image host. The address check, the Enhance refusal and the new labels have run against the repository's stub generator, three loopback server starts and one look at the real page. No ComfyUI and no installed router has run them. What DAVE_COMFY_URL and DAVE_IMAGE_ENHANCE_MODEL hold on a host where they were set by hand is not known.",
@@ -628,7 +628,7 @@
     "2026-12-23: the content security policy of DLQ-41 in use. It was enforced by Chromium in eight browser fixtures and by no other engine, and no installed router or desktop app runs it yet. Image generation, voice input and a file download were read for what they load and did not run under the policy. On Mickey the app is opened in the Claude app's browser pane and as the desktop app; neither has loaded the page with the policy.",
     "2026-12-22: live behavior of DLQ-09 and DLQ-10 (they need ComfyUI on Walter) and of DLQ-13 notifications (they cannot be seen from a browser pane; Dave's own check at the Mac). Mickey runs 164365c since 2026-12-23 UTC.",
     "2026-12-23: what the app on the Mac shows for the plan phase 2 work. The first part of the live pass ran without a signed in page, so the capability marks as the router publishes them, the refused tool run, the Thinking control, the sidebar rows and the interface changes are unseen on an installed router. Also unknown: which package versions the routers on the other hosts run; only the Mac's were read (L20). 2026-12-24: the Mac's router runs 3fda229 with the pinned packages since that day (L20 done), and nothing was looked at in the signed in app after the update: no chat, no model run, no tool run, the desktop app unopened and the page's console unread. The other hosts are as before.",
-    "2026-12-22: live behavior of the plan phase 2 work. DLQ-31 was checked against a fake node that answers in the shape the Ollama reference documents; what each installed model's own answer carries (thinking values, context size, quantization) is not known until the live pass (DLQ-39). DLQ-33 offers what each model's own answer lists, so which installed models show a Thinking control, whether the installed Ollama returns the thinking object at all (a thinking model without it gets the plain switch), and whether each node takes each listed value are not known until then either. DLQ-34 reads a stream that closes without the object Ollama marks done as an early end. The Ollama API reference shows that object ending every streamed reply in its examples and does not state it as a rule, so the live pass also checks that an ordinary reply from each installed node still reads complete. DLQ-32 recognizes a node's refusal by the words Ollama 0.20 was observed to answer (HTTP 400, a JSON error ending in \"does not support tools\"); that wording is not a documented contract, so another Ollama version may word it differently, and such a run would then end as a plain model error as before. DLQ-35's probe has scored no real model: how any installed model does on the ten requests is not known until the live pass, one pass says little about the variation from run to run, and whether the deeper folder map and the path hints change what a model does has not been measured.",
+    "2026-12-29: chats were tried live with one model only, qwen3.5:9b-nvfp4 on the router Mac; no model on another node wrote a reply in that pass, so whether each node takes each listed thinking value and ends an ordinary reply with the object Ollama marks done is seen for that one alone. DLQ-32 recognizes a node's refusal by the words Ollama 0.20 was observed to answer (HTTP 400, a JSON error ending in \"does not support tools\"), which is not a documented contract, so another version may word it differently. DLQ-35's probe has scored no real model, and whether the deeper folder map and the path hints change what a model does has not been measured.",
     "2026-12-22: whether the router Mac has toolpack.json. tool-roots.json exists there since live session 1 and names one scratch folder (D2); 22 tools were registered at 6fe0d26 and at 055e775. The session was not allowed to read toolpack.json.",
     "2026-12-22: why a tool run that offered only file.edit ended as model error after one completed model call (L13). A call to a tool that was not offered is the likely cause and was not confirmed.",
     "2026-12-22: why walter's first reply after a model load took 158 seconds to its first token (L14). Not investigated.",

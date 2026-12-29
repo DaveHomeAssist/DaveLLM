@@ -263,6 +263,31 @@ const titles = { a1: `Alpha one ${stamp}`, a2: `Alpha two ${stamp}`, b1: `Beta o
         await page.locator("#viewTitle").filter({ hasText: titles.n1 }).waitFor();
         await page.mouse.move(900, 500);
         assert.deepEqual(await focusedChat(), { chat: titles.n1, on: "row", actions: "hidden" });
+        // DLQ-129: the bin deletes a chat, and clearing its messages has a sign of its own.
+        assert.deepEqual(await row("n1").locator("[data-action]").evaluateAll((buttons) => Object.fromEntries(buttons
+            .map((button) => [button.dataset.action, button.querySelector("use").getAttribute("href").split("#")[1]]))),
+        { rename: "pencil", clear: "eraser", delete: "trash-2", export: "download" });
+        // The navigation never scrolls sideways, which shows as a bar where scroll bars always show.
+        assert.equal(await page.locator(".app-nav").evaluate((nav) => getComputedStyle(nav).overflowX === "hidden" || nav.scrollWidth <= nav.clientWidth), true);
+        // In a narrow window a pressed chat closes the list. The keyboard focus leaves the list before it hides.
+        await page.setViewportSize({ width: 900, height: 900 });
+        await page.locator("#historyPanel").waitFor({ state: "hidden" });
+        await page.locator("#historyToggle").click();
+        await page.evaluate(() => {
+            const panel = document.getElementById("historyPanel");
+            window.hiddenWithFocus = 0;
+            const setAttribute = panel.setAttribute.bind(panel);
+            panel.setAttribute = (name, value) => {
+                if (name === "aria-hidden" && value === "true" && panel.contains(document.activeElement)) window.hiddenWithFocus += 1;
+                setAttribute(name, value);
+            };
+        });
+        await row("n1").focus();
+        await page.keyboard.press("Enter");
+        await page.locator("#historyPanel").waitFor({ state: "hidden" });
+        assert.equal(await page.evaluate(() => window.hiddenWithFocus), 0, "the list hid while it held the focus");
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.locator("#historyPanel").waitFor();
 
         // Search has one home, the box above the list. Enter runs it, and the palette's command lands in it.
         assert.equal(await page.locator("#searchToggle").count(), 0, "the top bar holds no second search control");

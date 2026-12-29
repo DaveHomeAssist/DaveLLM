@@ -159,7 +159,7 @@ function redoContext(messages, respond, overrides = {}) {
         ...overrides,
     };
     vm.createContext(ctx);
-    const names = ["redoReply", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle", "refreshModelMemory",
+    const names = ["redoReply", "routerFetch", "redoTarget", "chooseRedoTarget", "endReplyStopped", "endReplyWithError", "httpErrorMessage", "redoActions", "refreshConversationTitle", "refreshModelMemory",
         "getSelectedModelMeta", "thinkingValues", "thinkingLabel", "thinkingSetting", "savedThinkingChoices", "thinkField", "streamErrorText"];
     vm.runInContext(`${labels}\n${thinkingState}\n${names.map(extract).join("\n")}\n${names.map((name) => `globalThis.${name} = ${name};`).join("\n")}`, ctx);
     return { ctx, state, requests, notices, reloaded, listTitles, headerTitles, warnings, messages: () => state.conversations.c1.messages };
@@ -171,6 +171,14 @@ async function until(check) {
 }
 
 const earlier = { role: "assistant", content: "An earlier reply", origin: { node_id: "walter", model: "big:35b" } };
+
+test("DLQ-129: a redo that reaches no router keeps the earlier reply and says so in the app's words", async () => {
+    const { ctx, messages } = redoContext([asked, earlier], () => { throw new TypeError("Failed to fetch"); });
+    await ctx.redoReply("regenerate");
+    assert.equal(messages()[1].content, earlier.content);
+    assert.equal(messages().at(-1).content,
+        "Regenerate did not finish: The router cannot be reached. Check that it is running, then try again.");
+});
 
 test("Ask again asks the node and model selected now, then shows the router's copy", async () => {
     const { ctx, state, requests, reloaded } = redoContext(

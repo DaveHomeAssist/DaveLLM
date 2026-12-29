@@ -205,18 +205,6 @@ function imageSetFavoriteButton(button, on) {
     button.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
-// DLQ-78: a request that reaches no router fails with the browser's own words. The dialog says it in
-// the app's words instead. A router that answered, with whatever status, is worded by each caller.
-const IMAGE_ROUTER_UNREACHABLE = "The router cannot be reached. Check that it is running, then try again.";
-
-async function imageFetch(path, options) {
-    try {
-        return await fetch(routerEndpoint(path), options);
-    } catch (_error) {
-        throw new Error(IMAGE_ROUTER_UNREACHABLE);
-    }
-}
-
 // For a press that has no error handling of its own: the sentence goes to the status line and the
 // press is over.
 async function imageAsk(path, options) {
@@ -229,7 +217,7 @@ async function imageAsk(path, options) {
 }
 
 async function imageCall(path, options = {}) {
-    const response = await imageFetch(path, {
+    const response = await routerFetch(path, {
         ...options,
         headers: authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) }),
     });
@@ -746,7 +734,7 @@ async function imageSaveCollections() {
 }
 
 async function imageDownload(path, options, fallbackName) {
-    const response = await imageFetch(path, { ...options, headers: authHeaders({ "Content-Type": "application/json", ...((options && options.headers) || {}) }) });
+    const response = await routerFetch(path, { ...options, headers: authHeaders({ "Content-Type": "application/json", ...((options && options.headers) || {}) }) });
     if (!response.ok) throw new Error("Export failed");
     const disposition = response.headers.get("Content-Disposition") || "";
     const match = disposition.match(/filename="([^"]+)"/);
@@ -780,7 +768,7 @@ async function imageExportZip() {
 // -- gallery and detail view ---------------------------------------------------------
 
 async function imageFetchBlobUrl(id, kind = "file") {
-    const response = await imageFetch(`/image/${encodeURIComponent(id)}/${kind}`, { headers: authHeaders() });
+    const response = await routerFetch(`/image/${encodeURIComponent(id)}/${kind}`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Image unavailable");
     const url = URL.createObjectURL(await response.blob());
     imageState.objectUrls.push(url);
@@ -942,7 +930,7 @@ async function imageAddToChat() {
     // DLQ-10: the router stores a reference to the library image, so it survives a reload.
     let res;
     try {
-        res = await imageFetch(`/conversations/${encodeURIComponent(state.sessionId)}/images`, {
+        res = await routerFetch(`/conversations/${encodeURIComponent(state.sessionId)}/images`, {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ image_id: current.id }),

@@ -87,7 +87,7 @@ small { color: var(--muted); font-size: 12px; }
 .visually-hidden, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .skip-link { position: fixed; left: 90px; top: -80px; z-index: 100; padding: 8px; background: var(--panel); }
 .skip-link:focus { top: 8px; }
-.app-nav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; overflow-y: auto; }
+.app-nav { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; overflow: hidden auto; }
 .app-nav button { width: 66px; min-height: 58px; padding: 7px 2px; flex-direction: column; font-size: 12px; font-weight: 600; background: transparent; border-color: transparent; color: var(--muted); }
 .app-nav button:hover { color: var(--text); background: var(--surface-300); }
 .app-nav button[aria-current="page"] { border-color: var(--accent); color: var(--text); background: linear-gradient(135deg, var(--panel), color-mix(in srgb, var(--signal) 34%, var(--panel))); box-shadow: 0 0 20px -6px var(--glow); }

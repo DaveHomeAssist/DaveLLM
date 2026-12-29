@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-85 added, 57 changed, 89 fixed, 9 removed.
+85 added, 58 changed, 91 fixed, 9 removed.
 
 ### Added
 
@@ -127,6 +127,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- In the actions of a chat the bin now deletes the chat, and clearing its messages has an eraser. Before, the bin cleared and a cross deleted. Both still ask first. DLQ-129 2026-12-29
 - The [first project guide](docs/USER_GUIDE.md) walks through model choice, a streamed reply, a CSV question, project sources and a file edit that waits for approval. The [journey map](docs/JOURNEYS.md) connects all 24 audit cases to the current screens and checks. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
 
 - Chat and project file pickers now explain that PDF and Word files cannot be read and ask for a text file before sending or uploading. DLQ-92, 2026-12-26.
@@ -202,6 +203,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A question sent while DaveLLM is not running now says that the router cannot be reached, where it used to say "Failed to fetch". Regenerate, Continue and Ask again say it too. DLQ-129 2026-12-29
+- The navigation no longer shows a sideways scroll bar on a Mac that always shows scroll bars, and in a narrow window the chat list gives up the keyboard focus before it closes. DLQ-129 2026-12-29
 - A chat that was deleted in another window leaves the list when you come back to this one. The open chat stays. A delete or a clear that the router did not carry out now leaves the chat as it was and says so, where it used to look done. DLQ-127 2026-12-28
 - A send that is refused, because the budget is used up or the message does not fit the model, no longer leaves its question in the chat, where a second try left it twice. DLQ-123 2026-12-28
 - Search checks literal matches in titles and messages across chats. Invalid browser keys keep the connection dialog open. PDF and Word files get an explanation in chats and projects. DLQ-92, DLQ-93, DLQ-94 2026-12-26

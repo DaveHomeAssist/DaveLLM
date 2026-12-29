@@ -236,6 +236,11 @@ function showHistory(show = !historyVisible, activate = true) {
     if (activate) setConsoleView("chat");
     historyVisible = show;
     const panel = document.getElementById("historyPanel");
+    // DLQ-129: the list never hides while it holds the focus, or a keyboard is left nowhere.
+    if (!show && panel.contains(document.activeElement)) {
+        document.getElementById("historyToggle").focus();
+        if (panel.contains(document.activeElement)) document.activeElement.blur();
+    }
     panel.hidden = !show;
     panel.setAttribute("aria-hidden", String(!show));
     document.getElementById("historyToggle").setAttribute("aria-expanded", String(show));
