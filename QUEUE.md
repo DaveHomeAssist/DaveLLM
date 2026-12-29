@@ -29,10 +29,10 @@
 | Group at 2026-12-28 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | D11 | 1 |
-| Held by an agent (`claimed`) | DLQ-129 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Waiting on the end of the window | DLQ-128 | 1 |
 | Waiting on Dave | DLQ-13, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D12, L14 | 9 |
-| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-72 | 4 |
+| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-72, DLQ-129 | 5 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
@@ -43,16 +43,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase A: Claimable now
 
-- [ ] **DLQ-129**: Fix the small faults of the live pass
-  - `status:` `claimed`
+- [x] **DLQ-129**: Fix the small faults of the live pass
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:cloud`
   - `claimed_at:` `2026-12-29T10:48:30+00:00`
   - `lease_until:` `2026-12-29T12:48:30+00:00`
-  - `branch_or_pr:` `none`
+  - `branch_or_pr:` `bca79c8`
   - `source:` seen on the router Mac on 2026-12-29 (DLQ-39, DLQ-54, DLQ-72)
   - `depends_on:` none
   - `done_when:` A chat whose request reaches no router says so in the app's words. In a chat's actions the bin deletes and clearing has a sign of its own. The navigation has no sideways scroll bar. The chat list never hides while it holds the keyboard focus. Tests failed first.
+  - `notes:` Done 2026-12-29 by claude:cloud in bca79c8 (PR 152). The four faults are fixed and each has a test that failed first. All six CI jobs were green on that commit before it went to main. Not on the router Mac, which runs 7248578 until its next update.
 
 - [x] **DLQ-123**: Keep a refused question out of the chat
   - `status:` `done`
