@@ -200,7 +200,7 @@ def picture(name):
 def test_the_real_warning_counts_down_and_leaves_the_front_alone(monkeypatch, tmp_path):
     monkeypatch.delenv(mouse_alert.OUTER, raising=False)
     was, began = front(), time.monotonic()
-    with mouse_alert.taking("Practice window", 8, seconds=3, stop="Move the mouse to stop it."):
+    with mouse_alert.taking("The Computer Use benchmark (24 small tasks)", 8, seconds=3, stop="Moving the mouse ends it."):
         assert time.monotonic() - began >= 3
         assert front() == was
         picture("running")

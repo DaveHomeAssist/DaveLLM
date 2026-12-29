@@ -60,12 +60,12 @@ def window_program(folder: Path) -> list[str]:
         raise NotWarned("the warning needs a Mac or a Windows desktop")
     program = folder / NAME
     try:
-        built = subprocess.run(["clang", "-fobjc-arc", "-framework", "Cocoa", "-o", str(program), str(HERE / "mouse_alert_mac.m")],
+        built = subprocess.run(["clang", "-fobjc-arc", "-framework", "Cocoa", "-framework", "QuartzCore", "-o", str(program), str(HERE / "mouse_alert_mac.m")],
                                capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
         raise NotWarned("the warning could not be built: it needs Apple's command line tools (xcode-select --install)") from exc
     if built.returncode:
-        raise NotWarned(f"the warning could not be built: {built.stderr.strip()[-300:]}")
+        raise NotWarned(f"the warning could not be built: {built.stderr.strip()[-2000:]}")
     return [str(program)]
 
 

@@ -3,6 +3,7 @@
 //   running SIGN AFTER          a sign at the top of every screen; it says AFTER once stdin ends, then goes
 // It prints "shown SCREENS X Y" once the windows really are on screen (X Y: the middle of Cancel). Exit 12: nobody can see them.
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 enum { CANCELLED = 10, UNSEEN = 12 };
 @interface Press : NSButton @end
 @implementation Press - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; } @end
@@ -22,6 +23,9 @@ enum { CANCELLED = 10, UNSEEN = 12 };
   NSTextField *label = [NSTextField wrappingLabelWithString:value]; label.frame = box; label.textColor = NSColor.whiteColor;
   label.alignment = NSTextAlignmentCenter; label.selectable = NO;
   label.font = bold ? [NSFont boldSystemFontOfSize:size] : [NSFont systemFontOfSize:size];
+  // Long words get smaller, so that their end is never cut off
+  while (size > 9 && [label.cell cellSizeForBounds:NSMakeRect(0, 0, box.size.width, 10000)].height > box.size.height)
+    label.font = bold ? [NSFont boldSystemFontOfSize:--size] : [NSFont systemFontOfSize:--size];
   [panel.contentView addSubview:label]; return label;
 }
 - (NSColor *)red { return [NSColor colorWithSRGBRed:0.70 green:0.07 blue:0.07 alpha:1]; }
@@ -30,7 +34,7 @@ enum { CANCELLED = 10, UNSEEN = 12 };
   for (NSScreen *screen in NSScreen.screens) {
     NSRect all = screen.frame, free = screen.visibleFrame;
     if (self.running) {
-      CGFloat width = MIN(760, all.size.width - 40);
+      CGFloat width = MIN(960, all.size.width - 40);
       NSPanel *panel = [self panel:NSMakeRect(NSMidX(all) - width / 2, NSMaxY(free) - 32, width, 30) color:self.red];
       panel.ignoresMouseEvents = YES;
       [self.signs addObject:[self text:self.words[0] in:panel at:NSMakeRect(8, 5, width - 16, 19) size:13 bold:YES]];
@@ -86,6 +90,6 @@ int main(int argc, const char *argv[]) { @autoreleasepool {
   if (!alert.running && !(argc == 5 && !strcmp(argv[1], "before"))) return 2;
   NSMutableArray *words = [NSMutableArray array]; for (int i = 2; i < argc; i++) [words addObject:@(argv[i])];
   alert.words = words;
-  NSApplication *app = NSApplication.sharedApplication; app.activationPolicy = NSApplicationActivationPolicyAccessory;
+  NSApplication *app = NSApplication.sharedApplication; [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
   static Alert *kept; kept = alert; app.delegate = alert; [app run];
 } return 2; }

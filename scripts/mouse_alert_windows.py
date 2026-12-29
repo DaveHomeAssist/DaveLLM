@@ -60,7 +60,7 @@ def main(mode, *words):
         window.withdraw()
         window.overrideredirect(True)
         window.attributes("-topmost", True)
-        width, height = (min(px(760), across - 40), px(30)) if running else (px(680), px(420))
+        width, height = (min(px(960), across - 40), px(30)) if running else (px(680), px(420))
         y = top if running else top + (down - height) // 2
         window.geometry(f"{width}x{height}+{left + (across - width) // 2}+{y}")
 
@@ -71,6 +71,10 @@ def main(mode, *words):
 
         if running:
             signs.append(text(words[0], 14, True))
+            size = 14
+            while size > 9 and signs[-1].winfo_reqheight() > height:  # long words get smaller, so that their end is never cut off
+                size -= 1
+                signs[-1].configure(font=("Segoe UI", -px(size), "bold"))
             signs[-1].pack(expand=True)
         else:
             text(words[1], 26, True).pack(pady=(px(28), px(8)))
