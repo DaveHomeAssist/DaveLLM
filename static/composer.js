@@ -222,7 +222,7 @@ async function sendPreparedMessage(resend = null) {
 
     const selectedMeta = getSelectedModelMeta();
     if (images.length > 0 && selectedMeta && !selectedMeta.vision) {
-        const proceed = confirm("Selected model is marked text-only. Send anyway (images may be ignored)?");
+        const proceed = confirm("The selected model cannot see images. Send anyway? It may ignore them.");
         if (!proceed) return;
     }
 

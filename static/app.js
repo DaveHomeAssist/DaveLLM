@@ -959,7 +959,7 @@ function updateImageSupportNotice() {
     if (supportsVision && state.pendingImages.length === 0) {
         imageStatus.textContent = "Model supports images";
     } else if (!supportsVision && state.pendingImages.length === 0) {
-        imageStatus.textContent = "Model is text-only";
+        imageStatus.textContent = "This model cannot see images";
     }
 }
 

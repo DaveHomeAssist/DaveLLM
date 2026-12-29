@@ -504,7 +504,8 @@ function renderToolRun(run) {
             const exactSummary = document.createElement("summary");
             exactSummary.textContent = "Exact arguments";
             exactArguments.append(exactSummary, argumentsBlock);
-            runLedgerApproval.append(heading, summary, preview, actions, exactArguments);
+            // DLQ-70: what the call does comes first, then the tool with its permission, right above the decision.
+            runLedgerApproval.append(heading, preview, summary, actions, exactArguments);
         } else {
             runLedgerApproval.append(heading, summary, argumentsBlock, actions);
         }

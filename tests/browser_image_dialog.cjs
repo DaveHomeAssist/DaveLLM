@@ -255,6 +255,9 @@ async function bothOff(browser, router) {
         await dialog.locator("#imageMode").selectOption("inpaint");
         await dialog.locator("#imageSourceFile").waitFor({ state: "visible" });
         await dialog.locator("#imageMaskClear").waitFor({ state: "visible" });
+        // DLQ-70: Clear mask is as tall as the other buttons, not as tall as its row.
+        const heights = await dialog.evaluate(() => ["imageMaskClear", "imageUseCurrent"].map((id) => document.getElementById(id).getBoundingClientRect().height));
+        assert.ok(Math.abs(heights[0] - heights[1]) <= 1, `${size}: Clear mask is ${heights[0]} px tall, Use current image ${heights[1]}`);
         assert.equal(await sideways(), 0, `${size}: the dialog scrolls sideways with the source image rows`);
         assert.deepEqual(await overlapping(), [], `${size}: controls of the dialog overlap with the source image rows`);
         await dialog.locator("#imageMode").selectOption("txt2img");

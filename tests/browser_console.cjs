@@ -500,7 +500,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await page.getByRole('heading', { name: 'Review this action' }).waitFor();
         assert.deepEqual(toolRunBody.selected_tools, ['file.edit']);
         assert.equal(await page.locator('#sendBtn').isDisabled(), true);
-        assert.match(await page.locator('#runLedgerApproval').innerText(), /file\.edit · write files/);
+        // DLQ-70: what the action does comes first, then the tool with its permission, then the decision.
+        assert.match(await page.locator('#runLedgerApproval').innerText(), /Review this action[\s\S]*Edit example\.txt[\s\S]*file\.edit · write files[\s\S]*Approve once/);
         // DLQ-49: the edit waiting behind this one is listed for review, with no decision controls of its own.
         const queued = page.locator('#runLedgerApproval details.queued-edits');
         assert.equal((await queued.locator('summary').innerText()).trim(), '1 more edit next in this step');
@@ -688,8 +689,7 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
         await phone.goto(base, { waitUntil: 'networkidle' });
         assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
         // DLQ-36: an empty chat on a small touch screen. No control sits under another one, the chips and
-        // the message box are whole inside the chat panel, and down to 360 px wide so are the starting
-        // mode cards. Jump to latest used to cover Send here, and the Node chip went under Instructions.
+        // the message box are whole inside the chat panel, and so are the starting mode cards. Jump to latest used to cover Send here, and the Node chip went under Instructions.
         const frames = () => phone.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         const emptyChat = () => phone.evaluate(() => {
             const box = (el) => el.getBoundingClientRect();
@@ -723,8 +723,8 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
             assert.deepEqual(seen.covered, [], `${width}x${height}: controls under another element`);
             assert.deepEqual(seen.touching, [], `${width}x${height}: controls that overlap`);
             assert.ok(seen.strip && seen.composer, `${width}x${height}: the chips and the message box are whole`);
-            // At 320 px wide only the starting mode cards may run past the panel, never a chip or the message box.
-            assert.deepEqual(seen.cut.filter((control) => width >= 360 || control !== 'button.mode-card'), [], `${width}x${height}: controls cut by the panel edge`);
+            // DLQ-70: at 320 px wide the starting mode cards are whole too.
+            assert.deepEqual(seen.cut, [], `${width}x${height}: controls cut by the panel edge`);
         }
         await phone.setViewportSize({ width: 390, height: 844 });
         await frames();

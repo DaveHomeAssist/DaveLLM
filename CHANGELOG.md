@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-85 added, 59 changed, 91 fixed, 9 removed.
+85 added, 61 changed, 93 fixed, 9 removed.
 
 ### Added
 
@@ -127,6 +127,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- A request to approve now shows what the action does first, with the tool and its permission right above the buttons. DLQ-70 2026-12-29
+- A model that cannot see images is described that way. "Text-only" read as if it had no tools. DLQ-70 2026-12-29
 - A new chat's title keeps up to 60 characters of its first message on one line, cut after a whole word. It was 30, often in the middle of a word. Existing titles stay. DLQ-70 2026-12-29
 - In the actions of a chat the bin now deletes the chat, and clearing its messages has an eraser. Before, the bin cleared and a cross deleted. Both still ask first. DLQ-129 2026-12-29
 - The [first project guide](docs/USER_GUIDE.md) walks through model choice, a streamed reply, a CSV question, project sources and a file edit that waits for approval. The [journey map](docs/JOURNEYS.md) connects all 24 audit cases to the current screens and checks. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
@@ -204,6 +206,8 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- On a 320 pixel wide phone the starting mode cards fit whole. DLQ-70 2026-12-29
+- The Clear mask button has the height of the other buttons, and the initials in the navigation no longer look like a button. DLQ-70 2026-12-29
 - A question sent while DaveLLM is not running now says that the router cannot be reached, where it used to say "Failed to fetch". Regenerate, Continue and Ask again say it too. DLQ-129 2026-12-29
 - The navigation no longer shows a sideways scroll bar on a Mac that always shows scroll bars, and in a narrow window the chat list gives up the keyboard focus before it closes. DLQ-129 2026-12-29
 - A chat that was deleted in another window leaves the list when you come back to this one. The open chat stays. A delete or a clear that the router did not carry out now leaves the chat as it was and says so, where it used to look done. DLQ-127 2026-12-28

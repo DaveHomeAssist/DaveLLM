@@ -94,7 +94,8 @@ small { color: var(--muted); font-size: 12px; }
 .app-nav button[aria-current="page"] svg { color: var(--accent); }
 .nav-brand { display: flex; width: 42px; height: 42px; align-items: center; justify-content: center; margin-bottom: 8px; color: var(--accent); }
 .nav-brand svg { width: 30px; height: 30px; }
-.nav-avatar { margin-top: auto; border: 1px solid var(--border-strong); border-radius: 50%; padding: 10px; font-weight: 700; background: var(--surface-300); }
+/* DLQ-70: initials, and no control: no border and no fill, which every button of the navigation has. */
+.nav-avatar { margin-top: auto; padding: 10px; font-weight: 700; color: var(--muted); cursor: default; }
 .topbar { grid-column: 2; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .brand b { font-weight: inherit; color: var(--accent); }
 .brand { font-size: 19px; padding-right: 16px; border-right: 1px solid var(--border); white-space: nowrap; }
@@ -539,6 +540,8 @@ dialog::backdrop { background: rgb(2 8 16 / .62); }
 .error-message, .info-banner { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
 .memory-line { margin: 8px 0 16px; padding-top: 8px; border-top: 2px dashed var(--border-strong); color: var(--muted); font-size: 12px; text-align: center; overflow-wrap: anywhere; }
 .memory-line.is-failed { color: var(--text); }
+/* DLQ-70: on the narrowest phones the starting mode cards show their names only, so that they fit whole. */
+@media (max-width: 359px) { .starting-modes .mode-card span { display: none; } }
 @media (max-width: 1280px) {
   .layout.inspector-open, .layout.history-closed.inspector-open { grid-template-columns: minmax(0, 1fr) 12px var(--inspector-width); }
   .layout.inspector-open .conversations { display: none; }
@@ -699,6 +702,8 @@ dialog::backdrop { background: rgb(2 8 16 / .62); }
 .image-controls label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 13px; }
 .image-controls textarea, .image-controls input[type="text"], .image-controls select, .image-controls input[type="number"] { width: 100%; }
 .image-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+/* DLQ-70: a button beside a labeled field keeps its own height. */
+.image-mask-tools { align-items: end; }
 .image-check { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .image-review { border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; margin: 10px 0; }
 .image-review p { color: var(--muted); font-size: 12px; margin: 6px 0; }
