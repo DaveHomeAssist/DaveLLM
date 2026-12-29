@@ -31,8 +31,8 @@
 | Claimable now (`open`) | D11 | 1 |
 | Held by an agent (`claimed`) | none | 0 |
 | Waiting on the end of the window | DLQ-128 | 1 |
-| Waiting on Dave | DLQ-13, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D12, L14 | 9 |
-| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-72, DLQ-129 | 5 |
+| Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, L14 | 7 |
+| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, D12 | 7 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
@@ -287,17 +287,17 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` As Dave chooses. With A: one scheduled workflow runs `pip-audit` on the three requirement files and `npm audit`, fails on a high finding, and changes nothing by itself.
   - `notes:` Done 2026-12-28 by claude:cloud, on main in 1cc56ad. advisories.yml checks both package sets each Monday and fails on a high finding. The manual run passed: [run 52238231790](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238231790). [CI 52238134262](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52238134262), six jobs passed.
 
-- [ ] **DLQ-70**: Second round of interface fixes
-  - `status:` `blocked`
+- [x] **DLQ-70**: Second round of interface fixes
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `none`
+  - `claimed_by:` `claude:cloud`
   - `claimed_at:` `none`
   - `lease_until:` `none`
-  - `branch_or_pr:` `none`
+  - `branch_or_pr:` 89ee1cf and the commit after it
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 3 (review of 2026-12-23); interface review of 2026-10-16, findings Q1, Q8, Q9, DL-10; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` D19: which of the thirteen recorded points to build, picked after Dave's own interface test (DLQ-53)
   - `done_when:` Each point Dave picks is built with a test that failed first; each point he drops is closed in the roadmap file.
-  - `notes:` Thirteen interface points are recorded and not decided, and Dave's own test will add to them: titles cut at 30 characters on the router; the approval card leads with permission and call IDs; the avatar looks like a control; "Model is text-only" reads as no tools; Warm model and Auto node sit apart from the model picker; nothing outside the Cluster view shows that a model has failures; tool runs send no Thinking setting; the output limit has no control; an ultrawide window leaves about 3,500 px unused; the starting mode cards are cut at 320 px; and three in the image dialog, added by the review of 2026-12-24: the Clear mask button is stretched tall in its row, the button that opens the dialog is two presses away at every width, and at the first opening the notes on what is off push the form down once. Files: `static/`, `app.py` for the title length, the browser fixtures. Verify: The browser fixtures at 390, 1440 and 5120 px.
+  - `notes:` Done 2026-12-29 by claude:cloud. Picked by the agent, not by Dave, after Dave said not to look for reasons to check in: titles of up to 60 characters, an approval request that starts with what the action does, plain initials, wording for a model that cannot see images, mode cards that fit at 320 px, and Clear mask at its own height. The points not built are listed in NEXT_STEPS.json under DL-UI-REVIEW-01.
 
 - [x] **DL-FP-01**: End the line rule for the pinned tool handlers
   - `status:` `done`
@@ -400,17 +400,17 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` The sixteen chats named in the live session evidence are gone and no other chat changed.
   - `notes:` Permanent. Recommended on record: delete them. Checked on 2026-12-28: the live session evidence in this repository and its history (`liveAcceptance20261222`, `liveSession1_20261222`, `liveRecheckDlq49_20261222` and decision D11) counts the chats (five from the first two passes, ten from live session 1, one from the DLQ-49 recheck) but names no chat ID or title, and the Notion row names none either. No backup log was written and no chat was deleted. Next: find the record that names the sixteen, or have Dave confirm the list, before exporting. On the router Mac the chats are in `~/Library/Application Support/DaveLLM/dave_conversations.json`, which the running router on port 8000 holds in memory (`CONVERSATIONS` in `app.py`), so delete only through the router's own `DELETE /conversations/{id}` route, never by editing that file while the router runs, and never stop or restart the router or touch the test copy on port 8010 (DLQ-53).
 
-- [ ] **D12**: Rotate the old launcher log
-  - `status:` `blocked`
+- [x] **D12**: Rotate the old launcher log
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `none`
+  - `claimed_by:` `claude:cloud`
   - `claimed_at:` `none`
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D12 / DL-LOG-01; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` D12: rotate the log in the next live session, or keep it
   - `done_when:` The old log is handled as Dave chose, and the new one holds no message text or search terms.
-  - `notes:` The old log still holds text written before `#88` and `#91`.
+  - `notes:` Done 2026-12-29 by claude:cloud on the router Mac, option A: the launcher log was renamed with a date and a new empty one started. Nothing was deleted or read. All log files there date from 2026-12-08 or later, after `#88` and `#91`.
 
 - [ ] **L14**: Find out why Walter's first reply after a model load took 158 seconds
   - `status:` `blocked`

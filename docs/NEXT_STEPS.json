@@ -402,7 +402,7 @@
       "sev": "P2",
       "title": "Interface review of the chat screen (2026-10-16)",
       "detail": "Component-by-component review from a screenshot and main 5f88b5e source. Defects: the circular-arrows icon beside Project Home re-applies project instructions but reads as refresh (index.html resyncProject); the sidebar project dropdown filters the list, sets the project for new chats and leaves the open conversation, while the composer Project chip means attachment. Should fix: tool mode is silent and persists across conversations; the 3-7 day age colour reuses the danger red; routing is shown three times (pill, sentence, Node/Model chips), search has three controls, template is set in two places; the DR avatar looks interactive but is not; Model is text-only reads as no tools; empty New Conversation entries clutter the list; titles are cut at 30 characters server-side; the approval card leads with permission and call IDs. Verified: focus-visible ring, labelled icon buttons, keyboard resize separator, starting-mode cards hide once a chat has messages and expose aria-pressed. Not verified: dark theme, narrow widths, keyboard-only and screen-reader walkthroughs, Projects, Cluster and Settings views. 2026-12-22, DLQ-36 (7f0e55a to 2c7c7f6): the two defects and the first three of the should fix items were rechecked against main. Fixed: the re-apply action is a labeled button on the open chat's own project; the sidebar project menu only filters the list; the 3 to 7 day age color is neutral; search, routing and the starting mode have one home each. Already fixed before: the tool mode is shown in a menu beside Tools (72cf557), and it still persists across conversations. Not touched: the avatar that looks interactive, Model is text-only reading as no tools, titles cut at 30 characters on the router, and the approval card leading with permission and call IDs.",
-      "next": "The five first fixes are done (DL-UI-06, option A). The four items not touched are not scheduled; they are candidates for the triage task DLQ-48.",
+      "next": "2026-12-29, DLQ-70: longer titles, the approval request, the initials, the wording for a model that cannot see images, the mode cards at 320 px and the Clear mask button are done; the approval request had lost its call IDs before. Left, not scheduled: Warm model and Auto node beside the picker, a sign outside Cluster that a model fails, Thinking for tool runs, a control for the output limit, the ultrawide chat column, and in the image dialog the two presses to open it and the notes that push the form down once.",
       "status": "open"
     },
     {
@@ -454,12 +454,12 @@
         "DLQ-99 [done 2026-12-28] P2: Rename and delete projects in the app",
         "DLQ-100 [done 2026-12-28] P2: Add backup and restore",
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
-        "DLQ-70 [waits on Dave] Second round of interface fixes",
+        "DLQ-70 [done 2026-12-29] Second round of interface fixes",
         "DLQ-46 [waits on Dave] Prune the side branches",
         "DLQ-47 [waits on Dave] Run the first Prompt Lab Library Test on Walter",
         "DLQ-26 [waits on Dave] Bring the private project records up to date",
         "D11 [waits on Dave] Delete the demo chats on the router Mac",
-        "D12 [waits on Dave] Rotate the old launcher log",
+        "D12 [done 2026-12-29] Rotate the old launcher log",
         "L14 [waits on Dave] Find out why Walter's first reply after a model load took 158 seconds",
         "DLQ-128 [waits on the other tasks] P2: Review the window and define the next"
       ],
@@ -489,11 +489,6 @@
     "D9 [Open, 2026-12-22]: first Prompt Lab Library Test on Walter (DL-EVAL-01 milestone 3, DLQ-47). Recommended: yes, with a dry run first.",
     "D10 [Open, 2026-12-22]: bring the private project records up to date with main (the Notion part of DLQ-26). They are written and read back only after Dave says to use Notion.",
     "D11 [Open, 2026-12-22]: sixteen demo chats the live passes left on the router Mac, five from the first two passes, ten from live session 1 and one from the DLQ-49 recheck. Recommended: delete them.",
-    "D12 / DL-LOG-01 [Open, 2026-10-16]: the old launcher log still holds message text written before DL-17 (#88) and sidebar search terms written before DL-18 (#91). A rotate it during the next live session (recommended; live session 1 and the DLQ-49 recheck left it alone); B keep it. Nothing is deleted without an answer.",
-    "D19 [Open, 2026-12-23, from the review of the two week plan]: Which of the thirteen recorded interface points to build, together with what Dave's own interface test finds. Ten come from the review of the two week plan. The window of 2026-12-23 added three, all in the image dialog: the Clear mask button is stretched tall in its row, the button that opens the dialog is two presses away at every width, and at the first opening the notes on what is off push the form down once. Picked from the list in the DLQ-70 card after that test. Until then none is built. Recommended: pick after DLQ-53. Unblocks: DLQ-70.",
-    "D20 [Open, 2026-12-24, from DLQ-67]: The spelling dictionary the desktop app downloads on Windows and Linux. At each start the browser engine inside Electron asks a Google CDN (`redirector.gvt1.com`) for the dictionary of the system's language. No DaveLLM code makes that request. It carries the system's language and a User-Agent with the app's name and version, and no cookie, no key and nothing that was typed (`docs/OPERATIONS.md`, What the desktop shell contacts at start). It holds for the Windows launcher, which starts the desktop app; by Electron's documentation a Mac downloads no dictionary. Electron documents no setting that switches the download off. A: leave it as it is, listed in the operations doc and held by the navigation fixture. B: stop it with one call at start (`setSpellCheckerLanguages([])`), which also ends spell checking in the message box on those systems. That was seen to work on Linux with Electron 44.9.1 only, and Electron's documentation describes the call differently, so an Electron upgrade could undo it; the fixture would then name the host. C: keep spell checking and take the download to a host of Dave's own with the documented `setSpellCheckerDictionaryDownloadURL`, which needs the dictionary files served from there. Recommended: A for now, because the request carries nothing private. Unblocks: a task of its own if B or C, in which the row of the operations doc and the fixture change together. Evidence since (DLQ-82, 2026-12-24): the same check on the Windows and macOS CI runners saw no host apart from the router, so the download is seen on Linux only; a Windows PC was not looked at.",
-    "DL-UI-01 [Open, no task in this plan]: unread scope. Options: A per-device marks in browser storage (built, recommended for now); B a router read_at per conversation so marks follow Dave across the app and browsers.",
-    "DL-UI-03 [Open, no task in this plan]: sending during a reply. Options: A refuse and keep the draft (built, recommended); B stop the current reply and send; C queue until the reply ends.",
     "D-006 [Open, parked with H9]: B diagnose /v1 first (recommended): Dominic Linux execution, Walter pinned qwen3-coder:30b, ten specified cases, at most 30 serial model dispatches / 512 completion tokens each, 20 minutes / 60,000 additional charged tokens, exact disposable-root writes only. Current CLI needs an offline-tested bounded driver first. C explicitly re-govern the native adapter after equivalent accounting/full-corpus/assertion/exit gates; A accept unqualified status under Dave's finish-line exception. Full 500-case renewal is separate: six hours, cumulative 1,000,000-token cap seeded at 379,556 plus diagnostic usage. Exact boundaries are in the October 5 H9 readiness review; no permission activated.",
     "DL-03 [Open, carried from 2026-10-02, parked with H9]: ratify the zero-approval outside-root edit case. Options: A retain preflight and explicitly re-baseline the case (recommended); B leave the historical comparison unresolved. This package changes no corpus or qualification assertion.",
     "Notion setup [Open for future scope]: A continue the now-proven environment-only launcher path (recommended for now); B scope a Keychain-backed configuration feature for restart durability. Live acceptance is complete; no credential persistence or service restart is authorized by this evidence."
@@ -522,6 +517,36 @@
       "status": "taken by an agent, can be changed",
       "date": "2026-12-29",
       "decision": "B: tools on a Windows router are not a target for now, and docs/OPERATIONS.md says which parts to leave off. Not Dave's own pick, for the reason under D17."
+    },
+    {
+      "id": "D12",
+      "status": "taken by an agent, can be changed",
+      "date": "2026-12-29",
+      "decision": "A: the launcher log was set aside on the router Mac on 2026-12-29 under a dated name and a new empty one started. Nothing was deleted or read. Every log file there dates from 2026-12-08 or later, after #88 and #91, so the text this decision was about is not in the current files."
+    },
+    {
+      "id": "D19",
+      "status": "taken by an agent, can be changed",
+      "date": "2026-12-29",
+      "decision": "Seven of the thirteen interface points are built or were already so (DLQ-70); six are left and listed under DL-UI-REVIEW-01."
+    },
+    {
+      "id": "D20",
+      "status": "taken by an agent, can be changed",
+      "date": "2026-12-29",
+      "decision": "A: the spelling dictionary download stays as it is, listed in docs/OPERATIONS.md."
+    },
+    {
+      "id": "DL-UI-01",
+      "status": "taken by an agent, can be changed",
+      "date": "2026-12-29",
+      "decision": "A: unread marks stay in each browser, as built."
+    },
+    {
+      "id": "DL-UI-03",
+      "status": "taken by an agent, can be changed",
+      "date": "2026-12-29",
+      "decision": "A: sending during a reply is refused and the draft is kept, as built."
     }
   ],
   "files": [
