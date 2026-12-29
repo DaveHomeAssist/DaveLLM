@@ -9,7 +9,12 @@ const NOTIFY_TEXT = {
     run: "Tool run finished",
     reply: "Reply finished",
 };
+// DLQ-130: the system can refuse a notification without a word. On a Mac it does so for an app that is not code signed.
+const NOTIFY_FAILED = "The system did not show a DaveLLM notification. Check that notifications are allowed for it in the system settings. On a Mac the app also has to be code signed.";
+const NOTIFY_TEST_SENT = "Test sent. If nothing appears, check that notifications are allowed for DaveLLM in the system settings.";
 const notifiedKeys = new Set();
+let notifyFailed = false;
+let notifyTests = 0;
 
 // Whether to notify now: the setting is on, the app is in the background, and the platform allows it.
 function shouldNotify(setting, { hidden, focused, permission }) {
@@ -32,7 +37,12 @@ function notifyInBackground(kind, conversationId, key) {
     if (!shouldNotify(notifySetting(), { hidden: document.hidden, focused: document.hasFocus(), permission: Notification.permission })) return;
     notifiedKeys.add(key);
     const { title, body } = notificationContent(kind, state.conversations[conversationId]?.title);
-    const note = new Notification(title, { body, tag: key });
+    const note = showNotification(title, { body, tag: key }, () => {
+        if (!notifyFailed) notifyConsole(NOTIFY_FAILED, { failure: true });
+        notifyFailed = true;
+        describeNotifications();
+    }, describeNotifications);
+    if (!note) return;
     note.addEventListener("click", () => {
         if (typeof window.__DAVE_FOCUS_WINDOW__ === "function") window.__DAVE_FOCUS_WINDOW__();
         else window.focus();
@@ -42,16 +52,45 @@ function notifyInBackground(kind, conversationId, key) {
     });
 }
 
+// Makes one notification. A refusal comes as an event or, where a page may not make one, as an exception.
+function showNotification(title, options, failed, shown) {
+    try {
+        const note = new Notification(title, options);
+        note.addEventListener("error", failed);
+        note.addEventListener("show", () => { notifyFailed = false; if (shown) shown(); });
+        return note;
+    } catch {
+        failed();
+        return null;
+    }
+}
+
+// The line under the toggle in Settings: why no notification can come, or nothing.
+function describeNotifications() {
+    const status = document.getElementById("notifyStatus");
+    if (typeof Notification === "undefined") status.textContent = "This browser does not support notifications.";
+    else if (Notification.permission === "denied") status.textContent = "Notifications are blocked for this site in the browser settings.";
+    else if (notifyFailed) status.textContent = NOTIFY_FAILED;
+    else if (Notification.permission === "default" && document.getElementById("notifyBackground").checked) status.textContent = "Switch this off and on once to let the browser ask for permission.";
+    else status.textContent = "";
+}
+
+// Send a test notification: shown while the app is in front too, because the reader asked for it. The page
+// cannot see the screen, so it says that the test was sent and never that it arrived.
+async function sendTestNotification() {
+    if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return describeNotifications();
+    const status = document.getElementById("notifyStatus");
+    status.textContent = NOTIFY_TEST_SENT;
+    showNotification("DaveLLM test", { body: "Notifications work.", tag: `test-${notifyTests += 1}` }, () => {
+        notifyFailed = true;
+        status.textContent = NOTIFY_FAILED;
+    });
+}
+
 function initNotifications() {
     const toggle = document.getElementById("notifyBackground");
-    const status = document.getElementById("notifyStatus");
     if (!toggle) return;
-    const describe = () => {
-        if (typeof Notification === "undefined") status.textContent = "This browser does not support notifications.";
-        else if (Notification.permission === "denied") status.textContent = "Notifications are blocked for this site in the browser settings.";
-        else if (Notification.permission === "default" && toggle.checked) status.textContent = "Switch this off and on once to let the browser ask for permission.";
-        else status.textContent = "";
-    };
     toggle.checked = notifySetting() !== "off";
     toggle.addEventListener("change", async () => {
         try { localStorage.setItem(NOTIFY_KEY, toggle.checked ? "on" : "off"); } catch { /* the setting stays for this page only */ }
@@ -59,7 +98,8 @@ function initNotifications() {
         if (toggle.checked && typeof Notification !== "undefined" && Notification.permission === "default") {
             await Notification.requestPermission();
         }
-        describe();
+        describeNotifications();
     });
-    describe();
+    document.getElementById("notifyTest").addEventListener("click", sendTestNotification);
+    describeNotifications();
 }

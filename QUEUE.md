@@ -29,10 +29,10 @@
 | Group at 2026-12-28 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | D11 | 1 |
-| Held by an agent (`claimed`) | DLQ-130 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Waiting on the end of the window | DLQ-128 | 1 |
 | Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, L14 | 7 |
-| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, D12 | 7 |
+| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, D12 | 8 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
@@ -115,17 +115,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` First shown in a browser fixture with two windows. After that the list of a window loses a chat another window deleted, without a reload of the page. If the fixture shows no fault, the task closes with that evidence.
   - `notes:` Done 2026-12-28 by claude:cloud, on main in 76e0adc. The browser fixture failed without the change and passes with it. A delete or clear the router refused no longer looks done. [CI 52241129915](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/52241129915), six jobs passed.
 
-- [ ] **DLQ-130**: Say when a background notification fails, and let the reader test one
-  - `status:` `claimed`
+- [x] **DLQ-130**: Say when a background notification fails, and let the reader test one
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2026-12-29T11:56:00+00:00`
-  - `lease_until:` `2026-12-29T13:56:00+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` the commit that closes this task
   - `source:` audit of forgotten requests, 2026-12-29, and the Electron 42 release notes: a Mac app that is not code signed shows no notification
   - `depends_on:` none
   - `done_when:` A notification that fails is named in the app and in Settings, Settings has a button that sends a test notification, and the desktop app sets its ID on Windows. Signing the app on a Mac is not part of it.
-  - `notes:` DLQ-13 stays open: nobody has seen a notification from the desktop app yet.
+  - `notes:` Done 2026-12-29 by claude:cloud. Five new checks failed first. Not seen on a real Mac or Windows desktop. DLQ-13 stays open: a Mac shows no notification from an app that is not code signed, and signing it there needs Dave.
 
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`

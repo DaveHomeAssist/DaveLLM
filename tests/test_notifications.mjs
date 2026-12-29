@@ -38,3 +38,82 @@ test("the desktop bridge only focuses the window and passes nothing", () => {
     const handler = main.slice(main.indexOf('ipcMain.on("dave:focus-window"'));
     assert.match(handler.slice(0, 300), /BrowserWindow\.fromWebContents\(event\.sender\)/);
 });
+
+// DLQ-130: a notification that the system refuses says so in the app and in Settings, and Settings can send a test one.
+function page({ permission = "granted", refuses = false, asked = permission } = {}) {
+    const made = [];
+    const notices = [];
+    const elements = Object.fromEntries(["notifyBackground", "notifyStatus", "notifyTest"].map((id) => [id, {
+        checked: false, textContent: "", events: {}, addEventListener(type, run) { this.events[type] = run; },
+    }]));
+    class Notification {
+        static permission = permission;
+        static async requestPermission() { Notification.permission = asked; return asked; }
+        constructor(title, options) {
+            if (refuses) throw new TypeError("Illegal constructor");
+            Object.assign(this, { title, ...options, events: {} });
+            made.push(this);
+        }
+        addEventListener(type, run) { this.events[type] = run; }
+        close() {}
+    }
+    const sandbox = {
+        Notification, state: { conversations: { c1: { title: "Patch list" } } }, localStorage: { getItem: () => null, setItem() {} },
+        document: { hidden: true, hasFocus: () => false, getElementById: (id) => elements[id] },
+        notifyConsole: (message, options) => notices.push([message, options?.failure]), window: {},
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(`${source}\ninitNotifications(); globalThis.notify = notifyInBackground; globalThis.FAILED = NOTIFY_FAILED;`, sandbox);
+    return { sandbox, made, notices, elements };
+}
+
+test("a notification that fails is named once in the app and stays in Settings until one is shown", () => {
+    const { sandbox, made, notices, elements } = page();
+    sandbox.notify("reply", "c1", "one");
+    assert.equal(elements.notifyStatus.textContent, "");
+    made[0].events.error();
+    sandbox.notify("reply", "c1", "two");
+    made[1].events.error();
+    assert.deepEqual(notices, [[sandbox.FAILED, true]]);
+    assert.equal(elements.notifyStatus.textContent, sandbox.FAILED);
+    assert.match(sandbox.FAILED, /did not show/);
+    sandbox.notify("reply", "c1", "three");
+    made[2].events.show();
+    assert.equal(elements.notifyStatus.textContent, "");
+});
+
+test("a browser that refuses to make a notification does not break the reply that asked for it", () => {
+    const { sandbox, notices } = page({ refuses: true });
+    sandbox.notify("reply", "c1", "one");
+    assert.deepEqual(notices, [[sandbox.FAILED, true]]);
+});
+
+test("Settings sends a test notification in the foreground and never says that it arrived by itself", async () => {
+    const { sandbox, made, notices, elements } = page();
+    await elements.notifyTest.events.click();
+    assert.deepEqual([made[0].title, made[0].body], ["DaveLLM test", "Notifications work."]);
+    assert.match(elements.notifyStatus.textContent, /^Test sent\. If nothing appears/);
+    made[0].events.show();
+    assert.match(elements.notifyStatus.textContent, /^Test sent\. If nothing appears/);
+    await elements.notifyTest.events.click();
+    assert.notEqual(made[0].tag, made[1].tag);
+    made[1].events.error();
+    assert.equal(elements.notifyStatus.textContent, sandbox.FAILED);
+    assert.deepEqual(notices, [], "the answer is beside the button already");
+});
+
+test("a test asks for the permission first and sends nothing without it", async () => {
+    const allowed = page({ permission: "default", asked: "granted" });
+    await allowed.elements.notifyTest.events.click();
+    assert.equal(allowed.made.length, 1);
+    const refused = page({ permission: "default", asked: "denied" });
+    await refused.elements.notifyTest.events.click();
+    assert.equal(refused.made.length, 0);
+    assert.match(refused.elements.notifyStatus.textContent, /blocked/);
+});
+
+test("the desktop app names itself to Windows, which shows no notification from a program without an ID", () => {
+    const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
+    assert.match(main, /if \(process\.platform === "win32"\) app\.setAppUserModelId\(process\.execPath\);/);
+    assert.ok(main.indexOf("setAppUserModelId") < main.indexOf("app.whenReady()"));
+});

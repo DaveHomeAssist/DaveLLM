@@ -12,12 +12,13 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-85 added, 61 changed, 93 fixed, 9 removed.
+86 added, 61 changed, 94 fixed, 9 removed.
 
 ### Added
 
 #### Chat
 
+- Settings has a button that sends a test notification. DLQ-130 2026-12-29
 - Settings makes a backup: one file with every chat and project, the project files and your instructions. Restore a backup brings it back on a DaveLLM with no chats and no projects, all of it or nothing. Generated images, ratings and statistics are not in it. DLQ-100 2026-12-28
 - PDF and Word files are read. Attach one to a message or add it to a project, and the model answers from its text; a reply in a project names the file it used. A scan, a damaged file, a file with a password and an old `.doc` file say why they cannot be used. This adds the package `pypdf`, so an installed router needs `requirements.txt` installed again. DLQ-97 2026-12-28
 - Project Home renames a project and deletes one. Delete asks first. It removes the instructions, BRAIN, files, artifacts and notepad for good and keeps the chats, which then have no project. A chat that was attached no longer carries the instructions of a deleted project, and a reply that was being written while its project was deleted is saved. DLQ-99 2026-12-28
@@ -206,6 +207,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A background notification that the system refuses is named in the app and in Settings, where it used to vanish without a word. A Mac refuses them from an app that is not code signed. The desktop app now names itself to Windows, which shows no notification without that. DLQ-130 2026-12-29
 - On a 320 pixel wide phone the starting mode cards fit whole. DLQ-70 2026-12-29
 - The Clear mask button has the height of the other buttons, and the initials in the navigation no longer look like a button. DLQ-70 2026-12-29
 - A question sent while DaveLLM is not running now says that the router cannot be reached, where it used to say "Failed to fetch". Regenerate, Continue and Ask again say it too. DLQ-129 2026-12-29

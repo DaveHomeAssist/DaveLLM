@@ -14,6 +14,9 @@ const API_BASE = `http://${HOST}:${PORT}`;
 const STARTUP_TIMEOUT_MS = Number(process.env.DAVE_STARTUP_TIMEOUT_MS || 15000);
 const BACKEND_MANAGED = process.env.DAVE_BACKEND_MANAGED === "true";
 process.env.DAVE_API_BASE = API_BASE;
+// DLQ-130: Windows shows a notification only from a program with an ID. The app runs from Electron's own
+// program file, so that file is the ID, as Electron's notification guide says for an app that is not packaged.
+if (process.platform === "win32") app.setAppUserModelId(process.execPath);
 
 function startBackend() {
   const venvPython =

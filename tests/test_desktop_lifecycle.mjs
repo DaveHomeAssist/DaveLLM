@@ -82,6 +82,7 @@ async function stopHotkey({ enabled = true, taken = false, stopStatuses = [200] 
   const handlers = {};
   const statuses = [...stopStatuses];
   const app = new EventEmitter();
+  app.setAppUserModelId = () => {};
   Object.assign(app, { requestSingleInstanceLock: () => true, quit() {}, whenReady: () => Promise.resolve() });
   class BrowserWindow {
     static getAllWindows() { return []; }

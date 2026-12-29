@@ -678,6 +678,10 @@ const run = () => ({ run_id: runName, status: runStatus, reason_code: runStatus,
                 }
             }
         }
+        // DLQ-130: Send a test notification answers beside the button. This browser refuses notifications.
+        await page.evaluate(() => setConsoleView('settings'));
+        await page.getByRole('button', { name: 'Send a test notification' }).click();
+        assert.match(await page.locator('#notifyStatus').innerText(), /blocked/);
         // DLQ-36: on a touch screen every control that shows is at least 44 px tall: in a chat with
         // replies, in the chat list and in the Cluster view.
         const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
