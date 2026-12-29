@@ -182,7 +182,7 @@ def test_inventory_backed_node_and_model_selection(router_factory):
         assert "max_tokens" not in payload
         assert payload["messages"][-1]["content"] == effective_prompt
         assert router.CONVERSATIONS["selected"]["messages"][0]["content"] == effective_prompt
-        assert router.CONVERSATIONS["selected"]["title"] == "[SUPPORT] Review this\n\n[Attach..."
+        assert router.CONVERSATIONS["selected"]["title"] == "[SUPPORT] Review this [Attached file: note.txt] Body"
 
 
 def test_stream_success_and_failure_are_explicit(router_factory):

@@ -364,16 +364,25 @@ async def test_a_first_message_stopped_before_any_text_keeps_its_title(router_fa
     assert title(router, "early-stop") == "Name three lights"
 
 
-def test_a_long_first_message_is_cut_to_thirty_characters(router_factory):
+def test_a_long_first_message_is_cut_after_a_whole_word(router_factory):
     router, client, _ = router_factory()
-    prompt = "Which fixtures light a cyclorama evenly from the floor?"
+    prompt = "Which fixtures light a cyclorama evenly\nfrom the floor without scallops at the top?"
     with respx.mock(assert_all_called=True) as mock:
         mock_inventory(mock)
         client.get("/nodes/node-test/models", headers=AUTH)
         mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=httpx.ConnectError("refused"))
         client.post("/chat/stream", headers=AUTH, json=chat_body("long", prompt=prompt))
 
-    assert title(router, "long") == "Which fixtures light a cyclora..."
+    assert title(router, "long") == "Which fixtures light a cyclorama evenly from the floor..."
+
+
+def test_a_title_is_one_line_of_at_most_sixty_characters(router_factory):
+    router, _, _ = router_factory()
+    assert router.short_title("Name three lights") == "Name three lights"
+    assert router.short_title("a" * 60) == "a" * 60
+    assert router.short_title("a" * 61) == "a" * 60 + "..."
+    assert router.short_title("b" * 59 + " c") == "b" * 59 + "..."
+    assert router.short_title("see " + "x" * 80) == "see " + "x" * 56 + "..."
 
 
 def test_the_next_message_titles_a_chat_that_was_left_untitled(router_factory):

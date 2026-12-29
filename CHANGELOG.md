@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-85 added, 58 changed, 91 fixed, 9 removed.
+85 added, 59 changed, 91 fixed, 9 removed.
 
 ### Added
 
@@ -127,6 +127,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and interface
 
+- A new chat's title keeps up to 60 characters of its first message on one line, cut after a whole word. It was 30, often in the middle of a word. Existing titles stay. DLQ-70 2026-12-29
 - In the actions of a chat the bin now deletes the chat, and clearing its messages has an eraser. Before, the bin cleared and a cross deleted. Both still ask first. DLQ-129 2026-12-29
 - The [first project guide](docs/USER_GUIDE.md) walks through model choice, a streamed reply, a CSV question, project sources and a file edit that waits for approval. The [journey map](docs/JOURNEYS.md) connects all 24 audit cases to the current screens and checks. DLQ-95, DLQ-96, DLQ-103, DLQ-104, DLQ-106, DLQ-107, DLQ-108 2026-12-26
 

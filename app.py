@@ -176,6 +176,7 @@ BASE_DIR = Path(os.getenv("DAVE_DATA_DIR", ".")).expanduser().resolve()
 hold_data_folder(BASE_DIR)  # before anything in it is read; a second router on this folder stops here
 DATA_FILE = BASE_DIR / "dave_conversations.json"
 DEFAULT_CONVO_TITLE = "New Conversation"
+TITLE_LIMIT = 60  # characters of a first message a chat's title keeps, before "..."
 VECTOR_DB = BASE_DIR / "dave_vectors.db"
 FEEDBACK_DB = BASE_DIR / "feedback.db"
 PERFORMANCE_DB = BASE_DIR / "performance.db"
@@ -2811,6 +2812,15 @@ def new_conversation_record(user_id: str, project_id: Optional[str]) -> dict:
     }
 
 
+def short_title(text: str) -> str:
+    """One line of at most TITLE_LIMIT characters, cut after a whole word where one ends in its second half."""
+    line = " ".join(text.split())
+    if len(line) <= TITLE_LIMIT:
+        return line
+    cut = line[:TITLE_LIMIT + 1].rfind(" ")
+    return line[:cut if cut >= TITLE_LIMIT // 2 else TITLE_LIMIT].rstrip() + "..."
+
+
 def title_from_first_message(conversation: dict) -> bool:
     """Title a chat still called "New Conversation" from its first message that has text (DLQ-25).
 
@@ -2828,7 +2838,7 @@ def title_from_first_message(conversation: dict) -> bool:
             continue
         text = content.strip()
         if text and text != "[image]":
-            conversation["title"] = text[:30] + ("..." if len(text) > 30 else "")
+            conversation["title"] = short_title(text)
             return True
     return False
 
