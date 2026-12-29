@@ -214,6 +214,11 @@
       "decision": "A backup is a download in the browser and is restored only on an empty router. Picked by the agent on the coordinator session's go, not by Dave.",
       "result": "tests/test_backup.py, tests/browser_backup.cjs.",
       "remaining": "Not automatic and not encrypted. No images. Not tried with real data."
+    },
+    "routerMacUpdate_20261229": {
+      "what": "Dave said the interface test was over and approved both steps. The second router and its folder were removed; no finding was reported or found in it. The installed router went from fb31393 to 7248578 with a new Python environment (pypdf) and one restart, back in about 6 seconds.",
+      "checks": "Nine pins equal, five page files equal, four headers, 401 without a key, /openapi.json 404, 27 chats, 76 messages and 7 projects before and after, no error report. No chat, model or PDF was tried.",
+      "open": "duncan did not answer at the start and is left out until the next restart."
     }
   },
   "shipped": [
@@ -231,12 +236,12 @@
     "PR #57 (merged 2026-10-05): chat UI fixes (rename persistence, markdown renderer, streaming scroll, one reply at a time, working indicator, hover-stable sidebar) plus unread dot, sort and compact view; browser-verified on a stubbed node, Electron acceptance pending"
   ],
   "nextStep": {
-    "title": "Finish the live pass on the router Mac (DLQ-53, then DLQ-39, DLQ-54 and DLQ-72)",
-    "why": "Every task that needs no decision is done. The live checks have waited since 2026-12-23 and hold back the release.",
-    "doneWhen": "Dave writes that his interface test is finished. The five checks of DLQ-39 and the nine of DLQ-72 each have a recorded result.",
+    "title": "Finish the live pass on the router Mac (DLQ-39, DLQ-54 and DLQ-72)",
+    "why": "The interface test is over, its copy is gone and the router Mac runs 7248578 (2026-12-29). The signed in checks hold back the release.",
+    "doneWhen": "The five checks of DLQ-39 and the nine of DLQ-72 each have a recorded result.",
     "effort": "M",
     "owner": "Dave, then agents",
-    "blockedBy": "Dave's word that the interface test is finished, and a free Mac."
+    "blockedBy": "Dave's word to use the signed in app on that Mac, by mouse and keyboard or with the key pasted in its browser pane."
   },
   "findings": [
     {
@@ -419,14 +424,14 @@
       "name": "Phase 1: Live acceptance",
       "goal": "Finish the live proof on the router Mac, take in Dave's own interface test, and cut the release",
       "items": [
-        "DLQ-53 [waits on Dave] Close Dave's interface test: take in its findings and remove the test copy",
-        "DLQ-39 [desktop login verified, live checks pending DLQ-53] Finish the live pass of plan phase 2 on the router Mac (second part)",
+        "DLQ-53 [done 2026-12-29] Close Dave's interface test: take in its findings and remove the test copy",
+        "DLQ-39 [signed in checks wait on Dave's word] Finish the live pass of plan phase 2 on the router Mac (second part)",
         "DLQ-13 [waits on Dave] See the background notifications work",
-        "DLQ-54 [desktop login verified, live checks pending DLQ-53] Live session 3: bring the router Mac to current main and see plan phase 3 there",
-        "DLQ-72 [desktop login verified, live checks pending DLQ-53] Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there",
+        "DLQ-54 [signed in checks wait on Dave's word] Live session 3: bring the router Mac to current main and see plan phase 3 there",
+        "DLQ-72 [signed in checks wait on Dave's word] Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there",
         "DLQ-30 [waits on Dave] Cut the next release"
       ],
-      "gate": "The five signed in checks of DLQ-39 each have a recorded result (0 of 5). Every finding of the interface test has a home. 0 test resources left on the router Mac (1). Each of the nine checks of DLQ-72 has a recorded result (1 of 9; the router Mac runs f8db3c8 since 2026-12-26). D4 is answered. CI green on 3.12, 3.13 and 3.14"
+      "gate": "The five signed in checks of DLQ-39 each have a recorded result (0 of 5). Every finding of the interface test has a home. 0 test resources left on the router Mac (0 since 2026-12-29). Each of the nine checks of DLQ-72 has a recorded result (1 of 9; the router Mac runs 7248578 since 2026-12-29). D4 is answered. CI green on 3.12, 3.13 and 3.14"
     },
     {
       "name": "Phase 2: Defects and delivery",
