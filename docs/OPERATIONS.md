@@ -285,6 +285,18 @@ The selected node's inventory could not be refreshed. Confirm the node answers `
 
 The selected model is not in the loaded inventory for that node. Choose an ID returned by the node-model endpoint.
 
+## A router on Windows
+
+Chat, projects, images and Computer Use are built for Windows too, and the Windows launcher starts a router with tools off. Tools on a Windows router are not a target for now (decision D18, 2026-12-29), and the Python tests run on Linux only. If you turn tools on there anyway, leave these off:
+
+| Part | Setting or script | Why |
+| --- | --- | --- |
+| Shell commands (`davellm_shell.py`) | Leave `DAVE_ENABLE_SHELL_TOOL` unset | Ending a command that runs too long needs a call Windows Python does not have, so the command could go on. |
+| The optional tool pack (`davellm_toolpack_runner.py`, `davellm_toolpack_jobs.py`, `tool_job_runner.py`, `check_tools100_readiness.py`) | Leave `DAVE_ENABLE_TOOLPACK` unset | Its jobs, their time limits and its file writes use calls Windows does not have. |
+| The wallboard scripts (`publish_wallboard_status.py`, `receive_wallboard_status.py`, `serve_wallboard.py`) | Run them on a Mac or Linux host | They open their files with a flag Windows does not have. |
+
+`file.edit` needs no setting: it says that editing files is not supported on this platform and writes nothing. None of this was tried on a Windows PC; it is read from the source, and `tests/test_windows_router_limits.py` fails when a new file uses such a call and has no row here.
+
 ## Hourly on-call display
 
 The Cluster view reads `GET /monitoring/on-call`, backed by `on_call_status.json` in `DAVE_DATA_DIR`. Record one check with the repository script after measuring every target:
