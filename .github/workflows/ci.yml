@@ -239,12 +239,19 @@ jobs:
           CHECK_WINDOW: ${{ runner.temp }}/window.png
         run: python -m pytest -q -rsP tests/test_computer_benchmark_full.py
 
-      - name: Keep the picture of its window
+      - name: Warning before a test takes the mouse
+        env:
+          CHECK_ALERT: ${{ runner.temp }}/alert
+        run: python -m pytest -q -rs tests/test_mouse_alert.py
+
+      - name: Keep the pictures it took
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: windows-practice-window
-          path: ${{ runner.temp }}/window.png
+          path: |
+            ${{ runner.temp }}/window.png
+            ${{ runner.temp }}/alert
           if-no-files-found: ignore
 
       # DLQ-82: what the desktop shell asks for at start, on this system.
@@ -303,12 +310,18 @@ jobs:
           CHECK_WINDOW: ${{ runner.temp }}/window.png
         run: python -m pytest -q -rsP tests/test_computer_benchmark_full.py
 
+      - name: Warning before a test takes the mouse
+        env:
+          CHECK_ALERT: ${{ runner.temp }}/alert
+        run: python -m pytest -q -rs tests/test_mouse_alert.py
+
       - name: Keep the pictures it took
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: macos-desktop
           path: |
+            ${{ runner.temp }}/alert
             ${{ runner.temp }}/desktop.png
             ${{ runner.temp }}/window.png
           if-no-files-found: ignore

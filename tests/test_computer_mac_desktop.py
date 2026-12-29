@@ -18,6 +18,7 @@ if sys.platform != "darwin":
 
 import davellm_computer_use as cu  # noqa: E402
 from davellm_computer_use import RunLog, StoppedError, configure_runtime, run_computer_tool  # noqa: E402
+from scripts import mouse_alert  # noqa: E402
 
 TEXT = "Milk, eggs & 2 lemons? café [ok]"
 TITLE = f"DaveLLM typing target {os.getpid()}"
@@ -79,9 +80,10 @@ def target(tmp_path_factory):
     print(json.dumps(capability, default=str))
     if not capability["available"]:
         (pytest.fail if os.environ.get("DAVE_REQUIRE_DESKTOP") else pytest.skip)(capability["reason"])
-    window = Target(tmp_path_factory.mktemp("target") / "seen.json")
-    yield window
-    window.process.terminate()
+    with mouse_alert.taking("DaveLLM's desktop tests", 3, seconds=2):
+        window = Target(tmp_path_factory.mktemp("target") / "seen.json")
+        yield window
+        window.process.terminate()
 
 
 def held(driver):

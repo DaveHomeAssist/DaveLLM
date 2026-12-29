@@ -217,6 +217,10 @@ DAVE_NODES='[{"id": "<node-id>", "name": "<name>", "url": "http://<ollama-host>:
   python scripts/benchmark_computer_use_full.py --this-computer-is-free --target <node-id>:<model> --output full.json
 ```
 
+**You are warned first.** Before the first input every screen shows which test it is, how long it takes, a countdown of 15 seconds and a Cancel button. A red sign then stays at the top of every screen and turns green when the mouse is yours again, also after a run that failed or was killed. If the warning cannot be shown, or Cancel is pressed, nothing is sent.
+
+The warning is `scripts/mouse_alert.py`, and it works around any command: `python scripts/mouse_alert.py --test "My test" --minutes 5 -- <command>`. Leave the command out to only see it. Other projects can copy it together with `mouse_alert_mac.m` and `mouse_alert_windows.py`. It uses no system notification, so it needs no signed app and no permission.
+
 It opens the Stage notes form, the same on a Mac (Cocoa, built with Apple's command line tools) and on Windows (Win32), and gives the model eight tasks:
 
 | Part | Tasks | Passes when |

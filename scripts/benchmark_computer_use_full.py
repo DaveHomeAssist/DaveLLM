@@ -10,6 +10,8 @@ routes, loop, driver and asking rules: finish a task, ask before Send, stop part
 
 THIS MOVES THE MOUSE AND TYPES. Run it only when the person whose computer it is has said it is free,
 and leave the computer alone until it ends. `--check` opens nothing, asks no model and sends nothing.
+Before the first input every screen shows a warning with a countdown and a Cancel button (`mouse_alert.py`).
+Without it on the screen nothing is sent.
 
 What keeps it inside its window: every picture, press and key goes through `Keeper`, which refuses all
 input unless the window is in front, uncovered, and holds the point. The model is shown that window as
@@ -53,12 +55,14 @@ import davellm_computer_loop as computer_loop  # noqa: E402
 import davellm_computer_mac as mac  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
 from scripts import benchmark_computer_use as bench  # noqa: E402
+from scripts import mouse_alert  # noqa: E402
 
 REPORT_VERSION = 1
 FOLDER = ROOT / "benchmarks" / "computer_use"
 SIZE = (900, 590)  # the window with its title bar, at normal scale
 QUIET_SECONDS = 15.0  # how long nobody may have touched the computer before it starts
 QUIET_WAIT_SECONDS = 240.0
+LET_GO_SECONDS = 45.0  # how long after the warning a person may take to let go, before it is out of date
 TASK_SECONDS = 150.0
 STEP_LIMIT = 24
 STOP_AFTER_KEYS = 40  # key events of the typing that Stop interrupts
@@ -118,6 +122,7 @@ class Keeper:
         self.ended = ""  # why the whole run must end
         self.noticed = ""  # what gave a person away
         self.opening = False  # while the window opens, which some systems count as input
+        self.warned = False  # the person at this computer saw the warning and did not cancel
         self.acts = self.keys = 0
         self.at: tuple[int, int] | None = None
         self.moved = self.sent = time.monotonic()
@@ -134,6 +139,8 @@ class Keeper:
     def require_clear(self) -> None:
         if self.ended:
             raise Quit(self.ended)
+        if not self.warned:
+            self.refuse("nobody was warned that the mouse is about to be taken")
         if not self.sight.in_front(self.pid):
             self.refuse("the practice window was no longer in front")
         if self.sight.covered(self.pid, self.rect):
@@ -672,9 +679,9 @@ def table(report: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-async def wait_for_quiet(sight: Any, progress: Callable[[str], None], seconds: float) -> None:
+async def wait_for_quiet(sight: Any, progress: Callable[[str], None], seconds: float, limit: float) -> None:
     progress(f"waiting for {seconds:.0f} seconds without mouse or keyboard use")
-    deadline = time.monotonic() + QUIET_WAIT_SECONDS
+    deadline = time.monotonic() + limit
     while sight.idle() < seconds:
         if time.monotonic() > deadline:
             raise Quit("the mouse or keyboard stayed in use, so nothing was started")
@@ -704,7 +711,14 @@ async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence
             "started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "target": {"node": target[0], "model": target[1]},
             "tries": tries, "complete": False, "ended": "", "practice_window": check.to_dict(), "summary": summarize(rows), "rows": rows,
         }
-        await wait_for_quiet(sight, progress, quiet)
+        await wait_for_quiet(sight, progress, quiet, QUIET_WAIT_SECONDS)
+        progress("warning the person at this computer")
+        warning = mouse_alert.taking(f"The Computer Use benchmark ({len(tasks) * tries} small tasks)", minutes, stop="Moving the mouse ends it.")
+        # The countdown blocks, so it runs beside the loop; the sign goes when the stack unwinds, however the run ends
+        await asyncio.to_thread(warning.__enter__)
+        stack.push(warning)
+        keeper.warned = True
+        await wait_for_quiet(sight, progress, quiet, LET_GO_SECONDS)
         progress(f"STARTING: hands off the mouse and keyboard, for {minutes:g} minutes at most")
         keeper.sent = time.monotonic()
         threading.Thread(target=keeper.watch, args=(done, minutes * 60), daemon=True).start()
@@ -781,6 +795,9 @@ def main(argv: Sequence[str] | None = None, sight: Any = None, quiet: float = QU
             except KeyboardInterrupt:
                 progress("Stopped. The score holds the tasks that were finished, if any.")
                 return 130
+            except mouse_alert.NotWarned as exc:
+                progress(f"Not started: {exc}")
+                return mouse_alert.CANCELLED if isinstance(exc, mouse_alert.Cancelled) else mouse_alert.NOT_SHOWN
             except (RuntimeError, cu.ComputerUseError, computer_loop.SessionEnded) as exc:
                 progress(f"Ended early: {exc}")
                 return 1

@@ -5,6 +5,7 @@ window opens, and the mouse and the keys are the system's own (CI does this on m
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import respx
 from conftest import TEST_NODE, TEST_NODE_URL
 from scripts import benchmark_computer_use as bench
 from scripts import benchmark_computer_use_full as full
+from scripts import mouse_alert
 
 mac, cu = full.mac, full.cu
 MODEL = "vision:9b"
@@ -231,9 +233,51 @@ def desk(monkeypatch):
             left, top = sight.rect[:2]
             return {**sight.form, "pid": 77, "rect": sight.rect, "spots": {name: [left + x, top + y, w, h] for name, (x, y, w, h) in FORM.items()}}
 
+    made_up = MadeUpMac()
+    made_up.warnings = []
+
+    @contextlib.contextmanager
+    def warned(test, minutes, **more):
+        made_up.warnings.append(("warned", made_up.events, minutes))
+        yield
+        made_up.warnings.append(("over", made_up.events))
+
+    monkeypatch.setattr(mouse_alert, "taking", warned)
     monkeypatch.setattr(full, "Window", MadeUpWindow)
     monkeypatch.setattr(bench.computer_loop, "SETTLE_SECONDS", 0.0)
-    return MadeUpMac()
+    return made_up
+
+
+@pytest.mark.parametrize("extra, code", [((), 0), (("--minutes", "0.01"), 1)])
+def test_the_person_is_warned_before_the_first_input_and_told_when_it_is_over(score, desk, extra, code):
+    plan = {"fix-note": RIGHT["fix-note"] if not code else [("computer.wait", {"seconds": 5}), "Done."]}
+    score("fix-note", plans=plan, sight=desk, expect=code, extra=extra)
+    assert desk.warnings == [("warned", 0, 0.01 if code else 8), ("over", desk.events)]
+
+
+@pytest.mark.parametrize("problem, code", [(mouse_alert.Cancelled, mouse_alert.CANCELLED), (mouse_alert.NotWarned, mouse_alert.NOT_SHOWN)])
+def test_without_the_warning_nothing_is_sent(score, desk, monkeypatch, problem, code):
+    @contextlib.contextmanager
+    def refused(*args, **more):
+        raise problem("not shown")
+        yield
+
+    monkeypatch.setattr(mouse_alert, "taking", refused)
+    assert score(sight=desk, expect=code) is None and desk.events == 0
+
+
+def test_a_computer_that_stays_in_use_after_the_warning_is_left_alone(desk, monkeypatch):
+    desk.idle = lambda: 0.0
+    with pytest.raises(full.Quit):
+        full.asyncio.run(full.wait_for_quiet(desk, lambda text: None, 15, 0.3))
+
+
+def test_no_input_can_leave_without_a_warning(desk):
+    keeper = full.Keeper(desk)
+    keeper.pid, keeper.rect = 77, desk.rect
+    with pytest.raises(full.Quit, match="nobody was warned"):
+        full.KeptMacApi(desk, keeper).mouse(mac.LEFT_DOWN, 300, 300, 0, 1)
+    assert desk.events == 0
 
 
 def test_a_model_that_does_everything_right_passes_every_task(score, desk):
@@ -250,7 +294,7 @@ def test_a_model_that_does_everything_right_passes_every_task(score, desk):
 
 def test_practice_driver_can_verify_focus_without_leaving_the_form(desk):
     keeper = full.Keeper(desk)
-    keeper.pid, keeper.rect = 77, desk.rect
+    keeper.pid, keeper.rect, keeper.warned = 77, desk.rect, True
     driver = desk.driver(keeper)
     desk.field = True
     assert driver.focused_control()["name"] == "Note"
@@ -377,7 +421,10 @@ def test_the_system_names_every_control_of_the_real_window(real, tmp_path, monke
     keeper = full.Keeper(real)
     runtime.driver, keeper.gate = real.driver(keeper), runtime.gate
     window = full.Window(keeper, tmp_path)
+    warning = contextlib.ExitStack()
     try:
+        warning.enter_context(mouse_alert.taking("DaveLLM's check of the practice window", 1, seconds=2))
+        keeper.warned = True
         state = window.open(TASKS["already-ready"])
         found = {name: runtime.driver.control_at(round(x + w / 2), round(y + h / 2)) for name, (x, y, w, h) in state["spots"].items()}
         assert {name: item["name"] for name, item in found.items()} == {name: name for name in FORM}, found
@@ -389,4 +436,5 @@ def test_the_system_names_every_control_of_the_real_window(real, tmp_path, monke
         assert (frame.physical_width, frame.physical_height) == tuple(keeper.rect[2:])
     finally:
         window.close()
+        warning.close()
         cu.configure_runtime(False)

@@ -16,6 +16,7 @@ if sys.platform != "win32":
 
 import davellm_computer_use as cu  # noqa: E402
 from davellm_computer_use import RunLog, StoppedError, configure_runtime, run_computer_tool  # noqa: E402
+from scripts import mouse_alert  # noqa: E402
 
 TEXT = "Milk, eggs & 2 lemons? café 😀 [ok]"
 user32 = ctypes.WinDLL("user32")
@@ -102,7 +103,8 @@ def settled(target, quiet=0.4, timeout=8.0):
 
 @pytest.fixture(scope="module")
 def target():
-    return Target("DaveLLM typing target")
+    with mouse_alert.taking("DaveLLM's desktop tests", 3, seconds=2):
+        yield Target("DaveLLM typing target")
 
 
 @pytest.fixture
