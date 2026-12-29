@@ -187,7 +187,7 @@ npm audit --audit-level=high
 git diff --check
 # CI (.github/workflows/ci.yml) is the gate and runs more than this list. It also installs requirements-toolrunner.txt
 # (a toolpack runner test skips without it), compiles scripts/check_notion_adapter.py, runs the tests under
-# coverage and fails below 85 percent
+# coverage and fails below 88 percent
 # line coverage of the daveharness package (.coveragerc holds that minimum; never remove the file, for example with a
 # cleanup of .coverage*; tests/test_coverage_gate.py fails without it), holds davellm_notion at 90 percent branch
 # coverage, runs scripts/qualify_daveharness.py and scripts/measure_daveharness.py, and on 3.14 also runs

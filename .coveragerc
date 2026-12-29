@@ -17,4 +17,4 @@ show_missing = True
 # `coverage report` and `coverage xml` keep the DaveHarness gate; CI also prints
 # a report-only table for everything measured (see .github/workflows/ci.yml).
 include = daveharness/*
-fail_under = 85
+fail_under = 88
