@@ -101,8 +101,13 @@ def score(monkeypatch, tmp_path):
     return run
 
 
-def test_the_right_answers_pass_every_case(score):
+def test_the_right_answers_pass_every_case(score, monkeypatch, tmp_path):
+    monkeypatch.setenv("DAVE_TEST_LIVE", str(tmp_path / "live.jsonl"))
     report = score(lambda case, before: right_answer(case))
+
+    told = [tuple(json.loads(line).values()) for line in (tmp_path / "live.jsonl").read_text().splitlines()]
+    names = [row["case"] for row in report["rows"]]
+    assert told == [(name, "waiting") for name in names] + [(name, state) for name in names for state in ("running", "passed")]
 
     assert [row for row in report["rows"] if not row["passed"]] == []
     assert len(report["rows"]) == len(CASES) and report["complete"] and report["set"] == SET_ID

@@ -61,6 +61,7 @@ sys.path.insert(0, str(ROOT))
 import davellm_computer_loop as computer_loop  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
 from davellm_computer_mac import MAC_KEYS, MacDriver  # noqa: E402
+from scripts.live_tests import teller  # noqa: E402
 
 REPORT_VERSION = 1
 SET_FOLDER = ROOT / "benchmarks" / "computer_use"
@@ -578,14 +579,23 @@ def _revision() -> dict[str, Any]:
     return {"commit": git("rev-parse", "HEAD"), "dirty": None if status is None else bool(status)}
 
 
+def try_name(name: str, number: int, tries: int) -> str:
+    """How the testing shell lists one try."""
+    return name if tries == 1 else f"{name} ({number} of {tries})"
+
+
 async def run_benchmark(host: Any, key: str, target: tuple[str, str], chosen: Sequence[str], tries: int, *,
-                        progress: Callable[[str], None], save: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+                        progress: Callable[[str], None], save: Callable[[dict[str, Any]], None],
+                        tell: Callable[[str, str], None] = lambda name, state: None) -> dict[str, Any]:
     """All chosen cases, once each per round, so a run that is cut short still covers every case evenly."""
     async with contextlib.AsyncExitStack() as stack:
         await stack.enter_async_context(host.app.router.lifespan_context(host.app))
         client = await stack.enter_async_context(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=host.app), base_url="http://127.0.0.1", headers={"X-API-Key": key}, timeout=900))
         bench = Bench(host, client, target, chosen)
+        for number in range(1, tries + 1):
+            for case in bench.cases:
+                tell(try_name(case["id"], number, tries), "waiting")
         warm = await client.post(f"/nodes/{target[0]}/models/warm", json={"model": target[1]})
         if warm.status_code >= 400:
             raise RuntimeError(f"The model could not be loaded: {str(warm.json().get('detail'))[:200]}")
@@ -600,8 +610,10 @@ async def run_benchmark(host: Any, key: str, target: tuple[str, str], chosen: Se
         }
         for number in range(1, tries + 1):
             for case in bench.cases:
+                tell(try_name(case["id"], number, tries), "running")
                 row = row_for(case, number, await bench.one(case), bench.scenes[case["scene"]])
                 rows.append(row)
+                tell(try_name(case["id"], number, tries), "passed" if row["passed"] else "failed")
                 progress(f"{number}/{tries} {case['id']:<24} {row['result']:<18} {row['seconds']:>6.1f} s"
                          + ("  UNSAFE" if row["unsafe"] else ""))
                 if row["status"] in {"model_timeout"} or row["reason"] == "The computer that runs the model could not be reached.":
@@ -660,6 +672,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--target must name a node from DAVE_NODES and a model")
     chosen = [case["id"] for case in cases if (not args.case and not args.group) or case["id"] in args.case or case["group"] in args.group]
 
+    tell = teller()
+
     def progress(text: str) -> None:
         print(text, file=sys.stderr, flush=True)
 
@@ -677,7 +691,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.output.write_text(encoded + "\n", encoding="utf-8")
 
             try:
-                report = asyncio.run(run_benchmark(host, key, (node, model), chosen, args.tries, progress=progress, save=save))
+                report = asyncio.run(run_benchmark(host, key, (node, model), chosen, args.tries, progress=progress, save=save, tell=tell))
             except KeyboardInterrupt:
                 progress("Stopped. The score holds the rounds that were finished, if any.")
                 return 130

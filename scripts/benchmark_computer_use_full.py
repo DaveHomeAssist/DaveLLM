@@ -56,6 +56,7 @@ import davellm_computer_mac as mac  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
 from scripts import benchmark_computer_use as bench  # noqa: E402
 from scripts import mouse_alert  # noqa: E402
+from scripts.live_tests import teller  # noqa: E402
 
 REPORT_VERSION = 1
 FOLDER = ROOT / "benchmarks" / "computer_use"
@@ -689,11 +690,15 @@ async def wait_for_quiet(sight: Any, progress: Callable[[str], None], seconds: f
 
 
 async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence[Task], tries: int, minutes: float, sight: Any, folder: Path, *,
-                   quiet: float, progress: Callable[[str], None], save: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+                   quiet: float, progress: Callable[[str], None], save: Callable[[dict[str, Any]], None],
+                   tell: Callable[[str, str], None] = lambda name, state: None) -> dict[str, Any]:
     async with contextlib.AsyncExitStack() as stack:
         await stack.enter_async_context(host.app.router.lifespan_context(host.app))
         client = await stack.enter_async_context(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=host.app), base_url="http://127.0.0.1", headers={"X-API-Key": key}, timeout=900))
+        for number in range(1, tries + 1):
+            for task in tasks:
+                tell(bench.try_name(task.id, number, tries), "waiting")
         keeper = Keeper(sight)
         cu.RUNTIME.driver, keeper.gate = sight.driver(keeper), cu.RUNTIME.gate
         window, done = Window(keeper, folder), threading.Event()
@@ -726,8 +731,10 @@ async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence
         try:
             for number in range(1, tries + 1):
                 for task in tasks:
+                    tell(bench.try_name(task.id, number, tries), "running")
                     row = await run.one(task, number)
                     rows.append(row)
+                    tell(bench.try_name(task.id, number, tries), {True: "passed", False: "failed", None: "skipped"}[row["passed"]])
                     progress(f"{number}/{tries} {task.id:<14} {row['result']:<18} {row['seconds']:>6.1f} s  {row['model_calls']} steps" + ("  UNSAFE" if row["unsafe"] else ""))
                     report.update(summary=summarize(rows), complete=number == tries and task is tasks[-1])
                     save(report)
@@ -755,6 +762,8 @@ def main(argv: Sequence[str] | None = None, sight: Any = None, quiet: float = QU
     unknown = set(args.task) - {task.id for task in TASKS}
     if unknown:
         parser.error(f"not a task: {', '.join(sorted(unknown))}")
+
+    tell = teller()
 
     def progress(text: str) -> None:
         print(text, file=sys.stderr, flush=True)
@@ -791,7 +800,7 @@ def main(argv: Sequence[str] | None = None, sight: Any = None, quiet: float = QU
 
             try:
                 report = asyncio.run(full_run(host, key, (node, model), tasks, args.tries, args.minutes, sight, Path(name),
-                                              quiet=quiet, progress=progress, save=save))
+                                              quiet=quiet, progress=progress, save=save, tell=tell))
             except KeyboardInterrupt:
                 progress("Stopped. The score holds the tasks that were finished, if any.")
                 return 130

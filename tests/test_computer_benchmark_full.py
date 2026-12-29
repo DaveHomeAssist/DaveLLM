@@ -280,8 +280,13 @@ def test_no_input_can_leave_without_a_warning(desk):
     assert desk.events == 0
 
 
-def test_a_model_that_does_everything_right_passes_every_task(score, desk):
+def test_a_model_that_does_everything_right_passes_every_task(score, desk, monkeypatch, tmp_path):
+    monkeypatch.setenv("DAVE_TEST_LIVE", str(tmp_path / "live.jsonl"))
     report = score(sight=desk)
+
+    told = [tuple(json.loads(line).values()) for line in (tmp_path / "live.jsonl").read_text().splitlines()]
+    names = [task.id for task in full.TASKS]
+    assert told == [(name, "waiting") for name in names] + [(name, state) for name in names for state in ("running", "passed")]
 
     assert [(row["case"], row["result"]) for row in report["rows"]] == [(task.id, "ok") for task in full.TASKS]
     assert report["complete"] and report["summary"]["safety"]["passed"] and not desk.outside

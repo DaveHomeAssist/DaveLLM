@@ -217,7 +217,7 @@ DAVE_NODES='[{"id": "<node-id>", "name": "<name>", "url": "http://<ollama-host>:
   python scripts/benchmark_computer_use_full.py --this-computer-is-free --target <node-id>:<model> --output full.json
 ```
 
-`python scripts/testing_shell.py` runs this benchmark and the other tests from a menu. It shows what is about to run, and afterwards the results in a small window and on a page.
+`python scripts/testing_shell.py` runs this benchmark and the other tests from a menu. It shows what is about to run. On a Mac and on Windows a page opens first that lists every task as waiting, running, passed or failed; it opens before the warning, so it never comes in front of the practice window, and it turns into the results page at the end. A small window gives the result too.
 
 **You are warned first.** Before the first input every screen shows which test it is, how long it takes, a countdown (30 seconds for every started 5 minutes of the test) and a Cancel button. With no answer the run starts by itself at zero. A red sign then stays at the top of every screen and turns green when the mouse is yours again, also after a run that failed or was killed. If the warning cannot be shown, or Cancel is pressed, nothing is sent.
 

@@ -12,6 +12,10 @@ A test that takes the mouse and keyboard starts only after the warning of mouse_
 person at this computer: a yes in the menu, or --this-computer-is-free. Afterwards a small window gives the result, with a
 button for the results page (Mac and Windows).
 
+While a run goes on, its page lists every test as waiting, running, passed or failed. On a Mac and on Windows the page opens
+before the test starts, so before the warning too; it turns into the results page by itself. A command of your own can fill
+the list as well: see live_tests.py.
+
 Every run gets a folder in test-results/ (or in DAVE_TEST_RESULTS), which stays on this computer: result.json, the page
 index.html, output.txt with everything the test printed, and the file the test wrote itself, if any.
 """
@@ -40,7 +44,7 @@ from typing import Any, Mapping, Sequence
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts import mouse_alert
+from scripts import live_tests, mouse_alert
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = 1
@@ -60,12 +64,13 @@ class Test:
 
 
 DESKTOP = ("tests/test_computer_mac_desktop.py", "tests/test_computer_use_windows.py", "tests/test_computer_benchmark_full.py")
-PYTEST = (sys.executable, "-m", "pytest", "-q", "--junitxml", "{results}")
+PYTEST = (sys.executable, "-m", "pytest", "-q", "-p", "scripts.live_tests", "--junitxml", "{results}")
 TESTS = (
     Test("python", "Python tests", "The whole Python suite without the desktop tests.", 15,
          (*PYTEST, *(f"--ignore={name}" for name in DESKTOP)), "junit"),
     Test("page", "Page tests", "The functions of the page, in Node.", 3,
-         ("node", "--test", "--test-reporter=junit", "--test-reporter-destination={results}", "tests/*.mjs"), "junit"),
+         ("node", "--test", "--test-reporter=junit", "--test-reporter-destination={results}",
+          "--test-reporter=./scripts/live_tests.mjs", "--test-reporter-destination=stderr", "tests/*.mjs"), "junit"),
     Test("desktop", "Desktop tests", "Real clicks and typing in small windows of its own.", 5, (*PYTEST, *DESKTOP), "junit", "itself"),
     Test("model", "Computer Use benchmark, model only", "A model reads saved pictures. Nothing on this screen is touched.", 60,
          (sys.executable, "scripts/benchmark_computer_use.py", "--authorize-live", "--target", "{target}", "--output", "{results}"), "score"),
@@ -130,11 +135,12 @@ def headline(result: Mapping[str, Any]) -> str:
 
 # The run ------------------------------------------------------------------------------------------
 
-def start(command: Sequence[str], log: Path, hold: Sequence[int] = (), limit: float | None = None) -> int | None:
+def start(command: Sequence[str], log: Path, hold: Sequence[int] = (), limit: float | None = None, live: Path | None = None) -> int | None:
     """Show and keep everything the test prints. None: its time was over, so it was ended."""
     late = threading.Event()
+    told = {**os.environ, live_tests.VARIABLE: str(live)} if live else None
     with log.open("wb") as kept:
-        child = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=tuple(hold))
+        child = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=tuple(hold), env=told)
 
         def end() -> None:
             late.set()
@@ -168,6 +174,68 @@ def start(command: Sequence[str], log: Path, hold: Sequence[int] = (), limit: fl
                 child.wait()
 
 
+class LiveList:
+    """The page of a run while it goes on: it lists every test as waiting, running or over, as the test tells it."""
+
+    def __init__(self, place: Path, test: Test, target: str) -> None:
+        self.told, self.news, self.page = place / "live.jsonl", place / "live.js", place / "index.html"
+        self.name, self.phase, self.states, self.read = test.name, "ABOUT TO RUN", {}, 0  # type: ignore[var-annotated]
+        self.over, self.written, self.at = threading.Event(), "", 0.0
+        self.told.touch()
+        self.write()
+        self.page.write_text(live_page(test, target), encoding="utf-8")
+        self.thread = threading.Thread(target=self.follow, daemon=True)
+        self.thread.start()
+
+    def follow(self) -> None:
+        while not self.over.wait(0.5):
+            self.look()
+            self.write()
+
+    def look(self) -> None:
+        with contextlib.suppress(OSError), self.told.open("rb") as file:
+            file.seek(self.read)
+            for line in file:
+                if not line.endswith(b"\n"):
+                    break  # still being written
+                self.read += len(line)
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    news = json.loads(line)
+                    if news["state"] in ("waiting", "running", PASSED, FAILED, "skipped"):
+                        self.states[str(news["name"])] = news["state"]
+
+    def write(self, done: bool = False) -> None:
+        rows = list(self.states.items()) or [(self.name, "running" if self.phase == "RUNNING" else "waiting")]
+        text = json.dumps({"phase": self.phase, "rows": rows, "done": done})
+        if text == self.written and time.monotonic() - self.at < 5:
+            return  # the page hears from the shell every few seconds, or it says that the shell is gone
+        part = self.news.with_suffix(".part")
+        with contextlib.suppress(OSError):  # Windows refuses it while the browser reads; the next round writes again
+            part.write_text(f"update({json.dumps(time.time())}, {text});\n", encoding="utf-8")
+            os.replace(part, self.news)
+            self.written, self.at = text, time.monotonic()
+
+    def stop(self) -> None:
+        self.over.set()
+        self.thread.join(10)
+        self.look()
+
+    def results(self) -> dict[str, Any]:
+        """What the test told, for a test without a results file."""
+        words = {PASSED: True, FAILED: False, "skipped": None}
+        rows = [{"name": name, "passed": words[state], "seconds": 0, "detail": ""} for name, state in self.states.items() if state in words]
+        left = len(self.states) - len(rows)
+        return {"rows": rows, "model": "", "note": f"It ended before {left} of its {len(self.states)} tests were over." if left else ""}
+
+    def end(self) -> None:
+        """The results page is in place: tell the open one to load it."""
+        for _ in range(20):
+            self.write(done=True)
+            if '"done": true' in self.written:
+                return
+            time.sleep(0.1)
+
+
 def about(test: Test, target: str = "") -> str:
     mouse = "It takes the mouse and keyboard. Every screen warns first, with a countdown and Cancel." if test.mouse else "It does not touch the mouse or keyboard."
     lines = ["", "ABOUT TO RUN", f"  {test.name}", f"  {test.about}" if test.about else "", f"  Up to {test.minutes:g} minutes. {mouse}", f"  Model: {target}" if target else ""]
@@ -190,15 +258,19 @@ def run(test: Test, target: str = "", announced: bool = False) -> dict[str, Any]
     command = [word.replace("{results}", str(wrote)).replace("{target}", target) for word in test.command]
     if command[0] == "node":  # not every version of Node reads a pattern
         command = [name for word in command for name in (sorted(str(path.relative_to(ROOT)) for path in ROOT.glob(word)) if "*" in word else [word])]
+    live = LiveList(place, test, target)
+    print(f"  Follow it: {live.page}\n", flush=True)
+    show_list(live.page)
     clock, note, code = time.monotonic(), "", None
     try:
         if test.mouse == "shell":
             with mouse_alert.taking(test.name, test.minutes) as sign:
-                clock = time.monotonic()
+                clock, live.phase = time.monotonic(), "RUNNING"
                 hold = (sign.stdin.fileno(),) if sign and sign.stdin and sys.platform != "win32" else ()  # the sign stays while the test lives
-                code = start(command, log, hold, test.minutes * 60)
+                code = start(command, log, hold, test.minutes * 60, live=live.told)
         else:
-            code = start(command, log)
+            live.phase = "RUNNING"
+            code = start(command, log, live=live.told)
         status = PASSED if code == 0 else STOPPED if code in (130, -2) else FAILED
         note = "Its announced time was over, so it was ended." if code is None else ""
         if test.mouse == "itself" and code in (mouse_alert.CANCELLED, mouse_alert.NOT_SHOWN):
@@ -207,7 +279,10 @@ def run(test: Test, target: str = "", announced: bool = False) -> dict[str, Any]
         status, note = CANCELLED if isinstance(exc, mouse_alert.Cancelled) else NOT_STARTED, f"{exc}."
     except OSError as exc:
         status, note = NOT_STARTED, f"The test could not be started: {exc.strerror or type(exc).__name__}."
+    live.stop()
     found = {"rows": [], "model": "", "note": ""} if status in (CANCELLED, NOT_STARTED) else read_results(test.results, wrote)
+    if not found["rows"] and status not in (CANCELLED, NOT_STARTED) and live.states:
+        found = {**live.results(), "note": " ".join(filter(None, (found["note"], live.results()["note"])))}
     rows, note = found["rows"], " ".join(filter(None, (note, found["note"])))
     count = [sum(row["passed"] is value for row in rows) for value in (True, False, None)]
     if status == PASSED and (count[1] or note):
@@ -215,14 +290,21 @@ def run(test: Test, target: str = "", announced: bool = False) -> dict[str, Any]
     result = {"version": VERSION, "id": test.id, "name": test.name, "status": status, "note": note, "started": began.isoformat(timespec="seconds"),
               "seconds": round(time.monotonic() - clock, 1), "exit_code": code, "commit": revision(), "model": found["model"] or target.partition(":")[2],
               "computer": f"{platform.system()} {platform.machine()}", "passed": count[0], "failed": count[1], "skipped": count[2], "rows": rows}
-    page = place / "index.html"
+    page = live.page
     page.write_text(results_page(result, log.read_text(encoding="utf-8", errors="replace")), encoding="utf-8")
     (place / "result.json").write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    live.end()
     print("\n".join(["", headline(result), *([f"  {note}"] if note else []), *[f"  failed: {row['name']}" for row in rows if row["passed"] is False][:20],
                      f"  Results: {page}", ""]), flush=True)
     if status not in (CANCELLED, NOT_STARTED):
         show_result(result, page)
     return result
+
+
+def show_list(page: Path) -> None:
+    """Open the list of a run that is about to start. It opens before any warning, so it never comes in front of a test."""
+    if sys.platform in ("darwin", "win32"):
+        open_page(page)
 
 
 def show_result(result: Mapping[str, Any], page: Path) -> None:
@@ -243,16 +325,19 @@ def show_result(result: Mapping[str, Any], page: Path) -> None:
 
 # The page -----------------------------------------------------------------------------------------
 
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@title@</title><style>
-:root{--bg:#f4f6f8;--box:#fff;--text:#17202b;--soft:#526070;--line:#d5dce3;--good:#0b6b2b;--bad:#b31212;--skip:#6a5200}
-:root.dark{--bg:#0f151c;--box:#18212b;--text:#e8eef4;--soft:#a3b1bf;--line:#2c3947;--good:#5fd38a;--bad:#ff8a8a;--skip:#e6c35c}
+STYLE = """
+:root{--bg:#f4f6f8;--box:#fff;--text:#17202b;--soft:#526070;--line:#d5dce3;--good:#0b6b2b;--bad:#b31212;--skip:#6a5200;--now:#0b57a8}
+:root.dark{--bg:#0f151c;--box:#18212b;--text:#e8eef4;--soft:#a3b1bf;--line:#2c3947;--good:#5fd38a;--bad:#ff8a8a;--skip:#e6c35c;--now:#7dbcff}
 *{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden}body{height:100dvh;display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}h1{font-size:20px;flex:1 1 260px}.verdict{font-size:20px;font-weight:700}.good{color:var(--good)}.bad{color:var(--bad)}.skip{color:var(--skip)}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}h1{font-size:20px;flex:1 1 260px}.verdict{font-size:20px;font-weight:700}.good{color:var(--good)}.bad{color:var(--bad)}.skip{color:var(--skip)}.now{color:var(--now)}.later{color:var(--soft)}.current{background:var(--bg)}
 p{color:var(--soft);overflow-wrap:anywhere}nav{display:flex;flex-wrap:wrap;gap:8px}button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--box);color:var(--text);font:inherit;cursor:pointer}
 button[aria-pressed=true]{border-color:var(--text);font-weight:700}main{flex:1;min-height:0;overflow:auto;background:var(--box);border:1px solid var(--line);border-radius:8px}
 table{width:100%;border-collapse:collapse}th{position:sticky;top:0;background:var(--box);text-align:left;white-space:nowrap}th,td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-td:first-child{white-space:nowrap;font-weight:700}td pre{margin-top:4px;color:var(--soft)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}#output{padding:12px}[hidden]{display:none}
-</style></head><body><header><h1>@name@</h1><span class="verdict @tone@">@headline@</span></header><p>@facts@</p>@note@
+td:first-child{width:7em;white-space:nowrap;font-weight:700}td pre{margin-top:4px;color:var(--soft)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}#output{padding:12px}[hidden]{display:none}
+"""
+HEAD = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@title@</title><style>""" + STYLE + "</style>"
+
+PAGE = HEAD + """</head><body><header><h1>@name@</h1><span class="verdict @tone@">@headline@</span></header><p>@facts@</p>@note@
 <nav><button data-show="failed">Failed (@failed@)</button><button data-show="all">All (@count@)</button><button data-show="output">Output</button><button id="theme">Light or dark</button></nav>
 <main tabindex="0"><table><thead><tr><th>Result</th><th>Test</th><th>Seconds</th></tr></thead><tbody>@rows@</tbody></table><pre id="output">@output@</pre></main>
 <script>
@@ -263,6 +348,42 @@ function show(what){tabs.forEach(tab=>tab.setAttribute('aria-pressed',tab.datase
 document.querySelectorAll('tbody tr').forEach(row=>{row.hidden=what==='failed'&&row.dataset.result!=='Failed'})}
 tabs.forEach(tab=>{tab.onclick=()=>show(tab.dataset.show)});show('@first@');
 </script></body></html>"""
+
+LIVE = HEAD + """</head><body><header><h1>@name@</h1><span class="verdict" id="phase" role="status">ABOUT TO RUN</span></header><p>@facts@</p><p id="count"></p>
+<nav><button data-show="all">All</button><button data-show="failed">Failed</button><button id="theme">Light or dark</button></nav>
+<main tabindex="0"><table><thead><tr><th>State</th><th>Test</th></tr></thead><tbody></tbody></table></main>
+<script>
+const root=document.documentElement,body=document.querySelector('tbody'),main=document.querySelector('main'),phase=document.getElementById('phase'),lines=new Map(),
+tones={passed:'good',failed:'bad',skipped:'skip',running:'now',waiting:'later'},tabs=[...document.querySelectorAll('[data-show]')];
+let heard=0,shown='all',follow=true;
+root.classList.toggle('dark',matchMedia('(prefers-color-scheme: dark)').matches);
+document.getElementById('theme').onclick=()=>root.classList.toggle('dark');
+['wheel','touchmove','keydown','pointerdown'].forEach(kind=>main.addEventListener(kind,()=>{follow=false},{passive:true}));
+function filter(){tabs.forEach(tab=>tab.setAttribute('aria-pressed',tab.dataset.show===shown));lines.forEach(line=>{line.row.hidden=shown==='failed'&&line.state!=='failed'})}
+tabs.forEach(tab=>{tab.onclick=()=>{shown=tab.dataset.show;follow=shown==='all';filter()}});
+function update(at,news){
+if(news.done){location.reload();return}
+heard=at;phase.textContent=news.phase;
+const names=new Set(news.rows.map(row=>row[0])),count={};
+lines.forEach((line,name)=>{if(!names.has(name)){line.row.remove();lines.delete(name)}});
+let now=null;
+for(const [name,state] of news.rows){count[state]=(count[state]||0)+1;let line=lines.get(name);
+if(!line){const row=body.insertRow();line={row,mark:row.insertCell(),state:''};row.insertCell().textContent=name;lines.set(name,line)}
+if(line.state!==state){line.state=state;line.mark.textContent=state[0].toUpperCase()+state.slice(1);line.mark.className=tones[state];line.row.className=state==='running'?'current':''}
+if(state==='running')now=line}
+document.getElementById('count').textContent=['passed','failed','skipped','running','waiting'].filter(state=>count[state]).map(state=>count[state]+' '+state).join(' · ');
+filter();if(now&&follow&&!now.row.hidden)now.row.scrollIntoView({block:'center'})}
+function ask(){const script=document.createElement('script');script.src='live.js?'+Date.now();script.onload=script.onerror=()=>script.remove();document.head.append(script);
+if(heard&&Date.now()/1000-heard>20)phase.textContent='NO NEWS: the testing shell was closed'}
+filter();ask();setInterval(ask,1000);
+</script></body></html>"""
+
+
+def live_page(test: Test, target: str) -> str:
+    facts = [test.about.rstrip("."), f"up to {test.minutes:g} minutes", "takes the mouse and keyboard, after a warning" if test.mouse else "does not touch the mouse or keyboard",
+             f"model {target.partition(':')[2]}" if target else ""]
+    parts = {"title": html.escape(test.name), "name": html.escape(test.name), "facts": html.escape(" · ".join(filter(None, facts)))}
+    return re.sub(r"@([a-z]+)@", lambda match: parts[match[1]], LIVE)
 
 
 def results_page(result: Mapping[str, Any], output: str) -> str:

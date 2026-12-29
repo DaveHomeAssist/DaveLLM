@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 
 import pytest
 
-from scripts import mouse_alert, testing_shell as shell
+from scripts import live_tests, mouse_alert, testing_shell as shell
 
 JUNIT = """<testsuites><testsuite><testcase classname="tests.a" name="one" time="0.5"/>
 <testcase classname="tests.a" name="two &lt;b&gt;" time="1"><failure message="it broke &lt;script&gt;">long text</failure></testcase>
@@ -20,6 +23,7 @@ def place(monkeypatch, tmp_path):
     """Results go to a folder of the test, and no window opens."""
     monkeypatch.setenv("DAVE_TEST_RESULTS", str(tmp_path / "results"))
     monkeypatch.setattr(shell, "show_result", lambda result, page: None)
+    monkeypatch.setattr(shell, "show_list", lambda page: None)
     return tmp_path
 
 
@@ -167,3 +171,96 @@ def test_the_listed_tests_name_files_that_exist():
 
 def test_results_stay_out_of_the_repository():
     assert "/test-results/" in (shell.ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+# The list while a run goes on ---------------------------------------------------------------------
+
+def news(place):
+    text = next((place / "results").glob("*/live.js")).read_text(encoding="utf-8")
+    return json.loads(text[text.index("{"):text.rindex(")")])
+
+
+def told(path):
+    return [tuple(json.loads(line).values()) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_the_list_shows_what_waits_runs_and_is_over_while_the_test_goes_on(place, monkeypatch):
+    seen, go = [], place / "go"
+    code = f"""if True:
+        import pathlib, time
+        from scripts.live_tests import teller
+        tell = teller()
+        for name in ("one", "two", "three"): tell(name, "waiting")
+        tell("one", "running"); tell("one", "passed"); tell("two", "running")
+        while not pathlib.Path({str(go)!r}).exists(): time.sleep(0.05)
+        tell("two", "failed")"""
+    write = shell.LiveList.write
+
+    def watched(self, done=False):
+        write(self, done)
+        seen.append(news(place) if self.news.exists() else None)
+        if ["two", "running"] in seen[-1]["rows"]:
+            go.touch()
+
+    monkeypatch.setattr(shell.LiveList, "write", watched)
+    shell.run(python(code))
+    assert seen[0] == {"phase": "ABOUT TO RUN", "rows": [["Sample test", "waiting"]], "done": False}
+    assert {"phase": "RUNNING", "rows": [["one", "passed"], ["two", "running"], ["three", "waiting"]], "done": False} in seen
+    assert seen[-1]["done"] and "FAILED: 1 passed, 1 failed" in next((place / "results").glob("*/index.html")).read_text(encoding="utf-8")
+
+
+def test_the_list_is_open_before_the_warning(place, monkeypatch):
+    steps = []
+
+    @contextlib.contextmanager
+    def taking(*words, **more):
+        steps.append(news(place)["phase"])
+        yield None
+
+    monkeypatch.setattr(mouse_alert, "taking", taking)
+    monkeypatch.setattr(shell, "show_list", lambda page: steps.append("open" if "live.js" in page.read_text(encoding="utf-8") else "wrong page"))
+    shell.run(python("pass", mouse="shell"))
+    assert steps == ["open", "ABOUT TO RUN"]
+
+
+def test_a_broken_line_does_not_stop_the_list(place):
+    lines = ["{", "[]", '{"name": "odd", "state": "exploded"}', '{"name": "good", "state": "passed"}']
+    shell.run(python(f"import os; open(os.environ['DAVE_TEST_LIVE'], 'a').write({chr(10).join(lines) + chr(10)!r}); import time; time.sleep(1.5)"))
+    assert news(place)["rows"] == [["good", "passed"]]
+
+
+def test_pytest_tells_how_far_it_is(tmp_path, monkeypatch):
+    path = tmp_path / "live.jsonl"
+    (tmp_path / "test_made_up.py").write_text("import os, pytest\ndef test_a(): assert 'DAVE_TEST_LIVE' not in os.environ\ndef test_b(): assert 0\n"
+                                              "@pytest.mark.skip\ndef test_c(): pass\n", encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "scripts.live_tests", "--rootdir", str(tmp_path), str(tmp_path)], cwd=shell.ROOT,
+                   env={**os.environ, live_tests.VARIABLE: str(path)}, capture_output=True, timeout=60)
+    found = [(name.rpartition("::")[2], state) for name, state in told(path)]
+    assert found == [("test_a", "waiting"), ("test_b", "waiting"), ("test_c", "waiting"), ("test_a", "running"), ("test_a", "passed"),
+                     ("test_b", "running"), ("test_b", "failed"), ("test_c", "running"), ("test_c", "skipped")]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_node_tells_how_far_it_is(tmp_path):
+    path, file = tmp_path / "live.jsonl", tmp_path / "made_up.test.mjs"
+    file.write_text("import test from 'node:test';\ntest('a', async t => { await t.test('inside', () => {}); });\ntest('b', () => { throw new Error('no'); });\n"
+                    "test('c', { skip: true }, () => {});\n", encoding="utf-8")
+    subprocess.run(["node", "--test", "--test-reporter=./scripts/live_tests.mjs", "--test-reporter-destination=stderr", str(file)], cwd=shell.ROOT,
+                   env={**os.environ, live_tests.VARIABLE: str(path)}, capture_output=True, timeout=60)
+    last = dict(told(path))
+    assert last == {"made_up.test.mjs: a": "passed", "made_up.test.mjs: b": "failed", "made_up.test.mjs: c": "skipped"}
+    assert ("made_up.test.mjs: a", "running") in told(path)
+
+
+def test_nothing_is_written_when_no_shell_asked(tmp_path, monkeypatch):
+    monkeypatch.delenv(live_tests.VARIABLE, raising=False)
+    monkeypatch.chdir(tmp_path)
+    live_tests.teller()("a", "running")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("last, status, note", [("passed", "passed", ""), ("failed", "failed", ""), ("running", "failed", "before 1 of its 2 tests")])
+def test_what_a_test_told_is_its_result_when_it_writes_no_file(place, last, status, note):
+    code = f"from scripts.live_tests import teller; tell = teller(); tell('one', 'passed'); tell('two', {last!r})"
+    result = shell.run(python(code))
+    assert result["status"] == status and result["passed"] == 1 + (last == "passed") and note in result["note"]
