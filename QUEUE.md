@@ -189,14 +189,14 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Done 2026-12-29 by claude:cloud. Dave said the test was over a week ago and approved the cleanup. The second router was stopped and only its own folder removed. No finding was reported, and none was found in the folder. The installed router answered 200 afterwards with its checkout unchanged, and was then updated on the same approval (`evidence.routerMacUpdate_20261229` in NEXT_STEPS.json).
 
 - [ ] **DLQ-39**: Finish the live pass of plan phase 2 on Mickey
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-29T10:33:55+00:00`
+  - `lease_until:` `2026-12-29T12:33:55+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `nextStep` and `evidence.liveSession2_20261222`; carried by the review of 2026-12-24 into the next window, phase 1
-  - `depends_on:` none in the queue. Needs Dave's word to use the signed in app on the router Mac, by mouse and keyboard or with the key pasted in its browser pane.
+  - `depends_on:` `none. Dave gave the word on 2026-12-29 to use the mouse and keyboard on the router Mac`
   - `done_when:` In the signed in app: the capability marks match what each node reports, a tool run on a model without tool support is refused, the Thinking control is recorded off and on with the time to the first word, and the sidebar project rows and the interface changes are seen. Results are in NEXT_STEPS.json.
   - `notes:` The first half is done: Mickey runs `164365c` and the ten request probe has its baseline (9 passed, 0 failed, 1 skipped).
 
@@ -213,26 +213,26 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` Built in `d91a6bd`. A browser pane cannot show it, so no agent can close this.
 
 - [ ] **DLQ-54**: Live session 3: bring the router Mac to current main and see plan phase 3 there
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-29T10:33:55+00:00`
+  - `lease_until:` `2026-12-29T12:33:55+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); review of 2026-12-23; carried by the review of 2026-12-24 into the next window, phase 1
-  - `depends_on:` none in the queue. Needs Dave's word to use the signed in app on the router Mac, by mouse and keyboard or with the key pasted in its browser pane. The update of 2026-12-29 to 7248578 is done and its pins match; still open are the console, Enhance prompt and a real chat.
+  - `depends_on:` `none. Dave gave the word on 2026-12-29 to use the mouse and keyboard on the router Mac`
   - `done_when:` The installed router runs current main and answers its health check. Each static response carries the security policy and the app opens with 0 policy violations in its console. The eight runtime packages are compared with the pins and the result is written down. Enhance prompt says what it will do there. Results are in the roadmap file.
   - `notes:` Until 2026-12-24 the installed router ran the commit of the evening of 12-22 and nothing of plan phase 3 had run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. 2026-12-24: on Dave's go another session brought the installed router to `3fda229` with the pinned packages (L20) and restarted it once. Read back by `claude:plan-session`, without a key: the checkout is at `3fda229`, the health check answers, the page is sent with the security policy header, a route that needs the key answers 401 without one, and the eight runtime packages are at the pins. Still open: the app was not opened with a key, so its console, Enhance prompt, a chat, a model run and a tool run are unseen there. Record: NEXT_STEPS.json, `evidence.routerMacUpdate_20261224`. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
 
 - [ ] **DLQ-72**: Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-29T10:33:55+00:00`
+  - `lease_until:` `2026-12-29T12:33:55+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-24)
-  - `depends_on:` none in the queue. Needs Dave's word to use the signed in app on the router Mac, by mouse and keyboard or with the key pasted in its browser pane. The router Mac runs 7248578 since 2026-12-29. Eight of the nine checks are open. Any further update or restart needs separate authorization.
+  - `depends_on:` `none. Dave gave the word on 2026-12-29 to use the mouse and keyboard on the router Mac`
   - `done_when:` The installed router runs the main of that day and answers its health check. Each of these nine has a recorded result (seen, failed, or not shown with the reason): Edit after an error line cuts the chat at the edited message (DLQ-55); a chat row keeps the keyboard focus when the list is drawn again (DLQ-57); Regenerate and Continue say that they go without the image (DLQ-59); the Auto tool mode offers the search tools with a Markdown pick (DLQ-61); the page arrives with the four headers of the static files (DLQ-62); the image dialog says what is off before a press (DLQ-66); Continue joins its text with one space or none (SHOT-2); a question the router refused can be sent again (L17); a console notice closes by itself (L16).
   - `notes:` In part. On 2026-12-26, on Dave's "Approve all": one fast forward from `f223c26` to `f8db3c8` and one restart at 09:08 UTC, read back without a key ([NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.routerMacUpdate2_20261226`). Before it, `8917694` to `f223c26` earlier that day (`evidence.routerMacUpdate_20261226`) and `f67b546` to `8917694` on 2026-12-25 (`evidence.routerMacUpdate_20261225`). One of the nine checks is seen: the page arrives with the four headers (DLQ-62). Each word of Dave is used up. Please leave the installed checkout on the router Mac as it is: no commit, switch or pull in it. From `81be6aa` on, a newly opened desktop app refuses a router process of older code, so checkout and process have to move together. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
 
