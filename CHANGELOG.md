@@ -208,6 +208,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 #### Chat and replies
 
 - A background notification that the system refuses is named in the app and in Settings, where it used to vanish without a word. A Mac refuses them from an app that is not code signed. The desktop app now names itself to Windows, which shows no notification without that. DLQ-130 2026-12-29
+- A refused notification is noticed in the desktop app on a Mac too, where Electron gives the page no word of it: without a confirmation within 5 seconds it counts as failed. DLQ-131 2026-12-29
 - On a 320 pixel wide phone the starting mode cards fit whole. DLQ-70 2026-12-29
 - The Clear mask button has the height of the other buttons, and the initials in the navigation no longer look like a button. DLQ-70 2026-12-29
 - A question sent while DaveLLM is not running now says that the router cannot be reached, where it used to say "Failed to fetch". Regenerate, Continue and Ask again say it too. DLQ-129 2026-12-29

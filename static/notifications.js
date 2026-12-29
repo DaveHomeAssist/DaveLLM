@@ -13,6 +13,8 @@ const NOTIFY_TEXT = {
 const NOTIFY_FAILED = "The system did not show a DaveLLM notification. Check that notifications are allowed for it in the system settings. On a Mac the app also has to be code signed.";
 const NOTIFY_TEST_SENT = "Test sent. If nothing appears, check that notifications are allowed for DaveLLM in the system settings.";
 const notifiedKeys = new Set();
+// DLQ-131: Electron passes no word of a refusal to the page, so a notification that is not confirmed in time failed.
+const NOTIFY_WAIT_MS = 5000;
 let notifyFailed = false;
 let notifyTests = 0;
 
@@ -52,12 +54,14 @@ function notifyInBackground(kind, conversationId, key) {
     });
 }
 
-// Makes one notification. A refusal comes as an event or, where a page may not make one, as an exception.
+// Makes one notification. A refusal comes as an event, as an exception where a page may not make one, or as
+// silence: the "show" event, which says that the system took the notification, then never comes.
 function showNotification(title, options, failed, shown) {
     try {
         const note = new Notification(title, options);
-        note.addEventListener("error", failed);
-        note.addEventListener("show", () => { notifyFailed = false; if (shown) shown(); });
+        const wait = setTimeout(failed, NOTIFY_WAIT_MS);
+        note.addEventListener("error", () => { clearTimeout(wait); failed(); });
+        note.addEventListener("show", () => { clearTimeout(wait); notifyFailed = false; shown(); });
         return note;
     } catch {
         failed();
@@ -85,7 +89,7 @@ async function sendTestNotification() {
     showNotification("DaveLLM test", { body: "Notifications work.", tag: `test-${notifyTests += 1}` }, () => {
         notifyFailed = true;
         status.textContent = NOTIFY_FAILED;
-    });
+    }, () => { status.textContent = NOTIFY_TEST_SENT; });
 }
 
 function initNotifications() {

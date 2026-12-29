@@ -426,7 +426,7 @@
       "items": [
         "DLQ-53 [done 2026-12-29] Close Dave's interface test: take in its findings and remove the test copy",
         "DLQ-39 [done 2026-12-29] Finish the live pass of plan phase 2 on the router Mac (second part)",
-        "DLQ-13 [waits on Dave] See the background notifications work. More than a look: since Electron 42 a Mac shows no notification from an app that is not code signed, and the app runs from Electron's own download (DLQ-130). Signing changes the router Mac and needs Dave's word",
+        "DLQ-13 [waits on Dave] See the background notifications work. More than a look: since Electron 42 a Mac shows no notification from an app that is not code signed, and the app runs from Electron's own download (DLQ-130). Seen on the router Mac on 2026-12-29: macOS refused the test notification. Signing changes the router Mac and needs Dave's word",
         "DLQ-54 [done 2026-12-29] Live session 3: bring the router Mac to current main and see plan phase 3 there",
         "DLQ-72 [done 2026-12-29] Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there",
         "DLQ-30 [waits on Dave] Cut the next release"
@@ -456,6 +456,7 @@
         "DLQ-102 [waits on Dave's word] P2: Watch two real people use it",
         "DLQ-70 [done 2026-12-29] Second round of interface fixes",
         "DLQ-130 [done 2026-12-29] P2: Say when a background notification fails, and let the reader test one",
+        "DLQ-131 [done 2026-12-29] P2: Notice a background notification that the system never confirms",
         "DLQ-46 [waits on Dave] Prune the side branches",
         "DLQ-47 [waits on Dave] Run the first Prompt Lab Library Test on Walter",
         "DLQ-26 [waits on Dave] Bring the private project records up to date",

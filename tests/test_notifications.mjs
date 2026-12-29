@@ -43,6 +43,7 @@ test("the desktop bridge only focuses the window and passes nothing", () => {
 function page({ permission = "granted", refuses = false, asked = permission } = {}) {
     const made = [];
     const notices = [];
+    const timers = new Map();
     const elements = Object.fromEntries(["notifyBackground", "notifyStatus", "notifyTest"].map((id) => [id, {
         checked: false, textContent: "", events: {}, addEventListener(type, run) { this.events[type] = run; },
     }]));
@@ -61,10 +62,11 @@ function page({ permission = "granted", refuses = false, asked = permission } = 
         Notification, state: { conversations: { c1: { title: "Patch list" } } }, localStorage: { getItem: () => null, setItem() {} },
         document: { hidden: true, hasFocus: () => false, getElementById: (id) => elements[id] },
         notifyConsole: (message, options) => notices.push([message, options?.failure]), window: {},
+        setTimeout: (run, ms) => { timers.set(timers.size + 1, { run, ms }); return timers.size; }, clearTimeout: (id) => { timers.set(id, null); },
     };
     vm.createContext(sandbox);
     vm.runInContext(`${source}\ninitNotifications(); globalThis.notify = notifyInBackground; globalThis.FAILED = NOTIFY_FAILED;`, sandbox);
-    return { sandbox, made, notices, elements };
+    return { sandbox, made, notices, elements, timers };
 }
 
 test("a notification that fails is named once in the app and stays in Settings until one is shown", () => {
@@ -80,6 +82,32 @@ test("a notification that fails is named once in the app and stays in Settings u
     sandbox.notify("reply", "c1", "three");
     made[2].events.show();
     assert.equal(elements.notifyStatus.textContent, "");
+});
+
+// DLQ-131: Electron tells the page nothing when a Mac refuses a notification: no error event and no close event.
+test("a notification that the system never confirms counts as failed", async () => {
+    const { sandbox, made, notices, elements, timers } = page();
+    sandbox.notify("reply", "c1", "one");
+    assert.equal(timers.get(1).ms, 5000);
+    timers.get(1).run();
+    assert.deepEqual(notices, [[sandbox.FAILED, true]]);
+    assert.equal(elements.notifyStatus.textContent, sandbox.FAILED);
+    await elements.notifyTest.events.click();
+    timers.get(2).run();
+    assert.equal(elements.notifyStatus.textContent, sandbox.FAILED);
+    made[1].events.show();
+    assert.match(elements.notifyStatus.textContent, /^Test sent/, "a late confirmation takes the failure back");
+});
+
+test("a confirmed or refused notification does not wait for an answer any longer", () => {
+    const { sandbox, made, timers, notices } = page();
+    sandbox.notify("reply", "c1", "one");
+    made[0].events.show();
+    assert.equal(timers.get(1), null);
+    sandbox.notify("reply", "c1", "two");
+    made[1].events.error();
+    assert.equal(timers.get(2), null);
+    assert.equal(notices.length, 1);
 });
 
 test("a browser that refuses to make a notification does not break the reply that asked for it", () => {
