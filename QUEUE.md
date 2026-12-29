@@ -177,14 +177,14 @@ Claim only entries marked open. The six decisions recorded on 2026-12-26 are app
 Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (raise the coverage minimum for the tool harness from 85 to 88), D18 (whether a router on Windows is a target for the tools) and D20 (whether the desktop app stops its spelling dictionary download on Windows and Linux).
 
 - [ ] **DLQ-53**: Close Dave's interface test: take in its findings and remove the test copy
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-29T10:21:07+00:00`
+  - `lease_until:` `2026-12-29T12:21:07+00:00`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); Dave's request of 2026-12-22; carried by the review of 2026-12-24 into the next window, phase 1
-  - `depends_on:` Dave writes that his interface test is finished
+  - `depends_on:` `none. Dave said on 2026-12-29 that the test was over a week ago, and approved removing the copy and updating the router Mac`
   - `done_when:` Each finding he reports is recorded as a task, a decision or a note with its reason. The second router is stopped and only its own folder is removed. The installed router answers its health check afterwards and its checkout is unchanged.
   - `notes:` A second router runs beside the installed one on the router Mac for Dave's own interface test. What he finds is the first outside look at the app since the first queue, and the copy must go when he is done. Files: No repository file until a finding becomes a task. The roadmap file takes the findings. Verify: Readback from the router Mac: process list, health check, checkout state. The session that set the second router up does this one (`claude:plan-session`). No other agent stops or removes anything on the Mac.
 
