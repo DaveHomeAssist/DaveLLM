@@ -242,7 +242,7 @@ jobs:
       - name: Warning before a test takes the mouse
         env:
           CHECK_ALERT: ${{ runner.temp }}/alert
-        run: python -m pytest -q -rs tests/test_mouse_alert.py
+        run: python -m pytest -q -rs tests/test_mouse_alert.py tests/test_testing_shell.py
 
       - name: Keep the pictures it took
         if: always()
@@ -313,7 +313,7 @@ jobs:
       - name: Warning before a test takes the mouse
         env:
           CHECK_ALERT: ${{ runner.temp }}/alert
-        run: python -m pytest -q -rs tests/test_mouse_alert.py
+        run: python -m pytest -q -rs tests/test_mouse_alert.py tests/test_testing_shell.py
 
       - name: Keep the pictures it took
         if: always()

@@ -1,6 +1,7 @@
 """The windows of mouse_alert.py on Windows. They never activate, so the app in front stays in front.
 
   before SECONDS TITLE BODY   a countdown with a Cancel button on every screen; exit 0 at its end, 10 after Cancel
+  results SECONDS TITLE BODY BIG good|bad   how a test went, on the main screen; exit 10 after Open the results, 0 after Close or in time
   running SIGN AFTER          a sign at the top of every screen; it says AFTER once stdin ends, then goes
 
 It prints "shown SCREENS X Y" once the windows are on screen (X Y: the middle of Cancel). Exit 12: nobody can see them.
@@ -15,7 +16,7 @@ import tkinter
 from ctypes import wintypes as w
 
 CANCELLED, UNSEEN = 10, 12
-RED, GREEN = "#b31212", "#0d6b29"
+RED, GREEN, SLATE = "#b31212", "#0d6b29", "#293345"
 
 
 def main(mode, *words):
@@ -45,7 +46,10 @@ def main(mode, *words):
     was = user32.GetForegroundWindow()
     root = tkinter.Tk()
     root.withdraw()
-    running, tops, numbers, signs, buttons = mode == "running", [], [], [], []
+    running, results, tops, numbers, signs, buttons = mode == "running", mode == "results", [], [], [], []
+    color = RED if not results else GREEN if words[4] == "good" else SLATE
+    if results:
+        screens[:] = sorted(screens, key=lambda screen: (screen[0], screen[1]) != (0, 0))[:1]  # the main screen starts at 0, 0
     outcome = []
 
     def close(code):
@@ -56,7 +60,7 @@ def main(mode, *words):
         def px(value, scale=scale):
             return round(value * scale)
 
-        window = tkinter.Toplevel(root, bg=RED)
+        window = tkinter.Toplevel(root, bg=color)
         window.withdraw()
         window.overrideredirect(True)
         window.attributes("-topmost", True)
@@ -65,7 +69,7 @@ def main(mode, *words):
         window.geometry(f"{width}x{height}+{left + (across - width) // 2}+{y}")
 
         def text(value, size, bold, window=window, width=width, px=px):
-            label = tkinter.Label(window, text=value, bg=RED, fg="white", wraplength=width - px(40),
+            label = tkinter.Label(window, text=value, bg=color, fg="white", wraplength=width - px(40),
                                   font=("Segoe UI", -px(size), "bold" if bold else "normal"))
             return label
 
@@ -79,12 +83,17 @@ def main(mode, *words):
         else:
             text(words[1], 26, True).pack(pady=(px(28), px(8)))
             text(words[2], 17, False).pack()
-            button = tkinter.Button(window, text="Cancel the test", command=lambda: close(CANCELLED), bg="white", fg=RED, relief="flat",
-                                    takefocus=0, font=("Segoe UI", -px(22), "bold"), padx=px(50), pady=px(8))
-            button.pack(side="bottom", pady=px(24))
-            buttons.append(button)
-            numbers.append(text("", 88, True))
-            numbers[-1].pack(side="bottom")
+            row = tkinter.Frame(window, bg=color)
+            row.pack(side="bottom", pady=px(24))
+            for title, code in (("Open the results", CANCELLED), ("Close", 0)) if results else (("Cancel the test", CANCELLED),):
+                button = tkinter.Button(row, text=title, command=lambda code=code: close(code), bg="white", fg=color, relief="flat",
+                                        takefocus=0, font=("Segoe UI", -px(22), "bold"), padx=px(40), pady=px(8))
+                button.pack(side="left", padx=px(10))
+                buttons.append(button)
+            big = text(words[3] if results else "", 88, True)
+            big.pack(side="bottom")
+            if not results:
+                numbers.append(big)
         window.update_idletasks()
         handle = user32.GetAncestor(window.winfo_id(), 2)
         # Never activated, not in the taskbar; clicks go through the sign
@@ -132,7 +141,7 @@ def main(mode, *words):
             threading.Thread(target=lambda: (sys.stdin.read(), ended.set()), daemon=True).start()
 
     if not running:
-        user32.MessageBeep(0x30)
+        user32.MessageBeep(0x40 if results else 0x30)
     tick()
     root.after(300, say)
     root.mainloop()

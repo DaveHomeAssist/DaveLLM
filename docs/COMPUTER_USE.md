@@ -217,6 +217,8 @@ DAVE_NODES='[{"id": "<node-id>", "name": "<name>", "url": "http://<ollama-host>:
   python scripts/benchmark_computer_use_full.py --this-computer-is-free --target <node-id>:<model> --output full.json
 ```
 
+`python scripts/testing_shell.py` runs this benchmark and the other tests from a menu. It shows what is about to run, and afterwards the results in a small window and on a page.
+
 **You are warned first.** Before the first input every screen shows which test it is, how long it takes, a countdown (30 seconds for every started 5 minutes of the test) and a Cancel button. With no answer the run starts by itself at zero. A red sign then stays at the top of every screen and turns green when the mouse is yours again, also after a run that failed or was killed. If the warning cannot be shown, or Cancel is pressed, nothing is sent.
 
 The warning is `scripts/mouse_alert.py`, and it works around any command: `python scripts/mouse_alert.py --test "My test" --minutes 5 -- <command>`. Leave the command out to only see it. Other projects can copy it together with `mouse_alert_mac.m` and `mouse_alert_windows.py`. It uses no system notification, so it needs no signed app and no permission.

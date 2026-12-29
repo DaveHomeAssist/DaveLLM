@@ -18,6 +18,7 @@ dist/
 tmp_audio_*
 project_uploads/
 /images/
+/test-results/
 .coverage
 .coverage-*
 .hypothesis/

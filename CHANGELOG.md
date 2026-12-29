@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-87 added, 61 changed, 94 fixed, 9 removed.
+88 added, 61 changed, 94 fixed, 9 removed.
 
 ### Added
 
@@ -106,6 +106,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 - The router says which commit it runs: in the log line of its start, and with the key at `GET /monitoring/revision`. The answer is the commit the process started from, also when the checkout has moved since. DLQ-125 2026-12-28
 - A weekly check of the Python and Node packages for security advisories, which fails on a high finding and changes nothing. DLQ-69 2026-12-28
+- A testing shell, `python scripts/testing_shell.py`. A menu shows each test, what it does, how long it may take and whether it takes the mouse. It runs the test, then says how it went and keeps the results as JSON and as a page you can open. It runs any other command too. 2026-12-29
 - A warning before a test takes the mouse and keyboard: every screen shows which test it is, how long it takes, a countdown (30 seconds for every 5 minutes of the test) and a Cancel button. With no answer the test starts by itself. A sign stays up while the test runs and says when the mouse is yours again. Without the warning nothing is sent. `scripts/mouse_alert.py` puts it in front of any command. 2026-12-29
 - A Computer Use benchmark for scoring a model, in two parts: `scripts/benchmark_computer_use.py` with 53 cases on saved, invented pictures and no mouse, and `scripts/benchmark_computer_use_full.py` with eight tasks in a practice window on a Mac or a Windows PC, run only on a person's word. No product code changed. [`9265f9d`][9265f9d] [#130][pr130] 2026-12-24
 - A read only cluster wallboard view, with a bounded publisher and a loopback service in source. This change installs nothing. [`dbab3c4`][dbab3c4] [#106][pr106] 2026-11-23

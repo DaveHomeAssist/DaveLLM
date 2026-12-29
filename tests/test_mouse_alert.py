@@ -235,6 +235,21 @@ def test_the_real_warning_counts_down_and_leaves_the_front_alone(monkeypatch, tm
     assert front() == was
 
 
+def click(x, y):
+    if sys.platform == "darwin":
+        import davellm_computer_mac as mac
+        api = mac.MacApi()
+        for kind in (mac.LEFT_DOWN, mac.LEFT_UP):
+            api.mouse(kind, x, y, 0, 1)
+            time.sleep(0.1)
+    else:
+        import ctypes
+        ctypes.windll.user32.SetCursorPos(x, y)
+        for flag in (2, 4):
+            ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+            time.sleep(0.1)
+
+
 def open_real(tmp_path, *words):
     return subprocess.Popen([*mouse_alert.window_program(tmp_path), *words], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
@@ -249,19 +264,27 @@ def test_a_click_on_the_real_cancel_button_cancels(tmp_path):
         x, y = (round(float(part)) for part in shown[2:4])
         time.sleep(0.5)
         picture("before")
-        if sys.platform == "darwin":
-            import davellm_computer_mac as mac
-            api = mac.MacApi()
-            for kind in (mac.LEFT_DOWN, mac.LEFT_UP):
-                api.mouse(kind, x, y, 0, 1)
-                time.sleep(0.1)
-        else:
-            import ctypes
-            ctypes.windll.user32.SetCursorPos(x, y)
-            for flag in (2, 4):
-                ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
-                time.sleep(0.1)
+        click(x, y)
         assert window.wait(5) == mouse_alert.CANCELLED
+        assert front() == was
+    finally:
+        window.kill()
+
+
+@real
+@pytest.mark.parametrize("how, code", [("press", mouse_alert.CANCELLED), ("wait", 0)])
+def test_the_real_result_window_opens_the_results_or_goes_by_itself(tmp_path, how, code):
+    was = front()
+    window = open_real(tmp_path, "results", "20" if how == "press" else "2", "The test is over", "Practice window\nFAILED: 6 passed, 2 failed", "6 of 8",
+                       "bad" if how == "press" else "good")
+    try:
+        shown = window.stdout.readline().split()
+        assert shown[:2] == ["shown", "1"], shown
+        time.sleep(0.5)
+        picture(f"results_{how}")
+        if how == "press":
+            click(*(round(float(part)) for part in shown[2:4]))
+        assert window.wait(8) == code
         assert front() == was
     finally:
         window.kill()
