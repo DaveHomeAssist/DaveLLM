@@ -29,9 +29,9 @@
 | Group at 2026-12-28 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | none | 0 |
-| Held by an agent (`claimed`) | D11 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Waiting on the end of the window | DLQ-128 | 1 |
-| Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, L14 | 7 |
+| Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D11, L14 | 8 |
 | Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, D12 | 8 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
@@ -400,17 +400,17 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `notes:` The repository part was delivered in `619b855`.
 
 - [ ] **D11**: Delete the sixteen demo chats on the router Mac
-  - `status:` `claimed`
+  - `status:` `blocked`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud-audit`
-  - `claimed_at:` `2026-12-29T11:58:00+00:00`
-  - `lease_until:` `2026-12-29T13:58:00+00:00`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), decision D11; carried by the review of 2026-12-24 into the next window, phase 3
   - `depends_on:` none
   - `decision:` 2026-12-28, Dave: delete the sixteen demo chats, but first export them to a plain-text or Markdown reference log, and check that the log holds all sixteen before anything is deleted.
   - `done_when:` The sixteen chats named in the live session evidence are gone and no other chat changed.
-  - `notes:` Permanent. 2026-12-29: a private project record does name eleven of the sixteen; the audit session is working out the other five and exports first, deleting nothing. Recommended on record: delete them. Checked on 2026-12-28: the live session evidence in this repository and its history (`liveAcceptance20261222`, `liveSession1_20261222`, `liveRecheckDlq49_20261222` and decision D11) counts the chats (five from the first two passes, ten from live session 1, one from the DLQ-49 recheck) but names no chat ID or title, and the Notion row names none either. No backup log was written and no chat was deleted. Next: find the record that names the sixteen, or have Dave confirm the list, before exporting. On the router Mac the chats are in `~/Library/Application Support/DaveLLM/dave_conversations.json`, which the running router on port 8000 holds in memory (`CONVERSATIONS` in `app.py`), so delete only through the router's own `DELETE /conversations/{id}` route, never by editing that file while the router runs, and never stop or restart the router or touch the test copy on port 8010 (DLQ-53).
+  - `notes:` Permanent. 2026-12-29: fifteen of the sixteen are identified and exported on the router Mac, checked against their source; nothing was deleted. The sixteenth is only a likely match and may be a chat of Dave's own, so it was not exported and must not be deleted. The decision asks for all sixteen in the log before any deletion, so the task waits on that one. The list is in the private project memory; no chat ID goes into this repository. Recommended on record: delete them. Checked on 2026-12-28: the live session evidence in this repository and its history (`liveAcceptance20261222`, `liveSession1_20261222`, `liveRecheckDlq49_20261222` and decision D11) counts the chats (five from the first two passes, ten from live session 1, one from the DLQ-49 recheck) but names no chat ID or title, and the Notion row names none either. No backup log was written and no chat was deleted. Next: find the record that names the sixteen, or have Dave confirm the list, before exporting. On the router Mac the chats are in `~/Library/Application Support/DaveLLM/dave_conversations.json`, which the running router on port 8000 holds in memory (`CONVERSATIONS` in `app.py`), so delete only through the router's own `DELETE /conversations/{id}` route, never by editing that file while the router runs, and never stop or restart the router or touch the test copy on port 8010 (DLQ-53).
 
 - [x] **D12**: Rotate the old launcher log
   - `status:` `done`
