@@ -29,9 +29,10 @@
 | Group at 2026-12-28 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | D11 | 1 |
-| Held by an agent (`claimed`) | none | 0 |
+| Held by an agent (`claimed`) | DLQ-129 | 1 |
 | Waiting on the end of the window | DLQ-128 | 1 |
-| Waiting on Dave | DLQ-39, DLQ-13, DLQ-54, DLQ-72, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D12, L14 | 12 |
+| Waiting on Dave | DLQ-13, DLQ-30, DLQ-70, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D12, L14 | 9 |
+| Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-72 | 4 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
 | Done in the window of 2026-12-23 | SHOT-2, L17, L13, SHOT-1, L12, L16, L15, L21, L22, L23, L24, DLQ-55, DLQ-56, DLQ-57, DLQ-58, DLQ-59, DLQ-60, DLQ-61, DLQ-62, DLQ-63, DLQ-64, DLQ-65, DLQ-66, DLQ-67, DLQ-71, DLQ-48, L20 | 27 |
@@ -41,6 +42,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 ---
 
 ## Phase A: Claimable now
+
+- [ ] **DLQ-129**: Fix the small faults of the live pass
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2026-12-29T10:48:30+00:00`
+  - `lease_until:` `2026-12-29T12:48:30+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` seen on the router Mac on 2026-12-29 (DLQ-39, DLQ-54, DLQ-72)
+  - `depends_on:` none
+  - `done_when:` A chat whose request reaches no router says so in the app's words. In a chat's actions the bin deletes and clearing has a sign of its own. The navigation has no sideways scroll bar. The chat list never hides while it holds the keyboard focus. Tests failed first.
 
 - [x] **DLQ-123**: Keep a refused question out of the chat
   - `status:` `done`
@@ -188,8 +200,8 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` Each finding he reports is recorded as a task, a decision or a note with its reason. The second router is stopped and only its own folder is removed. The installed router answers its health check afterwards and its checkout is unchanged.
   - `notes:` Done 2026-12-29 by claude:cloud. Dave said the test was over a week ago and approved the cleanup. The second router was stopped and only its own folder removed. No finding was reported, and none was found in the folder. The installed router answered 200 afterwards with its checkout unchanged, and was then updated on the same approval (`evidence.routerMacUpdate_20261229` in NEXT_STEPS.json).
 
-- [ ] **DLQ-39**: Finish the live pass of plan phase 2 on Mickey
-  - `status:` `claimed`
+- [x] **DLQ-39**: Finish the live pass of plan phase 2 on Mickey
+  - `status:` `done`
   - `priority:` `P1`
   - `claimed_by:` `claude:cloud`
   - `claimed_at:` `2026-12-29T10:33:55+00:00`
@@ -198,7 +210,7 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `nextStep` and `evidence.liveSession2_20261222`; carried by the review of 2026-12-24 into the next window, phase 1
   - `depends_on:` `none. Dave gave the word on 2026-12-29 to use the mouse and keyboard on the router Mac`
   - `done_when:` In the signed in app: the capability marks match what each node reports, a tool run on a model without tool support is refused, the Thinking control is recorded off and on with the time to the first word, and the sidebar project rows and the interface changes are seen. Results are in NEXT_STEPS.json.
-  - `notes:` The first half is done: Mickey runs `164365c` and the ten request probe has its baseline (9 passed, 0 failed, 1 skipped).
+  - `notes:` Done 2026-12-29 by claude:cloud in the desktop app on the router Mac at 7248578, with Dave's word. The ability marks of all seven listed models on Dominic, Walter and Mickey match what each node reports, and `/nodes` gives cpu for Dominic and gpu for Walter and Mickey. A tool run on `llama3:latest` was refused with 422 and the plain sentence. `qwen3.5:9b-nvfp4`: first word after 0.6 s with Thinking off and 9.2 s with it on, one try each with the model in memory. Project rows and the new views were seen. Duncan was not listed, because its Ollama was off at the router's start.
 
 - [ ] **DLQ-13**: See the background notifications work
   - `status:` `blocked`
@@ -212,8 +224,8 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `done_when:` Dave has seen a notification for a finished reply or a waiting approval, and the result is recorded.
   - `notes:` Built in `d91a6bd`. A browser pane cannot show it, so no agent can close this.
 
-- [ ] **DLQ-54**: Live session 3: bring the router Mac to current main and see plan phase 3 there
-  - `status:` `claimed`
+- [x] **DLQ-54**: Live session 3: bring the router Mac to current main and see plan phase 3 there
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:cloud`
   - `claimed_at:` `2026-12-29T10:33:55+00:00`
@@ -222,10 +234,10 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-23); review of 2026-12-23; carried by the review of 2026-12-24 into the next window, phase 1
   - `depends_on:` `none. Dave gave the word on 2026-12-29 to use the mouse and keyboard on the router Mac`
   - `done_when:` The installed router runs current main and answers its health check. Each static response carries the security policy and the app opens with 0 policy violations in its console. The eight runtime packages are compared with the pins and the result is written down. Enhance prompt says what it will do there. Results are in the roadmap file.
-  - `notes:` Until 2026-12-24 the installed router ran the commit of the evening of 12-22 and nothing of plan phase 3 had run on a real machine: the package pins, the security policy, the run limit for approved work and the image settings. 2026-12-24: on Dave's go another session brought the installed router to `3fda229` with the pinned packages (L20) and restarted it once. Read back by `claude:plan-session`, without a key: the checkout is at `3fda229`, the health check answers, the page is sent with the security policy header, a route that needs the key answers 401 without one, and the eight runtime packages are at the pins. Still open: the app was not opened with a key, so its console, Enhance prompt, a chat, a model run and a tool run are unseen there. Record: NEXT_STEPS.json, `evidence.routerMacUpdate_20261224`. Files: No repository file. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart, then readback of the checkout, the health check and the page.
+  - `notes:` Done 2026-12-29 by claude:cloud in the desktop app on the router Mac at 7248578, with Dave's word. The page loaded with no policy violation, warning or error in its console, Enhance prompt says that no model is set, and a chat with `qwen3.5:9b-nvfp4` was answered. Health, the policy header and the pins were read at the update.
 
-- [ ] **DLQ-72**: Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there
-  - `status:` `claimed`
+- [x] **DLQ-72**: Live session 4: bring the router Mac to current main and see the work of the window of 12-23 there
+  - `status:` `done`
   - `priority:` `P2`
   - `claimed_by:` `claude:cloud`
   - `claimed_at:` `2026-12-29T10:33:55+00:00`
@@ -234,7 +246,7 @@ Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (rais
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), next window phase 1 (review of 2026-12-24)
   - `depends_on:` `none. Dave gave the word on 2026-12-29 to use the mouse and keyboard on the router Mac`
   - `done_when:` The installed router runs the main of that day and answers its health check. Each of these nine has a recorded result (seen, failed, or not shown with the reason): Edit after an error line cuts the chat at the edited message (DLQ-55); a chat row keeps the keyboard focus when the list is drawn again (DLQ-57); Regenerate and Continue say that they go without the image (DLQ-59); the Auto tool mode offers the search tools with a Markdown pick (DLQ-61); the page arrives with the four headers of the static files (DLQ-62); the image dialog says what is off before a press (DLQ-66); Continue joins its text with one space or none (SHOT-2); a question the router refused can be sent again (L17); a console notice closes by itself (L16).
-  - `notes:` In part. On 2026-12-26, on Dave's "Approve all": one fast forward from `f223c26` to `f8db3c8` and one restart at 09:08 UTC, read back without a key ([NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), `evidence.routerMacUpdate2_20261226`). Before it, `8917694` to `f223c26` earlier that day (`evidence.routerMacUpdate_20261226`) and `f67b546` to `8917694` on 2026-12-25 (`evidence.routerMacUpdate_20261225`). One of the nine checks is seen: the page arrives with the four headers (DLQ-62). Each word of Dave is used up. Please leave the installed checkout on the router Mac as it is: no commit, switch or pull in it. From `81be6aa` on, a newly opened desktop app refuses a router process of older code, so checkout and process have to move together. Files: No repository file apart from the record in `docs/NEXT_STEPS.json`. `docs/OPERATIONS.md` holds the checks before a restart. Verify: The checks before a restart (the service script's preconditions, no reply or tool run in progress, L18), then a readback of the checkout, the health check and the page, and one recorded line for each of the nine checks. Only on Dave's word in this task. Tell the Computer Use work before the restart.
+  - `notes:` Done 2026-12-29 by claude:cloud in the desktop app on the router Mac at 7248578, with Dave's word. All nine checks seen: DLQ-55, DLQ-57 (a row's action kept the focus while a reply ended), DLQ-59, DLQ-61, DLQ-62, DLQ-66, SHOT-2 (one space), L16 and L17. For L17 and DLQ-55 the page was cut off from the router with the developer tools, so the question never arrived; a refusal by the router itself was not tried. Small faults met on the way are DLQ-129.
 
 - [ ] **DLQ-30**: Cut the next release
   - `status:` `blocked`
