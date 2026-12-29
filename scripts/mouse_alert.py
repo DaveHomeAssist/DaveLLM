@@ -10,8 +10,10 @@ Inside a script:
   with mouse_alert.taking("Practice window", minutes=8):
       ...  # send mouse and keyboard input only in here
 
-Every screen shows which test it is, how long it takes, a countdown and a Cancel button. After that a small red
-sign stays at the top of every screen. It turns green when the test is over, also when the test failed or was killed.
+Every screen shows which test it is, how long it takes, a countdown and a Cancel button. The countdown is
+30 seconds for every started 5 minutes of the test, and with no answer the test starts by itself at its end. After
+that a small red sign stays at the top of every screen. It turns green when the test is over, also when the test
+failed or was killed.
 None of these windows takes the keyboard or changes which app is in front.
 
 No warning, no test: Cancel raises `Cancelled` (exit code 10), and a warning that could not be shown, for example
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import math
 import os
 import subprocess
 import sys
@@ -33,7 +36,7 @@ from pathlib import Path
 from typing import Iterator, Sequence
 
 HERE = Path(__file__).resolve().parent
-SECONDS = 15.0  # the shortest countdown a person gets
+SECONDS, FOR_MINUTES = 30.0, 5.0  # the countdown a person gets for every started five minutes of the test
 CANCELLED, NOT_SHOWN = 10, 11
 OUTER = "MOUSE_ALERT"  # names the sign of a test that already warned, for the parts it starts
 NAME = "mouse_alert_window"
@@ -47,9 +50,12 @@ class Cancelled(NotWarned):
     """The person pressed Cancel."""
 
 
-def countdown(seconds: float) -> float:
+def countdown(minutes: float, seconds: float | None = None) -> float:
     """GitHub's own machines have nobody in front of them, so only there it may be shorter."""
-    return seconds if os.environ.get("GITHUB_ACTIONS") == "true" else max(SECONDS, seconds)
+    least = SECONDS * max(1, math.ceil(minutes / FOR_MINUTES))
+    if seconds is None:
+        return least
+    return seconds if os.environ.get("GITHUB_ACTIONS") == "true" else max(least, seconds)
 
 
 def window_program(folder: Path) -> list[str]:
@@ -121,7 +127,7 @@ def already_warned(minutes: float) -> bool:
 
 
 @contextlib.contextmanager
-def taking(test: str, minutes: float, seconds: float = SECONDS, stop: str = "") -> Iterator[subprocess.Popen[str] | None]:
+def taking(test: str, minutes: float, seconds: float | None = None, stop: str = "") -> Iterator[subprocess.Popen[str] | None]:
     """Warn, then hold the sign up for as long as the block runs. `stop` says how a person ends this test."""
     if already_warned(minutes):
         yield None
@@ -129,8 +135,8 @@ def taking(test: str, minutes: float, seconds: float = SECONDS, stop: str = "") 
     length = f"{minutes:g} minute" + ("" if minutes == 1 else "s")
     with tempfile.TemporaryDirectory(prefix="mouse-alert-", ignore_cleanup_errors=True) as folder:
         program = window_program(Path(folder))
-        warn(program, countdown(seconds), "A test is about to take your mouse and keyboard",
-             f"{test}\nIt needs them for up to {length}. Finish what you are doing and let go, or press Cancel." + (f"\n{stop}" if stop else ""))
+        warn(program, countdown(minutes, seconds), "A test is about to take your mouse and keyboard",
+             f"{test}\nIt needs them for up to {length}. It starts by itself when the countdown ends. Let go before then, or press Cancel." + (f"\n{stop}" if stop else ""))
         sign = open_sign(program, f"Hands off: {test} is using the mouse and keyboard." + (f" {stop}" if stop else ""),
                          f"The mouse and keyboard are yours again. {test} is over.")
         before = os.environ.get(OUTER)
@@ -166,7 +172,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--test", required=True, help="what is about to use the mouse, in a few words")
     parser.add_argument("--minutes", type=float, required=True, help="the longest it may take")
-    parser.add_argument("--seconds", type=float, default=SECONDS, help="the countdown, 15 or more")
+    parser.add_argument("--seconds", type=float, help="a longer countdown than 30 seconds for every 5 minutes of the test")
     parser.add_argument("--stop", default="", help='how a person ends it, such as "Move the mouse to stop it."')
     parser.add_argument("command", nargs="*", help="after --: what to start; leave it out to only show the warning")
     args = parser.parse_args(argv)

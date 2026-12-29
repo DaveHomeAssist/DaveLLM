@@ -50,7 +50,7 @@ def pretend(monkeypatch, tmp_path):
     log, script = tmp_path / "log", tmp_path / "pretend.py"
     script.write_text(PRETEND)
     log.touch()
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")  # which allows a countdown shorter than 15 seconds
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")  # which allows a countdown shorter than the length of the test asks for
     monkeypatch.delenv(mouse_alert.OUTER, raising=False)
 
     def use(how=""):
@@ -114,9 +114,35 @@ def test_a_system_without_a_window_stops_the_test(monkeypatch):
         pytest.fail("the test started without a warning")
 
 
-def test_nobody_gets_less_than_fifteen_seconds_outside_github(monkeypatch):
+def test_the_warning_says_that_the_test_starts_by_itself(pretend):
+    did = pretend()
+    with mouse_alert.taking("Practice window", 8, seconds=0.3):
+        assert "starts by itself" in did()[0][3]
+
+
+@pytest.mark.parametrize("minutes, seconds", [(0.5, 30), (5, 30), (5.1, 60), (8, 60), (10, 60), (15, 90), (60, 360)])
+def test_every_started_five_minutes_of_the_test_give_thirty_seconds(monkeypatch, minutes, seconds):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    assert mouse_alert.countdown(1) == 15 and mouse_alert.countdown(40) == 40
+    assert mouse_alert.countdown(minutes) == seconds
+    assert mouse_alert.countdown(minutes, 1) == seconds  # a script may ask for more time, not for less
+    assert mouse_alert.countdown(minutes, 400) == 400
+
+
+def test_the_length_of_the_test_sets_the_countdown_on_the_screen(monkeypatch):
+    asked = []
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(mouse_alert.OUTER, raising=False)
+    monkeypatch.setattr(mouse_alert, "window_program", lambda folder: ["pretend"])
+
+    def warn(program, seconds, title, body):
+        asked.append(seconds)
+        raise mouse_alert.Cancelled("enough seen")
+
+    monkeypatch.setattr(mouse_alert, "warn", warn)
+    with pytest.raises(mouse_alert.Cancelled), mouse_alert.taking("Practice window", 8):
+        pass
+    assert mouse_alert.main(["--test", "Practice window", "--minutes", "12"]) == 10
+    assert asked == [60, 90]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="on Windows every part warns for itself")
