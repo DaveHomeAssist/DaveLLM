@@ -258,11 +258,17 @@ def test_a_run_approves_writes_in_the_folder_and_its_results_can_be_scored(offli
     assert re.search(r"C01 1 of 3 .*\n  C02 0 of 3 .* check_failed", bench.table(score))
 
 
+def test_a_try_may_take_as_long_as_a_tool_run_and_is_waited_for_longer(router_factory):
+    router, _, _ = router_factory()
+    longest = router.LifecycleRunRequest.model_fields["total_wall_seconds"]
+    assert bench.RUN_LIMITS["total_wall_seconds"] == longest.default < bench.WAIT_SECONDS
+
+
 def test_a_run_starts_no_try_it_may_not_finish_in_time(offline):
     mock, tmp_path = offline
     node = FakeNode(mock)
     output = tmp_path / "results.json"
-    assert run(output, "--max-minutes", "4", "--task", "C01") == 0
+    assert run(output, "--max-minutes", "14", "--task", "C01") == 0
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["ended"] == "time_limit" and report["rows"] == [] and node.chat.call_count == 0
 
