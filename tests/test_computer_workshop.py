@@ -1,5 +1,6 @@
 """Offline Bracken fixture. No model, router or desktop service required."""
 import json
+import os
 from io import StringIO
 from pathlib import Path
 
@@ -30,7 +31,7 @@ def test_distinct_tasks_and_required_evidence():
 @pytest.fixture(scope="module")
 def browser():
     if not (Path(__file__).resolve().parents[1] / "node_modules/playwright").is_dir():
-        pytest.skip("Offline browser checks require the repository's Playwright installation")
+        (pytest.fail if os.environ.get("DAVE_REQUIRE_BROWSER") else pytest.skip)("Offline browser checks require the repository's Playwright installation")
     with WorkshopDriver() as driver:
         yield driver
 

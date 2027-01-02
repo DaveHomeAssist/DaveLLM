@@ -180,6 +180,13 @@ def test_every_browser_fixture_runs_after_the_install_and_under_its_condition():
         assert limit is not None and limit.isdigit(), setting(step, "- name")
 
 
+def test_the_workshop_cases_run_in_the_job_that_has_a_browser_and_may_not_skip_there():
+    steps = job_steps(workflow())["browser"]
+    install = next(index for index, step in enumerate(steps) if "playwright install" in step)
+    (place,) = [index for index, step in enumerate(steps) if any("tests/test_computer_workshop.py" in line for line in commands(step))]
+    assert place > install and setting(steps[place], "DAVE_REQUIRE_BROWSER") == '"1"'
+
+
 def test_a_run_that_started_on_main_is_never_cancelled_by_the_next_push():
     head = workflow().split("\njobs:", 1)[0]
     assert "  group: ci-${{ github.ref }}\n" in head
