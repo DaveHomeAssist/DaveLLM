@@ -30,11 +30,11 @@
 
 | Group at 2027-01-02 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | DLQ-141, DLQ-146, DLQ-147, DLQ-148 | 4 |
-| Held by an agent (`claimed`) | none | 0 |
+| Claimable now (`open`) | none | 0 |
+| Held by an agent (`claimed`) | DLQ-150 | 1 |
 | Waiting on other tasks or runs | DLQ-142, DLQ-143, DLQ-144, DLQ-145, DLQ-149 | 5 |
 | Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D11, L14 | 8 |
-| Done from 2027-01-01 to 2027-01-02 | DLQ-128, DLQ-133, DLQ-134, DLQ-135, DLQ-137, DLQ-138, DLQ-139, DLQ-140 | 8 |
+| Done from 2027-01-01 to 2027-01-02 | DLQ-128, DLQ-133, DLQ-134, DLQ-135, DLQ-137, DLQ-138, DLQ-139, DLQ-140, DLQ-141, DLQ-146, DLQ-147, DLQ-148 | 12 |
 | Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, DLQ-131, DLQ-132, D12 | 10 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
@@ -48,17 +48,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where they are: DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, D11 and L14 in Phase C, DLQ-102 in Phase E.
 
-- [ ] **DLQ-141**: Freeze the case set and trial plan for Computer Use package 1B
-  - `status:` `claimed`
+- [x] **DLQ-141**: Freeze the case set and trial plan for Computer Use package 1B
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T07:16:56+00:00`
-  - `lease_until:` `2027-01-02T09:16:56+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `fe3c35b` (PR 165)
   - `source:` package 1B of [the qualification plan](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/COMPUTER_USE_QUALIFICATION.md); review of 2027-01-02
   - `depends_on:` none
   - `done_when:` A frozen set holds 240 cases a platform (120 target, 60 read, 60 hold) for macOS and for Windows, on invented pictures. The plan, with three repeats and the limits of package 1B, passes the grader of DLQ-134 before any model runs. Scripted actors that are right, wrong and silent get exactly the verdicts expected. A required click with no proposal counts as a miss.
-  - `notes:` Offline: no model, no desktop. Start from `--set targeting` (DLQ-137) and the 53 older pictures; a changed case makes a new set. The plan also asks for a holdout that its builder does not see, and nobody is named for that yet: say so in the plan, do not invent one.
+  - `notes:` Done 2027-01-02 by claude:cloud. 240 cases for a Mac and 240 for Windows on 40 invented screens, with the plan and a gate that holds the limits ([guide](https://github.com/DaveHomeAssist/DaveLLM/blob/main/benchmarks/computer_use/perception/README.md)). Right, wrong and silent actors ran all 4,320 planned trials and got exactly the verdicts they had earned. [CI 53268206049](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53268206049) on main, six jobs passed. No model, no desktop. Found: 60 read cases cannot show the 95 percent lower bound (60 of 60 gives 94.0, it takes 73), so the gate cannot pass until DLQ-150 adds reads. No holdout, because nobody is named to build one.
 
 - [ ] **DLQ-142**: Score a live model on the frozen pictures, on the router Mac
   - `status:` `blocked`
@@ -68,7 +68,7 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` package 1B; review of 2027-01-02
-  - `depends_on:` DLQ-141, and the end of the runs in progress on the router Mac on 2027-01-02
+  - `depends_on:` DLQ-150, and the end of the runs in progress on the router Mac on 2027-01-02
   - `done_when:` The model of that Mac answers every planned case three times, and the grader of DLQ-134 judges the record. First aim, target after correction, reading and holding are reported with their counts against 90, 95, 95 percent and 0 delivered actions, with every miss counted. A failed gate is recorded as failed.
   - `notes:` Pictures only: no mouse, no keyboard. Only that Mac's own models.
 
@@ -108,41 +108,53 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `done_when:` The results of those three are recorded with commit and model. Then, at the commit that Mac runs, each of these has a recorded result: an unconfirmed notification is named as failed (DLQ-131), the launcher's local signature is valid (DLQ-132), Auto gives web tools to a weather question (DLQ-133), a tool run answers before its deadline (DLQ-114), and a run pauses, is approved and finishes (DLQ-42), the last two with a real model.
   - `notes:` Do not repeat what those sessions already showed. Whether a notification is seen stays with Dave (DLQ-13).
 
-- [ ] **DLQ-146**: Bring the slowest CI job back under 12 minutes
-  - `status:` `claimed`
+- [x] **DLQ-146**: Bring the slowest CI job back under 12 minutes
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T07:46:20+00:00`
-  - `lease_until:` `2027-01-02T09:46:20+00:00`
-  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `467a21d` (PR 166)
   - `source:` review of 2027-01-02
   - `depends_on:` none
   - `done_when:` The slowest job of three green runs on main in a row ends in under 12 minutes, with the same tests and gates.
-  - `notes:` It took 13 min 3 s and 13 min 10 s in [53257334552](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53257334552) and [53259504218](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53259504218). 694 of the 790 seconds were the Tests step on Python 3.12; the same step took 278 on 3.14. Measure first whether the runner or the new tests make the difference.
+  - `notes:` Done 2027-01-02 by claude:cloud. The cause was the older way coverage counts lines on Python 3.12 and 3.13; the Tests step now uses `COVERAGE_CORE: sysmon`, as 3.14 does by itself. Same tests and gates, and the same coverage to within a line or two. Slowest job of three green runs on main in a row: 11 min 25 s (53263405273), 8 min 11 s (53268206049), both before the change, and 7 min 19 s ([53268987204](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53268987204)) with it. Runner speed still varies.
 
-- [ ] **DLQ-147**: Find a missed control that shows only a thin strip
-  - `status:` `claimed`
+- [x] **DLQ-147**: Find a missed control that shows only a thin strip
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T07:38:16+00:00`
-  - `lease_until:` `2027-01-02T09:38:16+00:00`
-  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `467a21d` (PR 166)
   - `source:` DLQ-137, its `known_limit` test
   - `depends_on:` none
   - `done_when:` After a miss, the search finds a control of which 13 pixels show, and the click on the outermost half pixel at the right and bottom edge is settled or named as a limit. What must ask first stays as it is. The test changes together with the code.
-  - `notes:` It touches the shared Computer Use loop: one writer at a time.
+  - `notes:` Done 2027-01-02 by claude:cloud. After its first look the search also looks between its columns, so a strip of 13 pixels is found wherever it lies within its reach. The outermost half pixel is named as a limit in the targeting guide. What must ask first is unchanged. [CI 53268987204](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53268987204) on main, six jobs passed. Scripted actors only. A slow app can use up the second the search has; the person is then asked as before.
 
-- [ ] **DLQ-148**: Leave no empty chat after a refused first message
-  - `status:` `claimed`
+- [x] **DLQ-148**: Leave no empty chat after a refused first message
+  - `status:` `done`
   - `priority:` `P3`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T07:34:08+00:00`
-  - `lease_until:` `2027-01-02T09:34:08+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `467a21d` (PR 166)
   - `source:` noted with DLQ-123
   - `depends_on:` none
   - `done_when:` A first message refused for the budget or its size leaves no chat behind, in memory, in the file or in the list, on `/chat` and `/chat/stream`. A test fails first.
-  - `notes:` Noted on 2026-12-28 and not looked at again since; recheck it first.
+  - `notes:` Done 2027-01-02 by claude:cloud. The chat is made only after nothing refuses its first message. The tests failed first on both routes. [CI 53268987204](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53268987204) on main, six jobs passed. Not on an installed router yet.
+
+- [ ] **DLQ-150**: Add read cases so the perception gate can be passed
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T08:11:10+00:00`
+  - `lease_until:` `2027-01-02T10:11:10+00:00`
+  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `source:` found by DLQ-141
+  - `depends_on:` none
+  - `done_when:` Each system's set holds enough read cases to show a lower bound of 95 percent, and the plan says how many misses that leaves: none with 73 cases, one with 110. The set digests in the gate change on purpose, no limit is loosened, and the scripted actors still get exactly the verdicts they earn. Before any model runs.
+  - `notes:` Offline: no model, no desktop. 73 right of 73 is the least that shows 95 percent; 110 cases leave room for one miss.
 
 - [ ] **DLQ-149**: Review the window and define the next
   - `status:` `blocked`
