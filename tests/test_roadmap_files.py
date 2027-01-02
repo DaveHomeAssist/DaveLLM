@@ -19,10 +19,15 @@ def test_nextsteps_read_returns_the_roadmap(pack):  # noqa: F811
     assert record["id"] == "davellm" and record["nextStep"]["title"]
 
 
-def test_the_archive_is_there_and_repeats_nothing():
+def test_the_archives_are_there_and_repeat_nothing():
     roadmap = json.loads(ROADMAP.read_text(encoding="utf-8"))
-    archive = json.loads((ROOT / roadmap["archive"]["file"]).read_text(encoding="utf-8"))
-    assert archive["evidence"].keys().isdisjoint(roadmap["evidence"])
+    names = [roadmap["archive"]["file"], *roadmap["archive"]["earlier"]]
+    assert sorted(names) == sorted(str(path.relative_to(ROOT).as_posix()) for path in (ROOT / "docs").glob("NEXT_STEPS_ARCHIVE_*.json"))
+    archives = [json.loads((ROOT / name).read_text(encoding="utf-8")) for name in names]
+    for place, archive in enumerate(archives):
+        for other in [roadmap, *archives[:place]]:
+            assert archive["evidence"].keys().isdisjoint(other["evidence"])
     for key in ("findings", "phases", "shipped", "decisionsForDave", "decisionHistory"):
-        assert archive[key]
-        assert not [entry for entry in archive[key] if entry in roadmap[key]], key
+        assert any(archive[key] for archive in archives), key
+        for archive in archives:
+            assert not [entry for entry in archive[key] if entry in roadmap[key]], key

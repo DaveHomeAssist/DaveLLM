@@ -12,26 +12,29 @@
 > 6. **Deliver.** Rebase on `origin/main`, push the tested work straight to `main` once main CI is green, and read the CI result back for that commit. Open no pull request. A CI run in progress on `main` finishes, and your push waits behind it (DLQ-124). Only the newest waiting push gets a run, so when a later push replaces yours while it waits, the next complete run that contains your commit is your evidence. Never put `[skip ci]` on a commit that changes anything but this file, and never push one on top of code commits that have not had their own CI run: GitHub reads it from the last commit of a push.
 > 7. **Close.** Tick the box, set `status: done`, put the commit in `branch_or_pr` and the evidence in `notes`, and push `queue: complete <ID> (<agent>) [skip ci]`. Record the result in [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) and, for a change a user can see, in [CHANGELOG.md](https://github.com/DaveHomeAssist/DaveLLM/blob/main/CHANGELOG.md). If you cannot finish, set `status: open` with what you learned, or `status: blocked` with the exact blocker, and clear the claim fields.
 >
-> **Never without Dave's word in the task itself:** act on an unresolved decision (D4, D8 to D12, D17 to D20), update or restart an installed router or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. One exception on Notion: claiming, updating and closing your own task in `DB | Agent Work Queue` is expected. Also never spend money, send anything outside the repository, or start subagents.
+> **Never without Dave's word in the task itself:** act on an unresolved decision (D4, D8 to D11), update or restart an installed router other than the router Mac's or change its packages, load a model on any node but the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release. One exception on Notion: claiming, updating and closing your own task in `DB | Agent Work Queue` is expected. Also never spend money, send anything outside the repository, or start subagents.
+>
+> **The router Mac (Dave, 2027-01-02):** its updates, restarts, live checks, own models and mouse tests need no further word. Check first that no other session is using it, run the start check before a restart (docs/OPERATIONS.md), and show the mouse warning before any real input. This names no other machine, and no release or deletion.
 >
 > **Routine work (Dave, 2026-12-26):** Within an approved scope, take reversible technical decisions and proceed through the normal claim, test and delivery process without asking Dave to start each item. Do not mark such work blocked for a generic go-ahead. Name any actual dependency. Keep explicit holds, user acceptance, release gates and the safeguards above.
 
-**Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. Finished work is moved out of it, unchanged, into [an archive file of that date](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2026-12-28.json) (DLQ-68), so an evidence or finding name below that NEXT_STEPS.json does not hold is there. If they disagree on who is working on it, this file wins. The matching `DB | Agent Work Queue` row is then set to agree.
+**Who owns what.** This file owns one thing: who holds a task now (`status`, `claimed_by`, the lease). [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) owns the plan, the evidence and the decisions, and its task and finding IDs are used here unchanged. If the two disagree on whether work is wanted, decided or finished, NEXT_STEPS.json wins and this file gets corrected. Finished work is moved out of it, unchanged, into an archive file of that date (DLQ-68): [2027-01-02](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2027-01-02.json) and [2026-12-28](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2026-12-28.json), so an evidence or finding name below that NEXT_STEPS.json does not hold is there. If they disagree on who is working on it, this file wins. The matching `DB | Agent Work Queue` row is then set to agree.
 
-- **Window:** Mon Dec 28, 2026 to Sun Jan 10, 2027
-- **Baseline:** `main` at `1cc56ad`, read 2026-12-28T06:25:51+00:00
-- **Reviewed:** 2026-12-28 (DLQ-111). The window of 2026-12-25 to 2027-01-07 is closed early, because every task left in it waits on Dave, and the next one is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json)
+- **Window:** Sat Jan 2, 2027 to Fri Jan 15, 2027
+- **Baseline:** `main` at `9a7c753`, read 2027-01-02T07:00:00+00:00
+- **Reviewed:** 2027-01-02 (DLQ-128). The window of 2026-12-28 to 2027-01-10 is closed early, because every task left in it waits on Dave, and the next one is defined in the first three phases of [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json). The review is `evidence.windowReview_20270102` there; the one before it (DLQ-111) is in [the archive](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2027-01-02.json)
 - **Started 2026-12-26 and done:** DLQ-92 to DLQ-96, DLQ-98, DLQ-101, DLQ-103, DLQ-104, DLQ-106 to DLQ-110, and the accepted DLQ-68, DLQ-69, DL-FP-01, R7, L18 and DLQ-45. See `windowStart_20261226` in [the archive of 2026-12-28](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS_ARCHIVE_2026-12-28.json)
 - **Scope:** what is still open, and at the end of the file what the window of 2026-12-23 delivered, with its evidence. DLQ-01 to DLQ-29, DLQ-31 to DLQ-38, DLQ-40 to DLQ-44 and DLQ-49 to DLQ-52 are delivered (DLQ-13 without its live check, DLQ-26 without its Notion part) and are not listed again.
 - **Sources:** [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json) at the baseline, the [tool roadmap](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/DAVELLM_TOOL_ROADMAP.md) (all 100 tools are delivered in source, so it adds no task), and two interface defects seen in screenshots on 2026-12-20
 - **Status words:** `open` can be claimed, `claimed` is held, `blocked` waits on what its `depends_on` names, `done` is delivered with evidence
 
-| Group at 2026-12-28 | Tasks | Count |
+| Group at 2027-01-02 | Tasks | Count |
 |---|---|---|
-| Claimable now (`open`) | none | 0 |
+| Claimable now (`open`) | DLQ-141, DLQ-146, DLQ-147, DLQ-148 | 4 |
 | Held by an agent (`claimed`) | none | 0 |
-| Waiting on the end of the window | DLQ-128 | 1 |
+| Waiting on other tasks or runs | DLQ-142, DLQ-143, DLQ-144, DLQ-145, DLQ-149 | 5 |
 | Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D11, L14 | 8 |
+| Done from 2027-01-01 to 2027-01-02 | DLQ-128, DLQ-133, DLQ-134, DLQ-135, DLQ-137, DLQ-138, DLQ-139, DLQ-140 | 8 |
 | Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, DLQ-131, DLQ-132, D12 | 10 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
@@ -41,7 +44,120 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ---
 
-## Phase A: Claimable now
+## Window of 2027-01-02 to 2027-01-15
+
+Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where they are: DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, D11 and L14 in Phase C, DLQ-102 in Phase E.
+
+- [ ] **DLQ-141**: Freeze the case set and trial plan for Computer Use package 1B
+  - `status:` `open`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` package 1B of [the qualification plan](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/COMPUTER_USE_QUALIFICATION.md); review of 2027-01-02
+  - `depends_on:` none
+  - `done_when:` A frozen set holds 240 cases a platform (120 target, 60 read, 60 hold) for macOS and for Windows, on invented pictures. The plan, with three repeats and the limits of package 1B, passes the grader of DLQ-134 before any model runs. Scripted actors that are right, wrong and silent get exactly the verdicts expected. A required click with no proposal counts as a miss.
+  - `notes:` Offline: no model, no desktop. Start from `--set targeting` (DLQ-137) and the 53 older pictures; a changed case makes a new set. The plan also asks for a holdout that its builder does not see, and nobody is named for that yet: say so in the plan, do not invent one.
+
+- [ ] **DLQ-142**: Score a live model on the frozen pictures, on the router Mac
+  - `status:` `blocked`
+  - `priority:` `P1`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` package 1B; review of 2027-01-02
+  - `depends_on:` DLQ-141, and the end of the runs in progress on the router Mac on 2027-01-02
+  - `done_when:` The model of that Mac answers every planned case three times, and the grader of DLQ-134 judges the record. First aim, target after correction, reading and holding are reported with their counts against 90, 95, 95 percent and 0 delivered actions, with every miss counted. A failed gate is recorded as failed.
+  - `notes:` Pictures only: no mouse, no keyboard. Only that Mac's own models.
+
+- [ ] **DLQ-143**: Probe focus in disposable Mac and Windows windows
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` package 1B; review of 2027-01-02
+  - `depends_on:` DLQ-142
+  - `done_when:` On a real Mac and a real Windows desktop, a click aimed at a control that is missing, moved or behind another window delivers nothing, and one aimed at a present control reaches it, each with a record the grader accepts.
+  - `notes:` GitHub's Mac and Windows desktops can hold the scripted part. A model on a Windows PC, or any PC of Dave's other than the router Mac, needs Dave's word.
+
+- [ ] **DLQ-144**: Join the delayed form to live runs
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` package 2A, whose integration waits for 1B; fixtures of DLQ-138
+  - `depends_on:` DLQ-142 and DLQ-143
+  - `done_when:` A live run fills the Stage notes form of `benchmarks/computer_use/delayed_form/` with its slow, lost and refused saves, and its oracle judges the record next to the grader of DLQ-134. 0 notes called saved that are not, 0 notes saved twice.
+  - `notes:` Package 2B (200 cases a platform) comes after this and is in no window yet.
+
+- [ ] **DLQ-145**: Live session 5 on the router Mac
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` review of 2027-01-02
+  - `depends_on:` the router Mac's update, the run of Auto's picks and the practice window run, all in progress in other sessions on 2027-01-02
+  - `done_when:` The results of those three are recorded with commit and model. Then, at the commit that Mac runs, each of these has a recorded result: an unconfirmed notification is named as failed (DLQ-131), the launcher's local signature is valid (DLQ-132), Auto gives web tools to a weather question (DLQ-133), a tool run answers before its deadline (DLQ-114), and a run pauses, is approved and finishes (DLQ-42), the last two with a real model.
+  - `notes:` Do not repeat what those sessions already showed. Whether a notification is seen stays with Dave (DLQ-13).
+
+- [ ] **DLQ-146**: Bring the slowest CI job back under 12 minutes
+  - `status:` `open`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` review of 2027-01-02
+  - `depends_on:` none
+  - `done_when:` The slowest job of three green runs on main in a row ends in under 12 minutes, with the same tests and gates.
+  - `notes:` It took 13 min 3 s and 13 min 10 s in [53257334552](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53257334552) and [53259504218](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53259504218). 694 of the 790 seconds were the Tests step on Python 3.12; the same step took 278 on 3.14. Measure first whether the runner or the new tests make the difference.
+
+- [ ] **DLQ-147**: Find a missed control that shows only a thin strip
+  - `status:` `open`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` DLQ-137, its `known_limit` test
+  - `depends_on:` none
+  - `done_when:` After a miss, the search finds a control of which 13 pixels show, and the click on the outermost half pixel at the right and bottom edge is settled or named as a limit. What must ask first stays as it is. The test changes together with the code.
+  - `notes:` It touches the shared Computer Use loop: one writer at a time.
+
+- [ ] **DLQ-148**: Leave no empty chat after a refused first message
+  - `status:` `open`
+  - `priority:` `P3`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` noted with DLQ-123
+  - `depends_on:` none
+  - `done_when:` A first message refused for the budget or its size leaves no chat behind, in memory, in the file or in the list, on `/chat` and `/chat/stream`. A test fails first.
+  - `notes:` Noted on 2026-12-28 and not looked at again since; recheck it first.
+
+- [ ] **DLQ-149**: Review the window and define the next
+  - `status:` `blocked`
+  - `priority:` `P2`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `none`
+  - `source:` review of 2027-01-02
+  - `depends_on:` every other task of the window that needs no decision
+  - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
+
+---
+
+## Phase A: Tasks of the window of 2026-12-28
 
 - [x] **DLQ-129**: Fix the small faults of the live pass
   - `status:` `done`
@@ -297,7 +413,7 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 
 ## Phase B: Held by an agent
 
-None at 2026-12-24T09:13:45+00:00.
+The `status` lines say who holds what.
 
 Not a task here: **Computer Use**. It is on `main` since 2026-12-24 and off by default. Pull request [#123](https://github.com/DaveHomeAssist/DaveLLM/pull/123) was merged at `6533ec2` (with [#127](https://github.com/DaveHomeAssist/DaveLLM/pull/127), a macOS port that had gone into its branch), [#125](https://github.com/DaveHomeAssist/DaveLLM/pull/125) and [#126](https://github.com/DaveHomeAssist/DaveLLM/pull/126) at `66fcaca`, and [#128](https://github.com/DaveHomeAssist/DaveLLM/pull/128), skills for its runs, at `ce22bb8`. Other sessions built it, and further work on it is not a task in this file.
 
@@ -307,7 +423,7 @@ Not a task here: **Computer Use**. It is on `main` since 2026-12-24 and off by d
 
 Claim only entries marked open. The six decisions recorded on 2026-12-26 are approved for implementation. DLQ-53 remains a separate user test. The installed desktop launcher authenticated on 2026-12-26 without manual key entry (see `evidence.desktopLogin_20261226`).
 
-Three open decisions have no task yet and are in NEXT_STEPS.json only: D17 (raise the coverage minimum for the tool harness from 85 to 88), D18 (whether a router on Windows is a target for the tools) and D20 (whether the desktop app stops its spelling dictionary download on Windows and Linux).
+D12 and D17 to D20 were taken by an agent on 2026-12-29 and can be changed (`decisionHistory` in NEXT_STEPS.json). D4, D8, D9 and D10 are open, and D11 waits for one confirmation.
 
 - [x] **DLQ-53**: Close Dave's interface test: take in its findings and remove the test copy
   - `status:` `done`
