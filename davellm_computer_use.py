@@ -1943,8 +1943,9 @@ class ComputerRuntime:
         return control
 
     def nearby(self, arguments: Mapping[str, Any]) -> tuple[int, int] | None:
-        """Where the control a missed click names really is, on the scale of the picture the click was read on.
+        """Where the control a missed click names really is, on the scale of the whole screenshot.
 
+        The next picture is the whole screen, so that holds for a click read on a close-up too.
         Read only. It looks around the point within `NEARBY_REACH`, in the same window, for at most `NEARBY_SECONDS`.
         """
         target, deadline = str(arguments.get("target") or ""), time.monotonic() + NEARBY_SECONDS
@@ -1969,6 +1970,10 @@ class ComputerRuntime:
             middle = (found[0] + (edge(1, 0) - edge(-1, 0)) // 2, found[1] + (edge(0, 1) - edge(0, -1)) // 2)
         except (ComputerUseError, KeyError, TypeError, ValueError):
             return None
+        if frame.region:
+            frame = next((held for held in self.log.pictures.values() if not held.region), None)
+            if frame is None:
+                return None
         width, height = (GRID, GRID) if self.log.space == "grid" else (frame.scaled_width, frame.scaled_height)
         across = round((middle[0] - frame.left) * width / max(1, frame.physical_width))
         down = round((middle[1] - frame.top) * height / max(1, frame.physical_height))

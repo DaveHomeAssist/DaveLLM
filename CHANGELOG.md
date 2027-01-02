@@ -210,6 +210,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A model that misses a control in a close-up during Computer Use is told where the control is on the whole screen, which is the next picture it gets. Before, the hint pointed somewhere else. DLQ-139 2027-01-02
 - Auto offers tools for many more everyday requests, such as which machines are up, what a file says, what is not committed yet, or the weather, where most of them went out as plain chat without a word. When it picks nothing, the line under the message box now says so. It still never offers a tool that writes. DLQ-133 2027-01-02
 - A background notification that the system refuses is named in the app and in Settings, where it used to vanish without a word. A Mac refuses them from an app that is not code signed. The desktop app now names itself to Windows, which shows no notification without that. DLQ-130 2026-12-29
 - A refused notification is noticed in the desktop app on a Mac too, where Electron gives the page no word of it: without a confirmation within 5 seconds it counts as failed. DLQ-131 2026-12-29

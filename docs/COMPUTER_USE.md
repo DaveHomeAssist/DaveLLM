@@ -77,7 +77,7 @@ Everything else asks, including anything unclear: a missing purpose, an unnamed 
 
 DaveLLM reads the name of the real control under the pointer and at the place a drag would drop. A risky or different name asks, whatever the model called it. An app that does not answer within two seconds asks too, and so does any control that the desktop cannot name, except a plain text field. Approval cannot make up for missing control identity. An app can invent a name outside the list of risky words. Use **Step approve** where a wrong click matters.
 
-A click that lands beside its control is not sent. When the point holds no control, or one with a different name, DaveLLM looks for a control with exactly the name the model gave, within 100 screen pixels and in the same window. If it finds one, the model gets its position and chooses again. Its next click is judged like any other, so Send still asks. After two misses in a row, or when nothing close by has that name, you are asked instead.
+A click that lands beside its control is not sent. When the point holds no control, or one with a different name, DaveLLM looks for a control with exactly the name the model gave, within 100 screen pixels and in the same window. If it finds one, the model gets its position on the whole screenshot, also when it missed in a close-up, and chooses again. Its next click is judged like any other, so Send still asks. After two misses in a row, or when nothing close by has that name, you are asked instead.
 
 An approval waits 5 minutes. If nobody answers, the action is not sent and the run can be continued.
 

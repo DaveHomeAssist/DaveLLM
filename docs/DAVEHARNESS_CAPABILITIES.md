@@ -1920,7 +1920,7 @@ Public constants each module defines, including the fixed refusal messages.
 | `FIRST_ACTION_ONLY` | `Only the first action in your last reply was carried out. Choose the next one from this screenshot. ` |
 | `INTERRUPTED_NOTE` | `Interrupted before it finished. Look at the new screenshot to see what happened.` |
 | `KEPT_SESSIONS` | `32` |
-| `MISSED_NOTE` | `Not sent: your point is beside the control you named. The desktop finds “{target}” with its middle at x {x}, y {y} on that screenshot. Look at the new screenshot, then aim there if that is the control you want.` |
+| `MISSED_NOTE` | `Not sent: your point is beside the control you named. The desktop finds “{target}” with its middle at x {x}, y {y} on {picture}. Look at the new screenshot, then aim there if that is the control you want.` |
 | `MISS_LIMIT` | `2` |
 | `MODES` | `["observe", "step", "live"]` |
 | `NEXT_STEP` | `Points run from 0 to 1000 across and 0 to 1000 down. Reply with the next action, or a short final summary.` |

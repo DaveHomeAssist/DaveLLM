@@ -95,7 +95,7 @@ OPEN_CALL_NOTES = {
 }
 MISSED_NOTE = (
     "Not sent: your point is beside the control you named. The desktop finds “{target}” with its middle at x {x}, y {y} "
-    "on that screenshot. Look at the new screenshot, then aim there if that is the control you want."
+    "on {picture}. Look at the new screenshot, then aim there if that is the control you want."
 )
 INTERRUPTED_NOTE = "Interrupted before it finished. Look at the new screenshot to see what happened."
 
@@ -723,7 +723,11 @@ async def _missed(session: ComputerSession, arguments: dict[str, Any], control: 
         place = await asyncio.wait_for(asyncio.to_thread(computer_use.RUNTIME.nearby, arguments), CONTROL_LOOKUP_SECONDS)
     except asyncio.TimeoutError:
         return ""
-    return MISSED_NOTE.format(target=target[:80], x=place[0], y=place[1]) if place else ""
+    if not place:
+        return ""
+    close_up = computer_use.RUNTIME.frame_for(arguments).region
+    return MISSED_NOTE.format(target=target[:80], x=place[0], y=place[1],
+                              picture="the screenshot of the whole screen" if close_up else "that screenshot")
 
 
 async def _answer(session: ComputerSession, pending: Any) -> str:
