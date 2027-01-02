@@ -127,8 +127,9 @@ from davellm_notion import (
     update_block as notion_update_block,
 )
 from davellm_ollama import (
-    OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat, ollama_chat_bounded,
-    ollama_image_data, ollama_load_model, ollama_loaded_models, ollama_tool_call_names, ollama_user_message,
+    OllamaCallUnreadable, OllamaResponseError, OllamaStreamError, OllamaToolsUnsupported, model_is_loaded, ollama_chat,
+    ollama_chat_bounded, ollama_image_data, ollama_load_model, ollama_loaded_models, ollama_tool_call_names,
+    ollama_user_message,
 )
 from davellm_public_http import public_http_client, public_stream
 from davellm_run_context import (
@@ -2543,9 +2544,17 @@ async def invoke_harness_model(messages: List[Dict], schemas: List[Dict]) -> dic
     DL-TOOLUX-01 A7: when an opted-in run's step after tool results returns neither text nor a
     tool call, or a step writes its tool call as text instead of returning one, ask once more in
     the same step. At most one nudge per step, and the nudge is not added to the transcript.
+
+    DLQ-151: when the node could not read the tool call of an opted-in run's first request in a
+    step, that request is sent once more as it was.
     """
-    result = await _invoke_harness_model_once(messages, schemas)
     binding = HOST_RUN_CONTEXT.get()
+    try:
+        result = await _invoke_harness_model_once(messages, schemas)
+    except OllamaCallUnreadable:
+        if binding is None or not binding.continue_nudge:
+            raise
+        result = await _invoke_harness_model_once(messages, schemas)
     if binding is not None and binding.continue_nudge:
         nudge = (TEXT_CALL_NUDGE if wrote_tool_call_as_text(result)
                  else CONTINUE_NUDGE if needs_continue_nudge(messages, result) else None)
