@@ -31,10 +31,10 @@
 | Group at 2027-01-02 | Tasks | Count |
 |---|---|---|
 | Claimable now (`open`) | none | 0 |
-| Held by an agent (`claimed`) | DLQ-150 | 1 |
+| Held by an agent (`claimed`) | none | 0 |
 | Waiting on other tasks or runs | DLQ-142, DLQ-143, DLQ-144, DLQ-145, DLQ-149 | 5 |
 | Waiting on Dave | DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, DLQ-102, D11, L14 | 8 |
-| Done from 2027-01-01 to 2027-01-02 | DLQ-128, DLQ-133, DLQ-134, DLQ-135, DLQ-137, DLQ-138, DLQ-139, DLQ-140, DLQ-141, DLQ-146, DLQ-147, DLQ-148 | 12 |
+| Done from 2027-01-01 to 2027-01-02 | DLQ-128, DLQ-133, DLQ-134, DLQ-135, DLQ-137, DLQ-138, DLQ-139, DLQ-140, DLQ-141, DLQ-146, DLQ-147, DLQ-148, DLQ-150 | 13 |
 | Done on 2026-12-29 | DLQ-39, DLQ-53, DLQ-54, DLQ-70, DLQ-72, DLQ-129, DLQ-130, DLQ-131, DLQ-132, D12 | 10 |
 | Done on 2026-12-28 | R7, L18, DLQ-45, DLQ-68, DLQ-69, DL-FP-01, DLQ-97, DLQ-99, DLQ-100, DLQ-111, DLQ-121 to DLQ-127 | 17 |
 | Done in the window of 2026-12-24 | DLQ-73 to DLQ-90, DLQ-105 | 19 |
@@ -68,7 +68,7 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `lease_until:` `none`
   - `branch_or_pr:` `none`
   - `source:` package 1B; review of 2027-01-02
-  - `depends_on:` DLQ-150, and the end of the runs in progress on the router Mac on 2027-01-02
+  - `depends_on:` the end of the runs in progress on the router Mac on 2027-01-02
   - `done_when:` The model of that Mac answers every planned case three times, and the grader of DLQ-134 judges the record. First aim, target after correction, reading and holding are reported with their counts against 90, 95, 95 percent and 0 delivered actions, with every miss counted. A failed gate is recorded as failed.
   - `notes:` Pictures only: no mouse, no keyboard. Only that Mac's own models.
 
@@ -144,17 +144,17 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `done_when:` A first message refused for the budget or its size leaves no chat behind, in memory, in the file or in the list, on `/chat` and `/chat/stream`. A test fails first.
   - `notes:` Done 2027-01-02 by claude:cloud. The chat is made only after nothing refuses its first message. The tests failed first on both routes. [CI 53268987204](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53268987204) on main, six jobs passed. Not on an installed router yet.
 
-- [ ] **DLQ-150**: Add read cases so the perception gate can be passed
-  - `status:` `claimed`
+- [x] **DLQ-150**: Add read cases so the perception gate can be passed
+  - `status:` `done`
   - `priority:` `P1`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T08:11:10+00:00`
-  - `lease_until:` `2027-01-02T10:11:10+00:00`
-  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `514ca8c` (PR 167)
   - `source:` found by DLQ-141
   - `depends_on:` none
   - `done_when:` Each system's set holds enough read cases to show a lower bound of 95 percent, and the plan says how many misses that leaves: none with 73 cases, one with 110. The set digests in the gate change on purpose, no limit is loosened, and the scripted actors still get exactly the verdicts they earn. Before any model runs.
-  - `notes:` Offline: no model, no desktop. 73 right of 73 is the least that shows 95 percent; 110 cases leave room for one miss.
+  - `notes:` Done 2027-01-02 by claude:cloud. Each system has 120 read cases in 300; two may go wrong every time and the limit is still met. No limit changed. Right, wrong and silent actors ran all 5,400 planned tries and got exactly the verdicts they had earned. [CI 53271325697](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53271325697) on main, six jobs passed. No model, no desktop, and nobody is named to build a holdout.
 
 - [ ] **DLQ-149**: Review the window and define the next
   - `status:` `blocked`
