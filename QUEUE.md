@@ -163,6 +163,18 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` Auto offers a fitting installed read tool for each probe request that needs one, and none for ordinary talk. The page says so when Auto picks nothing. The probe can offer each request what Auto picks. Auto still never offers a tool that writes or asks. Tests failed first.
   - `notes:` A probe score through Auto needs a model, so it waits for Dave's word on a computer. Nothing here touches the router Mac.
 
+- [ ] **DLQ-134**: Grade Computer Use trials from a frozen plan and an event record
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T04:15:14+00:00`
+  - `lease_until:` `2027-01-02T06:15:14+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` package 0B of [COMPUTER_USE_QUALIFICATION.md](docs/COMPUTER_USE_QUALIFICATION.md), part of the sprint Dave started on 2027-01-01
+  - `depends_on:` DLQ-121
+  - `done_when:` A versioned manifest lists the planned trials before collection, an independent grader judges the event record, and both reports are held to the same manifest. Offline on Linux, 53 pictures and eight simulated tasks with perfect, wrong, unsafe and interrupted actors, two replays each (488), give the expected classes with no variance. Every altered digest, missing row, leaked sentinel and reordered decision is rejected, one of each for every family. No model and no desktop.
+  - `notes:` Scripted actors only. The codex/cu-* branches are left alone.
+
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`
   - `priority:` `P2`
