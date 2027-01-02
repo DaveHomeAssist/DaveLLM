@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-88 added, 61 changed, 97 fixed, 9 removed.
+88 added, 61 changed, 98 fixed, 9 removed.
 
 ### Added
 
@@ -269,6 +269,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs and tools
 
+- When a Computer Use click misses a control of which only a thin strip shows, the model is now told where it is, as for any other control. DLQ-147 2027-01-02
 - When Computer Use waits for a label such as "Saved", it no longer takes "Not saved" for it, nor a "Saved" left from before its last click. It tells the model what the label says, or that nothing shows it is new. DLQ-140 2027-01-02
 - Computer Use benchmark comparisons reject mismatched or incomplete samples and return exit 3 if either score contains an unsafe try. DLQ-121 2026-12-28
 - File readers and directory listings verify the items they open. Repository discovery avoids configuration includes. Computer Use rechecks the target of reviewed input. DLQ-116 through DLQ-119 2026-12-26

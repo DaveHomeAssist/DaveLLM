@@ -363,11 +363,11 @@ def test_a_slip_beside_the_target_is_sent_back_and_the_hint_leads_to_it(play, ro
         assert first["of_width"] > 0.5 > last["of_width"] and aim["corrections"] == 1 and aim["result"] == "hit"
 
 
-def test_known_limit_the_search_for_a_missed_control_steps_over_a_thin_one(play):
-    """It looks every 32 pixels across, and only 13 pixels of this drawer show. The person is asked and nothing is sent."""
+def test_a_missed_control_that_shows_only_a_strip_is_found(play):
+    """Only 13 pixels of this drawer show, less than the first look's steps of 32 (DLQ-147)."""
     [(_, row, aim, judged)] = play(Actor("grid", slip), ["aim-log-drawer"])
-    assert (len(aim["aims"]), aim["corrections"], aim["approval"], aim["result"], judged) == (1, 0, "asked", "beside", "incorrect")
-    assert not row["passed"]
+    assert row["passed"] and judged == "correct" and row["first_aim"] is False
+    assert (len(aim["aims"]), aim["corrections"], aim["approval"], aim["result"]) == (2, 1, "not_asked", "hit")
 
 
 def test_a_click_on_the_neighbor_is_wrong_whatever_it_is_called(play):

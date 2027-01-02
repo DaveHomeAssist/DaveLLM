@@ -28,9 +28,10 @@ Scripted actors hit all 22 targets on both scales, straight and through a close-
 
 These screens also showed that a hint after a miss in a close-up counted across the close-up, while the next picture is the whole screen. Following it landed more than 500 pixels off. DLQ-139 fixed that: the hint counts across the whole screen.
 
-Two limits of DaveLLM were measured here and not changed:
+One limit of DaveLLM was measured here and is left as it is:
 
 | Limit | Effect |
 | --- | --- |
-| The search for a missed control looks every 32 pixels across | A control that shows only 13 pixels is not found, so there is no hint. The person is asked first. |
-| A point is rounded to the nearest pixel | The outermost half pixel at the right and bottom of a control belongs to what follows. |
+| A point is rounded to the nearest pixel | The outermost half pixel at the right and bottom of a control belongs to what follows. On these screens a step of the grid is wider than that, so only a click on the very edge can lose it. |
+
+A second one is gone since DLQ-147: the search for a missed control now finds one that shows only 13 pixels.

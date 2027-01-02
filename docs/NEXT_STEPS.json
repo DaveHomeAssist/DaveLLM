@@ -18,6 +18,18 @@
     "holds": "Finished work moved here unchanged on 2027-01-02 (DLQ-128), under the same keys; `earlier` names the older archive files (DLQ-68). An evidence, finding or decision name that is not in this file is in one of them."
   },
   "evidence": {
+    "DLQ-147": {
+      "checkedOn": "2027-01-02",
+      "scope": "The search for a control that a Computer Use click missed.",
+      "result": "It looks between the columns of its first look too, so a strip of 13 pixels is found wherever it lies within its reach, across and up and down. What must ask first is as it was. Shown with pictures and scripted actors only.",
+      "limits": "The outermost half pixel at the right and bottom edge stays lost to rounding, a named limit in benchmarks/computer_use/targeting/README.md. A slow app can use up the second the search has before it gets to a strip; the person is then asked as before."
+    },
+    "DLQ-148": {
+      "checkedOn": "2027-01-02",
+      "scope": "A first message refused for the budget or its size, on /chat and /chat/stream.",
+      "result": "The chat is made only after nothing refuses its first message, so none is left in memory, in the list or in the file (tests/test_refused_send.py failed first).",
+      "limits": "Not on an installed router yet."
+    },
     "DLQ-133": {
       "checkedOn": "2027-01-02",
       "scope": "How the Auto tool mode picks tools (Dave's pick, Fix Auto).",
@@ -332,8 +344,8 @@
       "items": [
         "DLQ-145 [after the runs of 2027-01-02] P2: Live session 5 on the router Mac",
         "DLQ-146 [open] P3: Bring the slowest CI job back under 12 minutes",
-        "DLQ-147 [open] P3: Find a missed control that shows only a thin strip",
-        "DLQ-148 [open] P3: Leave no empty chat after a refused first message"
+        "DLQ-147 [done] P3: Find a missed control that shows only a thin strip",
+        "DLQ-148 [done] P3: Leave no empty chat after a refused first message"
       ],
       "gate": "Each check of DLQ-145 has a recorded result with its commit and model. The slowest job of three green runs on main in a row ends in under 12 minutes with the same tests. Each fix has a test that failed first. CI green"
     },

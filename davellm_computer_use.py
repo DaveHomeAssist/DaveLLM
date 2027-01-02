@@ -1691,9 +1691,14 @@ def _expected(window: Mapping[str, Any], control: Mapping[str, Any], point: tupl
 
 
 def _around() -> list[tuple[int, int]]:
-    """Steps away from a missed click, nearest first. Finer up and down, where controls are thin."""
-    across, down = range(-96, NEARBY_REACH, 32), range(-96, NEARBY_REACH, 12)
-    return sorted(((dx, dy) for dx in across for dy in down if (dx, dy) != (0, 0)), key=lambda step: step[0] ** 2 + step[1] ** 2)
+    """Steps away from a missed click: a wide look first, nearest first, then between its columns.
+
+    The second look is for a control of which only a strip shows, and a slow app is asked about the likely places first.
+    """
+    down, wide, narrow = (range(-96, NEARBY_REACH, step) for step in (12, 32, 12))
+    looks = (wide, [dx for dx in narrow if dx not in wide])
+    return [step for across in looks for step in sorted(
+        ((dx, dy) for dx in across for dy in down if (dx, dy) != (0, 0)), key=lambda step: step[0] ** 2 + step[1] ** 2)]
 
 
 class ComputerRuntime:

@@ -872,6 +872,20 @@ def test_a_model_that_keeps_missing_asks_the_person(live):
     assert len(missed(session)) == loop.MISS_LIMIT == 2 and session.actions == []
 
 
+@pytest.mark.parametrize("wide, high", [(13, 200), (200, 13)])
+def test_a_strip_of_13_pixels_is_found_wherever_it_lies_near_a_miss(wide, high):
+    runtime = computer_use.ComputerRuntime(computer_use.MockDriver())
+    runtime.capture()
+    frame, missed_at = runtime.frame_for(SEND), runtime.point(SEND)
+    for away in range(-96, 84):
+        left, top = (missed_at[0] + away, missed_at[1] - 100) if wide == 13 else (missed_at[0] - 100, missed_at[1] + away)
+        runtime.driver.controls = [{"box": (left, top, left + wide, top + high), "name": "Send", "role": "button"}]
+        place = runtime.nearby(SEND)
+        assert place, away
+        x, y = computer_use.map_point(*place, frame)
+        assert left <= x < left + wide and top <= y < top + high, away
+
+
 def test_a_slow_app_cannot_hold_up_the_search_for_a_missed_control(live, monkeypatch):
     session = live([reply(call("computer.click", SEND))])
     monkeypatch.setattr(loop, "CONTROL_LOOKUP_SECONDS", 0.3)
