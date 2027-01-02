@@ -15,6 +15,7 @@ from davellm_ollama import (
     OllamaChatStream,
     OllamaResponseError,
     OllamaStreamError,
+    OllamaCallUnreadable,
     OllamaToolsUnsupported,
     build_ollama_chat_payload,
     model_is_loaded,
@@ -465,6 +466,29 @@ async def test_bounded_chat_keeps_every_other_error_plain(answer):
         with pytest.raises(httpx.HTTPStatusError) as failed:
             await bounded_with_tools()
         assert not isinstance(failed.value, OllamaToolsUnsupported)
+
+
+# DLQ-151: a tool call the node could not read is told apart too, because asking again can help ----
+
+BROKEN_CALL = "XML syntax error on line 3: element <function> closed by </parameter>"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer, named", [
+    (httpx.Response(500, json={"error": BROKEN_CALL}), True),
+    (httpx.Response(500, json={"StatusCode": 500, "error": BROKEN_CALL}), True),
+    (httpx.Response(500, json={"error": "llama runner process has terminated"}), False),
+    (httpx.Response(500, text=BROKEN_CALL), False),
+    (httpx.Response(400, json={"error": BROKEN_CALL}), False),
+    (httpx.Response(500, content=b'{"error": "XML syntax error' + b"x" * 8192 + b'"}'), False),
+])
+async def test_bounded_chat_names_a_tool_call_the_node_could_not_read(answer, named):
+    with respx.mock(assert_all_called=True) as mock:
+        mock.post(f"{NODE_URL}/api/chat").mock(return_value=answer)
+        with pytest.raises(httpx.HTTPStatusError) as failed:
+            await bounded_with_tools()
+        assert isinstance(failed.value, OllamaCallUnreadable) is named
+        assert "XML" not in str(failed.value)
 
 
 @pytest.mark.asyncio

@@ -97,6 +97,15 @@ class OllamaToolsUnsupported(httpx.HTTPStatusError):
     """
 
 
+class OllamaCallUnreadable(httpx.HTTPStatusError):
+    """HTTP 500 from a node that could not read the tool call its model wrote (DLQ-151).
+
+    The model wrote broken markup, so the same request can succeed when it is sent again. Like
+    ``OllamaToolsUnsupported`` it changes nothing for a handler that does not know it, and its
+    message is fixed.
+    """
+
+
 # What a node can make the router hold. A real reply stays far below each of them.
 MAX_REPLY_BYTES = 16 * 1024 * 1024
 MAX_ERROR_BYTES = 64 * 1024
@@ -144,7 +153,17 @@ async def _request_bounded(method: str, url: str, *, timeout: Any, payload: Opti
 
 
 # DLQ-32: how much of a refused tool request's body is read to learn why it was refused.
-TOOLS_REFUSAL_BODY_LIMIT = 4096
+TOOLS_ERROR_BODY_LIMIT = 4096
+
+
+def _error_text(body: bytes) -> str:
+    """The text of a node's ``{"error": "..."}`` body, or nothing for any other body."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return ""
+    error = data.get("error") if isinstance(data, dict) else None
+    return error if isinstance(error, str) else ""
 
 
 def refused_for_missing_tool_support(body: bytes) -> bool:
@@ -154,12 +173,18 @@ def refused_for_missing_tool_support(body: bytes) -> bool:
     That wording is observed, not a documented contract, so any other body stays a plain HTTP
     error and reads as before.
     """
-    try:
-        data = json.loads(body)
-    except ValueError:
-        return False
-    error = data.get("error") if isinstance(data, dict) else None
-    return isinstance(error, str) and "does not support tools" in error.lower()
+    return "does not support tools" in _error_text(body).lower()
+
+
+def could_not_read_tool_call(body: bytes) -> bool:
+    """Whether a node's HTTP 500 body says it could not read the tool call the model wrote.
+
+    Ollama's parser for the Qwen models reads a call as XML and answers with the error of Go's
+    reader, for example ``XML syntax error on line 3: element <function> closed by </parameter>``.
+    That is the wording in Ollama's source and log, not a documented contract, so any other
+    body stays a plain HTTP error.
+    """
+    return _error_text(body).startswith("XML syntax error")
 
 
 @dataclass(frozen=True)
@@ -347,7 +372,9 @@ async def ollama_chat_bounded(
     ``message``). Raises ``httpx.HTTPStatusError`` on non-2xx and ``ValueError``
     when the body exceeds ``max_bytes`` or is not JSON. DLQ-32: when the request
     carried tools and the node answers 400 because the model does not support
-    them, the error is the ``OllamaToolsUnsupported`` subclass.
+    them, the error is the ``OllamaToolsUnsupported`` subclass. DLQ-151: when it
+    answers 500 because it could not read the model's tool call, the error is
+    ``OllamaCallUnreadable``.
     """
     payload = build_ollama_chat_payload(
         model, native_tool_messages(messages), stream=False, num_predict=num_predict,
@@ -357,15 +384,19 @@ async def ollama_chat_bounded(
         async with client.stream(
             "POST", _endpoint(node_url), json=payload, headers={"Accept-Encoding": "identity"},
         ) as response:
-            if response.status_code == 400 and tools:
-                refusal = bytearray()
-                async for chunk in response.aiter_raw(chunk_size=TOOLS_REFUSAL_BODY_LIMIT):
-                    refusal.extend(chunk)
-                    if len(refusal) > TOOLS_REFUSAL_BODY_LIMIT:
+            if response.status_code in (400, 500) and tools:
+                error = bytearray()
+                async for chunk in response.aiter_raw(chunk_size=TOOLS_ERROR_BODY_LIMIT):
+                    error.extend(chunk)
+                    if len(error) > TOOLS_ERROR_BODY_LIMIT:
                         break
-                if len(refusal) <= TOOLS_REFUSAL_BODY_LIMIT and refused_for_missing_tool_support(bytes(refusal)):
+                whole = bytes(error) if len(error) <= TOOLS_ERROR_BODY_LIMIT else b""
+                if response.status_code == 400 and refused_for_missing_tool_support(whole):
                     raise OllamaToolsUnsupported(
                         "The model does not support tools", request=response.request, response=response)
+                if response.status_code == 500 and could_not_read_tool_call(whole):
+                    raise OllamaCallUnreadable(
+                        "The node could not read the model's tool call", request=response.request, response=response)
             response.raise_for_status()
             body = bytearray()
             async for chunk in response.aiter_raw(chunk_size=65_536):

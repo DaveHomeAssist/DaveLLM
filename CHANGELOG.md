@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-88 added, 61 changed, 98 fixed, 9 removed.
+88 added, 61 changed, 99 fixed, 9 removed.
 
 ### Added
 
@@ -210,6 +210,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Chat and replies
 
+- A tool run no longer fails at once when the model writes a broken tool call that Ollama cannot read. DaveLLM asks once more in the same step. DLQ-151 2027-01-02
 - A model that misses a control in a close-up during Computer Use is told where the control is on the whole screen, which is the next picture it gets. Before, the hint pointed somewhere else. DLQ-139 2027-01-02
 - Auto offers tools for many more everyday requests, such as which machines are up, what a file says, what is not committed yet, or the weather, where most of them went out as plain chat without a word. When it picks nothing, the line under the message box now says so. It still never offers a tool that writes. DLQ-133 2027-01-02
 - A background notification that the system refuses is named in the app and in Settings, where it used to vanish without a word. A Mac refuses them from an app that is not code signed. The desktop app now names itself to Windows, which shows no notification without that. DLQ-130 2026-12-29

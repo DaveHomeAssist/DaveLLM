@@ -1,10 +1,12 @@
 """DL-TOOLUX-01: run context, error budget, continue nudge, run recording and path matches."""
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
+import pytest
 import respx
 
 from conftest import TEST_NODE_URL
@@ -227,6 +229,72 @@ def test_continue_nudge_asks_once_after_a_silent_step(router_factory):
     nudged = json.loads(route.calls[2].request.content)["messages"]
     assert nudged[-1] == {"role": "system", "content": CONTINUE_NUDGE}
     assert CONTINUE_NUDGE not in json.dumps(final["snapshot"]["transcript"])
+
+
+# DLQ-151: one more try when the node cannot read the model's tool call --------------------------
+
+UNREADABLE_CALL = "XML syntax error on line 3: element <function> closed by </parameter>"
+
+
+def unreadable():
+    return httpx.Response(500, json={"error": UNREADABLE_CALL})
+
+
+def test_a_tool_call_the_node_could_not_read_is_asked_for_once_more(router_factory):
+    _, client, _ = router_factory(tools=True)
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        route = mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=[
+            unreadable(), reply(tool_calls=[call("call_info", "system.info", {})]), reply("All set."),
+        ])
+        created = new_run(client, selected_tools=["system.info"])
+        final = settled(client, created.json()["run_id"])
+    assert final["status"] == "completed" and final["snapshot"]["last_content"] == "All set."
+    assert final["snapshot"]["steps"] == 2 and final["snapshot"]["budget"]["errors"] == 4
+    # The same request again, and each request is in the run's usage.
+    assert route.calls[0].request.content == route.calls[1].request.content
+    assert [usage["status"] for usage in final["model_usage"]] == ["error", "completed", "completed"]
+    assert "XML" not in json.dumps(final)
+
+
+def test_a_second_unreadable_tool_call_ends_the_run(router_factory):
+    _, client, _ = router_factory(tools=True)
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        route = mock.post(f"{TEST_NODE_URL}/api/chat").mock(side_effect=lambda _request: unreadable())
+        created = new_run(client, selected_tools=["system.info"])
+        final = settled(client, created.json()["run_id"])
+    assert final["status"] == "model_error" and len(route.calls) == 2
+    assert "XML" not in json.dumps(final)
+
+
+def test_another_server_error_is_not_asked_again(router_factory):
+    _, client, _ = router_factory(tools=True)
+    with respx.mock(assert_all_called=True) as mock, _persistent_loop(client):
+        inventory(client, mock)
+        route = mock.post(f"{TEST_NODE_URL}/api/chat").mock(
+            return_value=httpx.Response(500, json={"error": "model runner has unexpectedly stopped"}))
+        created = new_run(client, selected_tools=["system.info"])
+        final = settled(client, created.json()["run_id"])
+    assert final["status"] == "model_error" and len(route.calls) == 1
+
+
+def test_a_run_outside_the_lifecycle_is_not_asked_again(router_factory):
+    """Evaluation runs have no nudge either, so a score counts every unreadable call."""
+    router, _, _ = router_factory(tools=True)
+    binding = router.HostRunBinding(node_url=TEST_NODE_URL, model="m", max_tokens=16, temperature=0.0,
+                                    user_id="u", project_id=None, brain_revision=None, brain_digest=None,
+                                    context_budget={})
+    token = router.HOST_RUN_CONTEXT.set(binding)
+    schema = {"type": "function", "function": {"name": "system.info", "parameters": {"type": "object"}}}
+    try:
+        with respx.mock(assert_all_called=True) as mock:
+            route = mock.post(f"{TEST_NODE_URL}/api/chat").mock(return_value=unreadable())
+            with pytest.raises(httpx.HTTPStatusError):
+                asyncio.run(router.invoke_harness_model([{"role": "user", "content": "q"}], [schema]))
+            assert len(route.calls) == 1
+    finally:
+        router.HOST_RUN_CONTEXT.reset(token)
 
 
 # B1: recording a run in its conversation ------------------------------------------------------
