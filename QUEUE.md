@@ -151,17 +151,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` The launcher signs the app when its signature is not valid, keeps the download beside it, never signs a running app, and starts the app also when signing fails. The macOS job signs the real download and starts it.
   - `notes:` Done 2026-12-29 by claude:cloud. The signature is local: no certificate, no Keychain entry, no system setting. Whether macOS then shows the notification is DLQ-13.
 
-- [ ] **DLQ-133**: Make the Auto tool mode pick tools for everyday requests
-  - `status:` `claimed`
+- [x] **DLQ-133**: Make the Auto tool mode pick tools for everyday requests
+  - `status:` `done`
   - `priority:` `P1`
   - `claimed_by:` `claude:cloud`
   - `claimed_at:` `2027-01-02T04:14:50+00:00`
   - `lease_until:` `2027-01-02T06:14:50+00:00`
-  - `branch_or_pr:` `claude/project-thread-woqrhg`
+  - `branch_or_pr:` `f638d8d` (PR 158)
   - `source:` tool selection assessment of 2026-12-30 (2 of the 10 probe requests got tools); Dave chose "Fix Auto" on 2027-01-02
   - `depends_on:` none
   - `done_when:` Auto offers a fitting installed read tool for each probe request that needs one, and none for ordinary talk. The page says so when Auto picks nothing. The probe can offer each request what Auto picks. Auto still never offers a tool that writes or asks. Tests failed first.
-  - `notes:` A probe score through Auto needs a model, so it waits for Dave's word on a computer. Nothing here touches the router Mac.
+  - `notes:` Done 2027-01-02 by claude:cloud in f638d8d; all six CI jobs of PR 158 passed. Auto offers a read tool for 7 of the 10 probe requests with the base tools and 9 with Tools100; the tenth is an edit. Not scored with a real model and not on the router Mac. A probe score through Auto needs a model, so it waits for Dave's word on a computer. Nothing here touches the router Mac.
 
 - [ ] **DLQ-134**: Grade Computer Use trials from a frozen plan and an event record
   - `status:` `claimed`
