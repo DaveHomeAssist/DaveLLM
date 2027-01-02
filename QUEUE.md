@@ -223,6 +223,18 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` After a click that misses in a close-up, the hint gives the place on the whole screenshot that comes next, on both scales. A test failed first. What asks for approval stays as it is. No model and no desktop.
   - `notes:` Only writer of davellm_computer_loop.py and `nearby` in davellm_computer_use.py until this closes. DLQ-138's thread knows.
 
+- [ ] **DLQ-140**: Stop a wait for "Saved" from accepting "Not saved" or an old "Saved"
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T05:49:51+00:00`
+  - `lease_until:` `2027-01-02T08:49:51+00:00`
+  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `source:` found by DLQ-138, part of the sprint Dave started on 2027-01-01
+  - `depends_on:` DLQ-138
+  - `done_when:` A Computer Use wait that names a label is not met by a label that denies it, such as "Not saved" or "Unsaved", nor by one that was already there before the last input. It still accepts a label with more words, such as "Saved N2", and one that changes while it waits. Tests fail before the change. What must ask first stays as it is. No model, no desktop.
+  - `notes:` Only `davellm_computer_use.py` outside `nearby()`. The loop file and `nearby()` belong to DLQ-139.
+
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`
   - `priority:` `P2`
