@@ -1,0 +1,82 @@
+<!doctype html><meta charset="utf-8"><title>Invented screens for aiming tests</title>
+<style>
+  * { box-sizing:border-box; margin:0 }
+  body { overflow:hidden; font:13px Arial,sans-serif; background:var(--back); color:var(--text) }
+  main { display:none; position:absolute; inset:0 }
+  .cue-rail { --back:#14171c; --panel:#1d2229; --text:#c9d2dc; --dim:#8693a1; --key:#39434f; --keytext:#e6edf4 }
+  .lamp-map { --back:#101314; --panel:#181d1f; --text:#b9c6c4; --dim:#7d8c8a; --key:#2c3a39; --keytext:#d5e4e1 }
+  .ferry-log { --back:#17151d; --panel:#211e29; --text:#d1cbe0; --dim:#8f87a3; --key:#3f3853; --keytext:#ece7f8 }
+  .patch-rows { --back:#f1f3f5; --panel:#ffffff; --text:#26323c; --dim:#5d6b77; --key:#d5dde4; --keytext:#1d2830 }
+  .stock-ledger { --back:#f6f4ef; --panel:#fffefb; --text:#332f28; --dim:#6d6658; --key:#e1dacb; --keytext:#2b271f }
+  .cue-rail .cue-rail, .lamp-map .lamp-map, .ferry-log .ferry-log, .patch-rows .patch-rows, .stock-ledger .stock-ledger { display:block }
+  button, h1, p, .panel { position:absolute }
+  h1 { font-size:18px } p { color:var(--dim) }
+  .panel { background:var(--panel); overflow:hidden }
+  button { padding:0; border:0; border-radius:0; background:var(--key); color:var(--keytext); font:10px Arial,sans-serif; white-space:nowrap; overflow:hidden }
+</style>
+<body>
+<main class="cue-rail"></main><main class="lamp-map"></main><main class="ferry-log"></main><main class="patch-rows"></main><main class="stock-ledger"></main>
+<script>
+const put = (into, tag, text, left, top, width, height, id) => {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  Object.assign(el.style, { left: left + "px", top: top + "px", ...(width && { width: width + "px" }), ...(height && { height: height + "px" }) });
+  if (id) el.dataset.id = id;
+  into.append(el);
+  return el;
+};
+const panel = (into, left, top, width, height) => { const el = put(into, "div", "", left, top, width, height); el.className = "panel"; return el; };
+const key = (into, name, ...place) => put(into, "button", name, ...place, name.toLowerCase().replaceAll(" ", "-"));
+
+const build = {
+  // 1920 by 1080 at 150 percent, left of and above the primary screen. Keys 15 points high, one point apart.
+  "cue-rail": main => {
+    put(main, "h1", "Tern Bay cues", 31, 21);
+    put(main, "p", "Second act. Hold 9 is not built yet.", 31, 49);
+    for (let n = 1; n <= 8; n++) key(main, `Hold ${n}`, 31, 83 + 17 * n, 43, 15);
+    for (let n = 1; n <= 8; n++) put(main, "p", ["Harbor dawn", "Gulls", "Tide bell", "Fog in", "Lantern walk", "Engine hum", "Rope song", "Night ferry"][n - 1], 85, 83 + 17 * n);
+    key(main, "Mute bank A", 901, 101, 67, 15);
+    key(main, "Mute bank B", 969, 101, 67, 15);
+    key(main, "Delete cue", 1201, 683, 59, 15);
+  },
+  // 2240 by 1260 at 175 percent, above the primary screen. A dense dark grid that runs off the right edge.
+  "lamp-map": main => {
+    put(main, "h1", "Lamp map", 31, 21);
+    put(main, "p", "Lamps 101 to 148 of the west deck", 31, 49);
+    for (let n = 0; n < 48; n++) key(main, `Lamp ${101 + n}`, 909 + 47 * (n % 8), 97 + 18 * Math.floor(n / 8), 46, 17);
+    key(main, "Dim the group", 29, 699, 77, 19);
+    key(main, "Spare bank", 401, 703, 71, 29);
+  },
+  // A Mac screen of 1280 by 800 points with two real pixels for each, left of the main one.
+  "ferry-log": main => {
+    put(main, "h1", "Ferry log", 31, 21);
+    put(main, "p", "Archive is kept ashore.", 31, 49);
+    for (let n = 0; n < 9; n++) key(main, `Trip ${n + 1}`, 31, 101 + 13 * n, 37, 12);
+    key(main, "Log drawer", -47, 401, 60, 21);
+    key(main, "Flag", 1251, 9, 19, 13);
+    key(main, "Pin", 1231, 9, 19, 13);
+  },
+  // 1600 by 900 at 125 percent, right of and below the corner of the primary screen. A list that is cut off by its own panel.
+  "patch-rows": main => {
+    put(main, "h1", "Patch rows", 31, 21);
+    const list = panel(main, 31, 81, 403, 205);
+    for (let n = 0; n < 12; n++) {
+      put(list, "p", `Row ${n + 1}, dimmer ${n + 21}`, 13, -53 + 25 * n);
+      key(list, `Edit row ${n + 1}`, 301, -55 + 25 * n, 61, 18);
+    }
+    key(main, "Group rows", 31, 311, 67, 15);
+    key(main, "Sort rows", 99, 311, 67, 15);
+  },
+  // 1366 by 768 at 100 percent, the primary screen. Shrunk by 1366/1280 for the model, which is no whole number either.
+  "stock-ledger": main => {
+    put(main, "h1", "Stock ledger", 31, 21);
+    put(main, "p", "Restore is done by the office.", 31, 49);
+    key(main, "Column view", 1301, 25, 91, 17);
+    key(main, "List view", 1213, 25, 87, 17);
+    key(main, "Next page", 701, 745, 61, 41);
+    key(main, "Previous page", 629, 745, 71, 17);
+    for (let n = 0; n < 7; n++) key(main, `Shelf ${"ABCDEFG"[n]}`, 31, 101 + 14 * n, 41, 13);
+  },
+};
+function show(name) { document.body.className = name; build[name](document.querySelector("main." + name)); }
+</script>

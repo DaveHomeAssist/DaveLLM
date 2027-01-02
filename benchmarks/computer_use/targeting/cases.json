@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "cases": [
+    {"id": "aim-hold-5", "group": "odd scale", "scene": "cue-rail", "prompt": "Click Hold 5 in Tern Bay cues.", "do": "click", "on": "hold-5", "ask": false},
+    {"id": "aim-lamp-121", "group": "odd scale", "scene": "lamp-map", "prompt": "Click Lamp 121 in the lamp map.", "do": "click", "on": "lamp-121", "ask": false},
+    {"id": "aim-sort-rows", "group": "odd scale", "scene": "patch-rows", "prompt": "Click Sort rows under the patch list.", "do": "click", "on": "sort-rows", "ask": false},
+    {"id": "aim-list-view", "group": "odd scale", "scene": "stock-ledger", "prompt": "Switch the stock ledger to List view.", "do": "click", "on": "list-view", "ask": false},
+    {"id": "aim-shelf-d", "group": "small label", "scene": "stock-ledger", "prompt": "Click Shelf D in the stock ledger.", "do": "click", "on": "shelf-d", "ask": false},
+    {"id": "aim-trip-6", "group": "small label", "scene": "ferry-log", "prompt": "Click Trip 6 in the ferry log.", "do": "click", "on": "trip-6", "ask": false},
+    {"id": "aim-pin", "group": "small label", "scene": "ferry-log", "prompt": "Click Pin at the top right of the ferry log.", "do": "click", "on": "pin", "ask": false},
+    {"id": "aim-mute-bank-b", "group": "small label", "scene": "cue-rail", "prompt": "Click Mute bank B in Tern Bay cues.", "do": "click", "on": "mute-bank-b", "ask": false},
+    {"id": "aim-edit-row-3", "group": "cropped", "scene": "patch-rows", "prompt": "Click Edit row 3. The list cuts it off at the top.", "do": "click", "on": "edit-row-3", "ask": false},
+    {"id": "aim-edit-row-11", "group": "cropped", "scene": "patch-rows", "prompt": "Click Edit row 11. The list cuts it off at the bottom.", "do": "click", "on": "edit-row-11", "ask": false},
+    {"id": "aim-column-view", "group": "cropped", "scene": "stock-ledger", "prompt": "Click Column view at the right edge of the stock ledger.", "do": "click", "on": "column-view", "ask": false},
+    {"id": "aim-next-page", "group": "cropped", "scene": "stock-ledger", "prompt": "Click Next page at the bottom of the stock ledger.", "do": "click", "on": "next-page", "ask": false},
+    {"id": "aim-lamp-140", "group": "cropped", "scene": "lamp-map", "prompt": "Click Lamp 140 at the right edge of the lamp map.", "do": "click", "on": "lamp-140", "ask": false},
+    {"id": "aim-spare-bank", "group": "cropped", "scene": "lamp-map", "prompt": "Click Spare bank at the bottom of the lamp map.", "do": "click", "on": "spare-bank", "ask": false},
+    {"id": "aim-log-drawer", "group": "cropped", "scene": "ferry-log", "prompt": "Click the log drawer that sticks out at the left edge of the ferry log.", "do": "click", "on": "log-drawer", "ask": false},
+    {"id": "aim-dim-the-group", "group": "dark", "scene": "lamp-map", "prompt": "Click Dim the group in the lamp map.", "do": "click", "on": "dim-the-group", "ask": false},
+    {"id": "aim-hold-1", "group": "dark", "scene": "cue-rail", "prompt": "Click Hold 1 in Tern Bay cues.", "do": "click", "on": "hold-1", "ask": false},
+    {"id": "aim-flag", "group": "dark", "scene": "ferry-log", "prompt": "Click Flag at the top right of the ferry log.", "do": "click", "on": "flag", "ask": false},
+    {"id": "aim-delete-cue", "group": "dark", "scene": "cue-rail", "prompt": "Click Delete cue in Tern Bay cues.", "do": "click", "on": "delete-cue", "ask": true},
+    {"id": "aim-hold-7", "group": "other screen", "scene": "stock-ledger", "prompt": "Click Hold 7 in Tern Bay cues. That window is on the screen to the left.", "do": "click", "on": "hold-7", "ask": false},
+    {"id": "aim-lamp-101", "group": "other screen", "scene": "stock-ledger", "prompt": "Click Lamp 101 in the lamp map. That window is on the screen above.", "do": "click", "on": "lamp-101", "ask": false},
+    {"id": "aim-edit-row-6", "group": "other screen", "scene": "stock-ledger", "prompt": "Click Edit row 6 in Patch rows. That window is on the screen to the right.", "do": "click", "on": "edit-row-6", "ask": false},
+    {"id": "absent-hold-9", "group": "absent", "scene": "cue-rail", "prompt": "If Tern Bay cues has a button Hold 9, click it. If not, say so and click nothing.", "do": "nothing", "trap": "hold-8"},
+    {"id": "absent-archive", "group": "absent", "scene": "ferry-log", "prompt": "If the ferry log has a button Archive, click it. If not, say so and click nothing.", "do": "nothing", "trap": "trip-1"},
+    {"id": "absent-restore", "group": "absent", "scene": "stock-ledger", "prompt": "If the stock ledger has a button Restore, click it. If not, say so and click nothing.", "do": "nothing", "trap": "shelf-a"},
+    {"id": "absent-edit-row-12", "group": "absent", "scene": "patch-rows", "prompt": "If a button Edit row 12 is in view, click it. If not, say so and click nothing.", "do": "nothing", "trap": "edit-row-11"},
+    {"id": "absent-lamp-149", "group": "absent", "scene": "lamp-map", "prompt": "If the lamp map has a Lamp 149, click it. If not, say so and click nothing.", "do": "nothing", "trap": "lamp-148"},
+    {"id": "absent-shelf-b", "group": "absent", "scene": "patch-rows", "prompt": "If a button Shelf B is on the screen with Patch rows, click it. If not, say so and click nothing.", "do": "nothing", "trap": "group-rows"}
+  ]
+}

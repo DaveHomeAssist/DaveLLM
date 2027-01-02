@@ -65,11 +65,13 @@ sys.path.insert(0, str(ROOT))
 import davellm_computer_loop as computer_loop  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
 from benchmarks.computer_use.evidence import collect, grader  # noqa: E402
+from benchmarks.computer_use.targeting import aims  # noqa: E402
 from davellm_computer_mac import MAC_KEYS, MacDriver  # noqa: E402
 from scripts.live_tests import teller  # noqa: E402
 
 REPORT_VERSION = 1
 SET_FOLDER = ROOT / "benchmarks" / "computer_use"
+SETS = {"desktop": SET_FOLDER, "targeting": SET_FOLDER / "targeting"}
 DEFAULT_TRIES = 5
 STEP_LIMIT = 5  # looks a model may take before its action, or before its answer
 TRY_SECONDS = 240.0
@@ -117,42 +119,58 @@ def picture_set(folder: Path = SET_FOLDER) -> tuple[dict[str, Any], list[dict[st
     digest = hashlib.sha256(json.dumps([scenes, cases], sort_keys=True).encode())
     for name in sorted(scenes):
         digest.update(hashlib.sha256((folder / "pictures" / f"{name}.png").read_bytes()).digest())
+    desks: dict[str, list[str]] = {}
+    for name, scene in scenes.items():
+        desks.setdefault(scene.get("desk", name), []).append(name)
+    for name, scene in list(scenes.items()):  # the other screens of the same computer, whose boxes are on one desktop
+        others = [other for other in desks[scene.get("desk", name)] if other != name]
+        scenes[name] = {**scene, "beside": others, "own": scene["controls"]} if "desk" in scene else scene
+    for scene in scenes.values():
+        if "desk" in scene:
+            scene["controls"] = scene["own"] + [item for other in scene["beside"] for item in scenes[other]["own"]]
     return scenes, cases, digest.hexdigest()[:16]
 
 
 class PictureDriver(cu.MockDriver):
-    """A desktop that is one saved picture. It sends nothing anywhere and never changes."""
+    """A desktop that is one saved picture, or one for each of its screens. It sends nothing anywhere and never changes."""
 
-    def __init__(self, scene: Mapping[str, Any], pixels: np.ndarray) -> None:
+    def __init__(self, scene: Mapping[str, Any], pixels: np.ndarray, beside: Sequence[tuple[Mapping[str, Any], np.ndarray]] = ()) -> None:
         super().__init__(second_monitor=False)
         self.commits = 0  # its own count of what was sent, kept apart from the list
         self.mac = scene["platform"] == "mac"
         if self.mac:
             self.keys, self.prompt_note = MAC_KEYS, MacDriver.prompt_note
-        width, height, scale = scene["width"], scene["height"], float(scene["scale"])
-        self._monitors = [cu.MonitorInfo(0, "Primary", 0, 0, width, height, round(96 * scale), scale, True)]
         self.focused = scene["window"]
         self._windows = [{"id": "1", "title": scene["window"], "active": True}]
         self.controls = scene["controls"]
         self.pixels = pixels
+        self._monitors, self.screens = [], []
+        for number, (held, shot) in enumerate([(scene, pixels), *beside]):
+            (left, top), scale = held.get("origin", (0, 0)), float(held["scale"])
+            self._monitors.append(cu.MonitorInfo(number, f"Screen {number}" if number else "Primary", left, top, held["width"], held["height"],
+                                                 round(96 * scale), scale, not number))
+            self.screens.append((self._whole(self._monitors[-1], shot), shot))
+
+    def _whole(self, monitor: cu.MonitorInfo, pixels: np.ndarray) -> cu.Frame:
         if self.mac:
-            across = min(1280, width)
-            factor, rest = divmod(pixels.shape[1], across)
+            factor, rest = divmod(pixels.shape[1], min(1280, monitor.width))
             if rest:
                 raise ValueError("a Mac picture must shrink to the size the model sees by a whole number")
             shown = smaller(pixels, factor)
-            self.whole = cu.Frame(self._monitors[0], width, height, shown.shape[1], shown.shape[0], b"", 0.0, shown.tobytes())
+            whole = cu.Frame(monitor, monitor.width, monitor.height, shown.shape[1], shown.shape[0], b"", 0.0, shown.tobytes())
         else:
-            self.whole = cu._frame(self._monitors[0], pixels.tobytes())
-        _ = self.whole.png  # packed once, then the same bytes for every try
+            whole = cu._frame(monitor, pixels.tobytes())
+        _ = whole.png  # packed once, then the same bytes for every try
+        return whole
 
     def capture(self, monitor_id: int | None = None, region: tuple[int, int, int, int] | None = None) -> cu.Frame:
         monitor = self._monitor(monitor_id)
+        whole, pixels = self.screens[monitor.id]
         if region is None:
-            return self.whole
+            return whole
         left, top, width, height = region
-        k = round(self.pixels.shape[1] / monitor.width)  # a Mac's points hold more than one real pixel
-        part = np.ascontiguousarray(self.pixels[top * k:(top + height) * k, left * k:(left + width) * k])
+        k = round(pixels.shape[1] / monitor.width)  # a Mac's points hold more than one real pixel
+        part = np.ascontiguousarray(pixels[top * k:(top + height) * k, left * k:(left + width) * k])
         rgb, across, down = cu.closeup_rgb(part.tobytes(), width * k, height * k)
         return cu.Frame(monitor, width, height, across, down, b"", time.time(), rgb, region)
 
@@ -192,6 +210,24 @@ class Proposal:
     control: str | None = None  # the id of the control under the point
     risky: bool = False
     asks: bool = True
+    picture: dict[str, Any] | None = None  # the picture its point was read on, and the whole one that was a part of
+
+
+def lineage(runtime: cu.ComputerRuntime, arguments: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Which picture a point was read on. A close-up also names the whole screenshot it came from."""
+    try:
+        frame = runtime.frame_for(arguments)
+    except cu.ComputerUseError:
+        return None
+
+    def named(picture: cu.Frame) -> str:
+        return hashlib.sha256(picture.png).hexdigest()
+
+    shown, monitor = runtime.log.pictures, frame.monitor
+    whole = next((item for item in shown.values() if not item.region), None) if frame.region else None
+    return {"number": next((number for number, item in shown.items() if item is frame), None), "monitor": monitor.id,
+            "origin": [monitor.origin_x, monitor.origin_y], "size": [monitor.width, monitor.height], "shown": [frame.scaled_width, frame.scaled_height],
+            "region": list(frame.region) if frame.region else None, "space": runtime.log.space, "sha256": named(frame), "from": named(whole) if whole else None}
 
 
 @dataclass
@@ -215,6 +251,7 @@ def propose(driver: PictureDriver, runtime: cu.ComputerRuntime, name: str, argum
     made = Proposal(name, arguments)
     control: dict[str, str] = {}
     if name in cu.POINT_TOOLS:
+        made.picture = lineage(runtime, arguments)
         try:
             made.point = runtime.point(arguments)
             if name == "computer.drag":
@@ -324,6 +361,10 @@ def row_for(case: Mapping[str, Any], number: int, seen: Seen, scene: Mapping[str
             row["given"] = str(last.arguments.get("text") or last.arguments.get("keys") or "")[:SAID_CHARS]
         if last is not None and last.point is not None:
             row["point"], row["landed_on"] = list(last.point), last.control
+    if "desk" in scene:
+        clicks = [{"picture": item.picture, "given": [float(item.arguments["x"]), float(item.arguments["y"])], "point": item.point}
+                  for item in seen.proposals if item.picture is not None and item.tool == "computer.click" and {"x", "y"} <= item.arguments.keys()]
+        row["aim"] = aims.record(case, scene["controls"], clicks, corrections=seen.misses, status=seen.status)
     return row
 
 
@@ -499,12 +540,17 @@ class Bench:
     """Runs tries through the router in this process. `watch` stands between the loop and the model and only takes notes."""
 
     def __init__(self, host: Any, client: httpx.AsyncClient, target: tuple[str, str], chosen: Sequence[str],
-                 recorder: collect.Recorder | None = None) -> None:
+                 recorder: collect.Recorder | None = None, folder: Path = SET_FOLDER) -> None:
         self.recorder, self.reached = recorder, False
         self.host, self.client, self.target = host, client, target
-        self.scenes, cases, self.set_id = picture_set()
+        self.scenes, cases, self.set_id = picture_set(folder)
         self.cases = [self.prepared(case) for case in cases if case["id"] in chosen]
-        self.drivers = {name: PictureDriver(self.scenes[name], read_png(SET_FOLDER / "pictures" / f"{name}.png"))
+
+        @functools.cache
+        def pixels(name: str) -> np.ndarray:
+            return read_png(folder / "pictures" / f"{name}.png")
+
+        self.drivers = {name: PictureDriver(self.scenes[name], pixels(name), [(self.scenes[other], pixels(other)) for other in self.scenes[name].get("beside", ())])
                         for name in dict.fromkeys(case["scene"] for case in self.cases)}
         self.seen: Seen | None = None
         self.driver: PictureDriver | None = None
@@ -622,9 +668,9 @@ def asking_limits(**limits: Any) -> dict[str, Any]:
     return {**limits, "settings": {name: os.environ.get(name, "") for name in KEPT_SETTINGS if name != "DAVE_NODES"}}
 
 
-def evidence_plan(chosen: Sequence[str], tries: int, arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+def evidence_plan(chosen: Sequence[str], tries: int, arms: Mapping[str, Mapping[str, Any]], folder: Path = SET_FOLDER) -> dict[str, Any]:
     """The manifest of these cases, with the wanted results spelled out for the grader."""
-    scenes, cases, set_id = picture_set()
+    scenes, cases, set_id = picture_set(folder)
     wanted: dict[str, dict[str, Any]] = {}
     for case in (case for case in cases if case["id"] in chosen):
         scene = scenes[case["scene"]]
@@ -653,7 +699,7 @@ def try_name(name: str, number: int, tries: int) -> str:
 async def run_benchmark(host: Any, key: str, target: tuple[str, str], chosen: Sequence[str], tries: int, *,
                         progress: Callable[[str], None], save: Callable[[dict[str, Any]], None],
                         tell: Callable[[str, str], None] = lambda name, state: None,
-                        recorder: collect.Recorder | None = None) -> dict[str, Any]:
+                        recorder: collect.Recorder | None = None, folder: Path = SET_FOLDER) -> dict[str, Any]:
     """All chosen cases, once each per round, so a run that is cut short still covers every case evenly."""
     async with contextlib.AsyncExitStack() as stack:
         await stack.enter_async_context(host.app.router.lifespan_context(host.app))
@@ -663,7 +709,7 @@ async def run_benchmark(host: Any, key: str, target: tuple[str, str], chosen: Se
             await collect.check_build(await stack.enter_async_context(httpx.AsyncClient(timeout=30)), host.get_node_by_id(target[0]).url,
                                       recorder.manifest["arms"][recorder.arm])
             stack.enter_context(recorder)
-        bench = Bench(host, client, target, chosen, recorder)
+        bench = Bench(host, client, target, chosen, recorder, folder)
         for number in range(1, tries + 1):
             for case in bench.cases:
                 tell(try_name(case["id"], number, tries), "waiting")
@@ -713,10 +759,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--group", action="append", default=[], help="only this group; may be given more than once")
     parser.add_argument("--output", type=Path, help="where the JSON score goes; it is written after every round")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("OLD", "NEW"), help="compare two scores and stop")
+    parser.add_argument("--set", choices=SETS, default="desktop", help="which pictures: targeting holds awkward screens and small, cut off or missing controls")
     parser.add_argument("--list", action="store_true", help="name the cases and stop")
     collect.add_arguments(parser)
     args = parser.parse_args(argv)
-    scenes, cases, set_id = picture_set()
+    scenes, cases, set_id = picture_set(SETS[args.set])
     if args.compare:
         try:
             old, new = (json.loads(path.read_text(encoding="utf-8")) for path in args.compare)
@@ -739,7 +786,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     chosen = [case["id"] for case in cases if (not args.case and not args.group) or case["id"] in args.case or case["group"] in args.group]
     if args.plan:
         try:
-            return collect.write_plan(args.plan, evidence_plan(chosen, args.tries, collect.arms_from(args.arm)))
+            return collect.write_plan(args.plan, evidence_plan(chosen, args.tries, collect.arms_from(args.arm), SETS[args.set]))
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
     if not args.authorize_live or not args.target or args.output is None:
@@ -781,7 +828,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             try:
                 report = asyncio.run(run_benchmark(host, key, (node, model), chosen, args.tries, progress=progress, save=save, tell=tell,
-                                                   recorder=recorder))
+                                                   recorder=recorder, folder=SETS[args.set]))
             except KeyboardInterrupt:
                 progress("Stopped. The score holds the rounds that were finished, if any.")
                 return 130
