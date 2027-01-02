@@ -133,11 +133,11 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `notes:` It touches the shared Computer Use loop: one writer at a time.
 
 - [ ] **DLQ-148**: Leave no empty chat after a refused first message
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T07:34:08+00:00`
+  - `lease_until:` `2027-01-02T09:34:08+00:00`
   - `branch_or_pr:` `none`
   - `source:` noted with DLQ-123
   - `depends_on:` none
