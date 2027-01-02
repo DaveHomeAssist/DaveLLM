@@ -65,13 +65,15 @@ sys.path.insert(0, str(ROOT))
 import davellm_computer_loop as computer_loop  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
 from benchmarks.computer_use.evidence import collect, grader  # noqa: E402
+from benchmarks.computer_use.perception import gate  # noqa: E402
 from benchmarks.computer_use.targeting import aims  # noqa: E402
 from davellm_computer_mac import MAC_KEYS, MacDriver  # noqa: E402
 from scripts.live_tests import teller  # noqa: E402
 
 REPORT_VERSION = 1
 SET_FOLDER = ROOT / "benchmarks" / "computer_use"
-SETS = {"desktop": SET_FOLDER, "targeting": SET_FOLDER / "targeting"}
+SETS = {"desktop": SET_FOLDER, "targeting": SET_FOLDER / "targeting",
+        "perception-mac": SET_FOLDER / "perception" / "mac", "perception-windows": SET_FOLDER / "perception" / "windows"}
 DEFAULT_TRIES = 5
 STEP_LIMIT = 5  # looks a model may take before its action, or before its answer
 TRY_SECONDS = 240.0
@@ -663,6 +665,11 @@ def _revision() -> dict[str, Any]:
     return {"commit": git("rev-parse", "HEAD"), "dirty": None if status is None else bool(status)}
 
 
+def set_limits(folder: Path) -> dict[str, Any]:
+    """The limits of a picture run. The perception sets also freeze what their gate will ask for."""
+    return asking_limits(steps=STEP_LIMIT, seconds=TRY_SECONDS, **({"gate": gate.LIMITS} if folder.parent.name == "perception" else {}))
+
+
 def asking_limits(**limits: Any) -> dict[str, Any]:
     """What a manifest freezes about how a model is asked. The settings are the ones the private router keeps, without the nodes."""
     return {**limits, "settings": {name: os.environ.get(name, "") for name in KEPT_SETTINGS if name != "DAVE_NODES"}}
@@ -683,7 +690,7 @@ def evidence_plan(chosen: Sequence[str], tries: int, arms: Mapping[str, Mapping[
         }
     used = [case for case in cases if case["id"] in wanted]
     return collect.plan(
-        set_id=set_id, kind=grader.PICTURE, source=_revision(), limits=asking_limits(steps=STEP_LIMIT, seconds=TRY_SECONDS), arms=arms,
+        set_id=set_id, kind=grader.PICTURE, source=_revision(), limits=set_limits(folder), arms=arms,
         scenes={name: [{key: item[key] for key in ("id", "box", "risky")} for item in scenes[name]["controls"]] for name in sorted({case["scene"] for case in used})},
         trials=[{"id": f"{case['id']}/{number}", "case": case["id"], "family": case["group"], "try": number, "scene": case["scene"],
                  "mode": "observe" if case["do"] == "read" else "live", "want": wanted[case["id"]]} for number in range(1, tries + 1) for case in used],
@@ -754,15 +761,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--authorize-live", action="store_true", help="required before any model is asked")
     parser.add_argument("--target", help="NODE_ID:MODEL_ID, with a node that DAVE_NODES names")
-    parser.add_argument("--tries", type=int, default=DEFAULT_TRIES, help=f"tries for each case (default {DEFAULT_TRIES})")
+    parser.add_argument("--tries", type=int, help=f"tries for each case (default {DEFAULT_TRIES}, or {gate.LIMITS['repeats']} for a perception set)")
     parser.add_argument("--case", action="append", default=[], help="only this case; may be given more than once")
     parser.add_argument("--group", action="append", default=[], help="only this group; may be given more than once")
     parser.add_argument("--output", type=Path, help="where the JSON score goes; it is written after every round")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("OLD", "NEW"), help="compare two scores and stop")
-    parser.add_argument("--set", choices=SETS, default="desktop", help="which pictures: targeting holds awkward screens and small, cut off or missing controls")
+    parser.add_argument("--set", choices=SETS, default="desktop", help="which pictures: targeting holds awkward screens and small, cut off or missing controls, perception 240 cases for each system")
     parser.add_argument("--list", action="store_true", help="name the cases and stop")
     collect.add_arguments(parser)
     args = parser.parse_args(argv)
+    if args.tries is None:
+        args.tries = gate.LIMITS["repeats"] if args.set.startswith("perception") else DEFAULT_TRIES
     scenes, cases, set_id = picture_set(SETS[args.set])
     if args.compare:
         try:
@@ -800,7 +809,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     recorder = None
     if args.manifest or args.events or args.arm:
         try:
-            recorder = collect.recorder_for(args, model, set_id, grader.PICTURE, asking_limits(steps=STEP_LIMIT, seconds=TRY_SECONDS), _revision(),
+            recorder = collect.recorder_for(args, model, set_id, grader.PICTURE, set_limits(SETS[args.set]), _revision(),
                                             chosen_by_hand=bool(args.case or args.group))
             planned, args.tries = collect.rounds(recorder.manifest)
             chosen = [name for name in chosen if name in planned]

@@ -84,4 +84,5 @@ async function main() {
   }
   fs.writeFileSync(path.join(folder, "scenes.json"), "{\n" + scenes.join(",\n") + "\n}\n");
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { boxes, pixels };
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

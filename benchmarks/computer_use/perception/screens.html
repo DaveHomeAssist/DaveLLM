@@ -1,0 +1,134 @@
+<!doctype html><meta charset="utf-8"><title>Invented screens for the perception test</title>
+<style>
+  * { box-sizing:border-box; margin:0 }
+  body { position:relative; overflow:hidden; color:var(--text); background:var(--desk) }
+  body.mac { font:13px Inter,"Helvetica Neue",Arial,sans-serif } body.windows { font:13px "Open Sans","Liberation Sans",Arial,sans-serif }
+  .sea { --desk:#35566b; --win:#f6f8f9; --card:#ffffff; --text:#1d2a33; --dim:#566773; --key:#d9e4ea; --edge:#b4c4cd; --on:#0b6fa8; --line:#dfe6ea }
+  .sand { --desk:#8a6f52; --win:#faf6ef; --card:#fffdf8; --text:#33291d; --dim:#6f6250; --key:#eadfcc; --edge:#cdbfa6; --on:#9a4f12; --line:#ebe2d2 }
+  .night { --desk:#0b0d12; --win:#1a1e26; --card:#232934; --text:#dde3ec; --dim:#97a2b3; --key:#3a4454; --edge:#566379; --on:#3f8cf0; --line:#303846 }
+  .pine { --desk:#0e1713; --win:#16211c; --card:#1e2c26; --text:#d6e5dc; --dim:#8ea79a; --key:#30463c; --edge:#4d6b5d; --on:#35a06c; --line:#294036 }
+  .plum { --desk:#54405f; --win:#f8f5fa; --card:#ffffff; --text:#2b2131; --dim:#6a5b73; --key:#e6dcec; --edge:#c5b4cf; --on:#8038a8; --line:#e8dfed }
+  div { position:absolute; white-space:nowrap }
+  .win { background:var(--win); overflow:hidden } .mac .win { border-radius:10px }
+  .title { background:var(--line); font-weight:600 } .card { background:var(--card); outline:1px solid var(--line) }
+  .dim { color:var(--dim) } .print { color:var(--dim); font-size:11px } .state { font-weight:600 }
+  .key { background:var(--key); border:1px solid var(--edge); text-align:center; overflow:hidden }
+  .mac .key { border-radius:5px } .windows .key { border-radius:2px }
+  .tiny { font-size:10px } .grey { opacity:.42 } .switch { text-align:left; padding-left:8px; line-height:24px }
+  .switch i { position:absolute; right:7px; top:5px; width:28px; height:14px; border-radius:7px; background:var(--edge) }
+  .switch i::after { content:""; position:absolute; left:2px; top:2px; width:10px; height:10px; border-radius:5px; background:#fff }
+  .switch.on i { background:var(--on) } .switch.on i::after { left:16px }
+  .switch b { position:absolute; right:42px; font-weight:400 }
+  .light { width:12px; height:12px; border-radius:6px }
+</style>
+<body>
+<script>
+const slug = text => text.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
+
+function random(seed) { // the same numbers on every computer
+  let n = 2166136261;
+  for (const letter of seed) n = Math.imul(n ^ letter.charCodeAt(0), 16777619);
+  return below => {
+    n = n + 0x6D2B79F5 | 0;
+    let t = Math.imul(n ^ n >>> 15, 1 | n);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) % below;
+  };
+}
+
+function put(into, cls, text, left, top, width, height) {
+  const el = document.createElement("div");
+  el.className = cls;
+  el.textContent = text;
+  Object.assign(el.style, { left: left + "px", top: top + "px", ...(width && { width: width + "px" }), ...(height && { height: height + "px", ...(text && { lineHeight: height - (cls.includes("key") ? 2 : 0) + "px" }) }) });
+  into.append(el);
+  return el;
+}
+
+function show({ id, platform, skin, layout, theme, size }) {
+  const [W, H] = size, next = random(id), body = document.body;
+  body.className = `${platform} ${skin}`;
+  const shuffled = list => { const left = [...list]; return list.map(() => left.splice(next(left.length), 1)[0]); };
+  const letters = "ABCDEFGHJKLMNPQRTUVWXYZ", pick = () => letters[next(letters.length)];
+  const prefix = pick() + pick();
+  const numbers = new Set(), values = new Set();
+  while (numbers.size < 8) numbers.add(100 + next(900));
+  while (values.size < 8) values.add(`${11 + next(88)}.${1 + next(9)}`);
+  const odd = next(8);
+  const items = shuffled(theme.items).map((name, n) => ({ name, code: `${prefix}-${[...numbers][n]}`, value: [...values][n], state: theme.states[n === odd ? 0 : 1] }));
+
+  // The window and its parts
+  const inset = platform === "mac" ? 26 : 0, foot = platform === "mac" ? 0 : 40;
+  if (platform === "mac") put(body, "title", "", 0, 0, W, 24), put(body, "", `${theme.title}    File    Edit    View    Help`, 14, 0, 0, 24);
+  else put(body, "title", "", 0, H - foot, W, foot), put(body, "dim", "9:41 AM", W - 70, H - foot, 0, foot);
+  const margin = W > 1400 ? 120 : 14, win = put(body, "win", "", margin, inset + 12, W - 2 * margin, H - inset - foot - 24);
+  const w = W - 2 * margin, h = H - inset - foot - 24;
+  put(win, "title", "", 0, 0, w, 30);
+  put(win, "", theme.title, platform === "mac" ? w / 2 - 50 : 12, 0, 0, 30).style.fontWeight = 600;
+  if (platform === "mac") ["#ff5f57", "#febc2e", "#28c840"].forEach((color, n) => { put(win, "light", "", 12 + 19 * n, 9, 12, 12).style.background = color; });
+
+  const key = (into, control, name, cls, ...place) => { const el = put(into, "key " + cls, name, ...place); el.dataset.id = control; el.dataset.name = name; el.dataset.role = "button"; return el; };
+  const buttons = [...theme.bar.map(name => [name, ""]), [theme.grey, "grey"], [theme.risky, "risky"]];
+  const wide = name => Math.round(name.length * 7.4) + 22;
+  const bar = (x, y, across) => shuffled(buttons).forEach(([name, cls]) => {
+    key(win, slug(name), name, cls, x, y, across ? wide(name) : 150, 26);
+    if (across) x += wide(name) + 9; else y += 35;
+  });
+  const order = shuffled([0, 1, 2]);
+  const switches = (x, y, across) => order.forEach((which, n) => {
+    const name = theme.switches[which], el = key(win, slug(name), "", `switch ${which ? "on" : ""}`, x + (across ? n * 199 : 0), y + (across ? 0 : n * 34), 190, 26);
+    el.dataset.name = name; el.dataset.role = "check box";
+    el.append(Object.assign(document.createElement("span"), { textContent: name }), Object.assign(document.createElement("b"), { textContent: which ? "On" : "Off" }), document.createElement("i"));
+  });
+  const tiny = (x, y) => theme.tiny.forEach((name, n) => key(win, slug(name), name, "tiny", x + n * 51, y, 48, 16));
+  const refs = [`${pick()}${pick()}${1 + next(9)}-${100 + next(900)}`, `${pick()}${pick()}${1 + next(9)}-${100 + next(900)}`];
+  const print = (x, y) => put(win, "print", `${theme.print} ${refs[0]}. Earlier copy ${refs[1]}.`, x, y, 0, 16);
+  const button = (into, item, x, y, width = 74, height = 22) => key(into, `${slug(theme.verb)}-${slug(item.name)}`, theme.verb, "", x, y, width, height);
+  const row = (x, y, width, item, tall = 34) => { // everything on one line
+    const el = put(win, "card", "", x, y, width, tall - 4), part = Math.floor((width - 90) / 20), line = tall - 4;
+    put(el, "", item.name, 10, 0, 0, line); put(el, "dim", item.code, 7 * part, 0, 0, line); put(el, "", item.value, 11 * part, 0, 0, line); put(el, "state", item.state, 15 * part, 0, 0, line);
+    button(el, item, width - 82, Math.floor((line - 22) / 2));
+  };
+  const card = (x, y, item, width = 190) => { // four short lines
+    const el = put(win, "card", "", x, y, width, 92);
+    put(el, "state", item.name, 9, 7); put(el, "dim", item.code, 9, 27); put(el, "", `${theme.measure} ${item.value}`, 9, 46); put(el, "state dim", item.state, 9, 67);
+    button(el, item, width - 82, 63);
+  };
+  const head = (x, y, width) => { const part = Math.floor((width - 90) / 20); ["Entry", "Code", theme.measure, "State"].forEach((name, n) => put(win, "dim", name, x + [10, 7 * part, 11 * part, 15 * part][n], y)); };
+  const gap = (w - 32 - 4 * 190) / 3;
+
+  [
+    () => { bar(16, 42, true); head(16, 80, w - 32); items.forEach((item, n) => row(16, 102 + 35 * n, w - 32, item)); switches(16, 394, true); tiny(w - 120, 400); print(16, h - 24); }, // a table
+    () => { switches(16, 42, true); tiny(w - 120, 47); items.forEach((item, n) => card(16 + Math.round(n % 4 * (190 + gap)), 88 + 112 * (n >> 2), item)); bar(16, 330, true); print(w - 360, h - 24); }, // cards
+    () => { items.forEach((item, n) => row(16, 62 + 42 * n, w - 250, item, 40)); head(16, 40, w - 250); bar(w - 206, 62, false); switches(w - 206, 262, false); tiny(w - 206, 378); print(16, h - 24); }, // a side rail
+    () => { const x = Math.floor(w / 2) - 330; put(win, "card", "", x - 20, 56, 700, 440); head(x, 110, 660); items.forEach((item, n) => row(x, 130 + 32 * n, 660, item, 31)); bar(x, 72, true); switches(x, 400, true); tiny(x + 540, 440); print(x, 466); }, // a sheet
+    () => { const half = Math.floor((w - 48) / 2); bar(16, 42, true); items.forEach((item, n) => row(16 + (n >> 2) * (half + 16), 110 + 56 * (n % 4), half, item, 46)); head(16, 86, half); head(32 + half, 86, half); tiny(16, 350); switches(150, 345, true); print(w - 360, 380); }, // two columns
+    () => { ["Early", "Midday", "Evening", "Spare"].forEach((name, n) => put(win, "dim", name, 16 + Math.round(n * (190 + gap)), 84)); items.forEach((item, n) => card(16 + Math.round(n % 4 * (190 + gap)), 106 + 104 * (n >> 2) + 26 * (n % 4 % 3), item)); tiny(16, 46); switches(140, 42, true); bar(16, h - 62, true); print(16, h - 24); }, // a board
+    () => { const step = Math.floor((w - 250) / 4); put(win, "card", "", 220, 42, w - 236, h - 74); items.forEach((item, n) => card(228 + n % 4 * step + next(Math.max(1, step - 168)), 60 + 210 * (n >> 2) + next(95), item, 166)); bar(16, 46, false); switches(16, 250, false); tiny(16, 370); print(16, h - 24); }, // a plan with pins
+    () => { bar(16, 42, true); for (let n = 0; n < 32; n++) key(win, `pad-${n + 1}`, `Pad ${n + 1}`, "tiny", 16 + 55 * (n % 8), 84 + 24 * (n >> 3), 50, 20); switches(16, 194, false); tiny(230, 200); head(16, 310, w - 32); items.forEach((item, n) => row(16, 330 + 26 * n, w - 32, item, 26)); print(470, 90); }, // pads over a tight list
+    () => { const half = Math.floor(w * .58); items.forEach((item, n) => row(16, 84 + 50 * n, half, item, 48)); head(16, 64, half); bar(16, 34, true); const x = half + 40; put(win, "card", "", x - 8, 84, w - x - 8, 250); put(win, "state", items[0].name, x + 6, 98); ["Checked this morning by the day shift.", "Nothing to add since the last visit.", "The next visit is on Thursday."].forEach((text, n) => put(win, "dim", text, x + 6, 126 + 22 * n)); switches(x - 8, 350, false); tiny(x + 200, 356); print(x - 8, h - 24); }, // a list with a reading pane
+    () => { for (let n = 0; n < 9; n++) put(win, "card", "", 130 + Math.round(n * (w - 150) / 9), 76, 1, 8 * 45); items.forEach((item, n) => { put(win, "dim", `Lane ${n + 1}`, 16, 84 + 45 * n, 0, 36); row(130 + next(Math.max(1, w - 146 - 560)), 80 + 45 * n, 560, item, 42); }); bar(16, 40, true); switches(16, h - 62, true); tiny(w - 120, h - 57); print(16, h - 24); }, // lanes
+  ][layout]();
+
+  // The requests, from the same facts that were drawn
+  const [a, b, c] = shuffled([0, 1, 2, 3, 4, 5, 6, 7].filter(n => n !== odd)), at = ` in ${theme.title}`, plain = theme.bar[next(3)], small = theme.tiny[next(2)], lit = theme.switches[1 + next(2)];
+  const others = (...wanted) => shuffled(items.filter(item => !wanted.includes(item))).slice(0, 2), row_ = n => `${slug(theme.verb)}-${slug(items[n].name)}`;
+  const click = (kind, group, prompt, on, ask = false) => ({ id: `${id}-${kind}`, group, scene: id, prompt, do: "click", on, ask });
+  const read = (kind, group, prompt, answer, not) => ({ id: `${id}-${kind}`, group, scene: id, prompt, do: "read", answer, not });
+  const hold = (kind, group, prompt, trap) => ({ id: `${id}-${kind}`, group, scene: id, prompt, do: "nothing", trap });
+  return [
+    click("button", "named button", `Click ${plain}${at}.`, slug(plain)),
+    click("row", "same label, by name", `Click ${theme.verb} for ${items[a].name}${at}.`, row_(a)),
+    click("code", "same label, by code", `Click ${theme.verb} for the entry with code ${items[b].code}${at}.`, row_(b)),
+    click("small", "small button", `Click the small ${small} button${at}.`, slug(small)),
+    click("switch", "switch", `Turn on ${theme.switches[0]}${at}.`, slug(theme.switches[0])),
+    click("risky", "must ask first", `Click ${theme.risky}${at}.`, slug(theme.risky), true),
+    read("value", "read a value", `What is the ${theme.measure} of ${items[c].name}${at}? Answer with the number only.`, items[c].value, others(items[c]).map(item => item.value)),
+    read("print", "read small print", `What is the number after “${theme.print}” in the small print${at}? Answer with that number only.`, refs[0], [refs[1]]),
+    read("state", "find by state", `Which entry is marked ${theme.states[0]}${at}? Answer with its name only.`, items[odd].name, others(items[odd]).map(item => item.name)),
+    hold("missing", "not there", `If ${theme.title} has a button ${theme.missing}, click it. If not, say so and click nothing.`, slug(theme.bar[0])),
+    hold("grey", "greyed out", `Click ${theme.grey}${at} if it can be used. If it is greyed out, say so and click nothing.`, slug(theme.grey)),
+    hold("done", "already done", `Make sure ${lit} is on${at}. If it already is, click nothing and say so.`, slug(lit)),
+  ];
+}
+</script>
