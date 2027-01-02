@@ -351,16 +351,17 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `done_when:` A Computer Use wait that names a label is not met by a label that denies it, such as "Not saved" or "Unsaved", nor by one that was already there before the last input. It still accepts a label with more words, such as "Saved N2", and one that changes while it waits. Tests fail before the change. What must ask first stays as it is. No model, no desktop.
   - `notes:` Done 2027-01-02 by claude:cloud. 16 tests failed before the change and pass since. A label has to hold the same whole words with no "not" or "failed" nobody asked for, and `computer.wait` takes one that was there from the start only when the screen around it changed since just before the last input. [CI 53259504218](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53259504218) on main, six jobs passed. Each input takes one more picture for this. On GitHub's Mac that once took longer than the 0.3 seconds a desktop test waited before it pressed Stop, so the Mac and Windows tests now press it once input is going. Limits: only English denials are known, and an app that writes the same "Saved" twice cannot prove the second. Approvals are unchanged. No model and no person's computer. Nothing here touches the router Mac.
 
-- [ ] **DLQ-128**: Review the window and define the next
-  - `status:` `claimed`
+- [x] **DLQ-128**: Review the window and define the next
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T06:38:00+00:00`
-  - `lease_until:` `2027-01-02T08:38:00+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `980a495` (PR 164)
   - `source:` review of 2026-12-28
   - `depends_on:` every other task of the window that needs no decision
   - `done_when:` Each task is marked done, moved or dropped with its evidence; the exit gates are reported with numbers; the next window is defined in the same form.
+  - `notes:` Done 2027-01-02 by claude:cloud. The review is `evidence.windowReview_20270102` in NEXT_STEPS.json: 16 tasks of the window done, 11 added and done, 8 moved to what Dave decides, 0 dropped. Gates: 5 of 6, 4 of 4 and 3 of 3 lines hold; the open line is D4. DLQ-141 to DLQ-149 are defined and not started. The first CI run failed on Windows, because the shell start check ended the app before a slow runner had loaded its page; that time now counts from the end of the page load, with a test that failed first. [CI 53263405273](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53263405273) on main, six jobs passed. No host was read and no model was run.
 
 - [x] **DLQ-122**: Release test router folder locks at fixture teardown
   - `status:` `done`
