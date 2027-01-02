@@ -72,9 +72,9 @@ PASS_TASKS = 9
 WRITE_TOOLS = ("file.edit", "file.write", "file.append")
 TOOLS = ("file.list", "file.search", "file.read_lines", "md.outline", "md.section", *WRITE_TOOLS)
 # The most a tool run may use today.
-RUN_LIMITS = {"step_limit": 32, "error_budget": 8, "max_tokens": 2048, "total_wall_seconds": 300.0}
+RUN_LIMITS = {"step_limit": 32, "error_budget": 8, "max_tokens": 2048, "total_wall_seconds": 900.0}
 MAX_DECISIONS = 64
-WAIT_SECONDS = 900.0  # longest one try is waited for before it is cancelled
+WAIT_SECONDS = 1200.0  # longest one try is waited for before it is cancelled; more than a run may take
 MAX_ANSWER_CHARS = 2_000
 MAX_CHANGED_BYTES = 2_000_000  # what one try may add to the results file
 
@@ -442,7 +442,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--output", type=Path, required=True, help="The results file. It must not exist yet.")
     run.add_argument("--task", action="append", default=[], metavar="ID", help="Only this task; repeat for several.")
     run.add_argument("--tries", type=int, default=TRIES, choices=range(1, TRIES + 1))
-    run.add_argument("--max-minutes", type=float, default=180.0, help="Start no try that could end later than this.")
+    run.add_argument("--max-minutes", type=float, default=540.0, help="Start no try that could end later than this.")
     run.add_argument("--sandbox-parent", type=Path, help="Folder in which the disposable folders are created.")
     score = commands.add_parser("score", help="Run the hidden checks. Only in a throwaway Linux container.")
     score.add_argument("results", type=Path)

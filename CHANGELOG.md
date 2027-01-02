@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-88 added, 61 changed, 94 fixed, 9 removed.
+88 added, 62 changed, 94 fixed, 9 removed.
 
 ### Added
 
@@ -156,6 +156,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 #### Tool runs
 
+- The coding task benchmark gives each try 15 minutes, as long as a tool run may take, instead of 5, and starts no try that could end after nine hours unless told otherwise. 2026-12-30
 - A tool's definition fingerprint no longer covers where its code sits: a line added above a handler, or another checkout folder, leaves it as it was. A changed handler still gets a new one, and an approval still holds only for the exact definition it was asked for. DL-FP-01 2026-12-28
 - A tool run may take 15 minutes, up from five, and answers before its time is up. When about four minutes are left, a run that has tool results stops using tools and the model answers from what it found. A slow model's run used to end with no answer. `total_wall_seconds` accepts up to 900. DLQ-114 2026-12-26
 - A Computer Use run keeps why a model's answer held no action: how the answer ended, its token counts and the length of its reasoning, never the words. The run's reason says so when the model ran into its output limit. After a single click on a text field that changes nothing on the screen, the model is told that the field may already be active and to type. Not tested with a real model yet. [`4069edd`][4069edd] [#129][pr129] 2026-12-24
