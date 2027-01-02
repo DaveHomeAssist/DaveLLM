@@ -12,7 +12,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 
 ## Unreleased
 
-88 added, 61 changed, 96 fixed, 9 removed.
+88 added, 61 changed, 97 fixed, 9 removed.
 
 ### Added
 
@@ -220,6 +220,7 @@ All user visible changes to DaveLLM since version 2.1.0.
 - A question sent while DaveLLM is not running now says that the router cannot be reached, where it used to say "Failed to fetch". Regenerate, Continue and Ask again say it too. DLQ-129 2026-12-29
 - The navigation no longer shows a sideways scroll bar on a Mac that always shows scroll bars, and in a narrow window the chat list gives up the keyboard focus before it closes. DLQ-129 2026-12-29
 - A chat that was deleted in another window leaves the list when you come back to this one. The open chat stays. A delete or a clear that the router did not carry out now leaves the chat as it was and says so, where it used to look done. DLQ-127 2026-12-28
+- A first message that is refused, because the budget is used up or it does not fit the model, no longer leaves an empty chat in the list. DLQ-148 2027-01-02
 - A send that is refused, because the budget is used up or the message does not fit the model, no longer leaves its question in the chat, where a second try left it twice. DLQ-123 2026-12-28
 - Search checks literal matches in titles and messages across chats. Invalid browser keys keep the connection dialog open. PDF and Word files get an explanation in chats and projects. DLQ-92, DLQ-93, DLQ-94 2026-12-26
 - The app confirms saved feedback, checks photo size, explains transcription failures, hides empty cost figures and gives messages more room on phones. Dialogs wrap long names. DLQ-101, DLQ-109 2026-12-26

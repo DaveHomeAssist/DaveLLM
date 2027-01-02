@@ -2856,6 +2856,24 @@ def get_history(conversation_id: str, user_id: str = "default", project_id: Opti
         convo["project_id"] = project_id
     return convo["messages"]
 
+
+def chat_for_send(conversation_id: str, user_id: str, project_id: Optional[str]) -> dict:
+    """The chat a message goes to. A new one is only a draft until ``keep_chat`` (DLQ-148), so a refused first message leaves none."""
+    if conversation_id not in CONVERSATIONS:
+        return new_conversation_record(user_id, project_id)
+    get_history(conversation_id, user_id=user_id, project_id=project_id)
+    return CONVERSATIONS[conversation_id]
+
+
+def keep_chat(conversation_id: str, conversation: dict, user_id: str, project_id: Optional[str]) -> dict:
+    """Take a drafted chat in, now that nothing refuses its first message. One that appeared meanwhile wins."""
+    if conversation["messages"]:  # it was there before, and if it was deleted meanwhile it stays deleted
+        return conversation
+    CONVERSATIONS.setdefault(conversation_id, conversation)
+    get_history(conversation_id, user_id=user_id, project_id=project_id)
+    return CONVERSATIONS[conversation_id]
+
+
 def get_leading_system_messages(messages: List[dict]) -> List[dict]:
     """Return legacy instruction messages stored at the start of a conversation."""
     leading = []
@@ -6642,13 +6660,12 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
-    raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
+    conversation = chat_for_send(req.conversation_id, user_id, project_id)
     user_turn = question_as_saved(user_text, req.images)
-    asked = [*raw_history, user_turn]  # DLQ-123: the chat takes the question once nothing refuses it
-    memory_plan = plan_prompt_history(asked, CONVERSATIONS[req.conversation_id])
+    asked = [*conversation["messages"], user_turn]  # DLQ-123: the chat takes the question once nothing refuses it
+    memory_plan = plan_prompt_history(asked, conversation)
     history = prepare_history_for_prompt(asked, plan=memory_plan)
 
-    conversation = CONVERSATIONS[req.conversation_id]
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
     conversation["system_prompt"] = system_prompt
     # Build messages copy so we can adjust content shape for vision models without
@@ -6680,6 +6697,8 @@ def chat(req: ChatRequest, request: Request = None, user_id: str = Depends(get_c
     budget = get_user_budget(user_id)
     if spent + est_cost > budget:
         raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
+    conversation = keep_chat(req.conversation_id, conversation, user_id, project_id)
+    raw_history = conversation["messages"]
     user_msg_idx = len(raw_history)
     raw_history.append(user_turn)
 
@@ -6994,13 +7013,12 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     preferred_model = req.model
 
     # Get conversation history and preserve raw indexes before pruning.
-    raw_history = get_history(req.conversation_id, user_id=user_id, project_id=project_id)
+    conversation = chat_for_send(req.conversation_id, user_id, project_id)
     user_turn = question_as_saved(user_text, req.images)
-    asked = [*raw_history, user_turn]  # DLQ-123: the chat takes the question once nothing refuses it
-    memory_plan = plan_prompt_history(asked, CONVERSATIONS[req.conversation_id])
+    asked = [*conversation["messages"], user_turn]  # DLQ-123: the chat takes the question once nothing refuses it
+    memory_plan = plan_prompt_history(asked, conversation)
     history = prepare_history_for_prompt(asked, plan=memory_plan)
 
-    conversation = CONVERSATIONS[req.conversation_id]
     system_prompt = resolve_conversation_system_prompt(conversation, project_cfg)
     conversation["system_prompt"] = system_prompt
     try:
@@ -7029,6 +7047,8 @@ async def chat_stream(req: ChatRequest, request: Request = None, user_id: str = 
     budget = get_user_budget(user_id)
     if spent + est_cost > budget:
         raise HTTPException(402, f"Budget exceeded. Spent ${spent:.4f} / ${budget:.4f}.")
+    conversation = keep_chat(req.conversation_id, conversation, user_id, project_id)
+    raw_history = conversation["messages"]
     user_msg_idx = len(raw_history)
     raw_history.append(user_turn)
 
