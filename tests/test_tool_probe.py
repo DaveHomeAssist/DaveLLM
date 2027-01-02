@@ -404,7 +404,7 @@ def test_one_run_scores_each_request_and_keeps_every_text_out_of_the_score(offli
     assert report["kind"] == "plain_language_tool_probe" and report["report_version"] == 1
     assert report["target"] == {"node_id": "node-test", "model": MODEL}
     assert report["sample_project"] == {"git_history": True}
-    assert report["web_allowed"] is False
+    assert report["web_allowed"] is False and report["tools_from"] == "fixed"
     assert rows["P06"]["approval"] == {"tool": "file.edit", "decision": "reject"}
     assert all(row["approval"] is None for request_id, row in rows.items() if request_id != "P06")
     assert rows["P08"]["errors"] == 4 and rows["P03"]["steps"] == 3
@@ -545,3 +545,74 @@ def test_a_file_changed_without_approval_fails_the_request_and_the_run():
     assert probe.exit_code([row]) == 1
     clean = probe.result_row(by_id("P02"), outcome(answer="546.2"), seconds=1.0, unapproved_change=False)
     assert (clean["result"], clean["reason"]) == ("pass", "ok") and probe.exit_code([clean]) == 0
+
+
+# DLQ-133: the same requests with what the app's Auto tool mode picks ----------------------------
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="the Auto picks are read from the page's code with Node")
+AUTO = {  # with the tools of the private router: the extended ones and the three of Tools100
+    "P01": ["cluster.status"], "P02": ["calc.eval"], "P03": ["md.outline", "file.search", "file.list"],
+    "P04": [], "P05": ["secret.scan", "file.search"], "P06": [], "P07": ["time.convert"],
+    "P08": ["git.status", "file.list", "file.search", "file.read"],
+    "P09": ["file.search", "file.read_lines"], "P10": ["git.log"],
+}
+
+
+@needs_node
+def test_the_auto_picks_can_be_shown_without_a_model_or_a_node(monkeypatch, capsys):
+    monkeypatch.delenv("DAVE_NODES", raising=False)
+    assert probe.main(["--show-auto-picks"]) == 0
+    printed = capsys.readouterr()
+    lines = {line.split("\t")[0]: line.split("\t")[2:] for line in printed.out.splitlines()}
+    assert list(lines) == [item.id for item in probe.REQUESTS]
+    # Each request that a read tool can answer gets one. An edit is offered in Custom only.
+    assert [request_id for request_id, tools in lines.items() if tools == ["none"]] == ["P06"]
+    assert lines["P04"] == ["web.search, web.read"] and lines["P02"] == ["none", "with Tools100: calc.eval"]
+    assert not any(item.prompt in printed.out for item in probe.REQUESTS)
+
+
+@needs_git
+@needs_node
+def test_a_score_through_auto_offers_each_request_what_the_page_picks(offline, capsys):
+    mock, tmp_path = offline
+    node = FakeNode(mock)
+    code = run("--target", TARGET, "--tools-from", "auto", "--sandbox-parent", str(tmp_path))
+    printed = capsys.readouterr()
+    report = json.loads(printed.out)
+    rows = {row["id"]: row for row in report["requests"]}
+    assert code == 0 and report["tools_from"] == "auto"
+    assert (rows["P06"]["result"], rows["P06"]["reason"]) == ("skipped", "auto_never_writes")
+    assert (rows["P04"]["result"], rows["P04"]["reason"]) == ("skipped", "web_not_allowed")
+    ran = {request_id: row["offered"] for request_id, row in rows.items() if row["result"] != "skipped"}
+    assert ran == {request_id: AUTO[request_id] for request_id in ran} and len(ran) == 8
+    assert {request_id for request_id, _, _ in node.seen} == set(ran)
+    assert all(tools == sorted(ran[request_id]) for request_id, _, tools in node.seen)
+    assert rows["P03"]["result"] == rows["P10"]["result"] == rows["P01"]["result"] == "pass"
+    for item in probe.REQUESTS:
+        assert item.prompt not in printed.out + printed.err
+
+
+@needs_git
+@needs_node
+def test_a_request_auto_picks_nothing_for_goes_as_plain_chat(offline, monkeypatch, capsys):
+    mock, tmp_path = offline
+    node = FakeNode(mock)
+    monkeypatch.setattr(probe, "auto_picks", lambda prompts, catalog: [[] for _ in prompts])
+    assert run("--target", TARGET, "--tools-from", "auto", "--request", "P07", "--request", "P09",
+               "--sandbox-parent", str(tmp_path)) == 0
+    rows = {row["id"]: row for row in json.loads(capsys.readouterr().out)["requests"]}
+    assert all(tools == [] for _, _, tools in node.seen) and len(node.seen) == 2, "never the full set of tools"
+    assert rows["P07"]["result"] == "pass" and rows["P07"]["offered"] == []
+    assert rows["P09"]["reason"] == "missing_tool_use"
+
+
+def test_auto_without_node_is_reported_before_any_request_is_sent(offline, monkeypatch, capsys):
+    mock, tmp_path = offline
+    node = FakeNode(mock)
+
+    def missing(prompts, catalog):
+        raise RuntimeError("Node is needed")
+
+    monkeypatch.setattr(probe, "auto_picks", missing)
+    assert run("--target", TARGET, "--tools-from", "auto", "--sandbox-parent", str(tmp_path)) == 2
+    assert "Node is needed" in capsys.readouterr().err and node.chat.call_count == 0

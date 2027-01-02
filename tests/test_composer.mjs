@@ -64,6 +64,84 @@ test("Auto offers the web tools for the news and for a site's top story", () => 
     }
 });
 
+// DLQ-133: everyday requests. The catalog is what the router offers with the extended tools on, read from its manifest.
+const MANIFEST = JSON.parse(readFileSync(new URL("../docs/DAVEHARNESS_CAPABILITIES.json", import.meta.url), "utf8")).tools;
+const withFlags = (...flags) => Object.fromEntries(Object.entries(MANIFEST)
+    .filter(([, tool]) => tool.requires_flags.every((flag) => flags.includes(flag))));
+const installedTools = withFlags("DAVE_ENABLE_TOOLS", "DAVE_ENABLE_EXTENDED_TOOLS");
+const everyTool = withFlags(...new Set(Object.values(MANIFEST).flatMap((tool) => tool.requires_flags)));
+const everyday = (prompt, catalog = installedTools) => route(prompt, { catalog });
+
+test("DLQ-133: Auto picks a fitting tool for everyday requests", () => {
+    for (const [prompt, tools] of [
+        ["Which machines are up right now?", ["cluster.status"]],
+        ["Are all the nodes online?", ["cluster.status"]],
+        ["What is new in the latest Ollama release?", ["web.search", "web.read"]],
+        ["What\u2019s the weather in Philadelphia tomorrow?", ["web.search", "web.read"]],
+        ["How much does an RTX 3090 cost right now?", ["web.search", "web.read"]],
+        ["Who won the game last night?", ["web.search", "web.read"]],
+        ["Will it rain tomorrow?", ["web.search", "web.read"]],
+        ["Which files mention the patch bay?", ["file.search"]],
+        ["What is the latest driver for my capture card?", ["web.search", "web.read"]],
+        ["Search the web for switcher firmware", ["web.search", "web.read"]],
+        ["Are there any secrets written down in the docs folder?", ["file.search"]],
+        ["Where is the approval preview built? Name the file and the function.", ["file.search", "file.read_lines"]],
+        ["Where is the retry limit defined?", ["file.search", "file.read_lines"]],
+        ["What does README.md say?", ["file.read"]],
+        ["What's in config.yaml?", ["file.read"]],
+        ["What does the readme say about setup?", ["file.search", "file.read"]],
+        ["Which files have changes that are not committed yet?", ["git.status"]],
+        ["What did we say about ComfyUI last week?", ["chat.search"]],
+        ["What's on the project notepad?", ["project.notepad.read"]],
+        ["Show the artifacts of this project", ["project.artifacts"]],
+        ["Read the Install section of docs/setup.md", ["md.section", "file.read"]],
+    ]) assert.deepEqual(everyday(prompt).sort(), [...tools].sort(), prompt);
+    assert.deepEqual(everyday("Three things, please: the newest version in the release notes, which file has changes that are not "
+        + "committed yet, and the names of the files in the src folder.").sort(), ["file.list", "file.read", "file.search", "git.status"]);
+    // With Tools100 installed, sums, time zones and a scan for secrets have a tool of their own.
+    assert.deepEqual(everyday("What is 18% of 2,340, plus 125?", everyTool), ["calc.eval"]);
+    assert.deepEqual(everyday("If it is 3 pm in New York, what time is it in Tokyo?", everyTool), ["time.convert"]);
+    assert.deepEqual(everyday("Are there any secrets written down in the docs folder?", everyTool), ["secret.scan", "file.search"]);
+});
+
+test("DLQ-133: Auto leaves ordinary talk, writing and a request for no tools alone", () => {
+    for (const prompt of ["Hi there", "Thanks, that helps", "Write a poem about the weather", "What is Python 3?",
+        "Explain how DNS works", "How do I find the files in a folder?", "How can I see my recent commits?",
+        "Where was the Eiffel Tower built?", "What does recursion do?", "What does Node.js do?", "Write a function that adds two numbers",
+        "Draft an email about the price of the new console", "What file format is best for a logo?", "Who wrote Hamlet?",
+        "What is the latest version of my essay missing?", "Is the front door secret a good plot?", "The machine is running late",
+        "Which section of the orchestra plays first?", "Don\u2019t use tools. Which machines are up?", "No tools: what is the weather?",
+        "I paid too much right now I am broke", "Summarize the meeting in three lines", "Yes, do that",
+        "I read the latest update and I hate it", "In a graph, which nodes are connected to the root?"]) {
+        assert.deepEqual(everyday(prompt, everyTool), [], prompt);
+    }
+    // Dave's own work is looked up at home, never on the web.
+    for (const prompt of ["What is the latest version of this project?", "What is new in the latest DaveLLM release?",
+        "What is the newest version in the release notes?", "latest release of our app"]) {
+        assert.ok(!everyday(prompt).some((name) => name.startsWith("web.")), prompt);
+    }
+});
+
+test("DLQ-133: a long pasted draft is read fast enough for every key press", () => {
+    // Each pattern reads on for a bounded number of characters, so the time grows with the length and no faster.
+    for (const part of ["1,1.", "which file ", "where the ", "who is how much is ", "secrets ", "latest a "]) {
+        const started = performance.now();
+        everyday(part.repeat(Math.ceil(100_000 / part.length)), everyTool);
+        assert.ok(performance.now() - started < 1500, part);
+    }
+});
+
+test("DLQ-133: whatever the words, Auto never offers a tool that writes or asks", () => {
+    const safe = (name, tools) => tools[name].approval_required === false && (["read", "read_files", "read_system"].includes(tools[name].permission)
+        || ["web.search", "web.read"].includes(name));
+    const names = Object.keys(everyTool).join(" ");
+    for (const prompt of [names, "Change the title of the setup guide", "Delete the docs folder", "Edit README.md and push it",
+        "Append a line to notes.md", ...Object.keys(everyTool).map((name) => `use ${name} now`)]) {
+        const picked = everyday(prompt, everyTool);
+        assert.ok(picked.length <= 4 && picked.every((name) => safe(name, everyTool)), `${prompt}: ${picked}`);
+    }
+});
+
 test("Custom uses only available user selections and Auto caps its schemas", () => {
     assert.deepEqual(route("git.log", { mode: "custom", selected: ["missing", "file.write"] }), ["file.write"]);
     assert.deepEqual(route("git.log", { mode: "custom", selected: [] }), []);

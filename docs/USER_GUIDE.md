@@ -33,7 +33,7 @@ To ask about a photo, choose a vision model and use **Image**. You can also drop
 
 1. In an allowed output folder, make a disposable `schedule.md` with one line, `# Rehearsal`. This is separate from the reference uploaded to **Files**.
 2. In **Project Home**, open **Instructions**, select **Choose folder**, open the folder, then choose **Use this folder** and **Save project settings**. Wait for confirmation. Select **Start project chat**.
-3. Use a model marked **tools** and remove any attachments. **Auto** suggests read tools. Select **Custom**. If **Choose tools** is closed, open **Tools**. Clear prior selections, choose only `file.edit` and close the picker. If it is missing, ask the operator to check extended tools.
+3. Use a model marked **tools** and remove any attachments. **Auto** suggests read tools, and says under the message box when it picked none. Select **Custom**. If **Choose tools** is closed, open **Tools**. Clear prior selections, choose only `file.edit` and close the picker. If it is missing, ask the operator to check extended tools.
 4. Send “In schedule.md replace the heading # Rehearsal with # Dress rehearsal.” Under **Tool activity**, look for **Review this action**. Check the folder, file, old text and replacement. The file should still say `# Rehearsal`. **Reject** a wrong proposal. **Approve once** allows only this edit. Review any further requests separately.
 5. Wait for the edit to finish, then reopen the copy. Its heading should now read `# Dress rehearsal`.
 

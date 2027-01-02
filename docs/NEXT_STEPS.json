@@ -15,6 +15,12 @@
     "holds": "Finished work moved here unchanged on 2026-12-28 (DLQ-68), under the same keys: its evidence, shipped entries, closed findings, decided questions, reviewed phases and links. An evidence, finding or decision name that is not in this file is there."
   },
   "evidence": {
+    "DLQ-133": {
+      "checkedOn": "2027-01-02",
+      "scope": "How the Auto tool mode picks tools (Dave's pick, Fix Auto).",
+      "result": "With no model: Auto offers a fitting read tool for 7 of the 10 probe requests with the 22 base tools and 9 with Tools100, where it was 2. The tenth is an edit, which Auto never offers. The page says when nothing was picked, and the probe has --tools-from auto.",
+      "limits": "No real model has been scored through Auto, and no installed router has it."
+    },
     "DLQ-68": {
       "checkedOn": "2026-12-28",
       "scope": "Finished work moved out of the roadmap file, unchanged (D15, option A).",

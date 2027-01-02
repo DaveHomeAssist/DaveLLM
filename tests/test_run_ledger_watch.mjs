@@ -155,6 +155,36 @@ test("file hints explain the missing folder and preserve approval in Auto", () =
     assert.match(ui.toolPreview.textContent, /Project Home/);
 });
 
+test("DLQ-133: the page says so when Auto picks nothing, and only then", () => {
+    const nothing = "Auto · no tools picked. Your message goes as plain chat.";
+    const ui = toolModeHarness({ meta: ABLE, prompt: "Tell me a joke" });
+    assert.deepEqual([...ui.previewTools()], []);
+    assert.equal(ui.toolPreview.textContent, nothing);
+    assert.equal(ui.toolPreview.hidden, false);
+    // An empty box, a pick and the other modes say what they said before.
+    for (const [mode, prompt, label] of [["auto", "  ", ""], ["auto", "Calculate 7 * 6", "Auto · calc.eval"],
+        ["chat", "Tell me a joke", ""], ["custom", "Tell me a joke", ""]]) {
+        ui.toolMode.value = mode;
+        ui.promptInput.value = prompt;
+        ui.previewTools();
+        assert.equal(ui.toolPreview.textContent, label, `${mode}: ${prompt}`);
+        assert.equal(ui.toolPreview.hidden, !label, `${mode}: ${prompt}`);
+    }
+    // A change to a document gets the reason Auto cannot make it, in place of the note.
+    ui.toolMode.value = "auto";
+    ui.availableTools["file.edit"] = { approval_required: true, permission: "write_files" };
+    for (const prompt of ["Change the title of the tools setup guide", "Edit notes.md and replace the heading"]) {
+        ui.promptInput.value = prompt;
+        ui.previewTools();
+        assert.match(ui.toolPreview.textContent, /^Auto cannot change files\. Choose Custom/, prompt);
+    }
+    // A router that offers no tools shows no tool mode, so there is nothing to explain.
+    ui.promptInput.value = "Tell me a joke";
+    ui.toolMode.classList.toggle("hidden", true);
+    ui.previewTools();
+    assert.equal(ui.toolPreview.hidden, true);
+});
+
 test("DLQ-32: every tool mode is off for a model that cannot call tools, with a plain reason", () => {
     const note = "This model cannot use tools. Your message goes as plain chat.";
     for (const mode of ["auto", "pack", "custom"]) {

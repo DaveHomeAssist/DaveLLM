@@ -71,6 +71,19 @@ const statusWasRead = new Promise((resolve) => { statusRead = resolve; });
         await page.locator('#promptInput').fill('Outline of docs/setup.md');
         await page.locator('#toolPreview').filter({ hasText: /^Auto · md\.outline$/ }).waitFor();
 
+        // DLQ-133: a draft Auto picks nothing for says so, also on a phone, where the note stays inside the page.
+        const nothing = page.locator('#toolPreview').filter({ hasText: /^Auto · no tools picked\. Your message goes as plain chat\.$/ });
+        await page.locator('#promptInput').fill('Tell me a joke');
+        await nothing.waitFor();
+        for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+            await page.setViewportSize(size);
+            const box = await nothing.boundingBox();
+            assert.ok(box && box.x >= 0 && box.x + box.width <= size.width, `the note fits at ${size.width} px`);
+        }
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.locator('#promptInput').fill('');
+        await nothing.waitFor({ state: 'hidden' });
+
         await page.locator('#promptInput').fill('/calc');
         await page.getByRole('option', { name: /calc\.eval/ }).click();
         assert.equal(await page.locator('#promptInput').inputValue(), '');

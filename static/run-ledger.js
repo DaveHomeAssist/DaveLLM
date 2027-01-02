@@ -52,7 +52,7 @@ function previewTools() {
         const prompt = promptInput.value;
         const editing = toolMode.value === "auto"
             && /\b(edit|update|write|replace|append|save|change|modify|rewrite)\b/i.test(prompt)
-            && /\b(file|document|folder|readme)\b|\.[a-z0-9]{1,10}\b/i.test(prompt);
+            && /\b(file|document|folder|readme|changelog|(?:title|heading|text|section|line) (?:of|in) the .{0,40}(?:guide|page|notes))\b|\.[a-z0-9]{1,10}\b/i.test(prompt);
         if (editing || tools.some(name => name.startsWith("file."))) {
             const chat = currentConversation();
             const project = projects.find(p => p.project_id === (chat ? chat.project_id : selectedProjectId));
@@ -63,6 +63,8 @@ function previewTools() {
                 : "Auto cannot change files. This router does not offer file.edit.");
             label = hints.filter(Boolean).join(" ");
         }
+        // DLQ-133: a draft that gets no tools says so, or it looks as if the model could look things up.
+        if (!label && toolMode.value === "auto" && prompt.trim()) label = "Auto · no tools picked. Your message goes as plain chat.";
     }
     toolPreview.hidden = !label || toolMode.classList.contains("hidden");
     if (toolPreview.textContent !== label) toolPreview.textContent = label;

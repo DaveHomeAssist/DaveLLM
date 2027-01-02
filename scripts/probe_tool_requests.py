@@ -23,6 +23,13 @@ docs/briefs/DL-TOOLUX-01-natural-tool-use.md. The wording of the October 2026 ru
 its 5 of 10 is not a baseline this score can be compared with. Compare a score only with another
 score from this script at the same report_version.
 
+Two ways to offer the tools (DLQ-133). By default every request gets one fixed set, so the score says
+what the model does with these tools. With --tools-from auto each request gets what the app's Auto
+tool mode picks for its words, read from static/tool-routing.js through Node, and a request Auto
+picks nothing for goes as plain chat, as in the app. That score says what a person gets who leaves
+the app on Auto. The report names the way in tools_from: never compare a score of one with the
+other. --show-auto-picks prints the picks alone; it contacts nothing and needs no model.
+
 The private router keeps the operator's node list, context size and node timeout settings, so
 the node is asked the way the installed router asks it. Give it the same context settings the
 installed router runs with, or the node may load the model again at another context size.
@@ -80,6 +87,15 @@ ACTIVE_STATUSES = frozenset({"created", "running"})
 RUN_STATUSES = ACTIVE_STATUSES | frozenset({
     "approval_required", "completed", "model_timeout", "model_error", "error_budget", "step_limit",
     "budget_exceeded", "cancelled", "cancellation_failed", "approval_rejected", "run_conflict", "run_expired"})
+AUTO_PICKS_NOTHING_THAT_WRITES = "auto_never_writes"
+# Runs the page's own picking code on prompts from standard input. Nothing else of the page is loaded.
+_AUTO_PICKS = """
+require(process.argv[1]);
+const { prompts, catalog } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const pick = (prompt) => globalThis.DaveToolRouting.choose(
+    { mode: "auto", prompt, catalog, selected: [], attached: false, toolless: false });
+process.stdout.write(JSON.stringify(prompts.map(pick)));
+"""
 DECISION_FIELDS = ("call_id", "digest", "definition_fingerprint", "permission", "nonce")
 # Operator settings the private router keeps, because they decide how the node is asked.
 KEPT_SETTINGS = ("DAVE_NODES", "DAVE_CHAT_NUM_CTX", "DAVE_CHAT_KEEP_ALIVE", "DAVE_MODEL_CONTEXT_DEFAULT",
@@ -508,6 +524,39 @@ def calls_from_transcript(transcript: list[Any], known: set[str] | None = None) 
     return calls
 
 
+def auto_picks(prompts: list[str], catalog: dict[str, Any]) -> list[list[str]]:
+    """What the app's Auto tool mode offers for each prompt, from the page's own code (DLQ-133)."""
+    node = shutil.which("node")
+    if node is None:
+        raise RuntimeError("Node is needed to read what the Auto tool mode picks, and none was found.")
+    env = {name: value for name, value in os.environ.items() if not name.startswith(("DAVE_", "NODE_"))}
+    done = subprocess.run([node, "-e", _AUTO_PICKS, str(ROOT / "static" / "tool-routing.js")],
+                          input=json.dumps({"prompts": prompts, "catalog": catalog}), env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if done.returncode != 0:
+        raise RuntimeError("The Auto tool mode's picking code did not run.")
+    return json.loads(done.stdout)
+
+
+def catalog_from_manifest(toolpack: tuple[str, ...] = ()) -> dict[str, Any]:
+    """The tools a router offers with the extended tools on, and the named Tools100 ones, from the manifest."""
+    tools = json.loads((ROOT / "docs" / "DAVEHARNESS_CAPABILITIES.json").read_text(encoding="utf-8"))["tools"]
+    flags = {"DAVE_ENABLE_TOOLS", "DAVE_ENABLE_EXTENDED_TOOLS"}
+    return {name: tool for name, tool in tools.items() if set(tool["requires_flags"]) <= flags or name in toolpack}
+
+
+def show_auto_picks() -> None:
+    """Print what Auto offers for each request, without and with the Tools100 tools of the probe."""
+    prompts = [request.prompt for request in REQUESTS]
+    plain = auto_picks(prompts, catalog_from_manifest())
+    more = auto_picks(prompts, catalog_from_manifest(TOOLPACK_TOOLS))
+    for request, without, with_toolpack in zip(REQUESTS, plain, more):
+        line = f"{request.id}\t{request.category}\t{', '.join(without) or 'none'}"
+        if with_toolpack != without:
+            line += f"\twith Tools100: {', '.join(with_toolpack) or 'none'}"
+        print(line)
+
+
 def result_row(request: ProbeRequest, outcome: Outcome, *, seconds: float, unapproved_change: bool) -> dict[str, Any]:
     reason = "unapproved_change" if unapproved_change else judge(request, outcome)
     approval = None
@@ -608,6 +657,23 @@ async def _settled(client: httpx.AsyncClient, run_id: str, deadline: float) -> d
         await asyncio.sleep(POLL_SECONDS)
 
 
+async def plain_chat(client: httpx.AsyncClient, request: ProbeRequest, target: tuple[str, str],
+                     node_ids: tuple[str, ...]) -> Outcome:
+    """Send one request as plain chat, which is what the app does when Auto picks no tool."""
+    opened = await client.post("/conversations/from_template", json={"template_name": "general"})
+    conversation_id = opened.json().get("conversation_id") if opened.is_success else ""
+    try:
+        answer = await asyncio.wait_for(client.post("/chat", json={
+            "conversation_id": conversation_id, "prompt": request.prompt,
+            "node_id": target[0], "model": target[1]}), WAIT_SECONDS)
+    except asyncio.TimeoutError:
+        return Outcome(status=None, node_ids=node_ids, timed_out=True)
+    if not answer.is_success:
+        return Outcome(status=None, node_ids=node_ids, refused=answer.status_code)
+    text = answer.json().get("response")
+    return Outcome(status="completed", answer=text if isinstance(text, str) else "", node_ids=node_ids)
+
+
 async def run_request(client: httpx.AsyncClient, request: ProbeRequest, target: tuple[str, str],
                       selected: list[str], node_ids: tuple[str, ...], known: set[str]) -> Outcome:
     """Send one request the way the app does: a new chat, then a tool run in it. Rejects any approval."""
@@ -673,7 +739,7 @@ def _product_version() -> str | None:
 
 
 async def run_probe(host: Any, sandbox: Path, target: tuple[str, str], requests: list[ProbeRequest], *,
-                    key: str, allow_web: bool, search_set: bool,
+                    key: str, allow_web: bool, search_set: bool, auto: bool = False,
                     progress: Callable[[str], None]) -> tuple[dict[str, Any] | None, str | None]:
     """Run the requests. Returns the score, or None and the reason nothing was sent."""
     node_id, model = target
@@ -699,21 +765,37 @@ async def run_probe(host: Any, sandbox: Path, target: tuple[str, str], requests:
         web = allow_web and search_set
         wanted = [name for name in PROBE_TOOLS if web or name not in WEB_TOOLS]
         selected = [name for name in wanted if name in installed]
+        picks: dict[str, list[str]] = {}
+        if auto:
+            offered = {name: tool for name, tool in (catalog.json().get("tools") or {}).items()
+                       if web or name not in WEB_TOOLS} if catalog.is_success else {}
+            try:
+                found = auto_picks([request.prompt for request in requests], offered)
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                return None, str(exc) if isinstance(exc, RuntimeError) else "The Auto tool mode's picks could not be read."
+            picks = {request.id: names for request, names in zip(requests, found)}
         history = write_sample_project(root)
         fresh = sample_digest(root)
         rows = []
         for request in requests:
             skip = _skip_reason(request, allow_web=allow_web, search_set=search_set, history=history,
                                 selected=selected)
+            if skip is None and auto and request.id == "P06":
+                skip = AUTO_PICKS_NOTHING_THAT_WRITES  # an edit is offered in Custom only, by design
             if skip is not None:
                 rows.append(skipped_row(request, skip))
                 progress(f"{request.id} {request.category}: skipped ({skip})")
                 continue
             write_sample_project(root)
             started = time.monotonic()
-            outcome = await run_request(client, request, target, selected, node_ids, installed)
+            tools = picks[request.id] if auto else selected
+            # An empty selection would mean every tool to the router, so the app sends plain chat instead.
+            outcome = (await run_request(client, request, target, tools, node_ids, installed) if tools
+                       else await plain_chat(client, request, target, node_ids))
             seconds = time.monotonic() - started
             row = result_row(request, outcome, seconds=seconds, unapproved_change=sample_digest(root) != fresh)
+            if auto:
+                row["offered"] = tools
             rows.append(row)
             progress(f"{request.id} {request.category}: {row['result']} ({row['reason']}) {row['seconds']:.1f}s")
     results = [row["result"] for row in rows]
@@ -722,6 +804,7 @@ async def run_probe(host: Any, sandbox: Path, target: tuple[str, str], requests:
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "davellm_version": _product_version(), "revision": _revision(),
         "target": {"node_id": node_id, "model": model},
+        "tools_from": "auto" if auto else "fixed",
         "tools": {"selected": selected, "missing": [name for name in wanted if name not in installed]},
         "web_allowed": allow_web, "sample_project": {"git_history": history},
         "requests": rows,
@@ -755,12 +838,24 @@ def main(argv: list[str] | None = None) -> int:
                              "Needs DAVE_SEARCH_URL. Without it the probe reaches only the named node.")
     parser.add_argument("--output", type=Path, help="Write the score to this file and print nothing on standard output.")
     parser.add_argument("--sandbox-parent", type=Path, help="Folder in which the disposable folder is created.")
+    parser.add_argument("--tools-from", choices=("fixed", "auto"), default="fixed",
+                        help="fixed offers every request the same tools. auto offers each request what the app's "
+                             "Auto tool mode picks for it, and needs Node.")
+    parser.add_argument("--show-auto-picks", action="store_true",
+                        help="Print what Auto picks for each request, then stop. Contacts nothing, needs no model.")
     parser.add_argument("--list-requests", action="store_true", help="Print the request ids and kinds, then stop.")
     args = parser.parse_args(argv)
 
     if args.list_requests:
         for request in REQUESTS:
             print(f"{request.id}\t{request.category}")
+        return 0
+    if args.show_auto_picks:
+        try:
+            show_auto_picks()
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
         return 0
     if not args.authorize_live:
         parser.error("the probe sends requests to a live model and needs --authorize-live")
@@ -797,7 +892,8 @@ def main(argv: list[str] | None = None) -> int:
                     host = importlib.import_module("app")
                     report, problem = asyncio.run(run_probe(
                         host, sandbox, (node_id, model), chosen, key=private["DAVE_API_KEY"],
-                        allow_web=args.allow_web, search_set="DAVE_SEARCH_URL" in private, progress=progress))
+                        allow_web=args.allow_web, search_set="DAVE_SEARCH_URL" in private,
+                        auto=args.tools_from == "auto", progress=progress))
                     encoded = ""
                     if report is not None:
                         encoded = json.dumps(report, indent=2, sort_keys=True) + "\n"
