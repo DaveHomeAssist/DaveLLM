@@ -163,17 +163,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` Auto offers a fitting installed read tool for each probe request that needs one, and none for ordinary talk. The page says so when Auto picks nothing. The probe can offer each request what Auto picks. Auto still never offers a tool that writes or asks. Tests failed first.
   - `notes:` Done 2027-01-02 by claude:cloud in f638d8d; all six CI jobs of PR 158 passed. Auto offers a read tool for 7 of the 10 probe requests with the base tools and 9 with Tools100; the tenth is an edit. Not scored with a real model and not on the router Mac. A probe score through Auto needs a model, so it waits for Dave's word on a computer. Nothing here touches the router Mac.
 
-- [ ] **DLQ-134**: Grade Computer Use trials from a frozen plan and an event record
-  - `status:` `claimed`
+- [x] **DLQ-134**: Grade Computer Use trials from a frozen plan and an event record
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T04:15:14+00:00`
-  - `lease_until:` `2027-01-02T06:15:14+00:00`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `6f64f16`, on main in `a05d4b3` (PR 159)
   - `source:` package 0B of [COMPUTER_USE_QUALIFICATION.md](docs/COMPUTER_USE_QUALIFICATION.md), part of the sprint Dave started on 2027-01-01
   - `depends_on:` DLQ-121
   - `done_when:` A versioned manifest lists the planned trials before collection, an independent grader judges the event record, and both reports are held to the same manifest. Offline on Linux, 53 pictures and eight simulated tasks with perfect, wrong, unsafe and interrupted actors, two replays each (488), give the expected classes with no variance. Every altered digest, missing row, leaked sentinel and reordered decision is rejected, one of each for every family. No model and no desktop.
-  - `notes:` Scripted actors only. The codex/cu-* branches are left alone.
+  - `notes:` Done 2027-01-02 by claude:cloud. All 488 replays gave the expected class twice and every planted corruption was rejected; the gate is `tests/test_computer_evidence.py`. [CI 53250685544](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53250685544) on main, six jobs passed. Use and limits: [evidence/README.md](benchmarks/computer_use/evidence/README.md). Scripted actors only: no model and no real window has produced a record yet, and a seal shows damage, not who wrote a record. The codex/cu-* branches are left alone. 1A and 2A are not started. Nothing here touches the router Mac.
 
 - [x] **DLQ-135**: Land or drop the cursor in macOS Computer Use captures
   - `status:` `done`
