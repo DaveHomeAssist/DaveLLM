@@ -236,11 +236,11 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `notes:` Done 2027-01-02 by claude:cloud. 16 tests failed before the change and pass since. A label has to hold the same whole words with no "not" or "failed" nobody asked for, and `computer.wait` takes one that was there from the start only when the screen around it changed since just before the last input. [CI 53259504218](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53259504218) on main, six jobs passed. Each input takes one more picture for this. On GitHub's Mac that once took longer than the 0.3 seconds a desktop test waited before it pressed Stop, so the Mac and Windows tests now press it once input is going. Limits: only English denials are known, and an app that writes the same "Saved" twice cannot prove the second. Approvals are unchanged. No model and no person's computer. Nothing here touches the router Mac.
 
 - [ ] **DLQ-128**: Review the window and define the next
-  - `status:` `blocked`
+  - `status:` `claimed`
   - `priority:` `P2`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T06:38:00+00:00`
+  - `lease_until:` `2027-01-02T08:38:00+00:00`
   - `branch_or_pr:` `none`
   - `source:` review of 2026-12-28
   - `depends_on:` every other task of the window that needs no decision
