@@ -109,12 +109,12 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `notes:` Do not repeat what those sessions already showed. Whether a notification is seen stays with Dave (DLQ-13).
 
 - [ ] **DLQ-146**: Bring the slowest CI job back under 12 minutes
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T07:46:20+00:00`
+  - `lease_until:` `2027-01-02T09:46:20+00:00`
+  - `branch_or_pr:` `claude/project-thread-d6bx0c`
   - `source:` review of 2027-01-02
   - `depends_on:` none
   - `done_when:` The slowest job of three green runs on main in a row ends in under 12 minutes, with the same tests and gates.
