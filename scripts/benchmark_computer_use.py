@@ -766,7 +766,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--group", action="append", default=[], help="only this group; may be given more than once")
     parser.add_argument("--output", type=Path, help="where the JSON score goes; it is written after every round")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("OLD", "NEW"), help="compare two scores and stop")
-    parser.add_argument("--set", choices=SETS, default="desktop", help="which pictures: targeting holds awkward screens and small, cut off or missing controls, perception 240 cases for each system")
+    parser.add_argument("--set", choices=SETS, default="desktop", help="which pictures: targeting holds awkward screens and small, cut off or missing controls, perception 300 cases for each system")
     parser.add_argument("--list", action="store_true", help="name the cases and stop")
     collect.add_arguments(parser)
     args = parser.parse_args(argv)

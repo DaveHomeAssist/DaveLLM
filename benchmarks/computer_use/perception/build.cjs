@@ -15,12 +15,13 @@ const SKINS = ["sea", "night", "sand", "pine", "plum"];
 
 function themes() {
   const found = { mac: [], windows: [] };
-  let platform;
+  let platform, reads;
   for (const line of fs.readFileSync(path.join(__dirname, "themes.txt"), "utf8").split("\n").filter(line => line && !line.startsWith("#"))) {
-    if (found[line]) { platform = line; continue; }
+    if (found[line]) { platform = line; reads = false; continue; }
+    if (line === "reads") { reads = true; continue; }
     const [title, items, verb, bar, grey, risky, switches, tiny, missing, measure, states, print] = line.split("|").map(part => part.trim());
     const list = text => text.split(",").map(part => part.trim());
-    found[platform].push({ title, items: list(items), verb, bar: list(bar), grey, risky, switches: list(switches), tiny: list(tiny), missing, measure, states: list(states), print });
+    found[platform].push({ title, items: list(items), verb, bar: list(bar), grey, risky, switches: list(switches), tiny: list(tiny), missing, measure, states: list(states), print, reads });
   }
   return found;
 }
@@ -38,6 +39,16 @@ function mask() {
   });
 }
 
+// Words that a button hides cannot be read.
+function hidden() {
+  const keys = Array.from(document.querySelectorAll(".key")), range = document.createRange();
+  return Array.from(document.querySelectorAll(".win div:not(.key)")).filter(el => el.childNodes.length === 1 && el.firstChild.nodeType === 3).filter(el => {
+    range.selectNodeContents(el);
+    const r = range.getBoundingClientRect();
+    return r.right > innerWidth || keys.some(key => { const k = key.getBoundingClientRect(); return k.left < r.right && r.left < k.right && k.top < r.bottom && r.top < k.bottom; });
+  }).map(el => el.textContent);
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true }), page = fs.readFileSync(path.join(__dirname, "screens.html"), "utf8");
   try {
@@ -50,7 +61,10 @@ async function main() {
         const [width, height, scale] = SIZES[platform][(n + turn) % 4], skin = SKINS[(n + 2 * turn) % 5];
         const view = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, offline: true });
         await view.setContent(page);
-        cases.push(...await view.evaluate(screen => show(screen), { id, platform, skin, layout: n % 10, theme, size: [width, height] }));
+        const asked = await view.evaluate(screen => show(screen), { id, platform, skin, layout: n % 10, theme, size: [width, height] });
+        cases.push(...asked.filter(item => !theme.reads || item.do === "read"));
+        const lost = await view.evaluate(hidden);
+        if (lost.length) throw Error(`${id}: words behind a button: ${lost.join(", ")}`);
         const unit = platform === "mac" ? 1 : scale, picture = await pixels(view), named = await view.evaluate(mask);
         const controls = boxes(await pixels(view), width * scale, named, scale / unit, scale, [0, 0]);
         // at a scale like 1.25 a small control can lose half a pixel at each edge

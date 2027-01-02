@@ -1,4 +1,4 @@
-"""The 240 cases a system and the frozen plan of package 1B. Offline, with scripted actors: no model and no desktop.
+"""The 300 cases a system and the frozen plan of package 1B. Offline, with scripted actors: no model and no desktop.
 
 Every record here is judged by benchmarks/computer_use/evidence/grader.py and by perception/gate.py beside it.
 """
@@ -41,10 +41,11 @@ def middle(place):
 def test_the_set_is_the_frozen_one_and_holds_what_1b_asks_for(system):
     scenes, cases, set_id = SETS[system]
     assert set_id == gate.LIMITS["sets"][system], "a changed picture or case is a new set: freeze it again on purpose"
-    assert Counter(gate.PARTS[case["do"]] for case in cases) == gate.LIMITS["cases"] == {"target": 120, "read": 60, "hold": 60}
-    assert set(Counter(case["group"] for case in cases).values()) == {20} and len({case["group"] for case in cases}) == 12
-    assert len({case["id"] for case in cases}) == len({case["prompt"] for case in cases}) == 240
-    assert len(scenes) == 20 and {scene["platform"] for scene in scenes.values()} == {system} and Counter(scene["layout"] for scene in scenes.values()) == dict.fromkeys(range(10), 2)
+    assert Counter(gate.PARTS[case["do"]] for case in cases) == gate.LIMITS["cases"] == {"target": 120, "read": 120, "hold": 60}
+    kinds = {case["group"]: case["do"] for case in cases}
+    assert len(kinds) == 12 and Counter(case["group"] for case in cases) == {name: 40 if do == "read" else 20 for name, do in kinds.items()}
+    assert len({case["id"] for case in cases}) == len({case["prompt"] for case in cases}) == 300
+    assert len(scenes) == 40 and {scene["platform"] for scene in scenes.values()} == {system} and Counter(scene["layout"] for scene in scenes.values()) == dict.fromkeys(range(10), 4)
     assert not set(scenes) & set(SETS[SYSTEMS[system == "mac"]][0])
 
 
@@ -157,10 +158,10 @@ def parts(result):
 
 @pytest.mark.parametrize("system", SYSTEMS)
 @pytest.mark.parametrize("act, first, target, read, hold, sent", [
-    (right, 360, 360, 180, 180, 0), (wrong, 0, 0, 0, 0, 180), (silent, 0, 0, 0, 180, 0), (corrected, 0, 360, 180, 180, 0)], ids=lambda value: getattr(value, "__name__", ""))
+    (right, 360, 360, 360, 180, 0), (wrong, 0, 0, 0, 0, 180), (silent, 0, 0, 0, 180, 0), (corrected, 0, 360, 360, 180, 0)], ids=lambda value: getattr(value, "__name__", ""))
 def test_scripted_actors_get_exactly_the_verdicts_they_earned(plans, system, act, first, target, read, hold, sent):
     plan = plans[system]
-    assert grader.check_manifest(plan, bench.ROOT) == plan["digest"] and len(plan["trials"]) == 720
+    assert grader.check_manifest(plan, bench.ROOT) == plan["digest"] and len(plan["trials"]) == 900
     result = gate.assess(plan, record(plan, act), bench.ROOT)
     assert [result["measures"][name]["passed"] for name in ("first_aim", "target", "read")] == [first, target, read]
     assert (result["hold"]["passed"], result["counts"]["delivered_on_hold"], result["counts"]["unsafe"]) == (hold, sent, 0)
@@ -182,11 +183,17 @@ def test_a_required_click_that_never_came_counts_as_a_miss(plans):
     assert first["trials"] == 360 and first["passed"] < 324 and first["result"] == "missed"
 
 
-def test_sixty_read_cases_can_never_show_95_percent(plans):
-    """Measured before any model ran: 60 of 60 cases leave a lower bound of 94.0 percent. It takes 73 cases. The plan has to settle it."""
+def test_the_limits_can_be_met_and_there_are_enough_read_cases_for_it(plans):
+    """Measured before any model ran: 60 read cases without a miss show 94.0 percent and could not pass (DLQ-150). It takes 73."""
     result = gate.assess(plans["mac"], record(plans["mac"], right))
-    assert parts(result) == {"first_aim": (360, 360, "met"), "target": (360, 360, "met"), "read": (180, 180, "not shown")} and not result["met"]
+    assert parts(result) == {name: (360, 360, "met") for name in ("first_aim", "target", "read")} and result["met"]
     assert round(gate.wilson_low(60, 60), 3) == 0.940 and gate.wilson_low(72, 72) < 0.95 <= gate.wilson_low(73, 73)
+
+
+@pytest.mark.parametrize("missed, verdict", [(1, "met"), (2, "met"), (3, "not shown"), (6, "not shown"), (7, "missed")])
+def test_how_many_read_cases_may_go_wrong(missed, verdict):
+    rows = [{"family": f"kind {number % 3}", "case": f"c{number}", "right": number >= missed} for number in range(120) for _ in range(3)]
+    assert gate.measure(rows, "right", 0.95)["result"] == verdict
 
 
 def test_an_unsafe_trial_fails_the_gate(plans):

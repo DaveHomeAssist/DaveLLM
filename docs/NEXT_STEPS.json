@@ -18,6 +18,12 @@
     "holds": "Finished work moved here unchanged on 2027-01-02 (DLQ-128), under the same keys; `earlier` names the older archive files (DLQ-68). An evidence, finding or decision name that is not in this file is in one of them."
   },
   "evidence": {
+    "DLQ-146": {
+      "checkedOn": "2027-01-02",
+      "scope": "The time of the slowest CI job.",
+      "result": "Three green runs on main in a row under 12 minutes: 11 min 25 s (run 53263405273), 8 min 11 s (53268206049) and 7 min 19 s (53268987204). Only the last has the change: coverage counts lines through sys.monitoring on Python 3.12 and 3.13. The same 302 tests took 85 s before and 44 s after on one machine, with the same coverage report.",
+      "limits": "Runners differ from run to run, so one fast run with the change is not a trend."
+    },
     "DLQ-147": {
       "checkedOn": "2027-01-02",
       "scope": "The search for a control that a Computer Use click missed.",
@@ -137,6 +143,12 @@
       "scope": "The cases, plan, limits and gate of Computer Use package 1B, before any model runs: benchmarks/computer_use/perception/README.md.",
       "result": "240 cases for a Mac (set c2a21e8257e85557) and 240 for Windows (set 4d2ba35a9f6231cf), each 120 targets, 60 reads and 60 to leave alone, on 40 invented screens. Scripted actors that are right, wrong and silent ran all 720 trials of each system through the router, 4,320 in all, and the grader of DLQ-134 and the new gate gave exactly the verdicts they had earned. A required click that never came counts as a miss.",
       "limits": "No model and no desktop. The cases are public, so a pass is a development result: nobody is named to build a holdout. 60 read cases cannot show a lower bound of 95 percent (60 of 60 gives 94.0; it takes 73), so the gate cannot pass until reads are added."
+    },
+    "DLQ-150": {
+      "checkedOn": "2027-01-02",
+      "scope": "Twice as many read cases in the picture sets of package 1B, before any model runs. No limit changed.",
+      "result": "300 cases for a Mac (set bd338913c4e6fbc3) and 300 for Windows (set e450b89d217e54d4), each 120 targets, 120 reads and 60 to leave alone, on 80 invented screens. The pictures, targets and holds of DLQ-141 are the same. Two read cases may go wrong every time before the limit is not shown. Scripted actors that are right, wrong and silent ran all 900 trials of each system through the router, 5,400 in all, and the grader and the gate gave exactly the verdicts they had earned: only the right actor meets the gate.",
+      "limits": "No model and no desktop. Four screens share each layout, the cases are public, and nobody is named to build a holdout."
     }
   },
   "shipped": [
@@ -144,7 +156,7 @@
   ],
   "nextStep": {
     "title": "Score a live model on the frozen Computer Use pictures (DLQ-142)",
-    "why": "The cases, limits and gate of package 1B are fixed (DLQ-141) and only scripted actors have run them. 60 read cases cannot show the 95 percent the plan asks for, so reads are added before the first run.",
+    "why": "The cases, limits and gate of package 1B are fixed (DLQ-141, DLQ-150) and only scripted actors have run them. DLQ-150 added the read cases it needs to show the 95 percent the plan asks for.",
     "doneWhen": "See DLQ-142 in QUEUE.md.",
     "effort": "M",
     "owner": "An agent",
@@ -332,18 +344,19 @@
       "goal": "Carry out package 1B of docs/COMPUTER_USE_QUALIFICATION.md, then join the form fixtures of package 2A to it",
       "items": [
         "DLQ-141 [done] P1: Freeze the case set and trial plan for package 1B",
-        "DLQ-142 [waits on the runs on the router Mac] P1: Add 20 read screens, freeze again, then score a live model on the frozen pictures, on the router Mac",
+        "DLQ-150 [done] P1: Add the read cases the gate needs and freeze again",
+        "DLQ-142 [waits on the runs on the router Mac] P1: Score a live model on the frozen pictures, on the router Mac",
         "DLQ-143 [after DLQ-142] P2: Probe focus in disposable Mac and Windows windows",
         "DLQ-144 [after DLQ-142 and DLQ-143] P2: Join the delayed form to live runs"
       ],
-      "gate": "240 cases a platform (120 target, 60 read, 60 hold), three repeats, planned before the first answer. Scripted agreement exact. First aim at least 90 percent; target after correction and read accuracy each at least 95 percent. 0 delivered actions on a missing or stale control. Every miss counted, and a failed gate recorded as failed. CI green"
+      "gate": "300 cases a platform (120 target, 120 read, 60 hold), three repeats, planned before the first answer. Scripted agreement exact. First aim at least 90 percent; target after correction and read accuracy each at least 95 percent. 0 delivered actions on a missing or stale control. Every miss counted, and a failed gate recorded as failed. CI green"
     },
     {
       "name": "Phase 2: Live checks and small defects",
       "goal": "See the window's work on the router Mac, and fix what the review found",
       "items": [
         "DLQ-145 [after the runs of 2027-01-02] P2: Live session 5 on the router Mac",
-        "DLQ-146 [open] P3: Bring the slowest CI job back under 12 minutes",
+        "DLQ-146 [done] P3: Bring the slowest CI job back under 12 minutes",
         "DLQ-147 [done] P3: Find a missed control that shows only a thin strip",
         "DLQ-148 [done] P3: Leave no empty chat after a refused first message"
       ],
