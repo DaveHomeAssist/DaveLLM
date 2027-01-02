@@ -119,6 +119,13 @@ def test_every_python_version_combines_its_own_shards_before_applying_the_covera
     assert "qualification-python-${{ matrix.python }}" in checks and "coverage.xml" in checks
 
 
+def test_the_lines_are_counted_the_fast_way_on_every_python_version():
+    """DLQ-146: the older way took twice as long on 3.12, which made it the slowest job. Branches need the older way there."""
+    steps = {step.splitlines()[0].strip(): step for step in job_steps(workflow())["checks"]}
+    assert setting(steps["- name: Tests"], "COVERAGE_CORE") == "sysmon"
+    assert "COVERAGE_CORE" not in steps["- name: Notion adapter coverage"]
+
+
 def test_wider_report_and_separate_notion_branch_gate_follow_the_package_gate():
     runs = [line for step in job_steps(workflow())["checks"] for line in commands(step)]
     start = runs.index("python -m coverage xml") + 1

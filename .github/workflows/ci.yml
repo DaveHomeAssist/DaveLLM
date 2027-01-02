@@ -48,6 +48,9 @@ jobs:
           python -m py_compile scripts/check_notion_adapter.py
 
       - name: Tests
+        env:
+          # DLQ-146: Python 3.12 and 3.13 count lines about twice as fast this way, as 3.14 does by itself.
+          COVERAGE_CORE: sysmon
         run: |
           # Each Python version runs and verifies its own partition before the package gate.
           python -m scripts.ci_shards 4 "$RUNNER_TEMP/shards" \
