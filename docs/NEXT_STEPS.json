@@ -119,18 +119,24 @@
       ],
       "nextWindow": "2027-01-02 to 2027-01-15, defined in the first three phases of this file and in QUEUE.md (DLQ-141 to DLQ-149). None of its tasks is started by this review.",
       "limits": "A review of records, code and CI. No installed router was read, no model was run and nothing was started on a host. Three things were in progress on the router Mac in other sessions that night and are recorded as in progress, not as results: its update, Auto's picks with a real model, and a practice window run."
+    },
+    "DLQ-141": {
+      "checkedOn": "2027-01-02",
+      "scope": "The cases, plan, limits and gate of Computer Use package 1B, before any model runs: benchmarks/computer_use/perception/README.md.",
+      "result": "240 cases for a Mac (set c2a21e8257e85557) and 240 for Windows (set 4d2ba35a9f6231cf), each 120 targets, 60 reads and 60 to leave alone, on 40 invented screens. Scripted actors that are right, wrong and silent ran all 720 trials of each system through the router, 4,320 in all, and the grader of DLQ-134 and the new gate gave exactly the verdicts they had earned. A required click that never came counts as a miss.",
+      "limits": "No model and no desktop. The cases are public, so a pass is a development result: nobody is named to build a holdout. 60 read cases cannot show a lower bound of 95 percent (60 of 60 gives 94.0; it takes 73), so the gate cannot pass until reads are added."
     }
   },
   "shipped": [
     "2026-12-28 to 2027-01-02: the window's work on main, task by task, is in evidence.windowReview_20270102 and in QUEUE.md. Earlier entries are in the archive."
   ],
   "nextStep": {
-    "title": "Freeze the case set and trial plan for Computer Use package 1B (DLQ-141)",
-    "why": "The grader (DLQ-134) and the aiming pictures (DLQ-137) are on main, but package 1B asks for 240 cases a platform and a plan that is fixed before a model runs.",
-    "doneWhen": "See DLQ-141 in QUEUE.md.",
+    "title": "Score a live model on the frozen Computer Use pictures (DLQ-142)",
+    "why": "The cases, limits and gate of package 1B are fixed (DLQ-141) and only scripted actors have run them. 60 read cases cannot show the 95 percent the plan asks for, so reads are added before the first run.",
+    "doneWhen": "See DLQ-142 in QUEUE.md.",
     "effort": "M",
     "owner": "An agent",
-    "blockedBy": "Nothing. Apart from it, the release waits on Dave's answer to D4 (DLQ-30)."
+    "blockedBy": "The runs in progress on the router Mac on 2027-01-02. Apart from it, the release waits on Dave's answer to D4 (DLQ-30)."
   },
   "findings": [
     {
@@ -313,8 +319,8 @@
       "name": "Phase 1: Computer Use with a live model",
       "goal": "Carry out package 1B of docs/COMPUTER_USE_QUALIFICATION.md, then join the form fixtures of package 2A to it",
       "items": [
-        "DLQ-141 [open] P1: Freeze the case set and trial plan for package 1B",
-        "DLQ-142 [after DLQ-141] P1: Score a live model on the frozen pictures, on the router Mac",
+        "DLQ-141 [done] P1: Freeze the case set and trial plan for package 1B",
+        "DLQ-142 [waits on the runs on the router Mac] P1: Add 20 read screens, freeze again, then score a live model on the frozen pictures, on the router Mac",
         "DLQ-143 [after DLQ-142] P2: Probe focus in disposable Mac and Windows windows",
         "DLQ-144 [after DLQ-142 and DLQ-143] P2: Join the delayed form to live runs"
       ],
@@ -520,7 +526,7 @@
   ],
   "kickoffPrompt": "Continue DaveLLM from docs/NEXT_STEPS.json and QUEUE.md. Read CLAUDE.md, then AGENTS.md, then the claim steps at the top of QUEUE.md. Read evidence for recent results and decisionHistory for the accepted decisions; finished work is in the files that archive names, and only when a task needs it. Take a task only through QUEUE.md: pick an open one, claim it there, recheck the lines it cites, write the failing test first, take app test fixtures from the real routes, run the check list in CLAUDE.md once before delivery, push tested work straight to main when CI is green and read the result back. A CI run in progress on main finishes and a newer push waits behind it (DLQ-124). A page or script change has to stay inside the content security policy (CLAUDE.md, trust boundaries), and a new browser fixture adds the policy watch. After a pin change, install the three requirements files again before the checks. Never remove .coveragerc (tests/test_coverage_gate.py guards it). The router Mac may be updated, restarted and used for live checks since 2027-01-02; check with the sessions already using it. Do not act on decisions D4 or D8 to D11, change, update or restart a router on another machine, set the Computer Use switch on one, load a model on a node other than the router Mac's own, touch ComfyUI or Notion, delete a branch, a chat or a log, or cut a release without Dave's word. One exception on Notion: claiming, updating and closing your own task in DB | Agent Work Queue is expected. Before a restart of an installed router, check the service script's preconditions first (docs/OPERATIONS.md, L18). Do not create subagents.",
   "unknowns": [
-    "2027-01-02: how well a model aims, reads and waits on the new Computer Use cases (DLQ-137 to DLQ-140). All of them ran with scripted actors only; no model and no person's desktop has made a record for the grader of DLQ-134. DLQ-142 is the first that would.",
+    "2027-01-02: how well a model aims, reads and waits on the new Computer Use cases (DLQ-137 to DLQ-141). All of them ran with scripted actors only; no model and no person's desktop has made a record for the grader of DLQ-134. DLQ-142 is the first that would.",
     "2027-01-02: the result of three things in progress on the router Mac that night: its update, Auto's tool picks with a real model (DLQ-133), and a whole practice window run. This review read no result of any of them. DLQ-145 takes them in.",
     "2026-12-29: DLQ-114 (an answer before the deadline of a tool run) has not been tried with a real model (DLQ-145).",
     "2026-12-23: DLQ-43 on a real image host. The address check, the Enhance refusal and the new labels have run against the repository's stub generator, three loopback server starts and one look at the real page. No ComfyUI and no installed router has run them. What DAVE_COMFY_URL and DAVE_IMAGE_ENHANCE_MODEL hold on a host where they were set by hand is not known.",

@@ -24,7 +24,7 @@ from . import grader
 
 ROOT = Path(__file__).resolve().parents[3]
 PINS = (  # what a trial depends on beside the set
-    *sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "daveharness").rglob("*.py")), grader.GRADER, "benchmarks/computer_use/evidence/collect.py", "benchmarks/computer_use/targeting/aims.py", "requirements.txt", "requirements-dev.txt", "requirements-toolrunner.txt",
+    *sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "daveharness").rglob("*.py")), grader.GRADER, "benchmarks/computer_use/evidence/collect.py", "benchmarks/computer_use/targeting/aims.py", "benchmarks/computer_use/perception/gate.py", "requirements.txt", "requirements-dev.txt", "requirements-toolrunner.txt",
     "app.py", "davellm_ollama.py", "davellm_computer_loop.py", "davellm_computer_use.py", "davellm_computer_mac.py",
     "davellm_computer_skills.py", "scripts/benchmark_computer_use.py", "scripts/benchmark_computer_use_full.py",
     "benchmarks/computer_use/practice_window.py", "benchmarks/computer_use/practice_window.m",
