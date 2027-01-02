@@ -49,11 +49,11 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
 Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where they are: DLQ-13, DLQ-30, DLQ-46, DLQ-47, DLQ-26, D11 and L14 in Phase C, DLQ-102 in Phase E.
 
 - [ ] **DLQ-141**: Freeze the case set and trial plan for Computer Use package 1B
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P1`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T07:16:56+00:00`
+  - `lease_until:` `2027-01-02T09:16:56+00:00`
   - `branch_or_pr:` `none`
   - `source:` package 1B of [the qualification plan](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/COMPUTER_USE_QUALIFICATION.md); review of 2027-01-02
   - `depends_on:` none
