@@ -265,7 +265,7 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `source:` test notification on the router Mac, 2026-12-29 8:23 AM Eastern: macOS refused it (`addRequest not allowed`), and the page still said "Test sent"
   - `depends_on:` DLQ-130
   - `done_when:` A notification without a confirmation from the system within 5 seconds is named as failed in the app and in Settings.
-  - `notes:` Done 2026-12-29 by claude:cloud. Electron 44.9.1 hands a refusal to its own process only, so the page gets no event. Two new checks failed first. Not yet seen on the router Mac. The refusal itself is DLQ-132.
+  - `notes:` Done 2026-12-29 by claude:cloud. Electron 44.9.1 hands a refusal to its own process only, so the page gets no event. Two new checks failed first. The refusal itself is DLQ-132. On the router Mac since 2027-01-02; no refusal has come up there since, so the notice is not seen live.
 
 - [x] **DLQ-132**: Sign the desktop app locally when the launcher starts it on a Mac
   - `status:` `done`
@@ -277,7 +277,7 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `source:` macOS refused the test notification on the router Mac on 2026-12-29, because the signature of Electron's download is not valid
   - `depends_on:` DLQ-131
   - `done_when:` The launcher signs the app when its signature is not valid, keeps the download beside it, never signs a running app, and starts the app also when signing fails. The macOS job signs the real download and starts it.
-  - `notes:` Done 2026-12-29 by claude:cloud. The signature is local: no certificate, no Keychain entry, no system setting. Whether macOS then shows the notification is DLQ-13.
+  - `notes:` Done 2026-12-29 by claude:cloud. The signature is local: no certificate, no Keychain entry, no system setting. Live on the router Mac since 2027-01-02 12:50 AM Eastern: the strict signature check passes there and the download is kept. Whether macOS then shows the notification is DLQ-13.
 
 - [x] **DLQ-133**: Make the Auto tool mode pick tools for everyday requests
   - `status:` `done`
@@ -472,7 +472,7 @@ D12 and D17 to D20 were taken by an agent on 2026-12-29 and can be changed (`dec
   - `source:` [NEXT_STEPS.json](https://github.com/DaveHomeAssist/DaveLLM/blob/main/docs/NEXT_STEPS.json), plan phase 1 gate; carried by the review of 2026-12-24 into the next window, phase 1
   - `depends_on:` Dave's own check at the Mac: put the app in the background and let a reply finish
   - `done_when:` Dave has seen a notification for a finished reply or a waiting approval, and the result is recorded.
-  - `notes:` Built in `d91a6bd`. A browser pane cannot show it, so no agent can close this.
+  - `notes:` Built in `d91a6bd`. A browser pane cannot show it, so no agent can close this. 2027-01-02 1:52 PM Eastern, router Mac at `514ca8c`, app signed by the launcher: macOS took the test notification and asked whether to allow notifications, where it had refused on 2026-12-29. No banner yet, because that question is open. Left: Dave presses Allow, then one more test.
 
 - [x] **DLQ-54**: Live session 3: bring the router Mac to current main and see plan phase 3 there
   - `status:` `done`
