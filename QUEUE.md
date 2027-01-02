@@ -199,16 +199,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` The change is on main with passing checks, or the branch is recorded as dropped with the reason. No branch is deleted.
   - `notes:` Done 2027-01-02 by claude:cloud: **dropped**. The run compares screenshots to see whether an action did anything. With a pointer painted into the made up desktop, six existing tests fail: a click that did nothing reads as a change, and repeated misses at new places do not end the run. 91ac30a adds two tests that keep the pointer out, one on GitHub's Mac. [CI 53248927640](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53248927640), six jobs passed. With the option on, the same Mac step hung until its 15 minute limit ([run 53247043924](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53247043924)), once, cause not found. Whether a real model would do better with a pointer was not tried. Both branches are kept.
 
-- [ ] **DLQ-138**: Test Computer Use form filling with delayed, lost and rejected saves
-  - `status:` `claimed`
+- [x] **DLQ-138**: Test Computer Use form filling with delayed, lost and rejected saves
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T05:02:44+00:00`
-  - `lease_until:` `2027-01-02T07:02:44+00:00`
-  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `ddd9146` (PR 160)
   - `source:` package 2A of [COMPUTER_USE_QUALIFICATION.md](docs/COMPUTER_USE_QUALIFICATION.md), fixture design only, part of the sprint Dave started on 2027-01-01
   - `depends_on:` DLQ-134
   - `done_when:` A delayed save simulator with a virtual clock for Stage notes tells sent, pending, confirmed, rejected and unknown effects apart. Scripted actors cover append and replacement, Unicode and shortcuts, drags and scrolls, short Saving labels, a late commit, a lost reply, a control replaced by one of the same name and focus taken before Enter. Three notes need three distinct commits in order and no Send. The existing grader judges it. The eight Bracken cases run and do not skip. No model, no desktop, no change to the loop or the grader. Joining it to the run waits for 1B.
+  - `notes:` Done 2027-01-02 by claude:cloud. 25 cases with seven scripted actors, twice each, give the expected verdict every time, and the DLQ-134 grader judges the same trials; the gate is `tests/test_computer_delayed_form.py`. [CI 53253926837](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53253926837) on main, six jobs passed. The Bracken browser cases had been skipped in every CI run; the browser job now runs all 59 tests and fails on a skip. Use and limits: [delayed_form/README.md](benchmarks/computer_use/delayed_form/README.md). Found and not fixed: waiting for the label "Saved" is also met by "Not saved" and by the label of the save before. No model and no real window. Integration waits for 1B. Nothing here touches the router Mac.
 
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`
