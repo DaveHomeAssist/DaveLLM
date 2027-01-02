@@ -201,20 +201,21 @@ def hand_on(form):
     return Held()
 
 
-def test_waiting_for_saved_is_also_met_by_not_saved_and_by_an_old_label():
-    """`expect_label` looks for a part of the name. So "met" alone is no proof, and the screen has to be read."""
+def test_waiting_for_saved_is_not_met_by_not_saved_nor_by_an_old_label():
+    """DLQ-140. The label with no id cannot show a second save, so the run has to look at the list."""
     refused = Reply(None, ((0.0, "Not saved"),), settled=0.0)
     with hand_on(NotesForm(Clock(), replies=(refused,))) as hand:
         replay.fill(hand, BY_ID["save-after-0"], "Load in at 9")
         hand.click("Add note")
         view = hand.wait_for("Saved")
-        assert hand.answer == "met" and read(view, "Load in at 9", set()) == "not saved"
-    with hand_on(NotesForm(Clock(), replies=(Reply(0.0, ((0.0, "Saved {id}"),)), Reply(0.35, ())))) as hand:
-        for text in ("Doors at 7", "Show at 8"):
-            replay.fill(hand, BY_ID["three-notes"], text)
-            hand.click("Add note")
-        view = hand.wait_for("Saved")
-        assert hand.answer == "met" and view["status"] == "Saved N1" and read(view, "Show at 8", {"N1"}) == ""
+        assert hand.answer == "timed_out" and read(view, "Load in at 9", set()) == "not saved"
+    for shows, answer in (((), "already"), (((1.0, "Saved {id}"),), "met")):
+        with hand_on(NotesForm(Clock(), replies=(Reply(0.0, ((0.0, "Saved {id}"),)), Reply(0.35, shows)))) as hand:
+            for text in ("Doors at 7", "Show at 8"):
+                replay.fill(hand, BY_ID["three-notes"], text)
+                hand.click("Add note")
+            hand.wait_for("Saved")
+            assert hand.answer == answer
 
 
 def test_keys_move_the_focus_and_edit_as_in_a_plain_form():

@@ -46,7 +46,7 @@ Each save is **sent**, **pending**, **confirmed**, **rejected** or **unknown**. 
 
 ## Found while building it
 
-* `expect_label: "Saved"` is also met by "Not saved", and by the "Saved" of the save before, because the runtime looks for a part of the name. A met wait proves nothing about the note. The runtime is unchanged; a test holds the behavior so that a fix is seen.
+* A wait for the label "Saved" was also met by "Not saved", and by the "Saved" of the save before. Fixed by DLQ-140: the first is no match, and the second counts only once the label changed.
 * The 53 browser cases of the [Bracken workshop](../workshop/README.md) were skipped in every CI run, because Python tests ran before the Node packages were there. The browser job now runs them and fails if they cannot start.
 
 ## What it does not show

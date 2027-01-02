@@ -1883,6 +1883,7 @@ Public constants each module defines, including the fixed refusal messages.
 | `INPUT_REFUSED` | `Windows did not accept the input. The screen may be locked.` |
 | `INTENTS` | `["routine", "navigate", "send", "submit", "delete", "close", "purchase", "admin", "other"]` |
 | `KEYBOARD_TOOLS` | `["computer.key", "computer.type"]` |
+| `LABEL_REACH` | `[120, 10]` |
 | `LABEL_ROLES` | `["button", "check box", "graphic", "link", "list item", "menu item", "radio button", "tab", "text", "tree item"]` |
 | `MIN_ZOOM_EDGE` | `128` |
 | `NAME_NOISE` | `["a", "an", "button", "icon", "in", "item", "link", "menu", "of", "on", "option", "tab", "the", "to"]` |

@@ -193,6 +193,10 @@
         "computer.key",
         "computer.type"
       ],
+      "LABEL_REACH": [
+        120,
+        10
+      ],
       "LABEL_ROLES": [
         "button",
         "check box",

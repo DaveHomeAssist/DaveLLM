@@ -100,9 +100,11 @@ An action can name what it should lead to. DaveLLM then waits up to 5 seconds fo
 |---|---|---|
 | `expect_window` | click, drag, type, key, wait | a window with that in its title, or app name on a Mac, is in front |
 | `expect_gone` | click, drag, type, key, wait | no window with that in its title is open |
-| `expect_label` | click, wait | the control at the point has that name, such as Pause after Play |
+| `expect_label` | click, wait | the control at the point has those words in its name, such as Pause after Play |
 
 If it does not happen, the model reads what is there instead, and the step in Live says so too. That is not a failed action: the input was sent. A result that was already true before the action proves nothing, so the model is told that and the fallback below applies. DaveLLM's own window never counts. Text inside a window cannot be named unless it is the name of a control at a known point.
+
+A name that denies what was wanted does not count: "Not saved", "Unsaved" and "Save failed" are no answer to a wait for "Saved" or "Save". Only English words such as not, never and failed are known for this. On `computer.wait` a name that is there from the start counts only if the screen around that point changed since just before the last input. If it did not, DaveLLM waits for it to change, and at the end tells the model that nothing shows it is new. So an app that writes the same "Saved" twice cannot prove the second save, and the model has to look for the result elsewhere. Something else that changes close to the label can still make an old one look new (DLQ-140).
 
 Without a named result, DaveLLM waits up to one second for a first change and then up to one second for the screen to stop changing. That is weaker. An app that shows "Saving" for longer than a moment looks finished, so the picture can still come too early.
 

@@ -7,6 +7,7 @@ tests/test_computer_use_windows.py runs the same driver against a real Windows d
 import ctypes
 import threading
 import time
+import zlib
 from ctypes import wintypes
 
 import numpy as np
@@ -799,6 +800,103 @@ def test_wait_can_watch_the_name_of_a_control(runtime):
     threading.Timer(0.3, lambda: runtime.driver.controls[0].update(name="Pause")).start()
     answer = run_computer_tool("computer.wait", {"seconds": 5, "expect_label": "pause", "x": 500, "y": 250})
     assert answer["expected"] == "met"
+
+
+@pytest.mark.parametrize("name, wanted, met", [
+    ("Saved", "Saved", True), ("Saved N2", "saved", True), ("All changes saved.", "Saved", True), ("Pause (Space)", "Pause", True),
+    ("Not saved", "Saved", False), ("NOT YET SAVED", "Saved", False), ("Unsaved", "Saved", False), ("Couldn\u2019t be saved", "Saved", False),
+    ("Can't save", "Save", False), ("Save failed", "Save", False), ("Saved: error 5", "Saved", False), ("No longer saved", "Saved", False),
+    ("Saving", "Save", False), ("Resend", "Send", False), ("", "Saved", False),
+    ("Not saved", "Not saved", True), ("Save failed: disk full", "failed", True), ("C++ (Debug)", "C++", True), ("\u5df2\u4fdd\u5b58 2", "\u4fdd\u5b58", True),
+])
+def test_a_label_that_denies_the_wanted_one_does_not_count(runtime, name, wanted, met):
+    runtime.driver.controls = [{"box": (900, 200, 1000, 300), "name": name, "role": "text"}]
+    answer = run_computer_tool("computer.wait", {"seconds": 0.05, "expect_label": wanted, "x": 500, "y": 250})
+    assert answer["expected"] == ("met" if met else "timed_out")
+    assert f"\u201c{name or 'unnamed'}\u201d" in answer["observed"]
+
+
+WAIT_SAVED = {"seconds": 0.5, "expect_label": "Saved", "x": 500, "y": 250}
+
+
+@pytest.fixture
+def status_line(runtime, monkeypatch):
+    """A status line that is also in the picture. `press` is what the app does with a click."""
+    driver = runtime.driver
+    line = {"box": (900, 250, 1020, 290), "name": "Ready", "role": "text"}
+    driver.controls = [line]
+    plain, click = driver.capture, driver.click
+
+    def capture(monitor_id=None, region=None):
+        frame = plain(monitor_id, region)
+        picture = np.frombuffer(frame.rgb, dtype=np.uint8).reshape(frame.scaled_height, frame.scaled_width, 3).copy()
+        left, top, right, bottom = (round(edge * frame.scale_x) for edge in line["box"])
+        picture[top:bottom, left:right] = zlib.crc32(line["name"].encode()) % 251
+        frame.rgb = picture.tobytes()
+        return frame
+
+    def press(change):
+        def act(*args):
+            click(*args)
+            change()
+        monkeypatch.setattr(driver, "click", act)
+        run_computer_tool("computer.click", {"x": 100, "y": 900})
+
+    monkeypatch.setattr(driver, "capture", capture)
+    line["press"] = press
+    return line
+
+
+def test_a_label_that_came_with_the_last_input_counts(status_line):
+    status_line["press"](lambda: status_line.update(name="Saved"))
+    assert run_computer_tool("computer.wait", WAIT_SAVED)["expected"] == "met"
+
+
+def test_a_label_left_from_before_the_last_input_does_not_count(status_line):
+    status_line["name"] = "Saved"
+    status_line["press"](lambda: None)
+    answer = run_computer_tool("computer.wait", WAIT_SAVED)
+    assert answer["expected"] == "already" and answer["waited"] >= 0.5, "it had the whole time to change"
+    assert "\u201cSaved\u201d" in answer["observed"] and "before the last input" in answer["observed"]
+
+
+@pytest.mark.parametrize("steps", [["Saved N2"], ["Saving", "Saved"]])
+def test_an_old_label_that_changes_during_the_wait_counts(status_line, steps):
+    status_line["name"] = "Saved"
+    status_line["press"](lambda: None)
+    for number, name in enumerate(steps, 1):
+        threading.Timer(0.5 * number, lambda name=name: status_line.update(name=name)).start()
+    answer = run_computer_tool("computer.wait", {**WAIT_SAVED, "seconds": 5})
+    assert answer["expected"] == "met" and 0.5 * len(steps) <= answer["waited"] < 3
+    assert steps[-1] in answer["observed"]
+
+
+def test_an_old_label_that_turns_into_a_no_does_not_count(status_line):
+    status_line["name"] = "Saved"
+    status_line["press"](lambda: None)
+    threading.Timer(0.2, lambda: status_line.update(name="Not saved")).start()
+    answer = run_computer_tool("computer.wait", {**WAIT_SAVED, "seconds": 1})
+    assert answer["expected"] == "timed_out" and "Not saved" in answer["observed"]
+
+
+def test_a_label_counts_at_once_when_nothing_was_sent_before(status_line):
+    status_line["name"] = "Saved"
+    assert run_computer_tool("computer.wait", WAIT_SAVED) | {"waited": 0} == {
+        "ok": True, "waited": 0, "expected": "met", "observed": "the control there is \u201cSaved\u201d"}
+
+
+def test_an_input_that_was_refused_does_not_move_the_comparison(status_line):
+    status_line["press"](lambda: status_line.update(name="Saved"))
+    with pytest.raises(ComputerUseError):
+        run_computer_tool("computer.type", {"text": ""})
+    assert run_computer_tool("computer.wait", WAIT_SAVED)["expected"] == "met"
+
+
+def test_a_picture_that_cannot_be_taken_stops_no_input(status_line, runtime, monkeypatch):
+    status_line["name"] = "Saved"
+    monkeypatch.setattr(runtime.driver, "capture", lambda *_: (_ for _ in ()).throw(ComputerUseError("no picture")))
+    status_line["press"](lambda: None)
+    assert runtime.driver.actions and run_computer_tool("computer.wait", WAIT_SAVED)["expected"] == "already"
 
 
 def test_a_label_without_a_point_is_refused(runtime):

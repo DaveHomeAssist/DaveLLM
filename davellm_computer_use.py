@@ -29,6 +29,7 @@ TYPE_MAX_CHARS = 2000
 WAIT_MAX_SECONDS = 10.0
 EXPECT_WAIT_SECONDS = 5.0  # how long to wait for a named result when the model sets no time
 EXPECT_POLL_SECONDS = 0.2
+LABEL_REACH = (120, 10)  # how far around its point a label is compared, across and down, in pixels of the screenshot
 CONTROL_NAME_SECONDS = 2.0  # an app that does not answer by then has no name to compare
 CLOSE_UP_PIXELS = 1280 * 800  # enlarging stops here, so a small square costs no more than a screenshot
 MIN_ZOOM_EDGE = 128  # a smaller area, or a single point, is widened to this many screen pixels
@@ -221,13 +222,13 @@ class Expectation:
 
     window: str = ""  # part of the title or app of the window in front
     gone: str = ""  # part of the title or app of a window that is no longer open
-    label: str = ""  # part of the name of the control at `point`
+    label: str = ""  # words in the name of the control at `point`, see `_bears_label`
     point: tuple[int, int] | None = None
 
 
 @dataclass
 class Outcome:
-    """Whether a named result came: met, timed_out, already (true beforehand) or interrupted (by a pause)."""
+    """Whether a named result came: met, timed_out, already (true beforehand, or nothing shows it is new) or interrupted (by a pause)."""
 
     status: str
     text: str
@@ -330,6 +331,8 @@ class RunLog:
     review_required: bool = False
     review_failure: str = ""
     described: dict[str, Any] | None = None  # how the proposed action was judged, for its timeline entry
+    sent: bool = False  # whether any input went out
+    before: Frame | None = None  # the whole screen just before the last input, when it could be read
 
 
 class ActionGate:
@@ -704,6 +707,29 @@ def _names_window(wanted: str, window: Mapping[str, Any]) -> bool:
     """DaveLLM's own window shows the task in words, so it never counts."""
     title = str(window.get("title") or "")
     return not OWN_WINDOW.match(title) and wanted.lower() in f"{title}\n{window.get('app') or ''}".lower()
+
+
+DENIALS = re.compile(r"\b(?:not|never|none|nothing|no longer|cannot|unable|fail(?:ed|s|ure)?|errors?)\b|n['\u2019]t\b", re.IGNORECASE)
+
+
+def _bears_label(wanted: str, name: str) -> bool:
+    """Whether a control's name says what was wanted: the same whole words, and no "not" or "failed" nobody asked for.
+
+    Only scripts with capitals put spaces between words, so a wanted text may stand inside a longer run of any other.
+    """
+    def joined(pair: str) -> bool:
+        return len(pair) == 2 and all(sign.isdigit() or sign.lower() != sign.upper() for sign in pair)
+
+    wanted, name = wanted.lower(), name.lower()
+    if {word.group() for word in DENIALS.finditer(name)} - {word.group() for word in DENIALS.finditer(wanted)}:
+        return False
+    at = name.find(wanted)
+    while at >= 0:
+        end = at + len(wanted)
+        if not joined(name[max(0, at - 1):at + 1] if at else "") and not joined(name[end - 1:end + 1]):
+            return True
+        at = name.find(wanted, at + 1)
+    return False
 
 
 def encode_result(payload: Mapping[str, Any]) -> str:
@@ -1805,7 +1831,7 @@ class ComputerRuntime:
                 yes.append(f"“{wanted.gone[:80]}” is closed")
         if wanted.label:
             name = label()
-            if wanted.label.lower() in name.lower():
+            if _bears_label(wanted.label, name):
                 yes.append(f"the control there is “{name[:80]}”")
             else:
                 no.append(f"the control there is “{name[:80] or 'unnamed'}”, not “{wanted.label[:80]}”")
@@ -1818,21 +1844,53 @@ class ComputerRuntime:
 
     def await_result(
         self, wanted: Expectation, seconds: float, token: int, interrupted: Callable[[], bool] = lambda: False,
+        new: bool = False,
     ) -> Outcome:
-        """Wait until the named result is there, the time is up, or the run is paused. Stop raises at once."""
-        began = time.monotonic()
+        """Wait until the named result is there, the time is up, or the run is paused. Stop raises at once.
+
+        With `new`, a label that is there at once and looks as it did before the last input is not enough: it has to
+        change first. An action needs no `new`, because `already` read the label before the input.
+        """
+        began, old = time.monotonic(), None
         while True:
             self.gate.check(token)
             left = seconds - (time.monotonic() - began)
             yes, no = self._compare(wanted, lambda: self._label_at(wanted.point or (0, 0), left))
             waited = round(time.monotonic() - began, 2)
-            if not no:
+            if new and old is None:
+                old = [] if no or not wanted.label or self._changed_at(wanted.point or (0, 0)) else yes
+            if not no and yes != old:
                 return Outcome("met", " and ".join(yes), waited)
+            if no:
+                old = []  # it was gone for a moment, so what comes now is new
             if interrupted():
                 return Outcome("interrupted", "the run was paused first", waited)
+            if waited >= seconds and not no:
+                return Outcome("already", " and ".join(yes) + ", with no sign that it changed since before the last input", waited)
             if waited >= seconds:
                 return Outcome("timed_out", " and ".join(no), waited)
             self.gate.wait(min(EXPECT_POLL_SECONDS, seconds - waited), token)
+
+    def _whole_screen(self) -> Frame | None:
+        """A picture to compare with. The model never sees it, and a run does not fail for want of it."""
+        try:
+            return self.driver.capture(self.log.frame.monitor.id if self.log.frame else None)
+        except Exception:
+            return None
+
+    def _changed_at(self, point: tuple[int, int]) -> bool:
+        """Whether the screen around a point differs from before the last input. Without any input there is no before."""
+        if not self.log.sent:
+            return True
+        old, new = self.log.before, self._whole_screen()
+        if old is None or new is None:
+            return False
+        if old.monitor != new.monitor or len(old.rgb) != len(new.rgb) or not new.shows(*point):
+            return True
+        across, down = int((point[0] - new.left) * new.scale_x), int((point[1] - new.top) * new.scale_y)
+        near = np.s_[max(0, down - LABEL_REACH[1]):down + LABEL_REACH[1], max(0, across - LABEL_REACH[0]):across + LABEL_REACH[0]]
+        first, second = (np.frombuffer(frame.rgb, dtype=np.uint8).reshape(new.scaled_height, new.scaled_width, 3)[near] for frame in (old, new))
+        return not np.array_equal(first, second)
 
     def point(self, arguments: Mapping[str, Any], x: str = "x", y: str = "y") -> tuple[int, int]:
         frame, space = self.frame_for(arguments), self.log.space
@@ -2024,7 +2082,7 @@ def _observe(runtime: ComputerRuntime, name: str, args: dict[str, Any], window: 
     if seconds < 0 or seconds > WAIT_MAX_SECONDS:
         raise ComputerUseError("Wait is outside the allowed range")
     if wanted is not None:
-        outcome = runtime.await_result(wanted, seconds, token)
+        outcome = runtime.await_result(wanted, seconds, token, new=True)
         runtime.record(ActionRecord(name, args, window=window, result=f"waited {outcome.seconds}s",
                                     preview="Waited for a result", expected=outcome))
         return {"ok": True, "waited": outcome.seconds, "expected": outcome.status, "observed": outcome.text}
@@ -2075,6 +2133,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         if runtime.log.mode and runtime.log.expected is None:
             if name != "computer.focus" and not (name == "computer.key" and driver.keys.system(combo)):
                 raise TargetChanged()
+        before = runtime._whole_screen()  # ahead of the last look at the target, so that no time passes after it
         gate = runtime.return_to_expected(token, point, drop)
         try:
             action.window = str(driver.active_window().get("title") or "")
@@ -2083,6 +2142,7 @@ def run_computer_tool(name: str, params: Mapping[str, Any]) -> dict[str, Any]:
         if action.expectation is not None:
             action.expected = runtime.already(action.expectation)
         driver.delivered = 0
+        runtime.log.sent, runtime.log.before = True, before
         if name == "computer.move":
             driver.move(*point, gate, token)
             action.result = f"moved to {point[0]},{point[1]}"
