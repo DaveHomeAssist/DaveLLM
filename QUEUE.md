@@ -223,17 +223,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` After a click that misses in a close-up, the hint gives the place on the whole screenshot that comes next, on both scales. A test failed first. What asks for approval stays as it is. No model and no desktop.
   - `notes:` Done 2027-01-02 by claude:cloud. After a miss in a close-up the model is now told the place on the screenshot of the whole screen, on both point scales. Four tests failed before the change and pass now. Approvals are untouched. [Main CI 53257334552](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53257334552), six jobs passed. No model and no desktop.
 
-- [ ] **DLQ-140**: Stop a wait for "Saved" from accepting "Not saved" or an old "Saved"
-  - `status:` `claimed`
+- [x] **DLQ-140**: Stop a wait for "Saved" from accepting "Not saved" or an old "Saved"
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T05:49:51+00:00`
-  - `lease_until:` `2027-01-02T08:49:51+00:00`
-  - `branch_or_pr:` `claude/project-thread-d6bx0c`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `81fe233` (PR 163)
   - `source:` found by DLQ-138, part of the sprint Dave started on 2027-01-01
   - `depends_on:` DLQ-138
   - `done_when:` A Computer Use wait that names a label is not met by a label that denies it, such as "Not saved" or "Unsaved", nor by one that was already there before the last input. It still accepts a label with more words, such as "Saved N2", and one that changes while it waits. Tests fail before the change. What must ask first stays as it is. No model, no desktop.
-  - `notes:` Only `davellm_computer_use.py` outside `nearby()`. The loop file and `nearby()` belong to DLQ-139.
+  - `notes:` Done 2027-01-02 by claude:cloud. 16 tests failed before the change and pass since. A label has to hold the same whole words with no "not" or "failed" nobody asked for, and `computer.wait` takes one that was there from the start only when the screen around it changed since just before the last input. [CI 53259504218](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53259504218) on main, six jobs passed. Each input takes one more picture for this. On GitHub's Mac that once took longer than the 0.3 seconds a desktop test waited before it pressed Stop, so the Mac and Windows tests now press it once input is going. Limits: only English denials are known, and an app that writes the same "Saved" twice cannot prove the second. Approvals are unchanged. No model and no person's computer. Nothing here touches the router Mac.
 
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`
