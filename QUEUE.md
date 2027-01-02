@@ -175,6 +175,18 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` A versioned manifest lists the planned trials before collection, an independent grader judges the event record, and both reports are held to the same manifest. Offline on Linux, 53 pictures and eight simulated tasks with perfect, wrong, unsafe and interrupted actors, two replays each (488), give the expected classes with no variance. Every altered digest, missing row, leaked sentinel and reordered decision is rejected, one of each for every family. No model and no desktop.
   - `notes:` Done 2027-01-02 by claude:cloud. All 488 replays gave the expected class twice and every planted corruption was rejected; the gate is `tests/test_computer_evidence.py`. [CI 53250685544](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53250685544) on main, six jobs passed. Use and limits: [evidence/README.md](benchmarks/computer_use/evidence/README.md). Scripted actors only: no model and no real window has produced a record yet, and a seal shows damage, not who wrote a record. The codex/cu-* branches are left alone. 1A and 2A are not started. Nothing here touches the router Mac.
 
+- [ ] **DLQ-137**: Aim at invented targets on awkward displays, offline
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T05:06:00+00:00`
+  - `lease_until:` `2027-01-02T08:06:00+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` package 1A of [COMPUTER_USE_QUALIFICATION.md](docs/COMPUTER_USE_QUALIFICATION.md), part of the sprint Dave started on 2027-01-01
+  - `depends_on:` DLQ-134
+  - `done_when:` Separate invented scenes cover mixed monitor origins, noninteger scale, small labels, cropped controls, dark themes and absent controls, with hit boxes that do not come from the product. The normalized, pixel and zoom transforms agree with a coordinate oracle computed separately. Each trial records the lineage of its frame, the target box, the aim error in pixels and as a fraction of the target width, corrections, abstentions and approvals. The Harbor replay still passes unchanged. No model and no desktop.
+  - `notes:` Scripted actors only. The Harbor and Bracken folders and the codex/cu-* branches are left alone. 2A is a separate task.
+
 - [x] **DLQ-135**: Land or drop the cursor in macOS Computer Use captures
   - `status:` `done`
   - `priority:` `P2`
