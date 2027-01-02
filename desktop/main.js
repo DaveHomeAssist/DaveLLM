@@ -238,6 +238,7 @@ function createWindow() {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
   });
   win.loadURL(API_BASE);
+  return win;
 }
 
 async function startDesktop() {
@@ -256,9 +257,10 @@ async function startDesktop() {
       }
     });
     await registerStopHotkey();
-    createWindow();
+    const win = createWindow();
+    // Counted from the end of the page load, loaded or failed: on a slow machine the load alone can take seconds.
     const smokeExitMs = Number(process.env.DAVE_ELECTRON_SMOKE_EXIT_MS || 0);
-    if (smokeExitMs > 0) setTimeout(() => app.quit(), smokeExitMs);
+    if (smokeExitMs > 0) win.webContents.once("did-stop-loading", () => setTimeout(() => app.quit(), smokeExitMs));
   } catch (error) {
     dialog.showErrorBox("DaveLLM startup failed", error.message);
     app.quit();

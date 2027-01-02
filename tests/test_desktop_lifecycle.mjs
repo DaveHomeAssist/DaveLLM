@@ -172,15 +172,16 @@ async function startedDesktop({ proof = (options) => proofHeaders(options, "fixt
   const inject = [];
   const windows = [];
   const failures = [];
+  let quits = 0;
   const app = new EventEmitter();
   app.requestSingleInstanceLock = () => true;
-  app.quit = () => {};
+  app.quit = () => { quits += 1; };
   app.whenReady = () => Promise.resolve();
   class BrowserWindow {
     constructor(options) {
       this.options = options;
       this.loaded = [];
-      this.webContents = { setWindowOpenHandler() {}, on() {} };
+      this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {} });
       windows.push(this);
     }
     loadURL(url) { this.loaded.push(url); }
@@ -228,7 +229,7 @@ async function startedDesktop({ proof = (options) => proofHeaders(options, "fixt
   for (let i = 0; i < 20 && windows.length === 0; i += 1) await turn();
   // What the engine is told for one request of the page.
   const pageRequest = () => new Promise((resolve) => inject[0]({ requestHeaders: {} }, resolve));
-  return { windows, failures, asked, pageRequest };
+  return { windows, failures, asked, pageRequest, quits: () => quits };
 }
 
 test("the key goes only to a backend that proved it holds the same key", async () => {
@@ -288,6 +289,16 @@ test("the window is sandboxed, isolated and without Node, and loads the local ba
     sandbox: true,
   });
   assert.deepEqual(windows[0].loaded, ["http://127.0.0.1:8000"]);
+});
+
+test("a timed start counts from the end of the page load, however slow the machine is", async () => {
+  const { windows, quits } = await startedDesktop({ env: { DAVE_ELECTRON_SMOKE_EXIT_MS: "20" } });
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  await wait(80);
+  assert.equal(quits(), 0, "the shell ended while its page was still loading");
+  windows[0].webContents.emit("did-stop-loading");
+  await wait(80);
+  assert.equal(quits(), 1);
 });
 
 // Runs the preload the way a sandboxed window does: it can ask for electron and nothing else.

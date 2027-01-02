@@ -114,7 +114,8 @@
         "The slowest CI job is over the 12 minutes DLQ-110 reached: 13 min 10 s in run 53259504218 and 13 min 3 s in run 53257334552, both Python 3.12. In seven earlier runs of the window it took from 6 min 22 s to 11 min 54 s, and which version is slowest changes from run to run (DLQ-146)",
         "The search for a missed control steps 32 pixels at a time and passes over one that shows only 13 (DLQ-137, its known_limit test); the person is asked and nothing is sent (DLQ-147)",
         "A refused first message leaves an empty chat in the router's memory (noted with DLQ-123, not looked at again here; DLQ-148)",
-        "The browser cases of the Bracken field station were skipped in every CI run until ddd9146 (DLQ-138)"
+        "The browser cases of the Bracken field station were skipped in every CI run until ddd9146 (DLQ-138)",
+        "The start check of the real desktop shell ended the shell 6 seconds after its window opened, also when a slow Windows runner was still loading the page. That failed the first CI run of this review (53261655688). The time now counts from the end of the page load (desktop/main.js, only with DAVE_ELECTRON_SMOKE_EXIT_MS set)"
       ],
       "nextWindow": "2027-01-02 to 2027-01-15, defined in the first three phases of this file and in QUEUE.md (DLQ-141 to DLQ-149). None of its tasks is started by this review.",
       "limits": "A review of records, code and CI. No installed router was read, no model was run and nothing was started on a host. Three things were in progress on the router Mac in other sessions that night and are recorded as in progress, not as results: its update, Auto's picks with a real model, and a practice window run."

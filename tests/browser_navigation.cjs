@@ -52,7 +52,7 @@ contextBridge.exposeInMainWorld("__fixtureSandbox__", {
 // while the real shell runs (shell is set then), so a page that asks for one of them in another case
 // still counts as unexpected.
 const shellApi = new Map([["/health", { status: "ok" }], ["/computer/status", { enabled: false }]]);
-// How long the shell is watched after it opens its window.
+// How long the shell is watched after its page has loaded.
 const shellStartMs = 6000;
 let shell = null;
 const blocked = [];
