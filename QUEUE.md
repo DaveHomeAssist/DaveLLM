@@ -121,12 +121,12 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `notes:` It took 13 min 3 s and 13 min 10 s in [53257334552](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53257334552) and [53259504218](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53259504218). 694 of the 790 seconds were the Tests step on Python 3.12; the same step took 278 on 3.14. Measure first whether the runner or the new tests make the difference.
 
 - [ ] **DLQ-147**: Find a missed control that shows only a thin strip
-  - `status:` `open`
+  - `status:` `claimed`
   - `priority:` `P3`
-  - `claimed_by:` `none`
-  - `claimed_at:` `none`
-  - `lease_until:` `none`
-  - `branch_or_pr:` `none`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T07:38:16+00:00`
+  - `lease_until:` `2027-01-02T09:38:16+00:00`
+  - `branch_or_pr:` `claude/project-thread-d6bx0c`
   - `source:` DLQ-137, its `known_limit` test
   - `depends_on:` none
   - `done_when:` After a miss, the search finds a control of which 13 pixels show, and the click on the outermost half pixel at the right and bottom edge is settled or named as a limit. What must ask first stays as it is. The test changes together with the code.
