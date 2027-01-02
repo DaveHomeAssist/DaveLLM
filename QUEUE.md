@@ -144,6 +144,17 @@ Defined by DLQ-128 and not started by it. The tasks that wait on Dave stay where
   - `done_when:` A first message refused for the budget or its size leaves no chat behind, in memory, in the file or in the list, on `/chat` and `/chat/stream`. A test fails first.
   - `notes:` Done 2027-01-02 by claude:cloud. The chat is made only after nothing refuses its first message. The tests failed first on both routes. [CI 53268987204](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53268987204) on main, six jobs passed. Not on an installed router yet.
 
+- [ ] **DLQ-151**: Ask the model again when Ollama cannot read its tool call
+  - `status:` `claimed`
+  - `priority:` `P1`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T18:58:30+00:00`
+  - `lease_until:` `2027-01-02T20:58:30+00:00`
+  - `branch_or_pr:` `claude/project-thread-woqrhg`
+  - `source:` tool probe through Auto on the router Mac, 2027-01-02: the 35B failed the machines request in two of four tries, because Ollama answered HTTP 500 for a malformed tool call
+  - `depends_on:` DLQ-133
+  - `done_when:` A tool run asks once more in the same step after that answer, and only after that one. A second one ends the run as before. Evaluation and Computer Use runs are as they were. Tests failed first.
+
 - [x] **DLQ-150**: Add read cases so the perception gate can be passed
   - `status:` `done`
   - `priority:` `P1`
