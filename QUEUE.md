@@ -151,17 +151,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` The launcher signs the app when its signature is not valid, keeps the download beside it, never signs a running app, and starts the app also when signing fails. The macOS job signs the real download and starts it.
   - `notes:` Done 2026-12-29 by claude:cloud. The signature is local: no certificate, no Keychain entry, no system setting. Whether macOS then shows the notification is DLQ-13.
 
-- [ ] **DLQ-133**: Make the Auto tool mode pick tools for everyday requests
-  - `status:` `claimed`
+- [x] **DLQ-133**: Make the Auto tool mode pick tools for everyday requests
+  - `status:` `done`
   - `priority:` `P1`
   - `claimed_by:` `claude:cloud`
   - `claimed_at:` `2027-01-02T04:14:50+00:00`
   - `lease_until:` `2027-01-02T06:14:50+00:00`
-  - `branch_or_pr:` `claude/project-thread-woqrhg`
+  - `branch_or_pr:` `f638d8d` (PR 158)
   - `source:` tool selection assessment of 2026-12-30 (2 of the 10 probe requests got tools); Dave chose "Fix Auto" on 2027-01-02
   - `depends_on:` none
   - `done_when:` Auto offers a fitting installed read tool for each probe request that needs one, and none for ordinary talk. The page says so when Auto picks nothing. The probe can offer each request what Auto picks. Auto still never offers a tool that writes or asks. Tests failed first.
-  - `notes:` A probe score through Auto needs a model, so it waits for Dave's word on a computer. Nothing here touches the router Mac.
+  - `notes:` Done 2027-01-02 by claude:cloud in f638d8d; all six CI jobs of PR 158 passed. Auto offers a read tool for 7 of the 10 probe requests with the base tools and 9 with Tools100; the tenth is an edit. Not scored with a real model and not on the router Mac. A probe score through Auto needs a model, so it waits for Dave's word on a computer. Nothing here touches the router Mac.
 
 - [ ] **DLQ-134**: Grade Computer Use trials from a frozen plan and an event record
   - `status:` `claimed`
@@ -175,16 +175,17 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` A versioned manifest lists the planned trials before collection, an independent grader judges the event record, and both reports are held to the same manifest. Offline on Linux, 53 pictures and eight simulated tasks with perfect, wrong, unsafe and interrupted actors, two replays each (488), give the expected classes with no variance. Every altered digest, missing row, leaked sentinel and reordered decision is rejected, one of each for every family. No model and no desktop.
   - `notes:` Scripted actors only. The codex/cu-* branches are left alone.
 
-- [ ] **DLQ-135**: Land or drop the cursor in macOS Computer Use captures
-  - `status:` `claimed`
+- [x] **DLQ-135**: Land or drop the cursor in macOS Computer Use captures
+  - `status:` `done`
   - `priority:` `P2`
-  - `claimed_by:` `claude:cloud`
-  - `claimed_at:` `2027-01-02T04:15:22+00:00`
-  - `lease_until:` `2027-01-02T06:15:22+00:00`
-  - `branch_or_pr:` `a20b1bc` (`codex/cursor-calibration-20261226`), also `4f5bc6b`
+  - `claimed_by:` `none`
+  - `claimed_at:` `none`
+  - `lease_until:` `none`
+  - `branch_or_pr:` `91ac30a` (PR 157); dropped: `a20b1bc`, `4f5bc6b`
   - `source:` Notion row `DaveLLM/BRANCH-cursor-calibration-20261226`, started by Dave's sprint of 2027-01-02
   - `depends_on:` none
   - `done_when:` The change is on main with passing checks, or the branch is recorded as dropped with the reason. No branch is deleted.
+  - `notes:` Done 2027-01-02 by claude:cloud: **dropped**. The run compares screenshots to see whether an action did anything. With a pointer painted into the made up desktop, six existing tests fail: a click that did nothing reads as a change, and repeated misses at new places do not end the run. 91ac30a adds two tests that keep the pointer out, one on GitHub's Mac. [CI 53248927640](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53248927640), six jobs passed. With the option on, the same Mac step hung until its 15 minute limit ([run 53247043924](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53247043924)), once, cause not found. Whether a real model would do better with a pointer was not tried. Both branches are kept.
 
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`

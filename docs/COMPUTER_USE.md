@@ -118,7 +118,7 @@ Stop and Pause end every one of these waits.
 
 ### When nothing changes
 
-After every action DaveLLM compares the new screenshot with the one before it. If they still match after that wait, it tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count. A single left click on a text field gets a different note: a field that was already active looks the same after a click, so the model is told to type rather than to try another way. It still counts toward the 5.
+After every action DaveLLM compares the new screenshot with the one before it. If they still match after that wait, it tells the model that nothing changed, so it tries something else instead of repeating the click. An action that only goes back to the screen before that, such as opening and closing the same menu, counts toward the 5 as well. Looking and waiting do not count. Screenshots do not show the mouse pointer on Windows or a Mac: with it, a click that did nothing would differ from the picture before it, because the pointer moved (DLQ-135). A single left click on a text field gets a different note: a field that was already active looks the same after a click, so the model is told to type rather than to try another way. It still counts toward the 5.
 
 ### When the model answers with nothing
 
