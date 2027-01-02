@@ -211,6 +211,18 @@ The table is a snapshot of that time. Each task's own `status` line is what coun
   - `done_when:` A delayed save simulator with a virtual clock for Stage notes tells sent, pending, confirmed, rejected and unknown effects apart. Scripted actors cover append and replacement, Unicode and shortcuts, drags and scrolls, short Saving labels, a late commit, a lost reply, a control replaced by one of the same name and focus taken before Enter. Three notes need three distinct commits in order and no Send. The existing grader judges it. The eight Bracken cases run and do not skip. No model, no desktop, no change to the loop or the grader. Joining it to the run waits for 1B.
   - `notes:` Done 2027-01-02 by claude:cloud. 25 cases with seven scripted actors, twice each, give the expected verdict every time, and the DLQ-134 grader judges the same trials; the gate is `tests/test_computer_delayed_form.py`. [CI 53253926837](https://github.com/DaveHomeAssist/DaveLLM/actions/runs/53253926837) on main, six jobs passed. The Bracken browser cases had been skipped in every CI run; the browser job now runs all 59 tests and fails on a skip. Use and limits: [delayed_form/README.md](benchmarks/computer_use/delayed_form/README.md). Found and not fixed: waiting for the label "Saved" is also met by "Not saved" and by the label of the save before. No model and no real window. Integration waits for 1B. Nothing here touches the router Mac.
 
+- [ ] **DLQ-139**: Point the hint after a miss in a close-up at the whole screen
+  - `status:` `claimed`
+  - `priority:` `P2`
+  - `claimed_by:` `claude:cloud`
+  - `claimed_at:` `2027-01-02T05:49:16+00:00`
+  - `lease_until:` `2027-01-02T07:49:16+00:00`
+  - `branch_or_pr:` `none`
+  - `source:` found by DLQ-137, assigned by the coordinator in the sprint Dave started on 2027-01-01
+  - `depends_on:` DLQ-137
+  - `done_when:` After a click that misses in a close-up, the hint gives the place on the whole screenshot that comes next, on both scales. A test failed first. What asks for approval stays as it is. No model and no desktop.
+  - `notes:` Only writer of davellm_computer_loop.py and `nearby` in davellm_computer_use.py until this closes. DLQ-138's thread knows.
+
 - [ ] **DLQ-128**: Review the window and define the next
   - `status:` `blocked`
   - `priority:` `P2`
