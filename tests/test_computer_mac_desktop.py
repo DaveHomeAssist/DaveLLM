@@ -112,6 +112,16 @@ def desktop(target):
     configure_runtime(False)
 
 
+def stop_once_sent(runtime, batches):
+    """Stop from another thread once the running action has sent that much, so Stop meets real input on a machine of any speed."""
+    def watch():
+        deadline = time.monotonic() + 20
+        while runtime.driver.delivered < batches and time.monotonic() < deadline:
+            time.sleep(0.001)
+        runtime.stop()
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def grid(runtime, point):
     frame = runtime.log.frame
     return {
@@ -190,7 +200,7 @@ def test_focus_brings_the_window_forward_and_an_unknown_one_is_an_error(desktop)
 
 
 def test_stop_cuts_typing_short(desktop, target):
-    threading.Timer(0.3, desktop.stop).start()
+    stop_once_sent(desktop, 3)
     with pytest.raises(StoppedError):
         run_computer_tool("computer.type", {"text": "abcdefghij" * 150})
     time.sleep(1)
@@ -203,10 +213,11 @@ def test_stop_cuts_typing_short(desktop, target):
 def test_stop_during_a_drag_lets_go_of_the_button(desktop, target):
     spots = target.read()["spots"]
     here, there = grid(desktop, spots["Notes"]), grid(desktop, spots["Archive"])
-    threading.Timer(0.2, desktop.stop).start()
+    stop_once_sent(desktop, 3)  # the pointer moved, the button went down and the drag began
     with pytest.raises(StoppedError):
         for _ in range(20):
             run_computer_tool("computer.drag", {**here, "x2": there["x"], "y2": there["y"]})
+    assert desktop.log.history[-1].status == "partial"
     time.sleep(0.2)
     assert held(desktop.driver) == []
 

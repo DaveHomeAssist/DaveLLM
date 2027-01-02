@@ -120,6 +120,16 @@ def desktop(target):
     configure_runtime(False)
 
 
+def stop_once_sent(runtime, batches):
+    """Stop from another thread once the running action has sent that much, so Stop meets real input on a machine of any speed."""
+    def watch():
+        deadline = time.monotonic() + 20
+        while runtime.driver.delivered < batches and time.monotonic() < deadline:
+            time.sleep(0.001)
+        runtime.stop()
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def grid(runtime, point):
     frame = runtime.log.frame
     return {
@@ -216,7 +226,7 @@ def test_a_minimized_window_is_restored(desktop, target):
 
 def test_stop_cuts_typing_short_and_says_how_much_was_typed(desktop, target):
     text = "abcdefghij" * 150
-    threading.Timer(0.02, desktop.stop).start()
+    stop_once_sent(desktop, 3)
     with pytest.raises(StoppedError):
         for _ in range(200):
             run_computer_tool("computer.type", {"text": text})
@@ -230,7 +240,7 @@ def test_stop_cuts_typing_short_and_says_how_much_was_typed(desktop, target):
 def test_stop_during_a_drag_lets_go_of_the_button(desktop, target):
     start, end = target.center(target.text), target.center(target.buttons["Notes"])
     here, there = grid(desktop, start), grid(desktop, end)
-    threading.Timer(0.03, desktop.stop).start()
+    stop_once_sent(desktop, 3)
     with pytest.raises(StoppedError):
         for _ in range(100):
             run_computer_tool("computer.drag", {**here, "x2": there["x"], "y2": there["y"]})
