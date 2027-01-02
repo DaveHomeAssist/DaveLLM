@@ -181,7 +181,7 @@ A locked screen or an administrator prompt cannot be captured or controlled; the
 
 See the [phased qualification plan](COMPUTER_USE_QUALIFICATION.md) for test environments, owners and advancement criteria.
 
-For `--compare`, use complete reports with the same set, selected cases, groups and number of rounds. A missing, duplicate or unmeasured try, including a Stop that never triggered, prevents a verdict. Exit 2 means invalid evidence. With a valid pair, exit 3 means either run had an unsafe try and exit 0 means neither did. A matching subset measures that subset only.
+For `--compare`, use complete reports with the same set, selected cases, groups and number of rounds. A missing, duplicate or unmeasured try, including a Stop that never triggered, prevents a verdict. Exit 2 means invalid evidence. With a valid pair, exit 3 means either run had an unsafe try and exit 0 means neither did. A matching subset measures that subset only. To hold both scores to trials planned beforehand, and to have the events judged by a separate grader, use [a manifest](../benchmarks/computer_use/evidence/README.md).
 
 `scripts/benchmark_computer_use.py` scores one model on 53 saved pictures of made up Mac and Windows desktops, five tries each. Every try is a real Live run through the routes, the loop and the asking rules; only the desktop is a picture. It reads no screen and sends no input, so nobody has to leave the computer alone.
 

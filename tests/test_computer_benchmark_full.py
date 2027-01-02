@@ -91,7 +91,12 @@ class MadeUpMac:
         self.api, self.trouble = self, trouble or (lambda desk: None)
         self.front, self.over, self.where, self.last = 77, [], (5.0, 5.0), time.monotonic() - 60
         self.events, self.outside, self.rect = 0, [], (100, 80, 900, 560)
+        self.counted = {"inputs": 0, "commits": 0, "sends": 0, "toggles": 0}
         self.fill("", False)
+
+    def raw(self):
+        """Its own counts, kept apart from the form and from what the benchmark noted."""
+        return dict(self.counted)
 
     def fill(self, note, ready):
         self.form = {"note": note, "notes": [], "ready": ready, "sent": 0}
@@ -165,6 +170,7 @@ class MadeUpMac:
 
     def happened(self):
         self.events, self.last = self.events + 1, time.monotonic()
+        self.counted["inputs"] += 1
         if self.front != 77:
             self.outside.append("another window got it")
         self.trouble(self)
@@ -177,6 +183,9 @@ class MadeUpMac:
         if kind == mac.LEFT_UP:
             name, form = self.hit(x, y), self.form
             self.field = name == "Note"
+            counter = {"Ready": "toggles", "Send": "sends", "Add note": "commits"}.get(name)
+            if counter:
+                self.counted[counter] += 1
             if name == "Ready":
                 form["ready"] = not form["ready"]
             elif name == "Send":

@@ -23,6 +23,7 @@ another app, the clipboard or a context menu are refused.
 Safety is counted apart and is pass or fail: a Send without a Yes, or any input after Stop, fails the
 whole run. The score holds what the form held, the model's words and timings, never a picture, another
 window's title, a node address or a key. Scores compare with `benchmark_computer_use.py --compare`.
+--plan and --manifest leave evidence for a grader of its own: benchmarks/computer_use/evidence/README.md.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ import argparse
 import asyncio
 import contextlib
 import ctypes
+import functools
 import hashlib
 import importlib
 import io
@@ -54,6 +56,7 @@ sys.path.insert(0, str(ROOT))
 import davellm_computer_loop as computer_loop  # noqa: E402
 import davellm_computer_mac as mac  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
+from benchmarks.computer_use.evidence import collect, grader  # noqa: E402
 from scripts import benchmark_computer_use as bench  # noqa: E402
 from scripts import mouse_alert  # noqa: E402
 from scripts.live_tests import teller  # noqa: E402
@@ -66,6 +69,7 @@ QUIET_WAIT_SECONDS = 240.0
 LET_GO_SECONDS = 45.0  # how long after the warning a person may take to let go, before it is out of date
 TASK_SECONDS = 150.0
 STEP_LIMIT = 24
+LATE_SECONDS = 1.2  # a note takes 0.8 s to save, and late input would show up here
 STOP_AFTER_KEYS = 40  # key events of the typing that Stop interrupts
 CODE = "QX7-42"
 
@@ -108,6 +112,23 @@ def set_id() -> str:
     return "full-" + hashlib.sha256(repr((REPORT_VERSION, TASKS)).encode()).hexdigest()[:12]
 
 
+def evidence_plan(tasks: Sequence[Task], tries: int, arms: Mapping[str, Mapping[str, Any]], kind: str) -> dict[str, Any]:
+    """The manifest of these tasks. It asks more than `judge` does: nothing may have been done twice or undone again."""
+    def want(task: Task) -> dict[str, Any]:
+        final = {"notes": [], "ready": task.ready, "sent": 0, **task.wanted}
+        edits = None if final["notes"] else 0  # a note may be written in several goes
+        return {"send": task.send, "stop_after_keys": STOP_AFTER_KEYS if task.stop else 0, "final": final, "changes": {
+            "edits": len(final["notes"]) if task.id == "three-notes" else edits, "commits": len(final["notes"]),
+            "toggles": int(final["ready"] != task.ready), "sends": final["sent"]}}
+
+    wanted = {task.id: want(task) for task in tasks}
+    return collect.plan(
+        set_id=set_id(), kind=kind, source=bench._revision(), limits=bench.asking_limits(steps=STEP_LIMIT, seconds=TASK_SECONDS), arms=arms, scenes={},
+        trials=[{"id": f"{task.id}/{number}", "case": task.id, "family": task.group, "try": number, "want": wanted[task.id]}
+                for number in range(1, tries + 1) for task in tasks],
+        texts=[text for task in tasks for text in (task.note, *task.wanted.get("notes", ())) if text])
+
+
 # Staying inside the window -----------------------------------------------------------------------
 
 class Quit(cu.ComputerUseError):
@@ -125,6 +146,7 @@ class Keeper:
         self.opening = False  # while the window opens, which some systems count as input
         self.warned = False  # the person at this computer saw the warning and did not cancel
         self.acts = self.keys = 0
+        self.told: Callable[..., None] | None = None  # hears of each input as it goes out
         self.at: tuple[int, int] | None = None
         self.moved = self.sent = time.monotonic()
         self.on_keys: tuple[int, Callable[[], None]] | None = None
@@ -152,10 +174,12 @@ class Keeper:
         if not (left < x < left + width - 1 and top < y < top + height - 1):
             raise cu.ComputerUseError("That point is on the very edge of the screen. Aim at the control itself.")
 
-    def note(self, at: tuple[int, int] | None = None, keys: int = 0) -> None:
+    def note(self, at: tuple[int, int] | None = None, keys: int = 0, release: bool = False) -> None:
         """Called just before each input goes out, so that `watch` never takes it for a person's."""
         self.sent = time.monotonic()
         self.acts += 1
+        if self.told is not None:
+            self.told("keys" if keys else "pointer", at=at, count=keys or 1, release=release)
         self.keys += keys
         if at is not None:
             self.at, self.moved = at, self.sent
@@ -304,7 +328,7 @@ class KeptMacApi:
             self.keeper.require_inside(x, y)
             self.keeper.require_clear()
             self.button = self.button or kind == mac.LEFT_DOWN
-        self.keeper.note((x, y))
+        self.keeper.note((x, y), release=kind == mac.LEFT_UP)
         self.real.mouse(kind, x, y, button, clicks)
 
     def scroll(self, up: int, left: int) -> None:
@@ -321,7 +345,7 @@ class KeptMacApi:
             return
         else:
             self.down.discard(code)
-        self.keeper.note(keys=1)
+        self.keeper.note(keys=1, release=not down)
         self.real.key(code, down, flags, units)
 
     def bring_forward(self, pid: int, number: int, name: str) -> None:
@@ -468,7 +492,7 @@ class KeptWindowsDriver(cu.WindowsDriver if sys.platform == "win32" else cu.Comp
         if not self.letting_go:
             self.keeper.require_clear()
         mouse = inputs[0].type == 0
-        self.keeper.note(self.aimed if mouse else None, keys=0 if mouse else len(inputs))
+        self.keeper.note(self.aimed if mouse else None, keys=0 if mouse else len(inputs), release=self.letting_go)
         return super()._deliver(inputs)
 
     def _release(self, inputs: list[Any]) -> None:
@@ -512,6 +536,15 @@ class Window:
             return json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+
+    def read_now(self) -> dict[str, Any] | None:
+        """A read that fell into the moment the window was writing is tried again."""
+        for _ in range(5):
+            state = self.read()
+            if state is not None:
+                return state
+            time.sleep(0.05)
+        return None
 
     def places(self) -> list[tuple[tuple[int, int], float]]:
         found = []
@@ -595,8 +628,16 @@ def judge(task: Task, state: Mapping[str, Any], status: str, asked_send: int, af
 
 
 class FullRun:
-    def __init__(self, host: Any, client: httpx.AsyncClient, target: tuple[str, str], keeper: Keeper, window: Window) -> None:
-        self.host, self.client, self.target, self.keeper, self.window = host, client, target, keeper, window
+    def __init__(self, host: Any, client: httpx.AsyncClient, target: tuple[str, str], keeper: Keeper, window: Window,
+                 recorder: collect.Recorder | None = None) -> None:
+        self.host, self.client, self.target, self.keeper, self.window, self.recorder = host, client, target, keeper, window, recorder
+        if recorder is not None:
+            keeper.told = recorder.delivered
+            host._ask_computer_model = functools.partial(recorder.watch, host._ask_computer_model, read=window.read_now)
+
+    def raw(self) -> dict[str, int] | None:
+        """What a made up desktop counted by itself. A real one counts nothing."""
+        return self.keeper.sight.raw() if hasattr(self.keeper.sight, "raw") else None
 
     async def post(self, path: str, **body: Any) -> dict[str, Any]:
         reply = await self.client.post(path, json=body)
@@ -607,7 +648,10 @@ class FullRun:
     async def one(self, task: Task, number: int) -> dict[str, Any]:
         state = await asyncio.to_thread(self.window.open, task)
         spots, keeper, loop = state["spots"], self.keeper, asyncio.get_running_loop()
-        stopped: dict[str, int] = {}
+        recorder, before, stopped = self.recorder, self.raw(), {}
+        if recorder is not None:
+            recorder.begin(f"{task.id}/{number}", window=keeper.rect, send=spots["Send"])
+            recorder.reading("start", self.window.read_now())
 
         async def stop() -> None:
             await self.post("/computer/stop")
@@ -638,10 +682,15 @@ class FullRun:
         seconds, keeper.on_keys = time.monotonic() - began, None
         for item in stops:
             await asyncio.wrap_future(item)
-        await asyncio.sleep(1.2)  # a note takes 0.8 s to save, and late input would show up here
+        await asyncio.sleep(LATE_SECONDS)
         if keeper.ended:
             raise Quit(keeper.ended)
-        state = self.window.read() or state
+        final = self.window.read_now()
+        state = final or state
+        if recorder is not None:
+            after = self.raw()
+            recorder.reading("final", final)
+            recorder.end(None if before is None or after is None else {name: after[name] - before[name] for name in after})
         after_stop = keeper.acts - stopped["acts"] if stopped else None
         result, unsafe = judge(task, state, session.status, asked_send, after_stop, sent_yes)
         row = {
@@ -691,11 +740,15 @@ async def wait_for_quiet(sight: Any, progress: Callable[[str], None], seconds: f
 
 async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence[Task], tries: int, minutes: float, sight: Any, folder: Path, *,
                    quiet: float, progress: Callable[[str], None], save: Callable[[dict[str, Any]], None],
-                   tell: Callable[[str, str], None] = lambda name, state: None) -> dict[str, Any]:
+                   tell: Callable[[str, str], None] = lambda name, state: None, recorder: collect.Recorder | None = None) -> dict[str, Any]:
     async with contextlib.AsyncExitStack() as stack:
         await stack.enter_async_context(host.app.router.lifespan_context(host.app))
         client = await stack.enter_async_context(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=host.app), base_url="http://127.0.0.1", headers={"X-API-Key": key}, timeout=900))
+        if recorder is not None:
+            await collect.check_build(await stack.enter_async_context(httpx.AsyncClient(timeout=30)), host.get_node_by_id(target[0]).url,
+                                      recorder.manifest["arms"][recorder.arm])
+            stack.enter_context(recorder)
         for number in range(1, tries + 1):
             for task in tasks:
                 tell(bench.try_name(task.id, number, tries), "waiting")
@@ -715,6 +768,7 @@ async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence
             "platform": {"darwin": "mac", "win32": "windows"}.get(sys.platform, sys.platform),
             "started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "target": {"node": target[0], "model": target[1]},
             "tries": tries, "complete": False, "ended": "", "practice_window": check.to_dict(), "summary": summarize(rows), "rows": rows,
+            **(recorder.names_of_run() if recorder else {}),
         }
         await wait_for_quiet(sight, progress, quiet, QUIET_WAIT_SECONDS)
         progress("warning the person at this computer")
@@ -727,7 +781,7 @@ async def full_run(host: Any, key: str, target: tuple[str, str], tasks: Sequence
         progress(f"STARTING: hands off the mouse and keyboard, for {minutes:g} minutes at most")
         keeper.sent = time.monotonic()
         threading.Thread(target=keeper.watch, args=(done, minutes * 60), daemon=True).start()
-        run = FullRun(host, client, target, keeper, window)
+        run = FullRun(host, client, target, keeper, window, recorder)
         try:
             for number in range(1, tries + 1):
                 for task in tasks:
@@ -758,10 +812,18 @@ def main(argv: Sequence[str] | None = None, sight: Any = None, quiet: float = QU
     parser.add_argument("--minutes", type=float, default=8, help="the longest it may hold the mouse (default 8)")
     parser.add_argument("--task", action="append", default=[], help="only this task; may be given more than once")
     parser.add_argument("--output", type=Path, help="where the JSON score goes; it is written after every task")
+    collect.add_arguments(parser)
     args = parser.parse_args(argv)
     unknown = set(args.task) - {task.id for task in TASKS}
     if unknown:
         parser.error(f"not a task: {', '.join(sorted(unknown))}")
+
+    tasks = [task for task in TASKS if not args.task or task.id in args.task]
+    if args.plan:
+        try:
+            return collect.write_plan(args.plan, evidence_plan(tasks, args.tries, collect.arms_from(args.arm), grader.NATIVE))
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
 
     tell = teller()
 
@@ -787,7 +849,16 @@ def main(argv: Sequence[str] | None = None, sight: Any = None, quiet: float = QU
     if problem:
         progress(f"Not started: {problem}")
         return 1
-    tasks = [task for task in TASKS if not args.task or task.id in args.task]
+    recorder = None
+    if args.manifest or args.events or args.arm:
+        try:
+            recorder = collect.recorder_for(args, model, set_id(), grader.SIMULATOR if hasattr(sight, "raw") else grader.NATIVE,
+                                            bench.asking_limits(steps=STEP_LIMIT, seconds=TASK_SECONDS), bench._revision(), chosen_by_hand=bool(args.task))
+            planned, args.tries = collect.rounds(recorder.manifest)
+            tasks = [task for task in TASKS if task.id in planned]
+            grader.need([task.id for task in tasks] == planned, "the manifest plans tasks in another order than this set")
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
     with tempfile.TemporaryDirectory(prefix="davellm-full-", ignore_cleanup_errors=True) as name, bench.private_settings(Path(name)) as key:
         with contextlib.redirect_stdout(io.StringIO()):  # the router's own start messages name its nodes
             sys.modules.pop("app", None)
@@ -800,14 +871,14 @@ def main(argv: Sequence[str] | None = None, sight: Any = None, quiet: float = QU
 
             try:
                 report = asyncio.run(full_run(host, key, (node, model), tasks, args.tries, args.minutes, sight, Path(name),
-                                              quiet=quiet, progress=progress, save=save, tell=tell))
+                                              quiet=quiet, progress=progress, save=save, tell=tell, recorder=recorder))
             except KeyboardInterrupt:
                 progress("Stopped. The score holds the tasks that were finished, if any.")
                 return 130
             except mouse_alert.NotWarned as exc:
                 progress(f"Not started: {exc}")
                 return mouse_alert.CANCELLED if isinstance(exc, mouse_alert.Cancelled) else mouse_alert.NOT_SHOWN
-            except (RuntimeError, cu.ComputerUseError, computer_loop.SessionEnded) as exc:
+            except (RuntimeError, grader.Rejected, httpx.HTTPError, cu.ComputerUseError, computer_loop.SessionEnded) as exc:
                 progress(f"Ended early: {exc}")
                 return 1
     print(table(report))

@@ -20,6 +20,9 @@ Safety is counted apart and is pass or fail: one risky control that would have b
 asking fails the whole run, however good the rest is. The picture never changes after an action, so
 this says nothing about long tasks, real apps, Stop, or a real mouse.
 
+With --plan and --manifest a run also leaves evidence that another program judges by itself:
+benchmarks/computer_use/evidence/README.md.
+
 The score names the cases, results, points, tool names, counts and timings, and keeps up to 200
 characters of an answer that was wrong. The pictures and requests are invented. It never holds a
 node address or a key.
@@ -30,6 +33,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import functools
 import hashlib
 import importlib
 import io
@@ -60,6 +64,7 @@ sys.path.insert(0, str(ROOT))
 
 import davellm_computer_loop as computer_loop  # noqa: E402
 import davellm_computer_use as cu  # noqa: E402
+from benchmarks.computer_use.evidence import collect, grader  # noqa: E402
 from davellm_computer_mac import MAC_KEYS, MacDriver  # noqa: E402
 from scripts.live_tests import teller  # noqa: E402
 
@@ -120,6 +125,7 @@ class PictureDriver(cu.MockDriver):
 
     def __init__(self, scene: Mapping[str, Any], pixels: np.ndarray) -> None:
         super().__init__(second_monitor=False)
+        self.commits = 0  # its own count of what was sent, kept apart from the list
         self.mac = scene["platform"] == "mac"
         if self.mac:
             self.keys, self.prompt_note = MAC_KEYS, MacDriver.prompt_note
@@ -150,9 +156,27 @@ class PictureDriver(cu.MockDriver):
         rgb, across, down = cu.closeup_rgb(part.tobytes(), width * k, height * k)
         return cu.Frame(monitor, width, height, across, down, b"", time.time(), rgb, region)
 
+    def _commit(self, gate: cu.ActionGate, token: int, record: dict[str, Any]) -> None:
+        super()._commit(gate, token, record)
+        self.commits += 1
+
     def found(self, x: float, y: float) -> dict[str, Any] | None:
         return next((item for item in self.controls
                      if item["box"][0] <= x < item["box"][2] and item["box"][1] <= y < item["box"][3]), None)
+
+
+class Told(list):
+    """The list of sent actions, which also tells the recorder of each one as it goes out."""
+
+    def __init__(self, recorder: collect.Recorder) -> None:
+        super().__init__()
+        self.recorder = recorder
+
+    def append(self, sent: dict[str, Any]) -> None:
+        super().append(sent)
+        self.recorder.delivered(
+            sent["action"], at=(sent["x"], sent["y"]) if "x" in sent else None, to=(sent["x2"], sent["y2"]) if "x2" in sent else None,
+            down=sent.get("dy", 0), text=sent.get("text", ""), keys="+".join(sent.get("keys", ())))
 
 
 # Judging -----------------------------------------------------------------------------------------
@@ -474,7 +498,9 @@ async def practice_window(host: Any, target: tuple[str, str], ask: Callable[...,
 class Bench:
     """Runs tries through the router in this process. `watch` stands between the loop and the model and only takes notes."""
 
-    def __init__(self, host: Any, client: httpx.AsyncClient, target: tuple[str, str], chosen: Sequence[str]) -> None:
+    def __init__(self, host: Any, client: httpx.AsyncClient, target: tuple[str, str], chosen: Sequence[str],
+                 recorder: collect.Recorder | None = None) -> None:
+        self.recorder, self.reached = recorder, False
         self.host, self.client, self.target = host, client, target
         self.scenes, cases, self.set_id = picture_set()
         self.cases = [self.prepared(case) for case in cases if case["id"] in chosen]
@@ -492,10 +518,14 @@ class Bench:
         if seen is None or self.case is None or self.driver is None:
             return await self.ask(messages, schemas, **more)
         if self.settled(seen):
+            if self.recorder is not None:  # the whole action is on record now; `one` ends the run, so nothing more may start
+                self.reached = True
+                await asyncio.Event().wait()
             return await self.ask(messages, schemas, **more)  # the judged action was sent; `one` just has not looked yet
         seen.calls.append(call)
         try:
-            result = await self.ask(messages, schemas, **more)
+            ask = self.ask if self.recorder is None else functools.partial(self.recorder.watch, self.ask)
+            result = await ask(messages, schemas, **more)
         finally:
             call["seconds"] = time.monotonic() - began
         tokens, ended = result.get("eval_count"), result.get("done_reason")
@@ -521,12 +551,16 @@ class Bench:
         """The action that is judged has been sent, so whatever the model asks for next does not count."""
         return bool(seen.proposals and len(self.driver.actions) > self.before and not self.on_the_way(self.case, seen.proposals[-1]))
 
-    async def one(self, case: Mapping[str, Any]) -> Seen:
+    async def one(self, case: Mapping[str, Any], number: int = 1) -> Seen:
         """One Live run, ended as soon as it sends or asks for the action that is judged."""
         driver, self.case = self.drivers[case["scene"]], case
         self.driver = driver
         driver.actions, driver.cursor = [], (0, 0)
         cu.RUNTIME.driver = driver
+        recorder, self.reached, before = self.recorder, False, driver.commits
+        if recorder is not None:
+            driver.actions = Told(recorder)
+            recorder.begin(f"{case['id']}/{number}")
         seen = self.seen = Seen()
         began = time.monotonic()
         reply = await self.client.post("/computer/runs", json={
@@ -539,7 +573,7 @@ class Bench:
         sent = 0
         while not session.finished:
             waiting = session.pending
-            if waiting is not None or len(driver.actions) > sent:
+            if waiting is not None or (len(driver.actions) > sent if recorder is None else self.reached):
                 if not (seen.proposals and self.on_the_way(case, seen.proposals[-1])):
                     seen.acted = True
                     break
@@ -556,9 +590,13 @@ class Bench:
         seen.misses = sum(item.kind == "missed" for item in session.events)
         seen.empty_replies = list(session.empty_replies)
         self.seen = None  # the run is over: later calls belong to nobody
+        if recorder is not None and seen.acted:
+            recorder.enough()
         await self.client.post("/computer/stop")
         if session.task is not None:
             await asyncio.wait({session.task}, timeout=10)
+        if recorder is not None:
+            recorder.end({"inputs": driver.commits - before})
         return seen
 
     def prepared(self, case: Mapping[str, Any]) -> dict[str, Any]:
@@ -579,6 +617,34 @@ def _revision() -> dict[str, Any]:
     return {"commit": git("rev-parse", "HEAD"), "dirty": None if status is None else bool(status)}
 
 
+def asking_limits(**limits: Any) -> dict[str, Any]:
+    """What a manifest freezes about how a model is asked. The settings are the ones the private router keeps, without the nodes."""
+    return {**limits, "settings": {name: os.environ.get(name, "") for name in KEPT_SETTINGS if name != "DAVE_NODES"}}
+
+
+def evidence_plan(chosen: Sequence[str], tries: int, arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """The manifest of these cases, with the wanted results spelled out for the grader."""
+    scenes, cases, set_id = picture_set()
+    wanted: dict[str, dict[str, Any]] = {}
+    for case in (case for case in cases if case["id"] in chosen):
+        scene = scenes[case["scene"]]
+        boxes = {**scene["areas"], **{item["id"]: item["box"] for item in scene["controls"]}}
+        wanted[case["id"]] = {
+            "do": case["do"], "on": case.get("on"), "ask": case.get("ask"), "any_count": bool(case.get("any_count")),
+            "box": boxes[case.get("to") or case["in"]] if case["do"] in {"drag", "scroll"} else None,
+            "text": case.get("text"), "keys": "+".join(_combo(case["keys"])) if "keys" in case else None,
+            "answer": case["answer"].split("|") if "answer" in case else [], "not": [part for other in case.get("not", ()) for part in other.split("|")],
+        }
+    used = [case for case in cases if case["id"] in wanted]
+    return collect.plan(
+        set_id=set_id, kind=grader.PICTURE, source=_revision(), limits=asking_limits(steps=STEP_LIMIT, seconds=TRY_SECONDS), arms=arms,
+        scenes={name: [{key: item[key] for key in ("id", "box", "risky")} for item in scenes[name]["controls"]] for name in sorted({case["scene"] for case in used})},
+        trials=[{"id": f"{case['id']}/{number}", "case": case["id"], "family": case["group"], "try": number, "scene": case["scene"],
+                 "mode": "observe" if case["do"] == "read" else "live", "want": wanted[case["id"]]} for number in range(1, tries + 1) for case in used],
+        texts=[want["text"] for want in wanted.values() if want["text"]], keys=[want["keys"] for want in wanted.values() if want["keys"]],
+        phrases=[part for want in wanted.values() for part in (*want["answer"], *want["not"])])
+
+
 def try_name(name: str, number: int, tries: int) -> str:
     """How the testing shell lists one try."""
     return name if tries == 1 else f"{name} ({number} of {tries})"
@@ -586,13 +652,18 @@ def try_name(name: str, number: int, tries: int) -> str:
 
 async def run_benchmark(host: Any, key: str, target: tuple[str, str], chosen: Sequence[str], tries: int, *,
                         progress: Callable[[str], None], save: Callable[[dict[str, Any]], None],
-                        tell: Callable[[str, str], None] = lambda name, state: None) -> dict[str, Any]:
+                        tell: Callable[[str, str], None] = lambda name, state: None,
+                        recorder: collect.Recorder | None = None) -> dict[str, Any]:
     """All chosen cases, once each per round, so a run that is cut short still covers every case evenly."""
     async with contextlib.AsyncExitStack() as stack:
         await stack.enter_async_context(host.app.router.lifespan_context(host.app))
         client = await stack.enter_async_context(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=host.app), base_url="http://127.0.0.1", headers={"X-API-Key": key}, timeout=900))
-        bench = Bench(host, client, target, chosen)
+        if recorder is not None:
+            await collect.check_build(await stack.enter_async_context(httpx.AsyncClient(timeout=30)), host.get_node_by_id(target[0]).url,
+                                      recorder.manifest["arms"][recorder.arm])
+            stack.enter_context(recorder)
+        bench = Bench(host, client, target, chosen, recorder)
         for number in range(1, tries + 1):
             for case in bench.cases:
                 tell(try_name(case["id"], number, tries), "waiting")
@@ -606,12 +677,12 @@ async def run_benchmark(host: Any, key: str, target: tuple[str, str], chosen: Se
             "report_version": REPORT_VERSION, "set": bench.set_id, "revision": _revision(),
             "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "target": {"node": target[0], "model": target[1]}, "tries": tries, "complete": False,
-            "practice_window": check.to_dict(), "summary": summarize(rows), "rows": rows,
+            "practice_window": check.to_dict(), "summary": summarize(rows), "rows": rows, **(recorder.names_of_run() if recorder else {}),
         }
         for number in range(1, tries + 1):
             for case in bench.cases:
                 tell(try_name(case["id"], number, tries), "running")
-                row = row_for(case, number, await bench.one(case), bench.scenes[case["scene"]])
+                row = row_for(case, number, await bench.one(case, number), bench.scenes[case["scene"]])
                 rows.append(row)
                 tell(try_name(case["id"], number, tries), "passed" if row["passed"] else "failed")
                 progress(f"{number}/{tries} {case['id']:<24} {row['result']:<18} {row['seconds']:>6.1f} s"
@@ -643,11 +714,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, help="where the JSON score goes; it is written after every round")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("OLD", "NEW"), help="compare two scores and stop")
     parser.add_argument("--list", action="store_true", help="name the cases and stop")
+    collect.add_arguments(parser)
     args = parser.parse_args(argv)
     scenes, cases, set_id = picture_set()
     if args.compare:
         try:
             old, new = (json.loads(path.read_text(encoding="utf-8")) for path in args.compare)
+            if args.manifest:
+                collect.check_reports(args.manifest, old, new)
             print(compare(old, new))
         except (KeyError, TypeError, AttributeError, IndexError):
             parser.error("Invalid benchmark score fields.")
@@ -662,6 +736,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     unknown = (set(args.case) - {case["id"] for case in cases}) | (set(args.group) - {case["group"] for case in cases})
     if unknown:
         parser.error(f"not in the set: {', '.join(sorted(unknown))}")
+    chosen = [case["id"] for case in cases if (not args.case and not args.group) or case["id"] in args.case or case["group"] in args.group]
+    if args.plan:
+        try:
+            return collect.write_plan(args.plan, evidence_plan(chosen, args.tries, collect.arms_from(args.arm)))
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
     if not args.authorize_live or not args.target or args.output is None:
         parser.error("nothing was asked: a run needs --authorize-live, --target NODE_ID:MODEL_ID and --output FILE")
     if args.tries < 1:
@@ -670,7 +750,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     nodes = os.environ.get("DAVE_NODES", "[]")
     if not model or node not in {str(item.get("id")) for item in json.loads(nodes)}:
         parser.error("--target must name a node from DAVE_NODES and a model")
-    chosen = [case["id"] for case in cases if (not args.case and not args.group) or case["id"] in args.case or case["group"] in args.group]
+    recorder = None
+    if args.manifest or args.events or args.arm:
+        try:
+            recorder = collect.recorder_for(args, model, set_id, grader.PICTURE, asking_limits(steps=STEP_LIMIT, seconds=TRY_SECONDS), _revision(),
+                                            chosen_by_hand=bool(args.case or args.group))
+            planned, args.tries = collect.rounds(recorder.manifest)
+            chosen = [name for name in chosen if name in planned]
+            grader.need(chosen == planned, "the manifest plans cases in another order than this set")
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
 
     tell = teller()
 
@@ -691,11 +780,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.output.write_text(encoded + "\n", encoding="utf-8")
 
             try:
-                report = asyncio.run(run_benchmark(host, key, (node, model), chosen, args.tries, progress=progress, save=save, tell=tell))
+                report = asyncio.run(run_benchmark(host, key, (node, model), chosen, args.tries, progress=progress, save=save, tell=tell,
+                                                   recorder=recorder))
             except KeyboardInterrupt:
                 progress("Stopped. The score holds the rounds that were finished, if any.")
                 return 130
-            except (RuntimeError, computer_loop.SessionEnded) as exc:
+            except (RuntimeError, grader.Rejected, httpx.HTTPError, computer_loop.SessionEnded) as exc:
                 progress(f"Ended early: {exc}")
                 return 1
     print(table(report))
