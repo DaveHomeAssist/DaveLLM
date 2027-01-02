@@ -131,6 +131,20 @@ def test_the_picture_and_the_pointer_use_the_same_coordinates(desktop, target):
     assert red > 180 and green > 140 and blue < 120, (red, green, blue)
 
 
+def test_moving_the_pointer_onto_something_does_not_change_its_picture(desktop, target):
+    """The run loop reads a changed picture as "the action did something", so the pointer may not be in it (DLQ-135)."""
+    spots, frame = target.read()["spots"], desktop.log.frame
+    x, y = spots["Notes"][0] - frame.monitor.origin_x, spots["Notes"][1] - frame.monitor.origin_y
+    pad = (x - 40, y - 20, 80, 40)
+    places = {name: grid(desktop, spots[name]) for name in ("Archive", "Notes")}
+    pictures = []
+    for name in ("Archive", "Notes"):
+        run_computer_tool("computer.move", places[name])
+        time.sleep(0.3)
+        pictures.append(desktop.driver.capture(frame.monitor.id, pad).rgb)
+    assert pictures[0] == pictures[1]
+
+
 def test_typing_delivers_every_character(desktop, target):
     run_computer_tool("computer.type", {"text": TEXT + "\nend"})
     assert until(lambda: target.read()["text"] == TEXT + "\nend"), repr(target.read()["text"])

@@ -582,6 +582,7 @@ class MacApi:
         """One display area as packed RGB at the given size. The picture file is private and removed at once."""
         with tempfile.TemporaryDirectory(prefix="davellm-live-") as folder:
             path = os.path.join(folder, "screen.png")
+            # Never with -C: with the pointer in it, every click at a new place would look like a change (DLQ-135).
             try:
                 subprocess.run(["/usr/sbin/screencapture", "-x", "-t", "png", "-R" + ",".join(map(str, box)), path],
                                timeout=CAPTURE_TIMEOUT_SECONDS, check=True, stdin=subprocess.DEVNULL,

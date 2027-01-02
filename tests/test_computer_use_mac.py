@@ -33,6 +33,20 @@ def element(role, title="", subrole="", description="", value=""):
     return {"role": role, "subrole": subrole, "title": title, "description": description, "value": value}
 
 
+def test_a_picture_is_taken_without_the_pointer(monkeypatch):
+    """A pointer in the picture makes a click that did nothing look like a change, and hides what it points at (DLQ-135)."""
+    calls = []
+    api = object.__new__(mac.MacApi)
+    monkeypatch.setattr(mac.subprocess, "run", lambda args, **_: calls.append(args))
+    monkeypatch.setattr(api, "_decode", lambda path, width, height: b"")
+    api.screenshot((0, 0, 1440, 900), 1440, 900)
+    api.screenshot((100, 200, 320, 160), 640, 320)
+    assert [args[:-1] for args in calls] == [
+        ["/usr/sbin/screencapture", "-x", "-t", "png", "-R0,0,1440,900"],
+        ["/usr/sbin/screencapture", "-x", "-t", "png", "-R100,200,320,160"],
+    ]
+
+
 class FakeMac:
     def __init__(self):
         self.screen, self.trusted, self.is_locked, self.refuse_focus = True, True, False, False

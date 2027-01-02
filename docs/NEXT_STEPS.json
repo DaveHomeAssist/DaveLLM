@@ -464,6 +464,7 @@
         "DLQ-130 [done 2026-12-29] P2: Say when a background notification fails, and let the reader test one",
         "DLQ-131 [done 2026-12-29] P2: Notice a background notification that the system never confirms",
         "DLQ-132 [done 2026-12-29] P2: Sign the desktop app locally when the launcher starts it on a Mac",
+        "DLQ-135 [done 2027-01-02] P2: Land or drop the cursor in macOS Computer Use captures. Dropped: a pointer in the picture hides from the run that a click did nothing",
         "DLQ-46 [waits on Dave] Prune the side branches",
         "DLQ-47 [waits on Dave] Run the first Prompt Lab Library Test on Walter",
         "DLQ-26 [waits on Dave] Bring the private project records up to date",
