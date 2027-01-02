@@ -82,7 +82,7 @@
       "checkedOn": "2026-12-28",
       "scope": "Computer Use comparison integrity and staged qualification. See docs/COMPUTER_USE_QUALIFICATION.md.",
       "result": "The offline reader requires complete matched trials and reports unsafe cases from either arm. All 23 comparison tests passed on Linux with Python 3.12.3. Delivery and CI are recorded in QUEUE.md.",
-      "remaining": "0B (DLQ-134, 2027-01-02) added the frozen manifest, event record and independent grader: 488 scripted replays, no live use yet. 1A (DLQ-137) added 28 aiming cases on awkward screens, scripted only. Open from it: a hint after a miss in a close-up points wrong on the next whole screenshot. No live model, installed desktop or frontier qualification."
+      "remaining": "0B (DLQ-134, 2027-01-02) added the frozen manifest, event record and independent grader: 488 scripted replays, no live use yet. 1A (DLQ-137) added 28 aiming cases on awkward screens, scripted only. It showed a wrong hint after a miss in a close-up, fixed by DLQ-139. No live model, installed desktop or frontier qualification."
     },
     "windowReview_20261228": {
       "checkedOn": "2026-12-28",

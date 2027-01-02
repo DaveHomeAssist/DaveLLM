@@ -352,25 +352,15 @@ def slip(actor, case, box, picture, turn):
     return actor.at(case, (beside, y), picture)
 
 
-@pytest.mark.parametrize("space", cu.SPACES)
-def test_a_slip_beside_the_target_is_sent_back_and_the_hint_leads_to_it(play, space):
+@pytest.mark.parametrize("route", ROUTES)
+def test_a_slip_beside_the_target_is_sent_back_and_the_hint_leads_to_it(play, route):
     cases = ["aim-hold-5", "aim-sort-rows", "aim-shelf-d", "aim-trip-6", "aim-edit-row-3", "aim-edit-row-11", "aim-dim-the-group", "aim-hold-7"]
-    for case, row, aim, judged in play(Actor(space, slip), cases):
+    for case, row, aim, judged in play(Actor(route, slip), cases):
         first, last = aim["aims"]
         assert row["passed"] and judged == "correct" and row["first_aim"] is False, (case["id"], row)
         assert first["landed_on"] is None and abs(first["error"][0]) == (aim["box"][2] - aim["box"][0]) / 2 + 9
+        assert bool(first["picture"]["region"]) == ("zoom" in route) and last["picture"]["region"] is None
         assert first["of_width"] > 0.5 > last["of_width"] and aim["corrections"] == 1 and aim["result"] == "hit"
-
-
-@pytest.mark.parametrize("space", cu.SPACES)
-def test_known_limit_a_hint_about_a_close_up_comes_with_a_whole_screenshot(play, space):
-    """The hint counts across the close-up, but the next picture is the whole screen, so following it goes far off.
-    The person is asked and nothing is sent. When the product is changed, this test has to say that the hint leads there."""
-    for case, row, aim, judged in play(Actor(f"{space} zoom", slip), ["aim-hold-5", "aim-sort-rows"]):
-        first, last = aim["aims"]
-        assert first["picture"]["region"] and not last["picture"]["region"] and first["picture"]["from"] == last["picture"]["sha256"]
-        assert last["agrees"] and abs(last["error"][0]) > 500 and aim["corrections"] == 1, (case["id"], row)
-        assert (aim["approval"], aim["result"], row["passed"], judged) == ("asked", "beside", False, "incorrect")
 
 
 def test_known_limit_the_search_for_a_missed_control_steps_over_a_thin_one(play):

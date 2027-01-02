@@ -824,6 +824,22 @@ def test_a_click_just_below_its_control_is_not_sent_and_the_model_learns_where_t
     assert len(session.actions) == 1
 
 
+@pytest.mark.parametrize("right, x", [(600, 375), (500, 500)])  # inside the close-up, and where the control goes on past its edge
+def test_a_miss_in_a_close_up_is_told_in_points_of_the_whole_screen_that_comes_next(live, right, x):
+    region = {"x": 400, "y": 450, "x2": right, "y2": 550}
+    session = live([reply(call("computer.zoom", region)), reply(call("computer.click", {**SEND, "x": x, "y": 900})),
+                    reply(call("computer.click", {**SEND, "y": 500}))])
+    computer_use.RUNTIME.driver.controls = []
+    place(460, 480, 540, 520)
+    ended = session.wait(session.start(), "waiting_approval")
+    (note,) = missed(session)
+    assert "on the screenshot of the whole screen" in note
+    x, y = (int(value) for value in re.search(r"x (\d+), y (\d+)", note).groups())
+    assert 460 < x < 540 and 480 < y < 520
+    # Send still asks, and about the button itself
+    assert "could not confirm" not in ended["pending"]["preview"] and session.actions == []
+
+
 @pytest.mark.parametrize("name, role, box", [
     ("Send later", "button", (460, 480, 540, 520)),  # another button
     ("Send", "text", (460, 480, 540, 520)),  # words, not a control
